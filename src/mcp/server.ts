@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+// ArtSystem MCP server (stdio). One open project per server process.
+// Tool count is deliberately small; breadth lives in ArtScript (sent through `apply`).
+
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { z } from "zod";
+import { writeFileSync } from "node:fs";
+import { Session } from "../session.js";
+import { ArtError } from "../core/errors.js";
+import { describe } from "../perception/describe.js";
+import { inspectRegion, regionFor } from "../perception/grid.js";
+import { measure, MEASURES } from "../perception/measure.js";
+import { lint, formatFindings } from "../perception/lint.js";
+import { critique } from "../perception/critique.js";
+import { view, VIEW_KINDS } from "../render/views.js";
+import { helpText } from "../script/help.js";
+
+const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). Work semantically, not by coordinates:
+1. Brief → spec: apply \`spec subject="..." palette_max=16 light=top_left parts=[...]\`.
+2. Palette: \`palette ramp NAME base=#hex steps=4\` (dark→light, step 0 darkest) and \`palette color outline #hex\`.
+3. Block in with named shapes and relations (anchor=, above=, inside=, mirror). The engine rasterizes them pixel-perfectly.
+4. Effects for a first pass: \`shade GROUP light=...\`, \`outline GROUP color=... mode=selective\`.
+5. Refine pixels: inspect_region → edit the grid text → apply \`grid ... end\` (or \`set (x,y)=key\`). Edits stick to their node and are never overwritten by effects.
+6. Check with describe / lint / critique (text first). Use view for gestalt (actual, silhouette, value). Fix lint findings or waive them with a reason.
+7. checkpoint before risky changes; revert or undo freely.
+Call help (no topic) for the command list, help conventions for coordinate/color rules.`;
+
+const session = { s: new Session() };
+
+type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }] as Content[], isError });
+
+function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typeof text>>) {
+  return async (a: A) => {
+    try { return await fn(a); }
+    catch (e) { return text(e instanceof ArtError ? `error: ${e.format()}` : `internal error: ${(e as Error).stack ?? e}`, true); }
+  };
+}
+
+export function createServer(): McpServer {
+  const server = new McpServer({ name: "artsystem", version: "0.1.0" }, { instructions: INSTRUCTIONS });
+
+  server.registerTool("help", {
+    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
+    inputSchema: { topic: z.string().optional() },
+  }, guard(({ topic }) => text(helpText(topic))));
+
+  server.registerTool("project_new", {
+    description: "Start a fresh, empty project (discards the current one unless saved). Optionally set the canvas size.",
+    inputSchema: { width: z.number().int().min(1).max(1024).optional(), height: z.number().int().min(1).max(1024).optional() },
+  }, guard(({ width, height }) => {
+    session.s = new Session();
+    if (width && height) session.s.apply(`canvas pixel ${width}x${height}`, { label: "new canvas" });
+    return text(`new project · canvas ${session.s.doc.canvas.w}x${session.s.doc.canvas.h}`);
+  }));
+
+  server.registerTool("project_open", { description: "Open a saved project file (.art.json).", inputSchema: { path: z.string() } },
+    guard(({ path }) => { session.s = Session.open(path); return text(`opened ${path}\n${describe(session.s.doc, { depth: 1 })}`); }));
+
+  server.registerTool("project_save", { description: "Save the project (document, checkpoints, waivers) to a .art.json file.", inputSchema: { path: z.string() } },
+    guard(({ path }) => text(session.s.save(path))));
+
+  server.registerTool("apply", {
+    description: "Run ArtScript (one command per line; group/grid blocks end with `end`). Returns a short receipt: what changed, failed lines with reasons, new warnings, lint delta. Non-atomic by default (good lines apply, failed lines are listed so you can resend just those). atomic=true rolls back on any failure; dry_run=true previews without changing anything.",
+    inputSchema: { script: z.string(), atomic: z.boolean().optional(), dry_run: z.boolean().optional(), label: z.string().optional() },
+  }, guard(({ script, atomic, dry_run, label }) => {
+    const r = session.s.apply(script, { atomic, dryRun: dry_run, label });
+    return text(r.text, r.failed > 0 && r.tx === null);
+  }));
+
+  server.registerTool("describe", {
+    description: "The scene as text: node tree with kinds, boxes, colors, placement relations, effects, edit counts, visibility; plus composition stats (content bounds, coverage, mass center, margins, symmetry). Start here to orient.",
+    inputSchema: { node: z.string().optional(), depth: z.number().int().min(0).optional() },
+  }, guard(({ node, depth }) => text(describe(session.s.doc, { node, depth }))));
+
+  server.registerTool("inspect_region", {
+    description: "Exact pixels as text. format=keyed (default): space-separated palette keys with y: row labels and an x ruler — edit it and paste back inside `grid ... end`. format=rle: run-length rows for big flat areas. format=owners: which node owns each pixel (where edits will be stored). Give node (with optional pad) or x0,y0,x1,y1 (inclusive). Max 1024 cells unless force=true.",
+    inputSchema: {
+      node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
+      x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
+      format: z.enum(["keyed", "rle", "owners"]).optional(), force: z.boolean().optional(),
+    },
+  }, guard((a) => text(inspectRegion(session.s.doc, regionFor(session.s.doc, a), a.format ?? "keyed", a.force))));
+
+  server.registerTool("measure", {
+    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: value/hue contrast verdict).",
+    inputSchema: {
+      what: z.enum(MEASURES), a: z.string().optional(), b: z.string().optional(),
+      x: z.number().int().optional(), y: z.number().int().optional(), axis: z.enum(["vertical", "horizontal"]).optional(),
+    },
+  }, guard((a) => text(measure(session.s.doc, a.what, a))));
+
+  server.registerTool("lint", {
+    description: "Run pixel-art lint rules (orphan pixels, doubles, jaggies, pillow shading, color budget, near-duplicate colors, ramp contrast, layout, off-canvas, hidden parts). Each finding has a stable id and often a fix. waive=[{id, reason}] accepts a finding deliberately (e.g. a sparkle pixel).",
+    inputSchema: {
+      rules: z.array(z.string()).optional(), show_info: z.boolean().optional(),
+      waive: z.array(z.object({ id: z.string(), reason: z.string() })).optional(),
+    },
+  }, guard(({ rules, show_info, waive }) => {
+    for (const w of waive ?? []) session.s.waived.set(w.id, w.reason);
+    const fs = lint(session.s.doc, { rules, waived: session.s.waivedSet() });
+    return text((waive?.length ? `waived ${waive.length}\n` : "") + formatFindings(fs, !!show_info));
+  }));
+
+  server.registerTool("apply_fixes", {
+    description: "Apply the suggested fixes of lint findings by id (or all=true for every fixable finding, optionally limited to rules). Recorded as one transaction (undo-able).",
+    inputSchema: { ids: z.array(z.string()).optional(), all: z.boolean().optional(), rules: z.array(z.string()).optional() },
+  }, guard(({ ids, all, rules }) => text(session.s.applyFixes(all ? "all" : ids ?? [], rules).text)));
+
+  server.registerTool("critique", {
+    description: "Check the artwork against its spec (size, parts present and visible, light consistency, color budget) and all lint rules. Returns a ranked to-do list plus composition stats. Use before declaring a piece finished.",
+    inputSchema: {},
+  }, guard(() => text(critique(session.s.doc, session.s.waivedSet()))));
+
+  server.registerTool("view", {
+    description: "Render an image built for model vision, within a token budget (default 1200). kinds: zoom (gridlines + coordinate labels), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check). Prefer text tools for exact pixels; use views for gestalt.",
+    inputSchema: {
+      kind: z.enum(VIEW_KINDS), node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
+      x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
+      budget: z.number().int().min(200).max(4000).optional(), against: z.string().optional(), grid: z.boolean().optional(),
+    },
+  }, guard((a) => {
+    const s = session.s;
+    const region = a.node || a.x0 !== undefined ? regionFor(s.doc, a) : undefined;
+    const before = a.kind === "diff" ? s.diff(a.against).before : undefined;
+    const v = view(s.doc, { kind: a.kind, region, budget: a.budget, before, grid: a.grid });
+    return { content: [{ type: "image" as const, data: v.png.toString("base64"), mimeType: "image/png" }, { type: "text" as const, text: `${a.kind} ${v.width}x${v.height} (~${v.tokens} tokens) · ${v.note}` }] as Content[], isError: false };
+  }));
+
+  server.registerTool("diff", {
+    description: "Text diff vs a checkpoint (against=NAME) or the previous transaction: pixels changed and where, nodes added/removed/changed.",
+    inputSchema: { against: z.string().optional() },
+  }, guard(({ against }) => text(session.s.diff(against).text)));
+
+  server.registerTool("checkpoint", { description: "Save a named snapshot (with an optional note on what you're trying) to compare or revert to later.", inputSchema: { name: z.string(), note: z.string().optional() } },
+    guard(({ name, note }) => text(session.s.checkpoint(name, note))));
+  server.registerTool("revert", { description: "Restore a named checkpoint (undo-able).", inputSchema: { name: z.string() } },
+    guard(({ name }) => text(session.s.revert(name))));
+  server.registerTool("undo", { description: "Undo the last N transactions.", inputSchema: { steps: z.number().int().min(1).optional() } },
+    guard(({ steps }) => text(session.s.undo(steps ?? 1))));
+  server.registerTool("history", { description: "Recent transactions and checkpoints (with notes).", inputSchema: {} },
+    guard(() => text(session.s.historyText())));
+  server.registerTool("palette", { description: "List palette ramps and colors with their grid keys and hex values.", inputSchema: {} },
+    guard(() => text(session.s.doc.palette.describe())));
+
+  server.registerTool("export", {
+    description: "Write the artwork as an indexed PNG (exact palette, transparent background unless canvas bg is set). scale = integer nearest-neighbor upscale.",
+    inputSchema: { path: z.string(), scale: z.number().int().min(1).max(32).optional() },
+  }, guard(({ path, scale }) => { writeFileSync(path, session.s.exportPNG(scale ?? 1)); return text(`wrote ${path} (${session.s.doc.canvas.w * (scale ?? 1)}x${session.s.doc.canvas.h * (scale ?? 1)})`); }));
+
+  return server;
+}
+
+const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, "/").split("/").pop()!);
+if (isMain) {
+  const server = createServer();
+  await server.connect(new StdioServerTransport());
+}

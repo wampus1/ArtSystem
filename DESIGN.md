@@ -1,6 +1,12 @@
 # ArtSystem: a drawing tool built for AI agents
 
-**Status:** design draft v0.1 · **Date:** 2026-12-12
+**Status:** v0.1 implemented (pixel mode) · design draft for v0.2+ · **Date:** 2026-12-12
+
+Part I is the research and the original design. Part II records how v0.1 was actually built, including decisions that changed and lessons from using it. Part III designs the next components in detail.
+
+# Part I — Research and design
+
+> ArtScript snippets in Part I are the original sketches. The implemented syntax is in [docs/artscript.md](docs/artscript.md), which is generated from the command registry.
 
 ArtSystem is a headless art engine for LLM agents to make professional pixel art and vector art. People can use it too, but every choice here is made for a model working through text tokens, tool calls and a weak visual sense. It is not a GUI with an API added on.
 
@@ -87,7 +93,7 @@ Benchmarks agree. SVG benchmarks find **spatial layout, topology and geometric i
 ```
 
 - **Project file (`.art`, JSON).** The scene graph is the source of truth. Pixel layers are stored as palette-index arrays with RLE. Exports are generated outputs and are never edited.
-- **Recommended stack.** A Rust core compiled to native and WASM, for deterministic rasterizing and fast linting over every pixel. A thin TypeScript MCP server on top, with resvg/tiny-skia for vector rendering. A web viewer for humans comes later and is out of scope for v1.
+- **Stack (revised in v0.1, see §15).** The original plan was a Rust core with a TypeScript MCP layer. v0.1 is all TypeScript with no native dependencies. Every hot loop is a pure function over typed arrays, so it can move to Rust/WASM without API changes if profiling ever calls for it. A web viewer for humans is out of scope for v1.
 - **Three interfaces, one engine:** an MCP server for agents, a CLI for scripts and CI, and a library.
 
 ---
@@ -352,6 +358,8 @@ Every stage ends with a checkpoint, so a bad idea costs one `revert`.
 
 ## 10. Animation (pixel)
 
+> Superseded by the detailed design in §24.
+
 - Frames are views of the same scene graph with **per-frame overrides of named parts** (`frame 3: arm_r rotate=-20 about=shoulder`), not copied pixel buffers. Changes to the base flow to every frame.
 - Rotating or deforming pixel art is done with a pixel-art-aware method (an RotSprite-style approach), then linted for orphans and jitter.
 - `animate preview` returns an onion view plus a text summary per frame: displacement of each part, and volume change (to catch shrinking or growing that shouldn't happen).
@@ -360,6 +368,8 @@ Every stage ends with a checkpoint, so a bad idea costs one `revert`.
 ---
 
 ## 11. Vector specifics
+
+> Superseded by the detailed design in §25.
 
 - **Style tokens** (`stroke`, `radius`, `ink`, `accent`) keep icon sets consistent. Lint flags any value outside the token scale.
 - **Icon-grid mode:** keylines, live area, padding, and a 24/48 px pixel-snap preview to check crispness at small sizes.
@@ -395,13 +405,234 @@ To show the tool helps, compare **raw generation** (the model writes SVG or grid
 
 | Phase | Scope |
 |---|---|
-| **v0.1** | Document model, ArtScript core, pixel canvas, palettes and ramps, pixel-perfect shapes, keyed and RLE grid I/O, `describe`, `inspect_region`, core pixel lints, `zoom` and `actual_size` views, PNG export, MCP server |
-| **v0.2** | Constraints solver, components, checkpoints and branches, diff, `critique` with spec, shading, outline and dither generators |
-| **v0.3** | Vector mode: through-point splines, booleans, style tokens, vector lints, SVG export |
-| **v0.4** | Animation, sprite sheets, tilesets, `second_look`, evaluation harness |
+| **v0.1 ✅** | Done: document model, ArtScript (21 commands), pixel canvas, OKLCH ramps, pixel-perfect shapes, relational layout, live mirrors, edit routing, shade and outline effects, keyed/RLE/owners grid I/O, `describe`, `measure`, 11 lint rules with fixes and waivers, `critique` against spec, 8 views, transactions, checkpoints, diff, PNG export, MCP server (19 tools), CLI, tests, benchmarks |
+| **v0.2** | Constraint groups and solver (§20), components and variants (§21), dither and texture generators (§22), banding and AA (§23), branches |
+| **v0.3** | Vector mode (§25): through-point splines, booleans, style tokens, vector lints, SVG export |
+| **v0.4** | Animation (§24), sprite sheets, tilesets, `second_look` (§26), evaluation harness (§27) |
 | **v1.0** | Stable ArtScript spec, CLI and library, Aseprite interop, human web viewer |
 
 ---
+
+# Part II — v0.1 as built
+
+## 15. Stack decision: TypeScript first
+
+**Decision:** all TypeScript, with no native dependencies. The only runtime dependencies are `@modelcontextprotocol/sdk` and `zod`. The PNG encoder and bitmap font are written in-house.
+
+**Why the plan changed:** the speed argument for Rust didn't hold up for this workload. Pixel art is small (16–256 px per side), and the real costs turned out to be *algorithmic*: re-rendering unchanged nodes and running lint twice per edit. Fixing those (§17) gave a ~9× gain that no change of language would have. Meanwhile, keeping one language lets the command registry drive the parser, help, docs and MCP schemas from one source.
+
+**What keeps the option open:** every kernel in `src/core/raster.ts` and `effects.ts` is a pure function over `Uint8Array`/`Float32Array` with plain numeric arguments and no allocation in its inner loops, so any kernel can move to WASM without callers changing.
+
+## 16. Core mechanics
+
+### 16.1 Two coordinate spaces, chosen by context
+- **Edge space** for boxes and placement: a node at `x=3, w=4` covers columns 3–6 and its `right` edge is 7. This makes `above=body touching` exact (head.bottom == body.top) and keeps `canvas.bottom_center` meaningful.
+- **Pixel space** for stroke points and edits: `head.right` is the last pixel column and `head.center` is the center pixel (rounding toward the top-left for even sizes).
+
+Mixing the two is the classic off-by-one trap. Making it depend on context (the expression evaluator receives an `inclusive` flag) means the model can write `from=hand.center` and get the pixel it means.
+
+**Half pixels are reported, never hidden.** Centering a 9-wide node on a 32-wide canvas can't be exact. Layout shifts it toward the top-left and the receipt says so: `inside y lands on a half pixel… Change the size by 1 to center exactly.` Other fractional positions (`at=(0.3,0.5)`) round silently, because they aren't ambiguous.
+
+### 16.2 Live relations
+Geometry is stored as **unresolved expressions plus one placement relation per node** and resolved on every render by a depth-first, memoized resolver. A visiting-set turns reference cycles into an explicit path (`a → b → a`), with a hint that explains the most common cause (a child placed relative to its own group, whose box is the union of its children).
+
+`move GROUP by=` doesn't add a transform. It shifts only the children that aren't placed relative to siblings, so internal relations keep holding and nothing is counted twice.
+
+### 16.3 Edit routing and overlays (the core of the pixel workflow)
+The model always edits in **canvas coordinates**, the same coordinates `inspect_region` prints. The engine routes each pixel to the node that **owns** it (the node responsible for the visible pixel) and stores it in that node's **overlay**, in node-local coordinates. Consequences:
+- Edits travel with their node: move the hero and the hand-placed highlight moves too.
+- Pixels with no owner go to an auto-created root `paint` layer. `in=NODE` forces a target.
+- Ownership is tracked per pixel through compositing (`owner: Uint16Array`), and `inspect_region format=owners` shows it, so routing is never a mystery.
+
+**The per-node pipeline is fixed:** base raster (shape, children or mirrored source) → shade → outline → **overlay**. Overlay pixels are also marked in a `lock` map that travels through compositing, and group-level effects skip locked pixels. That gives the guarantee in the docs: *effects never overwrite manual edits*. Without it, a group shade would re-shift the tone the model had just placed by hand.
+
+Owner assignment follows "who wrote last": outline pixels belong to the node with the outline effect, so editing an outline pixel lands in that node's overlay, which is applied *after* the outline.
+
+### 16.4 Palette identity
+- Overlays store **indices** (stable). Node props store **full names** (`skin.2`), so keys may change without breaking anything.
+- Keys are assigned once and **kept stable**. Adding `shadow` after `skin` doesn't turn `s2` into `sk2`, which would silently change the meaning of everything the model had written. Keys only need to be distinct (cells are whole tokens), not prefix-free. Assigned prefixes are saved with the project.
+- Raw hex is refused, and the refusal names the nearest existing entry.
+- **Ramps run dark→light, with the base above the middle** (`ceil((n-1)/2)`): shading uses more shadow steps than highlights.
+
+### 16.5 Mirrors
+`mirror` is a live node that flips its source's *final* raster (overlay included) across an axis stored as a doubled integer (`a2 = 2·axis`), so mirroring across a box's center is exact for odd and even widths alike. Editing the source changes both sides. Edits made on the mirror stay on the mirror, for deliberate asymmetry.
+
+## 17. Performance architecture
+
+Three layers of memoization, each keyed so it can't go stale:
+
+| Layer | Key | Effect |
+|---|---|---|
+| Whole render | `doc.version` (bumped on every mutation) | repeated perception calls cost nothing |
+| Per-node raster | content signature: kind, resolved box, props, effects, overlay hash, resolved points, children's signatures, mirror source signature, palette signature | an edit re-renders only that node, its ancestors and its mirrors |
+| Lint | version + rules + waivers + spec | the receipt's "lint before" is the previous call's "lint after" |
+
+Plus allocation-free fast paths in the hot lint rules: the orphan check only builds a neighbor histogram for actual orphans.
+
+Measured with `npm run bench` (one container core):
+
+| Canvas, parts | One-pixel edit, including receipt and lint delta | Before caching |
+|---|---|---|
+| 32², 10 | 0.65 ms | 2.4 ms |
+| 128², 60 | 2.7 ms | 19.9 ms |
+| 256², 120 | 11.8 ms | 97.3 ms |
+
+Snapshots for undo and checkpoints are full document clones. That's cheap at these sizes, because the document is the scene graph plus sparse overlays, not pixel buffers.
+
+## 18. Lessons from using it
+
+Building the example sprites surfaced conflicts that shaped the design.
+
+1. **Generated output must pass our own linter.** This is now a tested invariant (`test/invariants.test.ts`). Each violation found was a real bug:
+   - *Selective outline vs. orphan lint.* Coloring each ring pixel from its neighbor's tone left speckles. Fix: one shade per material (the ramp's darkest step), only where the form is ≥2 px thick behind the edge, and smoothing of isolated lit/unlit flips.
+   - *Shading quantization.* Thresholding Lambert values leaves single-pixel tone islands. Fix: an orphan-cleanup pass over the step map before colors are written.
+   - *Concave outline corners.* Where parts meet, the outer ring forms an L ("doubles"). Fix: fill the corner with the adjacent interior color, which keeps the outline 8-connected, the way a pixel artist would. This pass must run **before** flip-smoothing, or it can strand a neighbor (an ordering bug the property test caught).
+   - *Seams between separately shaded parts* of one material. Fix: a tone-orphan cleanup on the group composite.
+
+   Result: all ~2,000 single-primitive configurations are clean on every rule. About 4% of random multi-part scenes still get findings, and on inspection those are genuine composition problems (slivers, lumpy junctions) that the model *should* hear about.
+2. **Characters are made of several forms.** Shading a group as one silhouette put a diagonal crease across a rectangular torso. Group shading now defaults to `scope=parts`: each child is its own form under the same light.
+3. **Lint rules need the right concept, not just a pattern.** "Doubles" first fired on shading-band edges. A stroke is a line *against other materials*: a pixel that touches another tone of its own ramp, even diagonally, belongs to a tone cluster. Requiring exactly two same-colored neighbors also missed real L-corners in diagonal strokes; the correct test is connectivity (removing the corner leaves the rest connected through its two arms).
+4. **Report the cause, not the symptom.** Orphans at part boundaries were often a mostly hidden part showing as a 1-px strip. The new `sliver` rule names the node, so the model can hide or reorder it instead of patching pixels.
+5. **Report shape and color separately.** `measure symmetry` reports silhouette symmetry and color symmetry apart, because directional light is *supposed* to break color symmetry.
+
+## 19. ArtScript as built (summary)
+
+21 commands in five groups: Document (`canvas`, `spec`, `note`), Palette (`palette use|color|ramp|set|remove|show`), Nodes (`shape`, `pixels`, `group…end`, `mirror`, `edit`, `move`, `delete`, `order`, `hide`, `show`), Pixels (`set`, `grid…end`, `draw`, `fill`, `clear`) and Effects (`outline`, `shade`). One registry holds each command's syntax, keys, flags and example. It drives key validation (unknown keys get suggestions), `help`, the generated `docs/artscript.md`, and transaction labels.
+
+Behaviors that matter for models:
+- **Non-atomic by default.** Good lines apply and failed lines are listed with line numbers and reasons, so the model resends only those. A later line that fails because an earlier definition failed says so: `no node named "hat2" (its definition on line 1 failed)`.
+- `grid` accepts `inspect_region` output **verbatim**: labels and ruler are checked for consistency and then used as coordinates. Every row must match the first row's width, or nothing is written.
+- `delete` refuses while other nodes reference the target and names them.
+
+# Part III — Next components, designed
+
+## 20. Constraint groups and an exact solver (v0.2)
+
+**The gap today:** each node has exactly one placement relation, resolved in dependency order. That can't express "align these three", "space these evenly", "keep 1 px from the canvas edge", "same size as", or two simultaneous requirements on one node ("above the head *and* left-aligned with the brim").
+
+**Design: two tiers.**
+1. The *placement relation* stays as it is: the primary, always-satisfiable way to put a node somewhere.
+2. Optional *constraints* adjust the result:
+
+```
+align [btn_a, btn_b, btn_c] center_y
+distribute [btn_a, btn_b, btn_c] horizontal gap=even
+same_size [eye_l, eye_r]
+keep [hero] margin>=1 from=canvas
+constrain hat.center_x == head.center_x
+constrain sword.bottom <= hand.top + 1  strength=weak
+```
+
+**Solver choice: difference constraints.** Almost every layout constraint is of the form `xj − xi ≤ c` on integer positions: gaps, alignment, containment, margins, and equality as two inequalities. A system of difference constraints is solved *exactly* by single-source shortest paths (Bellman-Ford, O(V·E), trivial at sprite scale), and it is **infeasible exactly when the constraint graph has a negative cycle**. That cycle *is* the explanation. The receipt can translate it into words: `can't satisfy all of: "keep hero margin>=1" + "body anchored to canvas.bottom_center+(0,0)" (body would need y ≤ 30 and y ≥ 31)`. General LP solvers (Cassowary) are more powerful, but their failure messages aren't actionable by a model; this one's are.
+
+- Variables: x, y for nodes that take part. Sizes stay in the expression layer and are evaluated first, so the system stays linear.
+- Strengths: `required` (default) and `weak`. On infeasibility, weak constraints on the negative cycle are dropped one at a time and the drops are reported.
+- Placement relations become *preferred values*: the solver minimizes total displacement from them and reports what moved: `constraint 'keep margin>=1' moved plume by (0,+1)`.
+- `distribute gap=even` with leftover pixels says where the remainder went, the same way half-pixel centering is reported.
+
+## 21. Components, instances and variants (v0.2)
+
+**Use cases:** tilesets (16 grass variants that share a base), icon sets with a shared style, characters with outfit or palette swaps, repeated props.
+
+```
+component tree param leaf=leaf trunk=bark size=12x16
+  shape trunk rect size=3x6 anchor=self.bottom_center fill=$trunk
+  shape crown ellipse size=12x10 above=trunk gap=-1 fill=$leaf
+  shade self light=top_left
+end
+instance oak of tree at=(4,10)
+instance birch of tree at=(20,12) set trunk=birch_bark
+variant tree_autumn of tree set leaf=autumn_leaf
+```
+
+- An instance is a live subtree: editing the component updates every instance. `describe` shows `oak: instance of tree (1 override, 3 manual px)`.
+- **Overrides** come in three kinds: parameters, per-node props addressed by component-local path (`set crown.size=14x10`), and per-instance overlay edits (stored on the instance, keyed by component-local node path, so they survive changes to the component).
+- `detach oak` bakes an instance into ordinary nodes.
+- Instance pixels are owned by the *instance*, so the edit-routing rules (§16.3) carry over unchanged.
+- Palette swaps are the cheapest variant: a component parameter that names a ramp.
+
+## 22. Dither and texture generators (v0.2)
+
+Pixel art strongly prefers *ordered*, intentional texture over random noise, and texture must survive our own linter (§18.1).
+
+```
+dither sky from=sky.1 to=sky.2 pattern=bayer4 direction=top width=6
+texture wall kind=bricks size=6x3 mortar=stone.0 seed=3
+texture grass kind=clusters density=0.15 min_cluster=2 tones=[grass.1,grass.3] seed=7
+```
+
+- **`dither`** is a live effect that runs after shade and before outline. It works only in the transition zone between two named tones (zone width given in pixels), and thresholds an ordered matrix (Bayer 2×2/4×4, checker, lines) against the position across the zone. Manual edits stay locked.
+- **`texture`** places *clusters* (≥2 px, so orphans are impossible by construction) on a jittered grid from a seed, so it's deterministic and reproducible. Brick and plank textures are grid patterns with per-unit tone variation drawn from the ramp.
+- **New lint `noisy_dither`:** a dithered zone narrower than 3 px, or a dither inside a form smaller than 8 px, reads as noise at 1×. **New lint `texture_competes`:** texture contrast (Δlightness) higher than the form's own light/shadow contrast, which flattens the form.
+
+## 23. Banding and anti-aliasing (v0.2)
+
+**Banding** (tone bands of equal width running parallel to the silhouette, a classic beginner mistake that is different from pillow shading):
+1. Compute the distance-to-edge field for each form (already used by shading).
+2. For each pair of adjacent tones k/k+1, collect the boundary pixels between them.
+3. A boundary is *contour-parallel* if the variance of edge-distance along it is low (σ < 0.6) over a long run (≥ 8 px).
+4. Banding is reported when two or more tone boundaries in the same form are contour-parallel with nearly equal spacing.
+
+The suggested fix is concrete: widen the band nearest the light and break the boundary with 2-px clusters. This complements the existing `pillow_shading` rule, which is global (correlation); banding is local (band-width regularity).
+
+**Anti-aliasing helper:** `aa NODE [against=COLOR]` places an intermediate tone at the ends of stair steps of length ≥ 2 along internal contours, only where the ramp provides an intermediate tone. On edges against transparency it does nothing unless `against=` names the background the sprite will sit on: the engine doesn't guess at an unknown background. A `missing_aa` info finding applies only to large sprites (≥ 64 px), where long shallow internal lines look jagged at 1×.
+
+## 24. Animation (v0.4)
+
+**Model:** frames are *poses*: named sets of overrides on the base scene, not copied pixel buffers. Changes to the base flow into every frame.
+
+```
+frame walk_1 duration=120
+  pose leg_l rotate=-15 about=leg_l.top_center
+  pose body offset=(0,1)
+end
+frame walk_2 duration=120 from=walk_1
+  pose leg_l rotate=15 about=leg_l.top_center
+end
+anim walk frames=[walk_1, walk_2, walk_3, walk_4] loop=true
+```
+
+- **Per-frame edits:** while a frame is active, pixel edits are stored per (frame, node) and applied after that node's base overlay.
+- **Rotating pixel art** uses an edge-preserving upscale (iterated Scale2x/EPX to 8×), rotation by nearest sample, then a mode downsample (RotSprite-style), which keeps outlines 1 px and avoids noise. It is limited to roughly ±45°, and the result is linted.
+- **Text perception for motion:**
+  - `describe frame=walk_2`: what differs from the previous frame (`leg_l rotated 30°, body +1 y, 14 px changed in (12,22)-(16,29)`).
+  - `measure motion`: each part's centroid path across frames and its area per frame.
+  - **New lints:** `anim_jitter` (pixels changing in parts with zero declared motion, i.e. "boiling"), `anim_volume` (a part's area changing more than 10% when it isn't marked squash/stretch), and `anim_pop` (a part appearing or disappearing for a single frame).
+- **Views:** `onion` (previous frame tinted red, next tinted blue, current opaque), `strip` (frames side by side at 2× with names drawn on), and `motion` (centroid paths as labeled dots).
+- **Export:** GIF (the indexed palette maps directly), and a sprite sheet PNG with JSON giving frame rects and durations.
+
+## 25. Vector mode (v0.3)
+
+The scene graph, names, placement relations, constraints, transactions and perception pipeline are all reused. What changes is geometry (continuous coordinates) and the rasterizer.
+
+- **Kinds:** `rect radius=`, `ellipse`, `polygon`, `path through=[…] smooth=0..1 closed=`, `arc`, `text`, plus boolean group nodes (`union`, `subtract`, `intersect`) that stay editable until baked. Also `offset` and `outline_stroke`.
+- **Curves without control points:** Hobby's algorithm turns points the curve passes *through* (plus optional tension or curl) into smooth Béziers. The model reasons "it passes here, here and here", and Béziers are only an export detail.
+- **Style tokens:** `tokens stroke=2 radius=4 ink=#22223b accent=#e07a5f`. Props refer to tokens, and lint flags values off the token scale.
+- **Rendering:** an in-house anti-aliased scanline rasterizer for previews (the same no-dependency approach as the PNG encoder), and clean SVG export: ids from node names, merged same-style paths, a normalized viewBox, and no editor clutter.
+- **Perception additions:**
+  - `measure nearmiss`: endpoints and edges within 1 unit of other geometry, with snap suggestions. These near-misses are the most common LLM vector error.
+  - `view pixel_preview`: renders at 16/24/32/48 px with gridlines to check crispness.
+  - Optical checks: the visual centroid against the geometric center for marks inside badges or circles.
+- **Vector lints:** `open_path_fill`, `nearmiss`, `node_bloat` (more nodes than a 0.25-unit simplification needs), `off_token`, `subpixel_blur` (1-unit strokes on integer coordinates blur at 1×; they need half-unit offsets), `tiny_text`, `z_hidden`.
+
+## 26. `second_look`: focused visual questions (v0.4)
+
+Vision models are poor at counting and locating but reasonable at gestalt *when asked a specific question*. `second_look` packages one compact image (actual size plus silhouette, with optional crops) and **numbered yes/no questions generated from the spec**:
+
+```
+1. Is the sword visible as a separate shape from the body? (parts: sword, torso)
+2. Does the figure read as facing right? (spec subject)
+3. In the silhouette, can you tell what the subject is?
+```
+
+The model answers in its next `apply` with `note second_look "1 yes, 2 no: helmet visor reads as centered"`. The answers are recorded in history, so the piece carries a record of what was judged visually and when. Every question is binary and tied to a spec item, never an open-ended "is it good?".
+
+## 27. Evaluation harness (v0.4)
+
+- **Brief suite** (YAML): subject, size, palette budget, required parts, constraints. Each brief runs under (A) raw generation (grid text or SVG) and (B) ArtSystem through MCP.
+- **Metrics:** validity; lint findings per 1,000 px; critique blockers; tool calls and tokens to reach a clean critique; and human pairwise preference (collected later).
+- **Deterministic replay:** every transaction stores its script, so recorded agent sessions replay exactly. They become regression tests for engine changes ("does the new shading make old pieces worse?").
+- **Goodhart guardrail:** "lint clean" is necessary, not sufficient. Human ratings are tracked next to the lint metrics, so we don't optimize the tool, or the agents, toward pleasing the linter.
 
 ## Prior art
 

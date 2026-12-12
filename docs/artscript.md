@@ -1,0 +1,527 @@
+# ArtScript reference
+
+_Generated from the command registry by `npm run docs`. Do not edit by hand._
+
+## Conventions
+
+```
+- One command per line: verb positional... key=value... (no spaces inside a value unless quoted or inside () or []).
+- Comments start with "# " (a # followed by a space). #ff0000 is a color, not a comment.
+- Nodes are referenced by NAME: a unique leaf name (head) or a dotted path (hero.head).
+- Node properties in expressions: x y w h left right top bottom center_x center_y, and points
+  top_left top_center top_right center_left center center_right bottom_left bottom_center bottom_right.
+  The canvas is a node too: canvas.center, canvas.bottom_center, canvas.w ...
+- Expressions: numbers, (x,y) points, + - * /, min() max() round() mid(a,b). Example: canvas.bottom_center+(0,-2), head.w*1.3
+- Boxes use EDGE coordinates (right = x+w). Stroke points and pixel edits use PIXEL coordinates
+  (head.right = the last pixel column of head; head.center = its center pixel).
+- Colors are palette references, never raw hex: key (s2), name (skin.2), ramp (skin = base step),
+  skin.darkest / skin.lightest. Ramps run dark→light: step 0 is the darkest. "." = transparent.
+- Placement (pick one): at=(x,y) | anchor=POINT [pin=POINT] | above=/below=/left_of=/right_of=NODE [gap=N|touching] [align=start|center|end]
+  | inside=NODE [at=(fx,fy) fractions] | center=NODE. Add offset=(dx,dy) to nudge.
+- Pixel edits (set/grid/draw/fill) use canvas coordinates; each edit is stored on the node that owns the pixel and moves with it.
+  Manual edits are applied last: effects (shade/outline) never overwrite them.
+- Grid rows: space-separated keys, one token per cell. "_" keeps the existing pixel. Rows may keep the "y:" labels and the
+  column ruler that inspect_region prints, so its output can be edited and pasted back.
+```
+
+## Document
+
+### `canvas`
+
+Set the canvas mode and size (vector mode is planned for v0.3).
+
+```
+canvas pixel WxH [bg=COLOR|transparent]
+```
+
+| key | meaning |
+|---|---|
+| `bg=` | background: transparent or a palette color (exports only) |
+
+Example:
+
+```
+canvas pixel 32x32 bg=transparent
+```
+
+### `spec`
+
+Record the brief that critique checks against: subject, size, palette_max, light, style, parts=[a,b,...], must_read_at.
+
+```
+spec key=value ...
+```
+
+| key | meaning |
+|---|---|
+| `subject=` | what this is |
+| `size=` | WxH target |
+| `palette_max=` | maximum colors used |
+| `light=` | light direction |
+| `style=` | style notes |
+| `parts=` | [part, part, ...] node names that must exist |
+| `must_read_at=` | e.g. 1x |
+| `background=` | expected background (for contrast checks) |
+
+Example:
+
+```
+spec subject="knight, idle, facing right" palette_max=16 light=top_left parts=[helmet,sword,shield]
+```
+
+### `note`
+
+Attach a note to a node (shown in describe; useful memory across turns).
+
+```
+note NAME "text"
+```
+
+Example:
+
+```
+note hero.plume "tried darker red: too low contrast"
+```
+
+## Palette
+
+### `palette`
+
+Manage the semantic palette. Ramps are generated in OKLCH with hue shifting; index 0 is darkest.
+
+```
+palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=12] [dl=0.12] [key=K] | palette set NAME #hex | palette remove NAME | palette show
+```
+
+| key | meaning |
+|---|---|
+| `base=` | base color of a ramp |
+| `steps=` | number of ramp steps (2-12) |
+| `hue_shift=` | degrees of hue rotation per step (lighter→warm, darker→cool) |
+| `dl=` | lightness change per step (OKLab L, default 0.12) |
+| `key=` | explicit short key prefix for grids |
+| `base_step=` | which step the base color sits at (default middle) |
+
+Example:
+
+```
+palette ramp skin base=#d9a066 steps=4 hue_shift=10
+palette color outline #1b1325
+```
+
+## Nodes
+
+### `shape`
+
+Create a shape node. KIND: rect, ellipse, line, polygon, curve. Shapes rasterize pixel-perfect (symmetric ellipses, no doubled pixels in lines).
+
+```
+shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLACEMENT
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) top-left in canvas pixels; with inside=, fractional position (0..1, 0..1) within the free space |
+| `anchor=` | point expression; the node's own `pin` point is placed there (e.g. canvas.bottom_center+(0,-2)) |
+| `pin=` | which point of this node goes to anchor (top_left\|top_center\|top_right\|center_left\|center\|center_right\|bottom_left\|bottom_center\|bottom_right); defaults to the anchor's point name |
+| `above=` | node name: place directly above it |
+| `below=` | node name: place directly below it |
+| `left_of=` | node name: place to its left |
+| `right_of=` | node name: place to its right |
+| `gap=` | pixels between this node and the above/below/left_of/right_of reference (default 0 = touching) |
+| `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
+| `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
+| `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `offset=` | (dx,dy) extra shift applied after placement |
+| `size=` | WxH, e.g. 10x8 (or use w= and h=) |
+| `w=` | width (number or expression like head.w*1.3) |
+| `h=` | height (number or expression) |
+| `fill=` | palette color (key like s2, name like skin.2, ramp name for its base) |
+| `stroke=` | palette color for a 1px inner border |
+| `color=` | palette color for line/curve |
+| `points=` | [(x,y), ...] for line/polygon/curve; node points allowed (hand.center) |
+| `from=` | line start point |
+| `to=` | line end point |
+| `tension=` | curve tension 0..1 (0 = round, 1 = straight) |
+| `closed=` | true to close a line into a loop |
+| `note=` | free-text note stored on the node |
+
+Flags: `touching`
+
+Example:
+
+```
+shape head ellipse size=10x9 above=body touching fill=skin.2
+shape sword line points=[(20,10),(26,4)] color=steel.3
+```
+
+### `pixels`
+
+Create an empty pixel-layer node to paint into with grid/set/draw (in=NAME).
+
+```
+pixels NAME size=WxH PLACEMENT
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) top-left in canvas pixels; with inside=, fractional position (0..1, 0..1) within the free space |
+| `anchor=` | point expression; the node's own `pin` point is placed there (e.g. canvas.bottom_center+(0,-2)) |
+| `pin=` | which point of this node goes to anchor (top_left\|top_center\|top_right\|center_left\|center\|center_right\|bottom_left\|bottom_center\|bottom_right); defaults to the anchor's point name |
+| `above=` | node name: place directly above it |
+| `below=` | node name: place directly below it |
+| `left_of=` | node name: place to its left |
+| `right_of=` | node name: place to its right |
+| `gap=` | pixels between this node and the above/below/left_of/right_of reference (default 0 = touching) |
+| `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
+| `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
+| `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `offset=` | (dx,dy) extra shift applied after placement |
+| `size=` | WxH |
+| `w=` | width |
+| `h=` | height |
+| `note=` | free-text note |
+
+Flags: `touching`
+
+Example:
+
+```
+pixels emblem size=5x5 inside=shield
+```
+
+### `group`
+
+Create a group (or re-open an existing one) and run the enclosed commands inside it. A group's box is the union of its children; effects on a group (outline, shade) treat the parts as one form.
+
+```
+group NAME
+  ...commands...
+end
+```
+
+| key | meaning |
+|---|---|
+| `note=` | free-text note |
+
+Example:
+
+```
+group hero
+  shape body rect size=10x12 anchor=canvas.bottom_center+(0,-2) fill=cloth.2
+end
+```
+
+### `mirror`
+
+Create a live mirrored copy of SOURCE (shape, pixels or group) reflected across a node's center line or a coordinate. Edit SOURCE to change both; edits on the mirror stay on the mirror.
+
+```
+mirror NAME SOURCE [across=NODE|EXPR] [axis=vertical|horizontal]
+```
+
+| key | meaning |
+|---|---|
+| `across=` | node (its center line) or number/expression for the axis position |
+| `axis=` | vertical (left↔right, default) or horizontal (top↔bottom) |
+
+Example:
+
+```
+mirror eye_r eye_l across=head
+```
+
+### `edit`
+
+Change a node's size, colors, points or placement. Giving any placement key replaces the whole placement.
+
+```
+edit NAME key=value ...
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) top-left in canvas pixels; with inside=, fractional position (0..1, 0..1) within the free space |
+| `anchor=` | point expression; the node's own `pin` point is placed there (e.g. canvas.bottom_center+(0,-2)) |
+| `pin=` | which point of this node goes to anchor (top_left\|top_center\|top_right\|center_left\|center\|center_right\|bottom_left\|bottom_center\|bottom_right); defaults to the anchor's point name |
+| `above=` | node name: place directly above it |
+| `below=` | node name: place directly below it |
+| `left_of=` | node name: place to its left |
+| `right_of=` | node name: place to its right |
+| `gap=` | pixels between this node and the above/below/left_of/right_of reference (default 0 = touching) |
+| `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
+| `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
+| `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `offset=` | (dx,dy) extra shift applied after placement |
+| `size=` | WxH, e.g. 10x8 (or use w= and h=) |
+| `w=` | width (number or expression like head.w*1.3) |
+| `h=` | height (number or expression) |
+| `fill=` | palette color (key like s2, name like skin.2, ramp name for its base) |
+| `stroke=` | palette color for a 1px inner border |
+| `color=` | palette color for line/curve |
+| `points=` | [(x,y), ...] for line/polygon/curve; node points allowed (hand.center) |
+| `from=` | line start point |
+| `to=` | line end point |
+| `tension=` | curve tension 0..1 (0 = round, 1 = straight) |
+| `closed=` | true to close a line into a loop |
+| `note=` | free-text note stored on the node |
+| `source=` | mirror source |
+| `across=` | mirror axis |
+| `axis=` | mirror axis direction |
+
+Flags: `touching`
+
+Example:
+
+```
+edit head size=11x9 fill=skin.3
+edit hat above=head gap=0 align=start
+```
+
+### `move`
+
+Shift a node. For a group, the shift is applied to the children that aren't placed relative to siblings, so internal relations stay intact.
+
+```
+move NAME by=(dx,dy)
+```
+
+| key | meaning |
+|---|---|
+| `by=` | (dx,dy) in pixels |
+
+Example:
+
+```
+move hero by=(2,0)
+```
+
+### `delete`
+
+Delete a node (and its children). Refuses if other nodes reference it, unless force=true.
+
+```
+delete NAME [force=true]
+```
+
+| key | meaning |
+|---|---|
+| `force=` | true to delete even if referenced |
+
+Example:
+
+```
+delete hat
+```
+
+### `order`
+
+Change drawing order among siblings (later = drawn on top).
+
+```
+order NAME front|back|forward|backward | order NAME above=OTHER | order NAME below=OTHER
+```
+
+| key | meaning |
+|---|---|
+| `above=` | sibling to draw just above |
+| `below=` | sibling to draw just below |
+
+Example:
+
+```
+order sword front
+```
+
+### `hide`
+
+Hide a node (kept, not rendered).
+
+```
+hide NAME
+```
+
+Example:
+
+```
+hide hat
+```
+
+### `show`
+
+Show a hidden node.
+
+```
+show NAME
+```
+
+Example:
+
+```
+show hat
+```
+
+## Pixels
+
+### `set`
+
+Set individual pixels in canvas coordinates. Each edit is stored on the node that owns that pixel (or in=NODE) and moves with it. Use . to erase. Points may be expressions: (head.center_x,head.top)=o.
+
+```
+set (x,y)=COLOR ... [in=NODE]
+```
+
+| key | meaning |
+|---|---|
+| `in=` | store the edits on this node instead of the pixel's owner |
+
+Example:
+
+```
+set (14,6)=s3 (15,6)=s3 (22,9)=.
+```
+
+### `grid`
+
+Write a block of pixels. Cells are SPACE-SEPARATED palette keys (. = transparent, _ = keep existing). Rows may carry `y:` labels and a column ruler exactly as inspect_region prints them, so you can copy, edit and paste back. Every row must have the same number of cells.
+
+```
+grid [at=(x,y)] [in=NODE]
+  ROW
+  ...
+end
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) canvas position of the first cell (optional when rows have y: labels and a ruler line is present) |
+| `in=` | store the edits on this node |
+
+Example:
+
+```
+grid at=(12,6)
+  o  s2 s2 o
+  s2 s3 s3 s2
+end
+```
+
+### `draw`
+
+Paint a pixel-perfect stroke as edits (not a node). Use shapes for structure and draw for details like strands, cracks or highlights.
+
+```
+draw line|curve points=[(x,y),...] color=C [in=NODE]
+```
+
+| key | meaning |
+|---|---|
+| `points=` | [(x,y), ...] |
+| `color=` | palette color |
+| `in=` | store edits on this node |
+| `tension=` | curve tension 0..1 |
+
+Example:
+
+```
+draw curve points=[(10,4),(12,2),(15,3)] color=hair.1
+```
+
+### `fill`
+
+Flood-fill the 4-connected region of identical color containing (x,y), as edits.
+
+```
+fill at=(x,y) color=C [in=NODE]
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) seed pixel |
+| `color=` | palette color |
+| `in=` | store edits on this node |
+
+Example:
+
+```
+fill at=(16,20) color=cloth.1
+```
+
+### `clear`
+
+Remove manual pixel edits from a node (all, or within a canvas region), revealing the procedural result again.
+
+```
+clear NAME [region=(x0,y0,x1,y1)]
+```
+
+| key | meaning |
+|---|---|
+| `region=` | (x0,y0)-(x1,y1) inclusive canvas rectangle, written as [(x0,y0),(x1,y1)] |
+
+Example:
+
+```
+clear hero.head
+```
+
+## Effects
+
+### `outline`
+
+Attach a live outline effect. outer: 1px ring outside the form; inner: recolor the form's edge; selective: outer ring that uses a darker shade of the adjacent color on the lit side (sel-out). corners=true includes diagonal corner pixels (blockier).
+
+```
+outline NAME color=C [mode=outer|inner|selective] [corners=false] [light=top_left] | outline NAME off
+```
+
+| key | meaning |
+|---|---|
+| `color=` | outline color |
+| `mode=` | outer\|inner\|selective |
+| `corners=` | true to include diagonal corners |
+| `light=` | light direction for selective mode |
+
+Example:
+
+```
+outline hero color=outline mode=selective light=top_left
+```
+
+### `shade`
+
+Attach a live first-pass shading effect: the form is inflated into a dome from its silhouette and lit from a direction, shifting each ramp color up/down its ramp (directional, not pillow shading). Only ramp colors are shaded. Refine by hand afterwards; manual edits are never overwritten.
+
+```
+shade NAME [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] | shade NAME off
+```
+
+| key | meaning |
+|---|---|
+| `light=` | top_left\|top\|top_right\|left\|right\|bottom_*\|front or angle in degrees |
+| `style=` | cel (crisper bands) or soft |
+| `scope=` | on a group: parts (default; each child is its own form) or whole (the group is one form) |
+| `strength=` | 0.1..3 (how strongly edges turn away) |
+| `highlight=` | false to skip the highlight band |
+
+Example:
+
+```
+shade hero light=top_left style=cel
+```
+
+## Lint rules
+
+| rule | detects |
+|---|---|
+| `layout` | a node failed to resolve (bad reference, cycle, missing size) or resolved with a warning |
+| `orphan_pixel` | a pixel whose color matches none of its 8 neighbors (noise); isolated dots on transparency are info only |
+| `doubles` | an L-shaped corner in a 1px line (the corner pixel is redundant and makes the line look thick) |
+| `jaggies` | uneven step lengths in a line or curve (e.g. 3-1-3), which read as bumps; steps should be constant or change gradually |
+| `pillow_shading` | shading that follows the outline inward instead of a light direction |
+| `color_count` | more colors in use than the spec allows |
+| `near_duplicate_colors` | two colors in use that are nearly indistinguishable; merge them |
+| `ramp_contrast` | adjacent steps of a ramp too close in lightness to read as separate tones |
+| `off_canvas` | a node extends beyond the canvas |
+| `hidden_part` | a node is drawn but fully covered by others |
+| `sliver` | a node is mostly covered and only a 1px-thin strip of it shows (reads as noise; hide it, move it, or reorder) |

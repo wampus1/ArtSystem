@@ -1,0 +1,103 @@
+// describe: the scene as text. Tree with kinds, boxes, colors, relations, visibility and edit
+// counts, plus composition statistics computed from the composited canvas.
+
+import { ArtDocument, ArtNode, ROOT, Placement } from "../core/document.js";
+import { render, Rendered } from "../core/render.js";
+
+export interface DescribeOptions { depth?: number; node?: string }
+
+function placementText(p: Placement | null, n: ArtNode): string {
+  if (n.kind === "mirror") return `mirror of ${n.props.source} across ${n.props.across ?? "canvas center"}${n.props.axis === "horizontal" ? " (top↔bottom)" : ""}`;
+  if (!p) return n.kind === "group" ? "" : (n.props.points || n.props.from) ? "absolute points" : "unplaced";
+  switch (p.mode) {
+    case "at": return `at ${p.at}`;
+    case "anchor": return `${p.pin} at ${p.target}`;
+    case "rel": return `${p.dir.replace("_", " ")} ${p.ref}${p.gap === "0" ? " (touching)" : ` gap ${p.gap}`}${p.align !== "center" ? ` align ${p.align}` : ""}`;
+    case "inside": return `inside ${p.ref}${p.fx === 0.5 && p.fy === 0.5 ? " centered" : ` at (${p.fx},${p.fy})`}`;
+  }
+}
+
+export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
+  const r = render(doc);
+  const { w, h } = doc.canvas;
+  const lines: string[] = [];
+  const visible = new Map<number, number>();
+  for (const o of r.owner) if (o) visible.set(o, (visible.get(o) ?? 0) + 1);
+  const used = new Set<number>();
+  for (const v of r.canvas.data) if (v) used.add(v);
+  const nodeCount = doc.nodes.size - 1;
+  lines.push(`canvas ${w}x${h} ${doc.canvas.mode} · palette ${doc.palette.size} colors (${used.size} in use) · ${nodeCount} nodes`);
+  if (doc.spec.subject) lines.push(`spec: ${doc.spec.subject}${doc.spec.light ? ` · light ${doc.spec.light}` : ""}${doc.spec.palette_max ? ` · max ${doc.spec.palette_max} colors` : ""}`);
+
+  const maxDepth = opt.depth ?? 99;
+  const start = opt.node ? doc.find(opt.node) : ROOT;
+  const label = (id: number): string => {
+    const n = doc.get(id);
+    const b = r.layout.boxes.get(id);
+    const parts: string[] = [];
+    parts.push(`${n.name} ${n.kind}`);
+    if (b) parts.push(n.kind === "group" ? `box (${b.x},${b.y}) ${b.w}x${b.h}` : `${b.w}x${b.h} at (${b.x},${b.y})`);
+    else parts.push("UNRESOLVED");
+    const colors = ["fill", "stroke", "color"].filter((k) => n.props[k]).map((k) => `${k}=${n.props[k]}`);
+    if (colors.length) parts.push(colors.join(" "));
+    const pt = placementText(n.place, n);
+    if (pt) parts.push(pt);
+    if (n.props.offset) parts.push(`offset ${n.props.offset}`);
+    const fx = n.effects.map((e) => (e.type === "outline" ? `outline ${e.mode} ${e.color}` : `shade ${e.light} ${e.style}`));
+    if (fx.length) parts.push(`[${fx.join("; ")}]`);
+    if (n.overlay.size) parts.push(`${n.overlay.size} manual px`);
+    if (n.hidden) parts.push("HIDDEN");
+    else if (n.kind !== "group") {
+      const l = r.nodes.get(id);
+      let drawn = 0;
+      if (l) for (const v of l.raster.data) if (v) drawn++;
+      const vis = visible.get(id) ?? 0;
+      if (drawn && vis < drawn) parts.push(vis === 0 ? "NOT VISIBLE (covered)" : `${Math.round((100 * vis) / drawn)}% visible`);
+    }
+    const err = r.errors.find((e) => e.node === id);
+    if (err) parts.push(`ERROR: ${err.msg}`);
+    for (const wn of r.warnings.filter((x) => x.node === id)) parts.push(`note: ${wn.msg}`);
+    if (n.note) parts.push(`"${n.note}"`);
+    return parts.join(" · ");
+  };
+  const emit = (id: number, prefix: string, connector: string, depth: number) => {
+    lines.push(prefix + connector + label(id));
+    const kids = doc.get(id).children;
+    if (!kids.length) return;
+    const childPrefix = prefix + (connector === "" ? "" : connector === "└─ " ? "   " : "│  ");
+    if (depth >= maxDepth) { lines.push(`${childPrefix}└─ … ${kids.length} children (raise depth to see)`); return; }
+    kids.forEach((c, i) => emit(c, childPrefix, i === kids.length - 1 ? "└─ " : "├─ ", depth + 1));
+  };
+  if (start === ROOT) doc.root().children.forEach((c) => emit(c, "", "", 0));
+  else emit(start, "", "", 0);
+  lines.push(composition(doc, r));
+  return lines.join("\n");
+}
+
+export function composition(doc: ArtDocument, r: Rendered): string {
+  const { w, h } = doc.canvas, d = r.canvas.data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0, sx = 0, sy = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!d[y * w + x]) continue;
+    n++; sx += x; sy += y;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (!n) return "composition: canvas is empty";
+  const cx = sx / n + 0.5, cy = sy / n + 0.5;
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  // silhouette left-right symmetry around the content's own center
+  let match = 0, tot = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const mx = x0 + x1 - x;
+    const a = d[y * w + x] !== 0, b = d[y * w + mx] !== 0;
+    if (a || b) { tot++; if (a === b) match++; }
+  }
+  const sym = tot ? match / tot : 1;
+  const balanceX = cx - w / 2, balanceY = cy - h / 2;
+  const desc = (v: number, size: number, neg: string, pos: string) => (Math.abs(v) < size * 0.06 ? "centered" : `${v < 0 ? neg : pos} by ${Math.abs(v).toFixed(1)}px`);
+  return [
+    `composition: content (${x0},${y0})-(${x1},${y1}) ${bw}x${bh} · ${n} px = ${Math.round((100 * n) / (w * h))}% of canvas, ${Math.round((100 * n) / (bw * bh))}% of its box`,
+    `  mass center (${cx.toFixed(1)},${cy.toFixed(1)}): horizontally ${desc(balanceX, w, "left", "right")}, vertically ${desc(balanceY, h, "high", "low")}`,
+    `  margins L${x0} R${w - 1 - x1} T${y0} B${h - 1 - y1} · silhouette L/R symmetry ${(sym * 100).toFixed(0)}%`,
+  ].join("\n");
+}

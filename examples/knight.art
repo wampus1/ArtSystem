@@ -1,0 +1,28 @@
+# A 32x32 knight sprite, built the way ArtSystem intends: spec → palette → named shapes
+# with relations → effects → targeted pixel refinement.
+
+canvas pixel 32x32
+spec subject="knight, idle, facing right" size=32x32 palette_max=16 light=top_left parts=[helmet,visor,plume,torso,legs,sword,shield]
+
+palette ramp steel base=#8a9bb0 steps=4 hue_shift=12
+palette ramp cloth base=#b0413e steps=3 hue_shift=14
+palette ramp gold base=#d8a23a steps=3 hue_shift=10
+palette ramp leather base=#7a5232 steps=3 hue_shift=10
+palette color outline #1a1423
+
+group knight
+  shape legs   rect    size=8x6  anchor=canvas.bottom_center+(0,-2) fill=leather
+  shape torso  rect    size=10x8 above=legs touching fill=steel
+  shape belt   rect    size=10x1 inside=torso at=(0.5,1) fill=leather.0
+  shape helmet ellipse size=10x10 above=torso gap=-1 fill=steel
+  shape visor  rect    size=6x1 inside=helmet at=(0.75,0.55) fill=outline
+  shape plume  curve   points=[(15,6),(13,3),(16,1),(19,2)] color=cloth
+  shape shield ellipse size=7x9 left_of=torso gap=-2 align=center fill=cloth
+  shape crest  rect    size=1x5 inside=shield fill=gold
+  shape sword  line    points=[(23,24),(23,11)] color=steel.3
+  shape guard  rect    size=5x1 anchor=sword.bottom_center+(0,-3) pin=center fill=gold
+end
+
+order plume back
+shade knight light=top_left
+outline knight color=outline mode=selective

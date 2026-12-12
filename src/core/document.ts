@@ -1,0 +1,241 @@
+// The document: the single source of truth. Exports (PNG/SVG/...) are derived and never edited.
+//
+// Key ideas:
+//  * Nodes are addressed by NAME (dotted path or unique leaf name), never by coordinates.
+//  * Geometry is stored as unresolved expressions + a placement relation; the layout pass
+//    resolves them every render, so moving a parent/reference moves everything that depends on it.
+//  * Manual pixel edits are stored per node in node-local coordinates ("overlay") and applied
+//    LAST, after the shape raster and all effects. Edits travel with their node and are never
+//    silently overwritten by procedural effects.
+
+import { Palette } from "./palette.js";
+import { ArtError, suggest } from "./errors.js";
+
+export type NodeKind = "group" | "rect" | "ellipse" | "line" | "polygon" | "curve" | "pixels" | "mirror";
+export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "line", "polygon", "curve", "pixels"];
+
+export type PointName =
+  | "top_left" | "top_center" | "top_right"
+  | "center_left" | "center" | "center_right"
+  | "bottom_left" | "bottom_center" | "bottom_right";
+export const POINT_NAMES: PointName[] = ["top_left", "top_center", "top_right", "center_left", "center", "center_right", "bottom_left", "bottom_center", "bottom_right"];
+export const NUMBER_PROPS = ["x", "y", "w", "h", "left", "right", "top", "bottom", "center_x", "center_y"];
+export const RESERVED_NAMES = new Set<string>(["canvas", "paint_root", ...POINT_NAMES, ...NUMBER_PROPS, "base", "darkest", "lightest"]);
+
+export type Placement =
+  | { mode: "at"; at: string } // point expr: top-left
+  | { mode: "anchor"; target: string; pin: PointName } // own `pin` point goes to target point
+  | { mode: "rel"; dir: "above" | "below" | "left_of" | "right_of"; ref: string; gap: string; align: "start" | "center" | "end"; offset: string }
+  | { mode: "inside"; ref: string; fx: number; fy: number };
+
+export interface OutlineEffect { type: "outline"; color: string; mode: "outer" | "inner" | "selective"; corners: boolean; light: string }
+export interface ShadeEffect { type: "shade"; light: string; style: "cel" | "soft"; strength: number; highlight: boolean; scope?: "parts" | "whole" }
+export type Effect = OutlineEffect | ShadeEffect;
+
+export interface ArtNode {
+  id: number;
+  name: string;
+  kind: NodeKind;
+  parent: number; // -1 for root
+  children: number[];
+  props: Record<string, string>; // raw expressions / color tokens, e.g. w:"10", fill:"skin.2", points:"[(0,0),(4,2)]"
+  place: Placement | null;
+  effects: Effect[];
+  overlay: Map<number, number>; // packOverlay(lx,ly) -> palette index (0 = erase)
+  hidden: boolean;
+  note?: string;
+}
+
+export interface CanvasInfo { mode: "pixel" | "vector"; w: number; h: number; bg: string }
+
+export interface Spec {
+  subject?: string;
+  size?: string;
+  palette_max?: number;
+  light?: string;
+  style?: string;
+  parts?: string[];
+  must_read_at?: string;
+  [k: string]: unknown;
+}
+
+const OFF = 32768;
+export const packOverlay = (x: number, y: number) => (y + OFF) * 65536 + (x + OFF);
+export const unpackOverlay = (k: number): [number, number] => [(k % 65536) - OFF, Math.floor(k / 65536) - OFF];
+
+export const ROOT = 0;
+const NAME_RE = /^[a-z_][a-z0-9_]*$/;
+
+export class ArtDocument {
+  canvas: CanvasInfo = { mode: "pixel", w: 32, h: 32, bg: "transparent" };
+  palette = new Palette();
+  nodes = new Map<number, ArtNode>();
+  spec: Spec = {};
+  nextId = 1;
+  /** Bumped on every mutation; renders and lints are cached against it. */
+  version = 0;
+  private pathCache: { version: number; byPath: Map<string, number>; byLeaf: Map<string, number[]> } | null = null;
+
+  constructor() {
+    this.nodes.set(ROOT, { id: ROOT, name: "", kind: "group", parent: -1, children: [], props: {}, place: null, effects: [], overlay: new Map(), hidden: false });
+  }
+
+  touch() { this.version++; }
+
+  root(): ArtNode { return this.nodes.get(ROOT)!; }
+
+  get(id: number): ArtNode {
+    const n = this.nodes.get(id);
+    if (!n) throw new ArtError(`internal: no node id ${id}`);
+    return n;
+  }
+
+  path(id: number): string {
+    const parts: string[] = [];
+    let n = this.nodes.get(id);
+    while (n && n.id !== ROOT) { parts.unshift(n.name); n = this.nodes.get(n.parent); }
+    return parts.join(".");
+  }
+
+  private index() {
+    if (this.pathCache && this.pathCache.version === this.version) return this.pathCache;
+    const byPath = new Map<string, number>(), byLeaf = new Map<string, number[]>();
+    for (const n of this.nodes.values()) {
+      if (n.id === ROOT) continue;
+      byPath.set(this.path(n.id), n.id);
+      const l = byLeaf.get(n.name) ?? []; l.push(n.id); byLeaf.set(n.name, l);
+    }
+    this.pathCache = { version: this.version, byPath, byLeaf };
+    return this.pathCache;
+  }
+
+  /** Find a node by full path, unique leaf name, or unique path suffix. Returns null if absent. */
+  tryFind(ref: string): number | null {
+    const ix = this.index();
+    const exact = ix.byPath.get(ref);
+    if (exact !== undefined) return exact;
+    if (!ref.includes(".")) {
+      const l = ix.byLeaf.get(ref);
+      if (!l) return null;
+      if (l.length > 1) throw new ArtError(`"${ref}" is ambiguous`, { suggestions: l.map((i) => this.path(i)), hint: "use the full dotted path" });
+      return l[0];
+    }
+    const hits = [...ix.byPath.entries()].filter(([p]) => p.endsWith("." + ref)).map(([, id]) => id);
+    if (hits.length > 1) throw new ArtError(`"${ref}" is ambiguous`, { suggestions: hits.map((i) => this.path(i)) });
+    return hits.length ? hits[0] : null;
+  }
+
+  find(ref: string): number {
+    const id = this.tryFind(ref);
+    if (id === null) throw new ArtError(`no node named "${ref}"`, { suggestions: suggest(ref, this.allNames()) });
+    return id;
+  }
+
+  allNames(): string[] {
+    const ix = this.index();
+    return [...ix.byPath.keys(), ...ix.byLeaf.keys()];
+  }
+
+  /**
+   * Split "hero.head.top" into a node and a trailing property, preferring the longest node path.
+   * Returns prop = "" when the whole string is a node.
+   */
+  splitRef(ref: string): { id: number | "canvas"; prop: string } {
+    const segs = ref.split(".");
+    if (segs[0] === "canvas") return { id: "canvas", prop: segs.slice(1).join(".") };
+    for (let k = segs.length; k >= 1; k--) {
+      const id = this.tryFind(segs.slice(0, k).join("."));
+      if (id !== null) {
+        const rest = segs.slice(k);
+        if (rest.length > 1) throw new ArtError(`"${ref}": "${rest.join(".")}" is not a property of ${this.path(id)}`);
+        return { id, prop: rest[0] ?? "" };
+      }
+    }
+    throw new ArtError(`no node named "${segs[0]}" (in "${ref}")`, { suggestions: suggest(segs[0], [...this.allNames(), "canvas"]) });
+  }
+
+  addNode(parent: number, name: string, kind: NodeKind, props: Record<string, string> = {}, place: Placement | null = null): ArtNode {
+    if (!NAME_RE.test(name)) throw new ArtError(`invalid node name "${name}"`, { hint: "use lowercase letters, digits and _, starting with a letter" });
+    if (RESERVED_NAMES.has(name)) throw new ArtError(`"${name}" is reserved (it is a property/point name)`, { hint: `try "${name}_part"` });
+    const p = this.get(parent);
+    if (p.kind !== "group") throw new ArtError(`can't add "${name}" inside ${this.path(parent)}: only groups have children`);
+    if (p.children.some((c) => this.get(c).name === name)) throw new ArtError(`${p.id === ROOT ? "canvas" : this.path(parent)} already has a child named "${name}"`, { hint: `use "edit ${name} ..." to change it, or pick another name` });
+    const n: ArtNode = { id: this.nextId++, name, kind, parent, children: [], props, place, effects: [], overlay: new Map(), hidden: false };
+    this.nodes.set(n.id, n);
+    p.children.push(n.id);
+    this.touch();
+    return n;
+  }
+
+  removeNode(id: number) {
+    const n = this.get(id);
+    for (const c of [...n.children]) this.removeNode(c);
+    const p = this.nodes.get(n.parent);
+    if (p) p.children = p.children.filter((c) => c !== id);
+    this.nodes.delete(id);
+    this.touch();
+  }
+
+  /** Nodes that reference `id` by name (in props, placement, mirror source). */
+  dependents(id: number): number[] {
+    const out: number[] = [];
+    const path = this.path(id), leaf = this.get(id).name;
+    const mentions = (s: string) => new RegExp(`(^|[^A-Za-z0-9_.])(${escapeRe(path)}|${escapeRe(leaf)})(\\.|$|[^A-Za-z0-9_])`).test(s);
+    for (const n of this.nodes.values()) {
+      if (n.id === id) continue;
+      const strs = [...Object.values(n.props), ...(n.place ? Object.values(n.place).map(String) : [])];
+      if (strs.some(mentions)) out.push(n.id);
+    }
+    return out;
+  }
+
+  /** Root-level pixel layer for edits that don't belong to any node. Created on demand, kept on top. */
+  paintLayer(): ArtNode {
+    const id = this.tryFind("paint");
+    if (id !== null) return this.get(id);
+    const n = this.addNode(ROOT, "paint", "pixels", { w: "canvas.w", h: "canvas.h" }, { mode: "at", at: "(0,0)" });
+    n.note = "auto-created layer for pixels not attached to any node";
+    return n;
+  }
+
+  // ---------- serialization ----------
+
+  toJSON() {
+    const nodes = [...this.nodes.values()].map((n) => ({
+      id: n.id, name: n.name, kind: n.kind, parent: n.parent, children: n.children, props: n.props, place: n.place, effects: n.effects,
+      overlay: [...n.overlay.entries()].flatMap(([k, v]) => { const [x, y] = unpackOverlay(k); return [x, y, v]; }),
+      hidden: n.hidden || undefined, note: n.note,
+    }));
+    return { format: "artsystem", version: 1, canvas: this.canvas, palette: this.palette.toJSON(), spec: this.spec, nextId: this.nextId, nodes };
+  }
+
+  static fromJSON(j: any): ArtDocument {
+    if (j?.format !== "artsystem") throw new ArtError("not an ArtSystem project file");
+    const d = new ArtDocument();
+    d.canvas = j.canvas;
+    d.palette = Palette.fromJSON(j.palette);
+    d.spec = j.spec ?? {};
+    d.nextId = j.nextId;
+    d.nodes.clear();
+    for (const n of j.nodes) {
+      const ov = new Map<number, number>();
+      for (let i = 0; i < n.overlay.length; i += 3) ov.set(packOverlay(n.overlay[i], n.overlay[i + 1]), n.overlay[i + 2]);
+      d.nodes.set(n.id, { id: n.id, name: n.name, kind: n.kind, parent: n.parent, children: n.children, props: n.props, place: n.place, effects: n.effects ?? [], overlay: ov, hidden: !!n.hidden, note: n.note });
+    }
+    return d;
+  }
+
+  /** Deep copy (used for history snapshots and dry runs). structuredClone handles Maps/typed arrays. */
+  clone(): ArtDocument {
+    const d = new ArtDocument();
+    d.canvas = { ...this.canvas };
+    d.palette = this.palette.clone();
+    d.spec = structuredClone(this.spec);
+    d.nextId = this.nextId;
+    d.version = this.version;
+    d.nodes = new Map([...this.nodes].map(([k, n]) => [k, { ...n, children: [...n.children], props: { ...n.props }, place: n.place ? { ...n.place } : null, effects: n.effects.map((e) => ({ ...e })), overlay: new Map(n.overlay) }]));
+    return d;
+  }
+}
+
+function escapeRe(s: string) { return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }

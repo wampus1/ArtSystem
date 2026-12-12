@@ -1,0 +1,104 @@
+// critique: checks the document against its spec plus all lint rules, and returns a RANKED
+// to-do list. It deliberately judges objective things (missing parts, color budget, light
+// consistency, readability proxies), not taste.
+
+import { ArtDocument } from "../core/document.js";
+import { render } from "../core/render.js";
+import { lint, Finding } from "./lint.js";
+import { composition } from "./describe.js";
+
+export function critique(doc: ArtDocument, waived?: Set<string>): string {
+  const r = render(doc);
+  const spec = doc.spec;
+  const todo: { pri: number; text: string }[] = [];
+  const ok: string[] = [];
+  if (!spec.subject) todo.push({ pri: 2, text: 'no spec yet: record the brief first (spec subject="..." palette_max=N light=top_left parts=[...])' });
+  if (spec.size) {
+    const m = /^(\d+)x(\d+)$/.exec(String(spec.size));
+    if (m && (+m[1] !== doc.canvas.w || +m[2] !== doc.canvas.h)) todo.push({ pri: 1, text: `canvas is ${doc.canvas.w}x${doc.canvas.h} but spec size is ${spec.size}` });
+    else ok.push(`size ${spec.size}`);
+  }
+  if (spec.parts?.length) {
+    const missing = spec.parts.filter((p) => doc.tryFind(p) === null);
+    const visible = new Set<number>();
+    for (const o of r.owner) if (o) visible.add(o);
+    const invisible = spec.parts.filter((p) => {
+      const id = doc.tryFind(p);
+      if (id === null) return false;
+      const ids = [id, ...descendants(doc, id)];
+      return !ids.some((i) => visible.has(i));
+    });
+    if (missing.length) todo.push({ pri: 1, text: `spec parts missing as nodes: ${missing.join(", ")}` });
+    if (invisible.length) todo.push({ pri: 1, text: `spec parts present but not visible: ${invisible.join(", ")}` });
+    if (!missing.length && !invisible.length) ok.push(`all ${spec.parts.length} parts present and visible`);
+  }
+  if (spec.light) {
+    const wrong: string[] = [];
+    for (const n of doc.nodes.values()) for (const e of n.effects) if ((e.type === "shade" || (e.type === "outline" && e.mode === "selective")) && e.light !== spec.light) wrong.push(`${doc.path(n.id)} (${e.type} light=${e.light})`);
+    if (wrong.length) todo.push({ pri: 1, text: `light direction disagrees with spec (${spec.light}): ${wrong.join(", ")}` });
+    else ok.push(`light ${spec.light} consistent across effects`);
+  }
+  // readability proxy: how much of the canvas is used, and is the silhouette too thin/fragmented
+  const { w, h } = doc.canvas;
+  let n = 0;
+  for (const v of r.canvas.data) if (v) n++;
+  const cov = n / (w * h);
+  if (n && cov < 0.12) todo.push({ pri: 3, text: `subject covers only ${(cov * 100).toFixed(0)}% of the canvas; at ${spec.must_read_at ?? "1x"} it may read as tiny — scale up or crop the canvas` });
+  const d = r.canvas.data;
+  const edges: string[] = [];
+  const rowHas = (y: number) => { for (let x = 0; x < w; x++) if (d[y * w + x]) return true; return false; };
+  const colHas = (x: number) => { for (let y = 0; y < h; y++) if (d[y * w + x]) return true; return false; };
+  if (n) { if (rowHas(0)) edges.push("top"); if (rowHas(h - 1)) edges.push("bottom"); if (colHas(0)) edges.push("left"); if (colHas(w - 1)) edges.push("right"); }
+  if (edges.length && !spec.tileable) todo.push({ pri: 3, text: `content touches the canvas ${edges.join("/")} edge — it will look cropped; leave ≥1px margin (or set spec tileable=true for tiles)` });
+  const comps = components(r.canvas.data, w, h);
+  if (comps > 3) todo.push({ pri: 3, text: `${comps} separate pixel islands — a fragmented silhouette reads poorly at small sizes (check view silhouette)` });
+
+  const findings = lint(doc, { waived });
+  const by = new Map<string, Finding[]>();
+  for (const f of findings) { const l = by.get(f.rule) ?? []; l.push(f); by.set(f.rule, l); }
+  for (const [rule, fs] of by) {
+    const sev = fs[0].severity;
+    if (sev === "info") continue;
+    const pri = sev === "error" ? 0 : rule === "pillow_shading" || rule === "color_count" ? 1 : 2;
+    const fixable = fs.filter((f) => f.fix).length;
+    const where = fs.slice(0, 4).map((f) => (f.x !== undefined ? `(${f.x},${f.y})` : f.node ?? "")).join(" ");
+    todo.push({ pri, text: `${fs.length}× ${rule}: ${fs[0].msg}${fs.length > 1 ? " …" : ""} [${where}${fs.length > 4 ? " …" : ""}]${fixable ? ` — ${fixable} auto-fixable (apply_fixes)` : ""}` });
+  }
+  todo.sort((a, b) => a.pri - b.pri);
+  const label = ["BLOCKER", "HIGH", "MEDIUM", "LOW"];
+  const lines = [`critique of "${spec.subject ?? "untitled"}" — ${todo.length ? `${todo.length} to-do` : "no issues found"}`];
+  todo.forEach((t, i) => lines.push(`${i + 1}. [${label[t.pri]}] ${t.text}`));
+  if (ok.length) lines.push(`ok: ${ok.join(" · ")}`);
+  lines.push(composition(doc, r));
+  lines.push("not checked automatically: appeal, character, whether the pose/expression reads. Use view actual + view silhouette and judge those yourself.");
+  return lines.join("\n");
+}
+
+function descendants(doc: ArtDocument, id: number): number[] {
+  const out: number[] = [];
+  const walk = (i: number) => { for (const c of doc.get(i).children) { out.push(c); walk(c); } };
+  walk(id);
+  return out;
+}
+
+function components(d: Uint8Array, w: number, h: number): number {
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  let n = 0;
+  for (let i = 0; i < d.length; i++) {
+    if (!d[i] || seen[i]) continue;
+    n++;
+    stack.push(i); seen[i] = 1;
+    while (stack.length) {
+      const j = stack.pop()!;
+      const x = j % w, y = (j - x) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const k = yy * w + xx;
+        if (d[k] && !seen[k]) { seen[k] = 1; stack.push(k); }
+      }
+    }
+  }
+  return n;
+}
