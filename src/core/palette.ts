@@ -176,6 +176,18 @@ export class Palette {
     return r.indices[s];
   }
 
+  /** Per-index tables for hot loops: rampId[i] = 1-based ramp number (0 = not in a ramp),
+   *  stepNorm[i] = step / (steps-1) in 0..1. Cheap (256 entries); build once per pass. */
+  tables(): { rampId: Uint8Array; stepNorm: Float32Array } {
+    const rampId = new Uint8Array(256), stepNorm = new Float32Array(256);
+    let k = 0;
+    for (const r of this.ramps.values()) {
+      k++;
+      r.indices.forEach((i, s) => { rampId[i] = k; stepNorm[i] = s / Math.max(1, r.indices.length - 1); });
+    }
+    return { rampId, stepNorm };
+  }
+
   rampOf(index: number): RampInfo | null {
     const e = this.entries[index];
     return e && e.step >= 0 ? this.ramps.get(e.group) ?? null : null;

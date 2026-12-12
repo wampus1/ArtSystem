@@ -2,9 +2,9 @@
 // counts, plus composition statistics computed from the composited canvas.
 
 import { ArtDocument, ArtNode, ROOT, Placement } from "../core/document.js";
-import { render, Rendered } from "../core/render.js";
+import { render, Rendered, opaqueCount, visibleCounts } from "../core/render.js";
 
-export interface DescribeOptions { depth?: number; node?: string }
+export interface DescribeOptions { depth?: number; node?: string; /** max children listed per group (default 40; 200 with node=) */ maxChildren?: number }
 
 function placementText(p: Placement | null, n: ArtNode): string {
   if (n.kind === "mirror") return `mirror of ${n.props.source} across ${n.props.across ?? "canvas center"}${n.props.axis === "horizontal" ? " (top↔bottom)" : ""}`;
@@ -21,10 +21,11 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
   const r = render(doc);
   const { w, h } = doc.canvas;
   const lines: string[] = [];
-  const visible = new Map<number, number>();
-  for (const o of r.owner) if (o) visible.set(o, (visible.get(o) ?? 0) + 1);
-  const used = new Set<number>();
-  for (const v of r.canvas.data) if (v) used.add(v);
+  const vc = visibleCounts(r);
+  const visible = { get: (id: number) => vc[id] };
+  const hist = new Uint8Array(256), cd = r.canvas.data;
+  for (let i = 0; i < cd.length; i++) hist[cd[i]] = 1;
+  const used = { size: hist.reduce((a, v, i) => a + (i && v ? 1 : 0), 0) };
   const nodeCount = doc.nodes.size - 1;
   lines.push(`canvas ${w}x${h} ${doc.canvas.mode} · palette ${doc.palette.size} colors (${used.size} in use) · ${nodeCount} nodes`);
   if (doc.spec.subject) lines.push(`spec: ${doc.spec.subject}${doc.spec.light ? ` · light ${doc.spec.light}` : ""}${doc.spec.palette_max ? ` · max ${doc.spec.palette_max} colors` : ""}`);
@@ -49,8 +50,7 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
     if (n.hidden) parts.push("HIDDEN");
     else if (n.kind !== "group") {
       const l = r.nodes.get(id);
-      let drawn = 0;
-      if (l) for (const v of l.raster.data) if (v) drawn++;
+      const drawn = l ? opaqueCount(l) : 0;
       const vis = visible.get(id) ?? 0;
       if (drawn && vis < drawn) parts.push(vis === 0 ? "NOT VISIBLE (covered)" : `${Math.round((100 * vis) / drawn)}% visible`);
     }
@@ -66,7 +66,10 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
     if (!kids.length) return;
     const childPrefix = prefix + (connector === "" ? "" : connector === "└─ " ? "   " : "│  ");
     if (depth >= maxDepth) { lines.push(`${childPrefix}└─ … ${kids.length} children (raise depth to see)`); return; }
-    kids.forEach((c, i) => emit(c, childPrefix, i === kids.length - 1 ? "└─ " : "├─ ", depth + 1));
+    const max = opt.maxChildren ?? (opt.node ? 200 : 40);
+    const shown = kids.length > max ? kids.slice(0, max) : kids;
+    shown.forEach((c, i) => emit(c, childPrefix, i === kids.length - 1 ? "└─ " : "├─ ", depth + 1));
+    if (shown.length < kids.length) lines.push(`${childPrefix}└─ … ${kids.length - shown.length} more children (describe node=${doc.path(id) || "NAME"} to list them)`);
   };
   if (start === ROOT) doc.root().children.forEach((c) => emit(c, "", "", 0));
   else emit(start, "", "", 0);

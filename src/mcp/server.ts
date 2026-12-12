@@ -48,7 +48,7 @@ export function createServer(): McpServer {
 
   server.registerTool("project_new", {
     description: "Start a fresh, empty project (discards the current one unless saved). Optionally set the canvas size.",
-    inputSchema: { width: z.number().int().min(1).max(1024).optional(), height: z.number().int().min(1).max(1024).optional() },
+    inputSchema: { width: z.number().int().min(1).max(4096).optional(), height: z.number().int().min(1).max(4096).optional() },
   }, guard(({ width, height }) => {
     session.s = new Session();
     if (width && height) session.s.apply(`canvas pixel ${width}x${height}`, { label: "new canvas" });

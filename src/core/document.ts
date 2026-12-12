@@ -10,6 +10,8 @@
 
 import { Palette } from "./palette.js";
 import { ArtError, suggest } from "./errors.js";
+import { Overlay } from "./overlay.js";
+export { Overlay } from "./overlay.js";
 
 export type NodeKind = "group" | "rect" | "ellipse" | "line" | "polygon" | "curve" | "pixels" | "mirror";
 export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "line", "polygon", "curve", "pixels"];
@@ -41,7 +43,7 @@ export interface ArtNode {
   props: Record<string, string>; // raw expressions / color tokens, e.g. w:"10", fill:"skin.2", points:"[(0,0),(4,2)]"
   place: Placement | null;
   effects: Effect[];
-  overlay: Map<number, number>; // packOverlay(lx,ly) -> palette index (0 = erase)
+  overlay: Overlay; // node-local (lx,ly) -> palette index (0 = erase); tiled, copy-on-write
   hidden: boolean;
   note?: string;
 }
@@ -59,9 +61,6 @@ export interface Spec {
   [k: string]: unknown;
 }
 
-const OFF = 32768;
-export const packOverlay = (x: number, y: number) => (y + OFF) * 65536 + (x + OFF);
-export const unpackOverlay = (k: number): [number, number] => [(k % 65536) - OFF, Math.floor(k / 65536) - OFF];
 
 export const ROOT = 0;
 const NAME_RE = /^[a-z_][a-z0-9_]*$/;
@@ -77,7 +76,7 @@ export class ArtDocument {
   private pathCache: { version: number; byPath: Map<string, number>; byLeaf: Map<string, number[]> } | null = null;
 
   constructor() {
-    this.nodes.set(ROOT, { id: ROOT, name: "", kind: "group", parent: -1, children: [], props: {}, place: null, effects: [], overlay: new Map(), hidden: false });
+    this.nodes.set(ROOT, { id: ROOT, name: "", kind: "group", parent: -1, children: [], props: {}, place: null, effects: [], overlay: new Overlay(), hidden: false });
   }
 
   touch() { this.version++; }
@@ -160,7 +159,7 @@ export class ArtDocument {
     const p = this.get(parent);
     if (p.kind !== "group") throw new ArtError(`can't add "${name}" inside ${this.path(parent)}: only groups have children`);
     if (p.children.some((c) => this.get(c).name === name)) throw new ArtError(`${p.id === ROOT ? "canvas" : this.path(parent)} already has a child named "${name}"`, { hint: `use "edit ${name} ..." to change it, or pick another name` });
-    const n: ArtNode = { id: this.nextId++, name, kind, parent, children: [], props, place, effects: [], overlay: new Map(), hidden: false };
+    const n: ArtNode = { id: this.nextId++, name, kind, parent, children: [], props, place, effects: [], overlay: new Overlay(), hidden: false };
     this.nodes.set(n.id, n);
     p.children.push(n.id);
     this.touch();
@@ -203,7 +202,7 @@ export class ArtDocument {
   toJSON() {
     const nodes = [...this.nodes.values()].map((n) => ({
       id: n.id, name: n.name, kind: n.kind, parent: n.parent, children: n.children, props: n.props, place: n.place, effects: n.effects,
-      overlay: [...n.overlay.entries()].flatMap(([k, v]) => { const [x, y] = unpackOverlay(k); return [x, y, v]; }),
+      overlay: n.overlay.toJSON(),
       hidden: n.hidden || undefined, note: n.note,
     }));
     return { format: "artsystem", version: 1, canvas: this.canvas, palette: this.palette.toJSON(), spec: this.spec, nextId: this.nextId, nodes };
@@ -218,8 +217,7 @@ export class ArtDocument {
     d.nextId = j.nextId;
     d.nodes.clear();
     for (const n of j.nodes) {
-      const ov = new Map<number, number>();
-      for (let i = 0; i < n.overlay.length; i += 3) ov.set(packOverlay(n.overlay[i], n.overlay[i + 1]), n.overlay[i + 2]);
+      const ov = Overlay.fromJSON(n.overlay);
       d.nodes.set(n.id, { id: n.id, name: n.name, kind: n.kind, parent: n.parent, children: n.children, props: n.props, place: n.place, effects: n.effects ?? [], overlay: ov, hidden: !!n.hidden, note: n.note });
     }
     return d;
@@ -233,7 +231,7 @@ export class ArtDocument {
     d.spec = structuredClone(this.spec);
     d.nextId = this.nextId;
     d.version = this.version;
-    d.nodes = new Map([...this.nodes].map(([k, n]) => [k, { ...n, children: [...n.children], props: { ...n.props }, place: n.place ? { ...n.place } : null, effects: n.effects.map((e) => ({ ...e })), overlay: new Map(n.overlay) }]));
+    d.nodes = new Map([...this.nodes].map(([k, n]) => [k, { ...n, children: [...n.children], props: { ...n.props }, place: n.place ? { ...n.place } : null, effects: n.effects.map((e) => ({ ...e })), overlay: n.overlay.clone() }]));
     return d;
   }
 }

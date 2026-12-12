@@ -26,17 +26,19 @@ function time(label: string, n: number, fn: () => void) {
   console.log(`${label.padEnd(44)} ${ms.toFixed(2).padStart(8)} ms`);
 }
 
-for (const [size, parts] of [[32, 10], [64, 30], [128, 60], [256, 120]] as const) {
+const sizes = (process.env.BENCH_SIZES ?? "32,64,128,256,512,1024,2048").split(",").map(Number);
+for (const size of sizes) {
+  const parts = Math.min(400, Math.round(size / 2 + 10));
   console.log(`\n== ${size}x${size}, ${parts} parts`);
   const s = new Session();
   const src = scene(size, parts);
-  time("apply full scene (fresh session)", 5, () => { new Session().apply(src); });
+  time("apply full scene (fresh session)", size >= 1024 ? 1 : 5, () => { new Session().apply(src); });
   s.apply(src);
-  time("render (uncached, after touch)", 10, () => { s.doc.touch(); render(s.doc); });
+  time("render (uncached, after touch)", size >= 1024 ? 2 : 10, () => { s.doc.touch(); render(s.doc); });
   time("render (cached)", 1000, () => { render(s.doc); });
-  time("lint (all rules)", 10, () => { s.doc.touch(); lint(s.doc); });
-  time("apply: 1 pixel edit (incl. receipt + lint delta)", 10, () => { s.apply("set (1,1)=a.3"); });
-  time("apply: 16x16 grid write", 10, () => { s.apply("grid at=(0,0)\n" + Array.from({ length: 16 }, () => Array(16).fill("a2").join(" ")).join("\n") + "\nend"); });
+  time("lint (all rules)", size >= 1024 ? 2 : 10, () => { s.doc.touch(); lint(s.doc); });
+  time("apply: 1 pixel edit (incl. receipt + lint delta)", size >= 1024 ? 3 : 10, () => { s.apply("set (1,1)=a.3"); });
+  time("apply: 16x16 grid write", size >= 1024 ? 3 : 10, () => { s.apply("grid at=(0,0)\n" + Array.from({ length: 16 }, () => Array(16).fill("a2").join(" ")).join("\n") + "\nend"); });
   time("describe", 10, () => { describe(s.doc); });
   time("inspect 32x32 keyed", 10, () => { inspectRegion(s.doc, regionFor(s.doc, { x0: 0, y0: 0, x1: 31, y1: 31 })); });
   if (size <= 128) time("view zoom (budget 1200)", 5, () => { view(s.doc, { kind: "zoom", region: { x0: 0, y0: 0, x1: Math.min(size, 64) - 1, y1: Math.min(size, 64) - 1 } }); });

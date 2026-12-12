@@ -55,18 +55,19 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
     const t = Math.min(1, dist[i] / R);
     raw[i] = Math.sqrt(1 - (1 - t) * (1 - t)); // circular dome profile
   }
-  // 3x3 blur inside the mask removes the diagonal creases a chamfer distance field leaves
-  const height = new Float32Array(w * h);
+  // 3x3 box blur (zero outside the mask and the raster) removes the diagonal creases a chamfer
+  // distance field leaves. Separable, into a 1px-padded buffer so the gradient needs no bounds checks.
+  const W = w + 2;
+  const hrow = new Float64Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const r = y * w;
+    for (let x = 0; x < w; x++) hrow[r + x] = (x > 0 ? raw[r + x - 1] : 0) + raw[r + x] + (x < w - 1 ? raw[r + x + 1] : 0);
+  }
+  const hp = new Float32Array(W * (h + 2)); // padded height
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
     if (!mask[i]) continue;
-    let s = 0, n = 0;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const xx = x + dx, yy = y + dy;
-      if (xx < 0 || yy < 0 || xx >= w || yy >= h) { n++; continue; }
-      s += raw[yy * w + xx]; n++;
-    }
-    height[i] = s / n;
+    hp[(y + 1) * W + x + 1] = ((y > 0 ? hrow[i - w] : 0) + hrow[i] + (y < h - 1 ? hrow[i + w] : 0)) / 9;
   }
   const [lx, ly] = lightDir(light);
   // 3D light: mostly from the viewer's side so flat interiors read as the base tone
@@ -74,41 +75,56 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
   const Lx = lx / ll, Ly = ly / ll, Lz = lz / ll;
   const flat = Lz;
   const k = R * Math.max(0.1, strength);
-  const H = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : height[y * w + x]);
   const hiT = style === "soft" ? 0.18 : 0.22, loT = style === "soft" ? 0.12 : 0.2, deepT = 0.5;
   const steps = new Int8Array(w * h);
   const active = new Uint8Array(w * h);
+  const inRamp = new Uint8Array(256);
+  for (let c = 1; c < 256; c++) inRamp[c] = pal.rampOf(c) ? 1 : 0;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (!mask[i] || l.lock[i] || !pal.rampOf(data[i])) continue;
+      if (!mask[i] || l.lock[i] || !inRamp[data[i]]) continue;
       active[i] = 1;
-      const gx = (H(x + 1, y) - H(x - 1, y)) / 2, gy = (H(x, y + 1) - H(x, y - 1)) / 2;
+      const pi = (y + 1) * W + x + 1;
+      const gx = (hp[pi + 1] - hp[pi - 1]) / 2, gy = (hp[pi + W] - hp[pi - W]) / 2;
       let nx = -gx * k, ny = -gy * k, nz = 1;
-      const nl = Math.hypot(nx, ny, nz); nx /= nl; ny /= nl; nz /= nl;
+      const nl = Math.sqrt(nx * nx + ny * ny + nz * nz); nx /= nl; ny /= nl; nz /= nl;
       const lam = nx * Lx + ny * Ly + nz * Lz;
       steps[i] = lam > flat + hiT && highlight ? 1 : lam < flat - deepT ? -2 : lam < flat - loT ? -1 : 0;
     }
   }
   // cleanup: a band pixel that shares its step with none of its 8 neighbors is quantization
   // noise (an orphan); give it the most common neighboring step. Two passes converge in practice.
+  // (steps are -2..1, so counts live in a 4-slot array indexed by step+2: no allocation per pixel)
   for (let pass = 0; pass < 2; pass++) {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x;
       if (!active[i]) continue;
-      const cnt = new Map<number, number>();
-      let same = 0, nb = 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        if (!dx && !dy) continue;
-        const xx = x + dx, yy = y + dy;
-        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-        const j = yy * w + xx;
-        if (!active[j]) continue;
-        nb++;
-        if (steps[j] === steps[i]) same++;
-        cnt.set(steps[j], (cnt.get(steps[j]) ?? 0) + 1);
+      const si = steps[i];
+      let same = 0, nb = 0, c0 = 0, c1 = 0, c2 = 0, c3 = 0; // counts of steps -2,-1,0,1
+      for (let dy = -1; dy <= 1 && !same; dy++) {
+        const yy = y + dy;
+        if (yy < 0 || yy >= h) continue;
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const xx = x + dx;
+          if (xx < 0 || xx >= w) continue;
+          const j = yy * w + xx;
+          if (!active[j]) continue;
+          nb++;
+          const sj = steps[j];
+          if (sj === si) { same = 1; break; }
+          if (sj === -2) c0++; else if (sj === -1) c1++; else if (sj === 0) c2++; else c3++;
+        }
       }
-      if (nb >= 3 && same === 0) { let best = steps[i], bc = 0; for (const [v, c] of cnt) if (c > bc) { bc = c; best = v; } steps[i] = best; }
+      if (nb >= 3 && !same) {
+        let best = si, bc = 0;
+        if (c0 > bc) { bc = c0; best = -2; }
+        if (c1 > bc) { bc = c1; best = -1; }
+        if (c2 > bc) { bc = c2; best = 0; }
+        if (c3 > bc) { bc = c3; best = 1; }
+        steps[i] = best;
+      }
     }
   }
   for (let i = 0; i < steps.length; i++) if (active[i] && steps[i]) data[i] = pal.shift(data[i], steps[i]);
@@ -196,28 +212,38 @@ export function applyOutline(l0: Layered, pal: Palette, color: number, mode: "ou
  * neighbors of the same material takes the most common of those tones. Used after compositing
  * separately shaded parts, where seams between parts of one material leave stray tones.
  */
-export function cleanupToneOrphans(l: Layered, pal: Palette) {
+/** Fix single tone pixels at seams. `win` = raster-local [x0,y0,x1,y1) to limit the pass. */
+export function cleanupToneOrphans(l: Layered, pal: Palette, win?: [number, number, number, number]) {
   const { w, h, data } = l.raster;
-  const fix: [number, number][] = [];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  const [wx0, wy0, wx1, wy1] = win ?? [0, 0, w, h];
+  const { rampId } = pal.tables();
+  const fix: number[] = [];
+  const cnt = new Uint16Array(256), touched: number[] = [];
+  for (let y = wy0; y < wy1; y++) for (let x = wx0; x < wx1; x++) {
     const i = y * w + x, c = data[i];
     if (!c || l.lock[i]) continue;
-    const ramp = pal.rampOf(c);
+    const ramp = rampId[c];
     if (!ramp) continue;
     let same = false, mat = 0;
-    const cnt = new Map<number, number>();
-    for (let dy = -1; dy <= 1 && !same; dy++) for (let dx = -1; dx <= 1; dx++) {
-      if (!dx && !dy) continue;
-      const xx = x + dx, yy = y + dy;
-      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-      const v = data[yy * w + xx];
-      if (v === c) { same = true; break; }
-      if (v && pal.rampOf(v) === ramp) { mat++; cnt.set(v, (cnt.get(v) ?? 0) + 1); }
+    touched.length = 0;
+    for (let dy = -1; dy <= 1 && !same; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= h) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dy) continue;
+        const xx = x + dx;
+        if (xx < 0 || xx >= w) continue;
+        const v = data[yy * w + xx];
+        if (v === c) { same = true; break; }
+        if (v && rampId[v] === ramp) { mat++; if (!cnt[v]++) touched.push(v); }
+      }
     }
-    if (same || mat < 3) continue;
-    let best = c, bc = 0;
-    for (const [v, n] of cnt) if (n > bc) { bc = n; best = v; }
-    fix.push([i, best]);
+    if (!same && mat >= 3) {
+      let best = c, bc = 0;
+      for (const v of touched) if (cnt[v] > bc) { bc = cnt[v]; best = v; }
+      fix.push(i, best);
+    }
+    for (const v of touched) cnt[v] = 0;
   }
-  for (const [i, v] of fix) data[i] = v;
+  for (let k = 0; k < fix.length; k += 2) data[fix[k]] = fix[k + 1];
 }

@@ -32,6 +32,7 @@ export class Session {
   apply(script: string, opt: ApplyOptions = {}): Receipt {
     const parsed = parseScript(script);
     const before = this.doc.clone();
+    const orig = this.doc; // its lint cache seeds an incremental lint of the result
     const lintBefore = countLint(lint(this.doc, { waived: this.waivedSet() }));
     const renderBefore = render(this.doc);
     const errBefore = new Set(renderBefore.errors.map((e) => `${e.node}:${e.msg}`));
@@ -93,7 +94,7 @@ export class Session {
     for (const e of newErr.slice(0, 6)) lines.push(`error ${work.path(e.node)}: ${e.msg}`);
     for (const w of rAfter.warnings.filter((w) => ctx.changed.has(w.node)).slice(0, 6)) lines.push(`note ${work.path(w.node)}: ${w.msg}`);
     if (!aborted) {
-      const after = countLint(lint(work, { waived: this.waivedSet() }));
+      const after = countLint(lint(work, { waived: this.waivedSet(), base: orig }));
       lines.push(lintDelta(lintBefore, after));
     }
     if (aborted) this.doc = before;
@@ -135,9 +136,8 @@ export class Session {
   diff(against?: string): { text: string; before: ArtDocument } {
     const before = against ? this.checkpoints.get(against)?.doc : this.history[this.history.length - 1]?.before;
     if (!before) throw new ArtError(against ? `no checkpoint "${against}"` : "no previous transaction to compare with");
-    const a = before.toJSON(), b = this.doc.toJSON();
-    const byId = (j: typeof a) => new Map(j.nodes.filter((n) => n.id !== ROOT).map((n) => [n.id, n]));
-    const A = byId(a), B = byId(b);
+    const byId = (d: ArtDocument) => new Map([...d.nodes].filter(([id]) => id !== ROOT));
+    const A = byId(before), B = byId(this.doc);
     const added = [...B.keys()].filter((k) => !A.has(k)).map((k) => this.doc.path(k));
     const removed = [...A.keys()].filter((k) => !B.has(k)).map((k) => before.path(k));
     const changed: string[] = [];
@@ -148,7 +148,7 @@ export class Session {
       if (JSON.stringify(o.props) !== JSON.stringify(n.props)) what.push("props");
       if (JSON.stringify(o.place) !== JSON.stringify(n.place)) what.push("placement");
       if (JSON.stringify(o.effects) !== JSON.stringify(n.effects)) what.push("effects");
-      if (JSON.stringify(o.overlay) !== JSON.stringify(n.overlay)) what.push(`edits ${o.overlay.length / 3}→${n.overlay.length / 3}`);
+      if (!o.overlay.equals(n.overlay)) what.push(`edits ${o.overlay.size}→${n.overlay.size}`);
       if (JSON.stringify(o.children) !== JSON.stringify(n.children)) what.push("order/children");
       if (what.length) changed.push(`${this.doc.path(k)} (${what.join(", ")})`);
     }
@@ -165,7 +165,7 @@ export class Session {
     if (added.length) lines.push(`added: ${added.join(", ")}`);
     if (removed.length) lines.push(`removed: ${removed.join(", ")}`);
     if (changed.length) lines.push(`changed: ${changed.join("; ")}`);
-    if (JSON.stringify(a.palette) !== JSON.stringify(b.palette)) lines.push("palette changed");
+    if (JSON.stringify(before.palette.toJSON()) !== JSON.stringify(this.doc.palette.toJSON())) lines.push("palette changed");
     return { text: lines.join("\n"), before };
   }
 

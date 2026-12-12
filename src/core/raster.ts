@@ -185,21 +185,30 @@ export function floodRegion(data: Uint8Array, w: number, h: number, sx: number, 
 
 /** Two-pass chamfer (3-4) distance to the nearest pixel outside the mask, in pixel units. */
 export function distanceInside(mask: Uint8Array, w: number, h: number): Float32Array {
-  const INF = 1e9;
+  // chamfer 3-4 on a 1px zero-padded buffer (no bounds checks in the hot loops)
+  const INF = 1 << 29, W = w + 2;
+  const p = new Int32Array(W * (h + 2));
+  for (let y = 0; y < h; y++) { const r = (y + 1) * W + 1, m = y * w; for (let x = 0; x < w; x++) if (mask[m + x]) p[r + x] = INF; }
+  for (let y = 1; y <= h; y++) for (let x = 1, i = y * W + 1; x <= w; x++, i++) {
+    let v = p[i];
+    if (!v) continue;
+    let t = p[i - 1] + 3; if (t < v) v = t;
+    t = p[i - W] + 3; if (t < v) v = t;
+    t = p[i - W - 1] + 4; if (t < v) v = t;
+    t = p[i - W + 1] + 4; if (t < v) v = t;
+    p[i] = v;
+  }
+  for (let y = h; y >= 1; y--) for (let x = w, i = y * W + w; x >= 1; x--, i--) {
+    let v = p[i];
+    if (!v) continue;
+    let t = p[i + 1] + 3; if (t < v) v = t;
+    t = p[i + W] + 3; if (t < v) v = t;
+    t = p[i + W + 1] + 4; if (t < v) v = t;
+    t = p[i + W - 1] + 4; if (t < v) v = t;
+    p[i] = v;
+  }
   const d = new Float32Array(w * h);
-  for (let i = 0; i < d.length; i++) d[i] = mask[i] ? INF : 0;
-  const get = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : d[y * w + x]);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * w + x;
-    if (!d[i]) continue;
-    d[i] = Math.min(d[i], get(x - 1, y) + 3, get(x, y - 1) + 3, get(x - 1, y - 1) + 4, get(x + 1, y - 1) + 4);
-  }
-  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
-    const i = y * w + x;
-    if (!d[i]) continue;
-    d[i] = Math.min(d[i], get(x + 1, y) + 3, get(x, y + 1) + 3, get(x + 1, y + 1) + 4, get(x - 1, y + 1) + 4);
-  }
-  for (let i = 0; i < d.length; i++) d[i] /= 3;
+  for (let y = 0; y < h; y++) { const r = (y + 1) * W + 1, m = y * w; for (let x = 0; x < w; x++) d[m + x] = p[r + x] / 3; }
   return d;
 }
 

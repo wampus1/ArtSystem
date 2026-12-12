@@ -191,7 +191,7 @@ const defs: CommandDef[] = [
       const m = /^(\d+)x(\d+)$/.exec(need(c, 1, "size like 32x32"));
       if (!m) throw new ArtError(`canvas size must look like 32x32`);
       const w = +m[1], h = +m[2];
-      if (w < 1 || h < 1 || w > 1024 || h > 1024) throw new ArtError("canvas size must be between 1x1 and 1024x1024", { hint: "pixel art is usually 16–256 px per side" });
+      if (w < 1 || h < 1 || w > 4096 || h > 4096) throw new ArtError("canvas size must be between 1x1 and 4096x4096", { hint: "pixel art is usually 16–256 px per side; large canvases work but use view kind=overview and inspect format=blocks to navigate" });
       ctx.doc.canvas = { mode: "pixel", w, h, bg: c.kv.get("bg") ?? ctx.doc.canvas.bg };
       ctx.doc.touch();
       ctx.info.push(`canvas ${w}x${h}`);
@@ -537,10 +537,7 @@ const defs: CommandDef[] = [
       if (c.kv.has("region")) {
         const [a, b] = splitList(c.kv.get("region")!).map((s) => parsePixelPoint(ctx.doc, s));
         const box = render(ctx.doc).layout.boxes.get(n.id)!;
-        for (const k of [...n.overlay.keys()]) {
-          const lx = (k % 65536) - 32768 + box.x, ly = Math.floor(k / 65536) - 32768 + box.y;
-          if (lx >= Math.min(a[0], b[0]) && lx <= Math.max(a[0], b[0]) && ly >= Math.min(a[1], b[1]) && ly <= Math.max(a[1], b[1])) n.overlay.delete(k);
-        }
+        n.overlay.clearRect(Math.min(a[0], b[0]) - box.x, Math.min(a[1], b[1]) - box.y, Math.max(a[0], b[0]) - box.x, Math.max(a[1], b[1]) - box.y);
       } else n.overlay.clear();
       ctx.info.push(`cleared ${before - n.overlay.size} edits from ${ctx.doc.path(n.id)}`);
       ctx.doc.touch();

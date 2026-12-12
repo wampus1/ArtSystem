@@ -5,11 +5,11 @@
 // and waived with a reason across turns.
 
 import { ArtDocument } from "../core/document.js";
-import { render, Rendered } from "../core/render.js";
+import { render, Rendered, opaqueCount, visibleCounts } from "../core/render.js";
 import { deltaE, lightness } from "../core/color.js";
 import { PaletteEntry } from "../core/palette.js";
 import { distanceInside } from "../core/raster.js";
-import { lightDir } from "../core/effects.js";
+import { lightDir, Layered } from "../core/effects.js";
 
 export type Severity = "error" | "warn" | "info";
 
@@ -40,41 +40,139 @@ export const RULES: Record<string, string> = {
 
 const N8: [number, number][] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
 
-export interface LintOptions { rules?: string[]; waived?: Set<string> }
+export interface LintOptions {
+  rules?: string[];
+  waived?: Set<string>;
+  /** Another document whose cached lint may seed an incremental pass (e.g. the pre-transaction doc). */
+  base?: ArtDocument;
+}
 
-const lintCache = new WeakMap<ArtDocument, { key: string; out: Finding[] }>();
+/** Inclusive-exclusive canvas window [x0,x1) x [y0,y1). */
+interface Win { x0: number; y0: number; x1: number; y1: number }
+
+/** Rules whose findings depend only on nearby pixels (re-checked inside a dirty window). */
+const LOCAL = new Set(["orphan_pixel", "doubles", "jaggies"]);
+
+interface LintState { version: number; ctx: string; r: Rendered; all: Finding[] }
+/** Per document, one entry per context (rule subset/spec/palette...), so a filtered lint call
+ *  doesn't evict the full-rule state that apply receipts update incrementally. */
+const lintCache = new WeakMap<ArtDocument, Map<string, { wkey: string; out: Finding[]; st: LintState }>>();
+export const lintStats = { full: 0, incremental: 0, lastDirty: 0 };
+
+/** Everything besides pixels that findings depend on. If it changed, an incremental pass is unsafe. */
+function contextKey(doc: ArtDocument, rules: string[] | undefined): string {
+  let paths = "";
+  for (const n of doc.nodes.values()) paths += `${n.id}:${n.name}:${n.parent}:${n.kind}:${n.hidden ? 1 : 0};`;
+  return `${rules?.join(",") ?? "*"}|${JSON.stringify(doc.spec)}|${JSON.stringify(doc.palette.toJSON())}|${doc.canvas.w}x${doc.canvas.h}|${hash(paths)}${paths.length}`;
+}
 
 export function lint(doc: ArtDocument, opt: LintOptions = {}): Finding[] {
-  const key = `${doc.version}|${opt.rules?.join(",") ?? "*"}|${opt.waived ? [...opt.waived].sort().join(",") : ""}|${JSON.stringify(doc.spec)}`;
-  const hit = lintCache.get(doc);
-  if (hit && hit.key === key) return hit.out;
-  const out = lintUncached(doc, opt);
-  lintCache.set(doc, { key, out });
+  const wkey = opt.waived ? [...opt.waived].sort().join(",") : "";
+  const ctx = contextKey(doc, opt.rules);
+  let m = lintCache.get(doc);
+  if (!m) { m = new Map(); lintCache.set(doc, m); }
+  const hit = m.get(ctx);
+  if (hit && hit.st.version === doc.version && hit.wkey === wkey) return hit.out;
+  const prev = hit?.st ?? (opt.base ? lintCache.get(opt.base)?.get(ctx)?.st : undefined);
+  let st: LintState;
+  if (prev && prev.version === doc.version) st = prev; // only waivers changed
+  else st = (prev && incremental(doc, opt, prev, ctx)) || full(doc, opt, ctx);
+  const out = opt.waived?.size ? st.all.filter((f) => !opt.waived!.has(f.id)) : st.all;
+  if (m.size > 6 && !m.has(ctx)) m.delete(m.keys().next().value!);
+  m.set(ctx, { wkey, out, st });
   return out;
 }
 
-function lintUncached(doc: ArtDocument, opt: LintOptions): Finding[] {
-  const r = render(doc);
-  const on = (rule: string) => !opt.rules || opt.rules.includes(rule);
-  const out: Finding[] = [];
-  const add = (f: Omit<Finding, "id"> & { id?: string }) => {
+const rank: Record<Severity, number> = { error: 0, warn: 1, info: 2 };
+function sortFindings(out: Finding[]) {
+  out.sort((a, b) => rank[a.severity] - rank[b.severity] || a.rule.localeCompare(b.rule) || (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0));
+}
+
+function collector(out: Finding[]): Add {
+  return (f) => {
     const id = f.id ?? `${f.rule}@${f.x ?? ""},${f.y ?? ""}${f.node && f.x === undefined ? f.node : ""}`;
-    if (opt.waived?.has(id)) return;
     out.push({ ...f, id });
   };
+}
+
+function full(doc: ArtDocument, opt: LintOptions, ctx: string): LintState {
+  lintStats.full++;
+  const r = render(doc);
+  const on = (rule: string) => !opt.rules || opt.rules.includes(rule);
+  const all: Finding[] = [];
+  const add = collector(all);
+  const W: Win = { x0: 0, y0: 0, x1: doc.canvas.w, y1: doc.canvas.h };
+  global(doc, r, add, on);
+  if (on("orphan_pixel")) orphans(doc, r, add, W);
+  if (on("doubles")) doubles(doc, r, add, W);
+  if (on("jaggies")) jaggies(doc, r, add, W, null);
+  sortFindings(all);
+  return { version: doc.version, ctx, r, all };
+}
+
+/** Non-local rules: cheap (cached per node raster) or O(colors), so always recomputed. */
+function global(doc: ArtDocument, r: Rendered, add: Add, on: (rule: string) => boolean) {
   if (on("layout")) {
     for (const e of r.errors) add({ rule: "layout", severity: "error", node: doc.path(e.node), msg: e.msg, id: `layout@${doc.path(e.node)}` });
     for (const w of r.warnings) add({ rule: "layout", severity: "info", node: doc.path(w.node), msg: w.msg, id: `layout_note@${doc.path(w.node)}:${hash(w.msg)}` });
   }
-  if (on("orphan_pixel")) orphans(doc, r, add);
-  if (on("doubles")) doubles(doc, r, add);
-  if (on("jaggies")) jaggies(doc, r, add);
   if (on("pillow_shading")) pillow(doc, r, add);
   if (on("color_count") || on("near_duplicate_colors") || on("ramp_contrast")) colors(doc, r, add, on);
   if (on("off_canvas") || on("hidden_part") || on("sliver")) nodeChecks(doc, r, add, on);
-  const rank: Record<Severity, number> = { error: 0, warn: 1, info: 2 };
-  out.sort((a, b) => rank[a.severity] - rank[b.severity] || a.rule.localeCompare(b.rule) || (a.y ?? 0) - (b.y ?? 0) || (a.x ?? 0) - (b.x ?? 0));
-  return out;
+}
+
+/**
+ * Re-check local rules only where pixels (or owners) changed since `prev`. Orphans need a 1px
+ * margin, doubles a few px (arm length + flag order); jaggies re-trace every 1px chain that
+ * touches the window to its true ends, so results match a full pass. Falls back (returns null)
+ * when the change is large, where a full pass is as cheap.
+ */
+function incremental(doc: ArtDocument, opt: LintOptions, prev: LintState, ctx: string): LintState | null {
+  const r = render(doc);
+  const a = prev.r, W = doc.canvas.w, H = doc.canvas.h;
+  if (a.canvas.w !== W || a.canvas.h !== H) return null;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  const ad = a.canvas.data, bd = r.canvas.data, ao = a.owner, bo = r.owner;
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    for (let x = 0; x < W; x++) {
+      const i = row + x;
+      if (ad[i] !== bd[i] || ao[i] !== bo[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    }
+  }
+  const on = (rule: string) => !opt.rules || opt.rules.includes(rule);
+  const all: Finding[] = [];
+  const add = collector(all);
+  global(doc, r, add, on);
+  if (x1 < 0) { // no pixel changed: keep local findings as they were
+    for (const f of prev.all) if (LOCAL.has(f.rule)) all.push(f);
+    sortFindings(all);
+    lintStats.incremental++; lintStats.lastDirty = 0;
+    return { version: doc.version, ctx, r, all };
+  }
+  const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+  if (area > W * H * 0.3) return null;
+  lintStats.incremental++; lintStats.lastDirty = area;
+  const clip = (m: number): Win => ({ x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(W, x1 + 1 + m), y1: Math.min(H, y1 + 1 + m) });
+  const inWin = (f: Finding, w: Win) => f.x !== undefined && f.y !== undefined && f.x >= w.x0 && f.x < w.x1 && f.y >= w.y0 && f.y < w.y1;
+  const oWin = clip(1), dKeep = clip(3), dRun = clip(12);
+  const touched = new Uint8Array(W * H); // pixels on any re-traced chain
+  if (on("orphan_pixel")) orphans(doc, r, add, oWin);
+  if (on("doubles")) { const tmp: Finding[] = []; doubles(doc, r, collector(tmp), dRun); for (const f of tmp) if (inWin(f, dKeep)) all.push(f); }
+  if (on("jaggies")) jaggies(doc, r, add, clip(1), touched);
+  for (const f of prev.all) {
+    if (!LOCAL.has(f.rule)) continue;
+    if (f.rule === "orphan_pixel" && inWin(f, oWin)) continue;
+    if (f.rule === "doubles" && inWin(f, dKeep)) continue;
+    if (f.rule === "jaggies" && (inWin(f, clip(1)) || touched[f.y! * W + f.x!])) continue;
+    all.push(f);
+  }
+  // a chain re-traced in this pass may also have been kept from prev (finding outside the window
+  // on an untouched pixel): dedupe by id
+  const seen = new Set<string>();
+  const dedup = all.filter((f) => (seen.has(f.id) ? false : (seen.add(f.id), true)));
+  sortFindings(dedup);
+  return { version: doc.version, ctx, r, all: dedup };
 }
 
 function hash(s: string): string {
@@ -94,9 +192,9 @@ function key(doc: ArtDocument, idx: number): string {
   return idx === 0 ? "." : doc.palette.entry(idx)?.key ?? `#${idx}`;
 }
 
-function orphans(doc: ArtDocument, r: Rendered, add: Add) {
+function orphans(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
   const { w, h } = doc.canvas, d = r.canvas.data;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  for (let y = win.y0; y < win.y1; y++) for (let x = win.x0; x < win.x1; x++) {
     const c = d[y * w + x];
     if (!c) continue;
     // fast path: any same-colored neighbor means not an orphan (no allocation)
@@ -131,12 +229,13 @@ function orphans(doc: ArtDocument, r: Rendered, add: Add) {
   }
 }
 
-function doubles(doc: ArtDocument, r: Rendered, add: Add) {
+function doubles(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
   const { w, h } = doc.canvas, d = r.canvas.data;
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : d[y * w + x]);
-  const arm = (x: number, y: number, dx: number, dy: number, c: number) => { let n = 0; while (at(x + dx * (n + 1), y + dy * (n + 1)) === c && n < 64) n++; return n; };
+  // only "is the arm longer than 1?" matters, so arms are measured up to 2 (keeps the rule local)
+  const arm = (x: number, y: number, dx: number, dy: number, c: number) => { let n = 0; while (n < 2 && at(x + dx * (n + 1), y + dy * (n + 1)) === c) n++; return n; };
   const flagged = new Set<number>(); // one report per L: either pixel fixes it, fixing both breaks the line
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+  for (let y = win.y0; y < win.y1; y++) for (let x = win.x0; x < win.x1; x++) {
     const c = d[y * w + x];
     if (!c) continue;
     // exactly two same-color 4-neighbors, perpendicular to each other
@@ -174,41 +273,103 @@ function doubles(doc: ArtDocument, r: Rendered, add: Add) {
   }
 }
 
-/** Trace 1px chains per color and check run-length regularity on monotone stretches. */
-function jaggies(doc: ArtDocument, r: Rendered, add: Add) {
+/**
+ * Trace 1px chains per color and check run-length regularity on monotone stretches.
+ * Seeds are line pixels inside `win`; each chain is walked to BOTH ends (even outside the window)
+ * and traced from its lower-index end, so a windowed pass finds exactly what a full pass would
+ * for every chain touching the window. `touched` (if given) receives every traced pixel.
+ */
+function jaggies(doc: ArtDocument, r: Rendered, add: Add, win: Win, touched: Uint8Array | null) {
   const { w, h } = doc.canvas, d = r.canvas.data;
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : d[y * w + x]);
-  const deg = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const c = d[y * w + x];
-    if (!c) continue;
-    let n = 0;
-    for (const [dx, dy] of N8) if (at(x + dx, y + dy) === c) n++;
-    deg[y * w + x] = n;
-  }
+  const deg = new Int8Array(w * h).fill(-1); // lazily computed same-color 8-neighbor count
+  const degAt = (i: number): number => {
+    let n = deg[i];
+    if (n >= 0) return n;
+    const c = d[i];
+    n = 0;
+    if (c) {
+      const x = i % w, y = (i - x) / w;
+      for (let k = 0; k < 8; k++) {
+        const xx = x + N8[k][0], yy = y + N8[k][1];
+        if (xx >= 0 && yy >= 0 && xx < w && yy < h && d[yy * w + xx] === c) n++;
+      }
+    }
+    deg[i] = n;
+    return n;
+  };
+  const isLine = (i: number) => { const g = degAt(i); return g >= 1 && g <= 2; };
+  const STEP = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
+  const nextOf = (cur: number, prev: number, seen: Uint8Array | Set<number>, c: number): number => {
+    const cx = cur % w, cy = (cur - cx) / w;
+    // prefer 4-neighbors so we walk the line in order
+    for (const [dx, dy] of STEP) {
+      const xx = cx + dx, yy = cy + dy;
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const j = yy * w + xx;
+      const was = seen instanceof Set ? seen.has(j) : seen[j];
+      if (j !== prev && !was && d[j] === c) return j;
+    }
+    return -1;
+  };
   const seen = new Uint8Array(w * h);
-  const isLine = (i: number) => deg[i] >= 1 && deg[i] <= 2;
   const reported = new Set<string>();
-  for (let start = 0; start < w * h; start++) {
-    if (seen[start] || !isLine(start) || deg[start] !== 1) continue; // start from endpoints
+  const trace = (start: number) => {
     const c = d[start];
     const chain: [number, number][] = [];
     let cur = start, prev = -1;
     while (cur >= 0 && !seen[cur] && isLine(cur)) {
       seen[cur] = 1;
-      const cx = cur % w, cy = (cur - cx) / w;
-      chain.push([cx, cy]);
-      let next = -1;
-      // prefer 4-neighbors so we walk the line in order
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
-        const xx = cx + dx, yy = cy + dy;
-        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
-        const j = yy * w + xx;
-        if (j !== prev && !seen[j] && d[j] === c) { next = j; break; }
-      }
+      if (touched) touched[cur] = 1;
+      const cx = cur % w;
+      chain.push([cx, (cur - cx) / w]);
+      const next = nextOf(cur, prev, seen, c);
       prev = cur; cur = next;
     }
-    if (chain.length < 6) continue;
+    return chain;
+  };
+  const full = win.x0 === 0 && win.y0 === 0 && win.x1 === w && win.y1 === h;
+  if (full) {
+    for (let start = 0; start < w * h; start++) {
+      if (seen[start] || !isLine(start) || degAt(start) !== 1) continue; // start from endpoints
+      process(trace(start));
+    }
+  } else {
+    // A line pixel has at most 2 same-color neighbors, so each chain is a simple path: walk both
+    // ways to its ends. A full pass traces each chain from its lowest-index degree-1 end (chains
+    // with no such end, e.g. loops or junction-to-junction runs, are never traced), so do the same.
+    const neigh = (i: number): number[] => {
+      const out: number[] = [], c = d[i], x = i % w, y = (i - x) / w;
+      for (const [dx, dy] of STEP) {
+        const xx = x + dx, yy = y + dy;
+        if (xx >= 0 && yy >= 0 && xx < w && yy < h && d[yy * w + xx] === c) out.push(yy * w + xx);
+      }
+      return out;
+    };
+    const walk = (from: number, first: number, path: number[]): number => { // returns end, or -1 for a loop
+      let prev = from, cur = first;
+      for (;;) {
+        if (cur === from) return -1;
+        if (!isLine(cur)) return prev;
+        path.push(cur);
+        const ns = neigh(cur).filter((j) => j !== prev);
+        if (!ns.length) return cur;
+        prev = cur; cur = ns[0];
+      }
+    };
+    for (let y = win.y0; y < win.y1; y++) for (let x = win.x0; x < win.x1; x++) {
+      const i = y * w + x;
+      if (seen[i] || !isLine(i)) continue;
+      const path = [i], ns = neigh(i);
+      const e1 = ns.length === 1 ? i : walk(i, ns[0], path);
+      const e2 = e1 < 0 ? -1 : walk(i, ns.length === 1 ? ns[0] : ns[1], path);
+      const starts = e1 < 0 || e2 < 0 ? [] : [e1, e2].filter((e) => degAt(e) === 1);
+      if (!starts.length) { for (const p of path) seen[p] = 1; continue; }
+      process(trace(Math.min(...starts)));
+    }
+  }
+
+  function process(chain: [number, number][]) {
+    if (chain.length < 6) return;
     // split into stretches monotone in both axes
     let s = 0;
     while (s < chain.length - 1) {
@@ -258,46 +419,60 @@ function pillow(doc: ArtDocument, r: Rendered, add: Add) {
   for (const id of doc.root().children) {
     const l = r.nodes.get(id);
     if (!l || !l.raster.w) continue;
-    const { w, h, data } = l.raster;
-    const mask = new Uint8Array(w * h);
-    let n = 0;
-    for (let i = 0; i < mask.length; i++) if (data[i] && pal.rampOf(data[i])) { mask[i] = 1; n++; }
-    if (n < 30) continue;
-    const dist = distanceInside(mask, w, h);
-    // per-ramp normalized step so mixed materials compare fairly
-    const xs: number[] = [], ds: number[] = [], ps: number[] = [];
-    let cx = 0, cy = 0;
-    for (let i = 0; i < mask.length; i++) if (mask[i]) { cx += i % w; cy += Math.floor(i / w); }
-    cx /= n; cy /= n;
-    for (let i = 0; i < mask.length; i++) {
-      if (!mask[i]) continue;
-      const e = pal.entry(data[i])!;
-      const ramp = pal.rampOf(data[i])!;
-      xs.push(e.step / Math.max(1, ramp.indices.length - 1));
-      ds.push(Math.min(dist[i], 4));
-      const px = (i % w) - cx, py = Math.floor(i / w) - cy;
-      ps.push(-(px * light[0] + py * light[1])); // larger = closer to the light
-    }
-    const cd = corr(xs, ds), cp = corr(xs, ps);
+    // node rasters are reused across renders while unchanged, so cache the verdict per raster
+    const ck = `${light[0]},${light[1]}|${doc.palette.size}`;
+    let pc = pillowCache.get(l);
+    if (!pc || pc.k !== ck) { pc = { k: ck, v: pillowStats(l) }; pillowCache.set(l, pc); }
+    const v = pc.v;
+    if (!v) continue;
+    const { cd, cp } = v;
     if (cd > 0.55 && Math.abs(cp) < 0.2) {
       add({ rule: "pillow_shading", severity: "warn", node: doc.path(id), msg: `tone follows distance from the edge (r=${cd.toFixed(2)}) but not the light direction (r=${cp.toFixed(2)}): pillow shading. Shade from one side (spec light=${doc.spec.light ?? "top_left"})`, fix: `shade ${doc.path(id)} light=${doc.spec.light ?? "top_left"}` });
     }
   }
+  function pillowStats(l: Layered): { cd: number; cp: number } | null {
+    // a correlation over >1M pixels is just as decisive on a nearest-neighbor subsample
+    const S = Math.max(1, Math.ceil(Math.sqrt((l.raster.w * l.raster.h) / (1 << 20))));
+    const w = Math.ceil(l.raster.w / S), h = Math.ceil(l.raster.h / S);
+    let data = l.raster.data;
+    if (S > 1) {
+      const src = data, W0 = l.raster.w;
+      data = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[y * w + x] = src[y * S * W0 + x * S];
+    }
+    const { rampId, stepNorm } = pal.tables();
+    const mask = new Uint8Array(w * h);
+    let n = 0, cx = 0, cy = 0;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) if (data[i] && rampId[data[i]]) { mask[i] = 1; n++; cx += x; cy += y; }
+    if (n < 30) return null;
+    cx /= n; cy /= n;
+    const dist = distanceInside(mask, w, h);
+    // streaming Pearson sums (tone vs. capped edge distance, tone vs. position along the light);
+    // tone is the per-ramp normalized step so mixed materials compare fairly
+    let sx = 0, sd = 0, sp = 0, sxx = 0, sdd = 0, spp = 0, sxd = 0, sxp = 0;
+    for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
+      if (!mask[i]) continue;
+      const t = stepNorm[data[i]], dd = Math.min(dist[i] * S, 4), pp = -((x - cx) * light[0] + (y - cy) * light[1]);
+      sx += t; sd += dd; sp += pp; sxx += t * t; sdd += dd * dd; spp += pp * pp; sxd += t * dd; sxp += t * pp;
+    }
+    const r = (sab: number, sa: number, sb: number, saa: number, sbb: number) => {
+      const cov = sab - (sa * sb) / n, va = saa - (sa * sa) / n, vb = sbb - (sb * sb) / n;
+      return va > 1e-9 && vb > 1e-9 ? cov / Math.sqrt(va * vb) : 0;
+    };
+    return { cd: r(sxd, sx, sd, sxx, sdd), cp: r(sxp, sx, sp, sxx, spp) };
+  }
+
 }
 
-function corr(a: number[], b: number[]): number {
-  const n = a.length;
-  let ma = 0, mb = 0;
-  for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
-  ma /= n; mb /= n;
-  let sab = 0, saa = 0, sbb = 0;
-  for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; sab += x * y; saa += x * x; sbb += y * y; }
-  return saa && sbb ? sab / Math.sqrt(saa * sbb) : 0;
-}
+const pillowCache = new WeakMap<Layered, { k: string; v: { cd: number; cp: number } | null }>();
+
 
 function colors(doc: ArtDocument, r: Rendered, add: Add, on: (r: string) => boolean) {
+  const hist = new Uint32Array(256);
+  const cd = r.canvas.data;
+  for (let i = 0; i < cd.length; i++) hist[cd[i]]++;
   const used = new Map<number, number>();
-  for (const v of r.canvas.data) if (v) used.set(v, (used.get(v) ?? 0) + 1);
+  for (let v = 1; v < 256; v++) if (hist[v]) used.set(v, hist[v]);
   const pal = doc.palette;
   const max = doc.spec.palette_max;
   if (on("color_count") && max && used.size > max) {
@@ -328,8 +503,8 @@ const lightnessOf = (e: PaletteEntry) => lightness(e.rgb);
 
 function nodeChecks(doc: ArtDocument, r: Rendered, add: Add, on: (r: string) => boolean) {
   const { w, h } = doc.canvas;
-  const visible = new Map<number, number>();
-  for (const o of r.owner) if (o) visible.set(o, (visible.get(o) ?? 0) + 1);
+  const vis16 = visibleCounts(r);
+  const visible = { get: (id: number) => vis16[id] };
   for (const n of doc.nodes.values()) {
     if (n.id === 0 || n.hidden) continue;
     const b = r.layout.boxes.get(n.id);
@@ -339,14 +514,15 @@ function nodeChecks(doc: ArtDocument, r: Rendered, add: Add, on: (r: string) => 
     }
     if (on("hidden_part") && n.kind !== "group" && n.name !== "paint") {
       const l = r.nodes.get(n.id);
-      let drawn = 0;
-      if (l) for (const v of l.raster.data) if (v) drawn++;
+      const drawn = l ? opaqueCount(l) : 0;
       const vis = visible.get(n.id) ?? 0;
       if (on("sliver") && vis > 0 && vis < drawn * 0.5) {
         // is every visible pixel on the edge of the visible region (no visible pixel with 4 visible neighbors)?
         let thick = false;
         const own = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && r.owner[y * w + x] === n.id;
-        for (let y = 0; y < h && !thick; y++) for (let x = 0; x < w; x++) if (own(x, y) && own(x + 1, y) && own(x - 1, y) && own(x, y + 1) && own(x, y - 1)) { thick = true; break; }
+        const lr = l!.raster; // only the node's own raster can hold its pixels
+        const ya = Math.max(0, lr.y), yb = Math.min(h, lr.y + lr.h), xa = Math.max(0, lr.x), xb = Math.min(w, lr.x + lr.w);
+        for (let y = ya; y < yb && !thick; y++) for (let x = xa; x < xb; x++) if (own(x, y) && own(x + 1, y) && own(x - 1, y) && own(x, y + 1) && own(x, y - 1)) { thick = true; break; }
         if (!thick) add({ rule: "sliver", severity: "warn", node: doc.path(n.id), msg: `only ${vis} of ${drawn} pixels show, as a thin strip — hide, move or reorder ${n.name}`, id: `sliver@${doc.path(n.id)}` });
       }
       if (drawn > 0 && !vis) add({ rule: "hidden_part", severity: "warn", node: doc.path(n.id), msg: `${drawn} pixels drawn but none visible (covered by later nodes); reorder with "order ${n.name} front"?`, id: `hidden_part@${doc.path(n.id)}` });

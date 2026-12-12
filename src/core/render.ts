@@ -6,7 +6,7 @@
 // Per-node pipeline:  base raster (shape / children / mirrored source)
 //                     -> shade effects -> outline effects -> overlay (manual edits, final)
 
-import { ArtDocument, ArtNode, ROOT, unpackOverlay } from "./document.js";
+import { ArtDocument, ArtNode, ROOT } from "./document.js";
 import { resolveLayout, LayoutResult } from "./layout.js";
 import { Raster, ellipseMask, polygonMask, polylinePoints, curvePoints, innerBoundary, flipRaster, Pt } from "./raster.js";
 import { Layered, applyShade, applyOutline, cleanupToneOrphans } from "./effects.js";
@@ -26,12 +26,12 @@ const cache = new WeakMap<ArtDocument, Rendered>();
 /** Per-node results across renders, keyed by a content signature: editing one node re-renders
  *  only that node and its ancestors (and mirrors of it), not every part. */
 const nodeCache = new WeakMap<ArtDocument, Map<number, { key: string; l: Layered }>>();
-
-function overlaySig(m: Map<number, number>): string {
-  let h1 = 0, h2 = m.size;
-  for (const [k, v] of m) { h1 = (h1 + Math.imul(k ^ (v << 7), 2654435761)) | 0; h2 = (h2 ^ Math.imul(k + v, 40503)) | 0; }
-  return `${m.size}:${h1}:${h2}`;
-}
+/** Per-part shading results (a child shaded by its group's `shade scope=parts`), same keying. */
+const partShadeCache = new WeakMap<ArtDocument, Map<number, { key: string; l: Layered }>>();
+/** Per group: its children's layers and composite from the last render, so changing one part of a
+ *  large group re-composites only the changed rectangle instead of every child. */
+interface GroupMemo { kids: Layered[]; base: Layered; cleaned: Layered | null; palSig: string }
+const groupCache = new WeakMap<ArtDocument, Map<number, GroupMemo>>();
 
 export function render(doc: ArtDocument): Rendered {
   const hit = cache.get(doc);
@@ -54,6 +54,10 @@ function renderUncached(doc: ArtDocument): Rendered {
   const visiting = new Set<number>();
   let nc = nodeCache.get(doc);
   if (!nc) { nc = new Map(); nodeCache.set(doc, nc); }
+  let psc = partShadeCache.get(doc);
+  if (!psc) { psc = new Map(); partShadeCache.set(doc, psc); }
+  let gcm = groupCache.get(doc);
+  if (!gcm) { gcm = new Map(); groupCache.set(doc, gcm); }
   const palSig = JSON.stringify(doc.palette.toJSON().ramps.map((r) => r.colors)) + JSON.stringify(doc.palette.toJSON().colors.map((c) => c.color));
   const keys = new Map<number, string>();
   const keyOf = (id: number): string => {
@@ -61,7 +65,7 @@ function renderUncached(doc: ArtDocument): Rendered {
     if (k !== undefined) return k;
     const n = doc.get(id);
     const b = layout.boxes.get(id);
-    let key = `${n.kind}|${b ? `${b.x},${b.y},${b.w},${b.h}` : "-"}|${JSON.stringify(n.props)}|${JSON.stringify(n.effects)}|${overlaySig(n.overlay)}|${n.hidden}`;
+    let key = `${n.kind}|${b ? `${b.x},${b.y},${b.w},${b.h}` : "-"}|${JSON.stringify(n.props)}|${JSON.stringify(n.effects)}|${n.overlay.sig}|${n.hidden}`;
     const pts = layout.points.get(id);
     if (pts) key += `|${pts.join(";")}`;
     if (n.kind === "group") key += `|[${n.children.map(keyOf).join("][")}]`;
@@ -83,7 +87,14 @@ function renderUncached(doc: ArtDocument): Rendered {
     let l: Layered;
     const sig = palSig + keyOf(id);
     const prev = nc!.get(id);
-    if (prev && prev.key === sig && !errors.some((x) => x.node === id)) { visiting.delete(id); out.set(id, prev.l); return prev.l; }
+    if (prev && prev.key === sig && !errors.some((x) => x.node === id)) {
+      visiting.delete(id); out.set(id, prev.l);
+      // a cached group's key covers its descendants, so their cached rasters are current too;
+      // expose them (lint and measure read per-node rasters from `nodes`)
+      const stack = [...doc.get(id).children];
+      while (stack.length) { const c = stack.pop()!; const e = nc!.get(c); if (e && !out.has(c)) { out.set(c, e.l); stack.push(...doc.get(c).children); } }
+      return prev.l;
+    }
     try { l = renderNode(doc.get(id)); nc!.set(id, { key: sig, l }); }
     catch (e) {
       if (!errors.some((x) => x.node === id)) errors.push({ node: id, msg: e instanceof ArtError ? e.format() : String(e) });
@@ -161,44 +172,75 @@ function renderUncached(doc: ArtDocument): Rendered {
 
   function renderGroup(n: ArtNode): Layered {
     const partShade = n.effects.find((e) => e.type === "shade" && (e.scope ?? "parts") === "parts");
-    let kids = n.children.filter((c) => !doc.get(c).hidden).map((c) => node(c)).filter((k) => k.raster.w && k.raster.h);
-    // per-part shading: each child is its own form, lit by the same light
+    const ids = n.children.filter((c) => !doc.get(c).hidden);
+    let kids = ids.map((c) => node(c));
+    // per-part shading: each child is its own form, lit by the same light (cached per child, so
+    // editing one part of a 400-part group reshades one part, not 400)
     if (partShade && partShade.type === "shade") {
-      kids = kids.map((k) => {
+      const sk = `${partShade.light}|${partShade.strength}|${partShade.highlight}|${partShade.style}|${palSig}`;
+      kids = kids.map((k, j) => {
+        if (!k.raster.w || !k.raster.h) return k;
+        const key = sk + keyOf(ids[j]);
+        const hit = psc!.get(ids[j]);
+        if (hit && hit.key === key) return hit.l;
         const c: Layered = { raster: { ...k.raster, data: k.raster.data.slice() }, owner: k.owner, lock: k.lock };
         applyShade(c, doc.palette, partShade.light, partShade.strength, partShade.highlight, partShade.style);
+        psc!.set(ids[j], { key, l: c });
         return c;
       });
     }
-    if (!kids.length) return empty(0, 0, 0, 0);
+    kids = kids.filter((k) => k.raster.w && k.raster.h);
+    if (!kids.length) { gcm!.delete(n.id); return empty(0, 0, 0, 0); }
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const k of kids) { x0 = Math.min(x0, k.raster.x); y0 = Math.min(y0, k.raster.y); x1 = Math.max(x1, k.raster.x + k.raster.w); y1 = Math.max(y1, k.raster.y + k.raster.h); }
-    const g = empty(x0, y0, x1 - x0, y1 - y0);
-    for (const k of kids) blit(g, k);
-    if (partShade) cleanupToneOrphans(g, doc.palette); // seams between separately shaded parts
-    return g;
+    const prev = gcm!.get(n.id);
+    let g: Layered, dirty: [number, number, number, number] | null = null;
+    const pb = prev?.base.raster;
+    if (prev && pb && prev.palSig === palSig && !!prev.cleaned === !!partShade && prev.kids.length === kids.length && pb.x === x0 && pb.y === y0 && pb.w === x1 - x0 && pb.h === y1 - y0) {
+      // same frame and child count: only children whose layer object changed are dirty
+      let dx0 = Infinity, dy0 = Infinity, dx1 = -Infinity, dy1 = -Infinity;
+      for (let j = 0; j < kids.length; j++) {
+        if (prev.kids[j] === kids[j]) continue;
+        for (const r of [prev.kids[j].raster, kids[j].raster]) { dx0 = Math.min(dx0, r.x); dy0 = Math.min(dy0, r.y); dx1 = Math.max(dx1, r.x + r.w); dy1 = Math.max(dy1, r.y + r.h); }
+      }
+      if (dx0 === Infinity) dirty = [x0, y0, x0, y0];
+      else if ((dx1 - dx0) * (dy1 - dy0) < 0.5 * (x1 - x0) * (y1 - y0)) dirty = [dx0, dy0, dx1, dy1];
+    }
+    if (dirty && prev) {
+      g = copyLayered(prev.base);
+      clearRect(g, dirty);
+      for (const k of kids) blit(g, k, false, dirty);
+    } else {
+      g = empty(x0, y0, x1 - x0, y1 - y0);
+      for (const k of kids) blit(g, k);
+    }
+    let result = g;
+    if (partShade) {
+      // seams between separately shaded parts. The cleanup reads a 3x3 neighborhood, so outside
+      // dirty+1 the previous cleaned result is still exact.
+      if (dirty && prev?.cleaned) {
+        result = copyLayered(prev.cleaned);
+        const win: [number, number, number, number] = [dirty[0] - 1, dirty[1] - 1, dirty[2] + 1, dirty[3] + 1];
+        const tmp = copyLayered(g);
+        cleanupToneOrphans(tmp, doc.palette, toLocal(g, win));
+        blit(result, tmp, true, win);
+      } else { result = copyLayered(g); cleanupToneOrphans(result, doc.palette); }
+    }
+    gcm!.set(n.id, { kids, base: g, cleaned: partShade ? result : null, palSig });
+    return partShade ? copyLayered(result) : copyLayered(g); // callers' effects mutate in place
   }
 
   function applyOverlay(l: Layered, n: ArtNode, bx: number, by: number): Layered {
-    let x0 = l.raster.x, y0 = l.raster.y, x1 = x0 + l.raster.w, y1 = y0 + l.raster.h;
-    for (const k of n.overlay.keys()) {
-      const [lx, ly] = unpackOverlay(k);
-      const cx = bx + lx, cy = by + ly;
-      x0 = Math.min(x0, cx); y0 = Math.min(y0, cy); x1 = Math.max(x1, cx + 1); y1 = Math.max(y1, cy + 1);
-    }
+    const ob = n.overlay.bounds()!;
+    const x0 = Math.min(l.raster.x, bx + ob[0]), y0 = Math.min(l.raster.y, by + ob[1]);
+    const x1 = Math.max(l.raster.x + l.raster.w, bx + ob[2]), y1 = Math.max(l.raster.y + l.raster.h, by + ob[3]);
     if (x0 !== l.raster.x || y0 !== l.raster.y || x1 !== l.raster.x + l.raster.w || y1 !== l.raster.y + l.raster.h) {
       const g = empty(x0, y0, x1 - x0, y1 - y0);
       blit(g, l, true);
       l = g;
     }
-    const { w } = l.raster;
-    for (const [k, v] of n.overlay) {
-      const [lx, ly] = unpackOverlay(k);
-      const i = (by + ly - l.raster.y) * w + (bx + lx - l.raster.x);
-      l.raster.data[i] = v;
-      l.owner[i] = v ? n.id : 0;
-      l.lock[i] = 1;
-    }
+    const { owner, lock } = l, id = n.id;
+    n.overlay.paint(l.raster.data, l.raster.w, l.raster.h, l.raster.x - bx, l.raster.y - by, (i, v) => { owner[i] = v ? id : 0; lock[i] = 1; });
     return l;
   }
 
@@ -209,11 +251,43 @@ function renderUncached(doc: ArtDocument): Rendered {
   return { version: doc.version, canvas: canvas.raster, owner: canvas.owner, layout, nodes: out, errors, warnings };
 }
 
-/** Composite src over dst (clipped). `all` copies transparent pixels too (used for re-framing). */
-function blit(dst: Layered, src: Layered, all = false) {
+const opaqueCache = new WeakMap<Layered, number>();
+/** Number of non-transparent pixels in a node's layer (cached per layer object). */
+export function opaqueCount(l: Layered): number {
+  let n = opaqueCache.get(l);
+  if (n === undefined) { n = 0; const d = l.raster.data; for (let i = 0; i < d.length; i++) if (d[i]) n++; opaqueCache.set(l, n); }
+  return n;
+}
+
+/** Visible pixel count per node id (owner histogram), cached per render. */
+const visCache = new WeakMap<Rendered, Uint32Array>();
+export function visibleCounts(r: Rendered): Uint32Array {
+  let v = visCache.get(r);
+  if (!v) { v = new Uint32Array(65536); const o = r.owner; for (let i = 0; i < o.length; i++) v[o[i]]++; visCache.set(r, v); }
+  return v;
+}
+
+function copyLayered(l: Layered): Layered {
+  return { raster: { ...l.raster, data: l.raster.data.slice() }, owner: l.owner.slice(), lock: l.lock.slice() };
+}
+
+/** Canvas rect -> raster-local [x0,y0,x1) rect, clipped. */
+function toLocal(l: Layered, r: [number, number, number, number]): [number, number, number, number] {
+  const R = l.raster;
+  return [Math.max(0, r[0] - R.x), Math.max(0, r[1] - R.y), Math.min(R.w, r[2] - R.x), Math.min(R.h, r[3] - R.y)];
+}
+
+function clearRect(l: Layered, r: [number, number, number, number]) {
+  const [x0, y0, x1, y1] = toLocal(l, r), w = l.raster.w;
+  for (let y = y0; y < y1; y++) { const a = y * w + x0, b = y * w + x1; l.raster.data.fill(0, a, b); l.owner.fill(0, a, b); l.lock.fill(0, a, b); }
+}
+
+/** Composite src over dst (clipped, optionally to a canvas rect). `all` copies transparent pixels too. */
+function blit(dst: Layered, src: Layered, all = false, clip?: [number, number, number, number]) {
   const d = dst.raster, s = src.raster;
-  const x0 = Math.max(d.x, s.x), y0 = Math.max(d.y, s.y);
-  const x1 = Math.min(d.x + d.w, s.x + s.w), y1 = Math.min(d.y + d.h, s.y + s.h);
+  let x0 = Math.max(d.x, s.x), y0 = Math.max(d.y, s.y);
+  let x1 = Math.min(d.x + d.w, s.x + s.w), y1 = Math.min(d.y + d.h, s.y + s.h);
+  if (clip) { x0 = Math.max(x0, clip[0]); y0 = Math.max(y0, clip[1]); x1 = Math.min(x1, clip[2]); y1 = Math.min(y1, clip[3]); }
   for (let y = y0; y < y1; y++) {
     let si = (y - s.y) * s.w + (x0 - s.x), di = (y - d.y) * d.w + (x0 - d.x);
     for (let x = x0; x < x1; x++, si++, di++) {

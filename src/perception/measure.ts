@@ -2,7 +2,7 @@
 // cannot reliably answer by looking: "what's at this pixel", "how far apart", "is it symmetric",
 // "which colors, how much", "do these read apart".
 
-import { ArtDocument, unpackOverlay } from "../core/document.js";
+import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { deltaE, lightness, toHex } from "../core/color.js";
 import { ArtError } from "../core/errors.js";
@@ -36,7 +36,7 @@ export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string;
       let edited = false;
       if (o) {
         const b = r.layout.boxes.get(o);
-        if (b) for (const k of doc.get(o).overlay.keys()) { const [lx, ly] = unpackOverlay(k); if (b.x + lx === x && b.y + ly === y) edited = true; }
+        if (b) edited = doc.get(o).overlay.has(x - b.x, y - b.y);
       }
       return `(${x},${y}): ${e ? `${e.key} = ${e.name} ${toHex(e.rgb)} (lightness ${lightness(e.rgb).toFixed(2)})` : "transparent"} · owner ${o ? doc.path(o) : "none"}${edited ? " · manual edit" : ""}`;
     }

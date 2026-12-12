@@ -6,7 +6,7 @@
 // One render is taken per command (not per pixel) for routing, then all writes are applied and
 // the document version is bumped once.
 
-import { ArtDocument, packOverlay } from "./document.js";
+import { ArtDocument } from "./document.js";
 import { render, Rendered } from "./render.js";
 import { ArtError } from "./errors.js";
 
@@ -46,7 +46,7 @@ export class PixelWriter {
     }
     const box = target === this.paintId ? { x: 0, y: 0 } : this.r.layout.boxes.get(target);
     if (!box) { this.skipped++; return; }
-    this.doc.get(target).overlay.set(packOverlay(x - box.x, y - box.y), color);
+    this.doc.get(target).overlay.set(x - box.x, y - box.y, color);
     this.changed.add(target);
     this.written++;
   }
