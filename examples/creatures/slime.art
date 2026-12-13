@@ -1,0 +1,44 @@
+# A jelly slime in a mossy cave: a clear jelly body (you see the wall through its top), a glowing
+# core in the liquid lower half, a lit rim from the glow of crystals on the right
+canvas pixel 64x56
+spec subject="jelly slime in a cave" light=top_right palette_max=18
+style preset=cel
+
+palette ramp rock base=#3e3a52 steps=3 hue_shift=10 dl=0.06
+palette ramp moss base=#4a7a4a steps=2 hue_shift=10 dl=0.08
+palette ramp jelly base=#48b8a8 steps=4 hue_shift=-10 dl=0.09
+palette ramp crystal base=#c070e0 steps=3 hue_shift=-12 dl=0.1
+palette color outline #120e1c
+palette color shine #ffffff
+
+shape wall rect size=64x56 at=(0,0) fill=rock.1 layer=sky
+texture wall kind=rock scale=6 density=0.3
+shape floor rect size=64x14 at=(0,42) fill=rock.0 layer=far
+shape moss sweep points=[(0,43),(20,42),(40,43),(64,42)] width=[3,2,3,2] fill=moss.1 layer=far
+
+group crystals layer=near
+  shape c1 polygon points=[(52,44),(55,28),(58,44)] fill=crystal.2
+  shape c2 polygon points=[(57,44),(61,32),(63,44)] fill=crystal.1
+  shape c3 polygon points=[(48,44),(50,36),(53,44)] fill=crystal.1
+  shape c1_lit polygon points=[(55,28),(58,44),(56,44)] fill=crystal.2 clip=c1
+  shape c2_lit polygon points=[(61,32),(63,44),(62,44)] fill=crystal.2 clip=c2
+  shape c1_dark polygon points=[(52,44),(55,28),(54,44)] fill=crystal.0 clip=c1
+end
+outline crystals color=outline
+glow wall source=crystals radius=34 strength=1
+glow floor source=crystals radius=30 strength=1
+
+group slime
+  shape body blobs parts=[(28,37,17,7),(28,31,13,8),(28,26,8,5)] blend=8 fill=jelly.1
+  shape core ellipse size=7x5 at=(30,36) fill=jelly.3
+  shape eye_l rect size=2x4 at=(23,27) fill=outline
+  shape eye_r rect size=2x4 at=(31,27) fill=outline
+  shape eye_lh rect size=1x1 at=(23,27) fill=shine
+  shape eye_rh rect size=1x1 at=(31,27) fill=shine
+  shape mouth line points=[(26,33),(27,34),(28,34),(29,33)] color=outline
+end
+shade slime.body form=dome light=top_right
+glass slime.body level=0.5 color=jelly.2 shine=shine clear=0.45 light=top_right
+outline slime color=outline mode=selective
+contact slime on=floor style=shadow size=2
+light glowing point source=crystals radius=50 color=crystal.2 strength=0.7 exclude=[wall,floor,moss]

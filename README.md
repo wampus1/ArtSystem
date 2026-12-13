@@ -16,20 +16,66 @@ See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs
 
 ## Gallery
 
-Four scenes, each a short ArtScript file in [examples/gallery](examples/gallery), each with its own style preset, palette and subject. They were remade for v0.5 after a critical comparison against professional pixel art (see below).
+Four scenes, each a short ArtScript file in [examples/gallery](examples/gallery), each with its own style preset, palette and subject.
 
 <img src="examples/gallery/canyon.png" width="384" alt="desert canyon at sunset"> <img src="examples/gallery/winter.png" width="384" alt="snowy village under an aurora">
 
 <img src="examples/gallery/meadow.png" width="384" alt="windmill on a summer meadow"> <img src="examples/gallery/potions.png" width="320" alt="potion bottles on a shelf by candlelight">
 
-- **Canyon** (`rendered`): the sun sets low on the right, inside a carved stone arch. `light sunset sun dir=right elevation=low backlit=1` puts every object facing us in shadow, with a hot rim on its right edge and a long shadow reaching left across the sand. The butte and far buttes come from `make … mesa`, the saguaros from `make … cactus`, and the cloud masses from `make … cloudbank`.
-- **Winter** (`cel`): aurora curtains with rays hanging from a bright hem, a moon, and `make … mountains` with lit and shadow faces under a snowline. The values step clearly: dark sky, pale far snow, darker foreground snow, near-black framing pines. Moonlight (`light moon sun elevation=high`) rims roofs and pines and drops short shadows.
-- **Meadow** (`flat`): branching oaks with separate leaf clumps from the new `make … tree`, big cloud masses, a clean three-band sky and 20 colors in total, shared across materials.
-- **Potions** (`rendered`, a close-up): every bottle is `glass`. It has an empty dark neck with a shine line, a liquid level with a meniscus, bubbles, a 2×2 specular toward the candle and reflected light on the far side. A `light … point source=candle.flame` rims each bottle on the candle side.
+- **Canyon** (`rendered`): a low sun inside a carved stone arch. The rocks are backlit, but the rock texture and the skylit tops keep their form. Rims grow to 3 px on big objects. The far mesas fade into the haze, the sky is wavy streaks round a sun halo, and the palette is graded warm.
+- **Winter** (`cel`): the aurora is light rather than paint. Hidden curtain shapes tint the sky toward green, brightest at the hem and fading up each ray. The mountains (`make … mountains fill=snow`) have lit faces, gullies and a ragged snowline.
+- **Meadow** (`flat`): oaks whose crowns are clusters of clumps (each with a dark underside, mid-tone and lit cap), cumulus with flat grey-blue bellies, and warm yellow-green grass.
+- **Potions** (`rendered`, a close-up): the glass is clear. The empty part of each bottle shows the brick wall behind it, tinted, between thin light edges, above the liquid with its meniscus, bubbles and highlight.
 
-Before (v0.4, left) and after (v0.5, right), at 2×:
+v0.4, v0.5 and v0.6, left to right, at 2×:
 
-<img src="examples/gallery/before-after.png" width="640" alt="the four scenes before and after">
+<img src="examples/gallery/before-after.png" width="720" alt="the four scenes in three versions">
+
+## Creatures
+
+Five original creatures, in [examples/creatures](examples/creatures). Each is built from `blobs` bodies (circles melted into one form), sweeps for limbs, tails and necks, and polygons for ears, horns and wings.
+
+<img src="examples/creatures/creatures.png" width="720" alt="a fox, a frog, an owl, a jelly slime and a wyvern hatchling">
+
+- **Fox:** a haunch, chest and belly melted together. The tail wraps round the paws and has a cream tip clipped to it.
+- **Frog:** the folded legs are a separately outlined group behind the body, so they read against it.
+- **Owl:** a facial disc made of two blended circles, and chevron marks on the breast.
+- **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
+- **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.6: fixing what v0.5 made worse
+
+Side by side, some v0.5 remakes were worse than v0.4. The comparison sheet above shows them.
+
+| Scene | What went wrong | Tool-level cause |
+|---|---|---|
+| Canyon | Turned into maroon blocks. | Backlighting shifted whole objects down a step, and the new mesa generator had no texture, so form and material vanished. |
+| All skies | Ruler-straight, equal-height stripes, like a poster. | Clean bands with nothing to break them. |
+| Potions | Dark bottle necks merged with the dark wall. | "Glass" was one fixed dark color. |
+| Winter | The aurora was an opaque teal slab with a picket fence of rays. | Aurora has to be light, but the engine could only paint. |
+| Meadow | Trees looked like broccoli with diagonal planes, the grass turned teal, and clouds had dirty grey back rows. | The foliage texture's scale was larger than the separate small clumps. Hue shift was too high (72° over the ramp). The cloud back row was a darker step. |
+
+The upgrades:
+
+- **Gradients:** `gradient … wave=N` displaces each band boundary by its own smooth wave, in whole pixels. Bands read as streaks of sky without adding specks.
+- **Glass:**
+  - `glass … clear=0.35` (the default) makes the empty glass see-through. A scene pass fills it with whatever is drawn behind the vessel, tinted toward the glass color, between thin light edges.
+  - `glass … clear=0` keeps the opaque v0.5 look.
+- **Colored light:** `glow … color=C [fade=top]` mixes the backdrop toward a light color, always landing on existing palette colors, instead of stepping its own ramp up. `fade=` follows the source shape's own wavy edges.
+- **Light:**
+  - `light … rim=auto` (the default) scales the rim with each object, from 1 to 3 px.
+  - `sky=1` (on by default when `backlit`) keeps top-facing surfaces lit by the sky, so backlit rocks keep their form.
+- **Depth:** `haze LAYER amount= color=` gives atmospheric perspective per depth layer.
+- **Palette:** `palette grade color= amount= except=[…]` pulls every color's hue toward the scene's light, so a green cactus and a red rock belong to the same sunset.
+- **Generators:**
+  - `tree`: one crown silhouette made of clumps, each painted as dark underside, mid-tone and lit cap, back to front, with asymmetric pockets where branches show. (Symmetric pockets read as a face; the fix is in DESIGN.)
+  - `mountains`: deeper crags, gullies, and optional snow (`fill=`).
+  - `cloudbank`: a flat grey-blue belly.
+  - `mesa`: rock texture.
+- **Shapes:** `shape … blobs parts=[(x,y,r),(x,y,rx,ry)…] blend=` is a smooth union of circles and ellipses, the body primitive for creatures. Without `at=`, the parts are in canvas coordinates.
+- **Critique:**
+  - Flags ramps whose hue drifts more than 70° across the steps you use.
+  - `hidden_part` no longer flags children of a hidden group (glow sources, carve shapes).
 
 ## What's new in v0.5: one light per scene, glass, clean skies
 

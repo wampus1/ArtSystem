@@ -60,42 +60,73 @@ export function generate(a: GenArgs): string {
   L.push(`group ${name}`);
   switch (a.kind) {
     case "tree": {
-      // a deciduous tree as pros draw it: a flared trunk that forks into branches, each branch
-      // carrying its own leaf clump; clumps overlap (back ones first), each shaded as its own
-      // form so the gaps between them read as dark pockets with branches showing through
-      const tw = Math.max(2, r1(w / 9));
-      const baseX = x + r1(w / 2 - a.lean * w * 0.12), baseY = y + h - 1;
-      const forkY = y + r1(h * 0.58), forkX = x + r1(w / 2 + a.lean * w * 0.05);
-      const n = w >= 18 ? 3 + (w >= 34 ? 1 : 0) + Math.floor(rnd() * 2) : 2;
-      const clumps: { cx: number; cy: number; cw: number; ch: number; back: boolean }[] = [];
-      const crownH = h * 0.8;
-      // the top clump, then side clumps lower down alternating left/right, a back clump behind
-      clumps.push({ cx: x + w / 2 + a.lean * w * 0.12, cy: y + crownH * 0.3, cw: w * 0.66, ch: crownH * 0.6, back: false });
-      for (let i = 1; i < n; i++) {
-        const side = i % 2 ? -1 : 1, lvl = (i + 1) >> 1;
-        const back = i === n - 1 && n >= 4;
-        clumps.push({ cx: x + w / 2 + side * w * (0.22 + 0.04 * lvl) * (back ? 0.4 : 1) + (rnd() - 0.5) * w * 0.06, cy: y + crownH * (back ? 0.25 : 0.55 + 0.06 * lvl), cw: w * (back ? 0.55 : 0.5 - 0.04 * lvl), ch: crownH * (back ? 0.5 : 0.48 - 0.04 * lvl), back });
+      // a deciduous tree as pros draw it: ONE crown silhouette built from overlapping leaf clumps
+      // (so the foliage texture reads as clusters across the whole crown, not as planes per
+      // blob), a couple of dark pockets low in the crown where branches show through, and a
+      // tapered trunk with a slight root flare that enters the crown's underside.
+      const crownH = Math.max(6, r1(h * 0.72));
+      const scale = Math.max(2, r1(Math.min(w, crownH) / 12));
+      const cols = Math.max(5, r1(w / scale)), rows = Math.max(4, r1(crownH / scale));
+      const lean = a.lean * 0.12;
+      const clumps: [number, number, number, number][] = [ // cx, cy, rx, ry in 0..1 crown units
+        [0.5 + lean, 0.34, 0.3, 0.32],
+        [0.27 + lean * 0.5, 0.52, 0.25, 0.27], [0.73 + lean * 0.5, 0.5, 0.26, 0.28],
+        [0.38, 0.72, 0.24, 0.22], [0.64, 0.73, 0.24, 0.21],
+      ];
+      if (w >= 30) clumps.push([0.15, 0.68, 0.16, 0.17], [0.86, 0.66, 0.15, 0.17]);
+      const jit = clumps.map(([cx, cy, rx, ry]) => [cx + (rnd() - 0.5) * 0.08, cy + (rnd() - 0.5) * 0.06, rx * (0.9 + rnd() * 0.2), ry * (0.9 + rnd() * 0.2), rnd() * 6.28] as const);
+      const sk: string[] = [];
+      for (let j = 0; j < rows; j++) {
+        let line = "";
+        for (let i = 0; i < cols; i++) {
+          const u = (i + 0.5) / cols, v = (j + 0.5) / rows;
+          let inside = false;
+          for (const [cx, cy, rx, ry, ph] of jit) {
+            const du = (u - cx) / rx, dv = (v - cy) / ry, d = Math.hypot(du, dv);
+            if (d < 1 + 0.12 * Math.sin(Math.atan2(dv, du) * 4 + ph)) { inside = true; break; }
+          }
+          line += inside ? "#" : ".";
+        }
+        sk.push(line);
       }
-      const order = clumps.map((c, i) => ({ c, i })).sort((p, q) => Number(q.c.back) - Number(p.c.back));
-      const sketch = (c: typeof clumps[0], i: number) => {
-        const scale = Math.max(2, r1(Math.min(c.cw, c.ch) / 6));
-        const cols = Math.max(3, r1(c.cw / scale)), rows = Math.max(3, r1(c.ch / scale));
-        const sk = canopyRows(cols, rows, rnd, a.lean);
-        return `  shape leaves${i + 1} sketch rows=[${sk.map((q) => `"${q}"`).join(",")}] scale=${scale} at=(${r1(c.cx - cols * scale / 2)},${r1(c.cy - rows * scale / 2)}) fill=${a.leaf} edge=scallop edge_amount=${Math.max(1, r1(scale / 2))} edge_scale=${Math.max(4, scale * 2)} seed=${(a.seed + i * 131) % 9973}`;
-      };
-      for (const { c, i } of order) if (c.back) L.push(sketch(c, i));
-      // roots: two short flares at the base
-      L.push(`  shape roots polygon points=[(${baseX - tw - 2},${baseY}),(${baseX - 1},${baseY - tw - 2}),(${baseX + 1},${baseY - tw - 2}),(${baseX + tw + 2},${baseY})] fill=${a.wood}`);
-      L.push(`  shape trunk sweep points=[(${baseX},${baseY}),(${r1((baseX + forkX) / 2 + (rnd() - 0.5) * tw)},${r1((baseY + forkY) / 2)}),(${forkX},${forkY})] width=[${tw + 1},${tw},${Math.max(1, tw - 0.5)}] fill=${a.wood}`);
-      clumps.forEach((c, i) => {
-        if (c.back) return;
-        const ex = r1(c.cx + (c.cx - forkX) * 0.1), ey = r1(c.cy + c.ch * 0.1);
-        const mx = r1((forkX + ex) / 2), my = r1(Math.max(ey, forkY - (forkY - ey) * 0.4));
-        L.push(`  shape branch${i + 1} sweep points=[(${forkX},${forkY}),(${mx},${my}),(${ex},${ey})] width=[${Math.max(1, tw - 0.5)},${Math.max(1, tw - 1)},1] fill=${a.wood}`);
+      const cw = cols * scale, ch = rows * scale;
+      const cx0 = x + r1((w - cw) / 2), cy0 = y;
+      L.push(`  shape crown sketch rows=[${sk.map((q) => `"${q}"`).join(",")}] scale=${scale} at=(${cx0},${cy0}) fill=${a.leaf} edge=scallop edge_amount=${Math.max(2, scale)} edge_scale=${Math.max(5, scale * 3)} seed=${a.seed % 9973}`);
+      // each clump is painted as its own little form, back (top) to front (bottom): a dark
+      // underside, the mid-tone body, a lit cap toward the light. Lower clumps overlap the ones
+      // above them, so every clump's dark edge separates it from the next — the cluster read
+      // pros paint, instead of one flat blob with noise on it.
+      const lx = /right/.test(a.light) ? 1 : /left/.test(a.light) ? -1 : 0;
+      const ord = jit.map((c, k) => ({ c, k })).sort((p, q) => p.c[1] - q.c[1]);
+      for (const { c: [cx, cy, rx, ry], k } of ord) {
+        const ew = Math.max(4, r1(rx * cw * 2)), eh = Math.max(4, r1(ry * ch * 2));
+        const ex = cx0 + r1(cx * cw - ew / 2), ey = cy0 + r1(cy * ch - eh / 2);
+        const ed = `edge=scallop edge_amount=1 edge_scale=${Math.max(4, scale * 2)} seed=${(a.seed + k * 29) % 9973} clip=crown`;
+        L.push(`  shape shade${k + 1} ellipse size=${ew}x${eh} at=(${ex},${ey}) fill=${a.step(a.leaf, -1)} ${ed}`);
+        const mw = Math.max(3, r1(ew * 0.92)), mh = Math.max(3, r1(eh * 0.8));
+        L.push(`  shape body${k + 1} ellipse size=${mw}x${mh} at=(${ex + r1((ew - mw) / 2 + lx * ew * 0.04)},${ey + r1(eh * 0.02)}) fill=${a.leaf} ${ed}`);
+        const hw = Math.max(3, r1(ew * 0.55)), hh = Math.max(2, r1(eh * 0.4));
+        L.push(`  shape lit${k + 1} ellipse size=${hw}x${hh} at=(${ex + r1((ew - hw) / 2 + lx * ew * 0.16)},${ey + r1(eh * 0.1)}) fill=${a.step(a.leaf, 1)} ${ed}`);
+      }
+      // pockets: dark gaps low in the crown, between the lower clumps
+      const tw = Math.max(2, r1(w / 10));
+      const baseX = x + r1(w / 2 - a.lean * w * 0.1), baseY = y + h - 1;
+      const forkX = x + r1(w / 2 + a.lean * w * 0.04), forkY = cy0 + r1(ch * 0.8);
+      // pockets sit asymmetrically on the crown's underside, opening downward (two matching
+      // dots at the same height read as a face, not as foliage)
+      const side = rnd() < 0.5 ? -1 : 1;
+      const pockets: [number, number, number, number][] = w >= 18
+        ? [[0.5 + side * 0.1, 0.76, 0.24, 0.2], [0.5 - side * 0.22, 0.66, 0.12, 0.12]]
+        : [[0.5, 0.8, 0.3, 0.2]];
+      pockets.forEach(([pu, pv, sw, sh], k) => {
+        const pw = Math.max(3, r1(cw * sw)), ph = Math.max(3, r1(ch * sh));
+        const px = cx0 + r1(pu * cw - pw / 2), py = cy0 + r1(pv * ch - ph / 2);
+        L.push(`  shape pocket${k + 1} ellipse size=${pw}x${ph} at=(${px},${py}) fill=${a.step(a.leaf, -2)} edge=scallop edge_amount=1 edge_scale=4 clip=crown`);
+        L.push(`  shape branch${k + 1} sweep points=[(${forkX},${forkY}),(${r1(px + pw / 2)},${r1(py + ph * 0.7)}),(${r1(px + pw / 2 + (pu < 0.5 ? -1 : 1) * pw * 0.4)},${py})] width=[${Math.max(1, tw - 1)},${Math.max(1, tw - 1.5)},1] fill=${a.wood} clip=pocket${k + 1}`);
       });
-      for (const { c, i } of order) if (!c.back) L.push(sketch(c, i));
-      clumps.forEach((_, i) => L.push(`  texture leaves${i + 1} kind=foliage light=${a.light}`));
-      for (const p of ["trunk", "roots"]) L.push(`  shade ${p} form=cylinder light=${a.light}`);
+      L.push(`  shape trunk sweep points=[(${baseX},${baseY}),(${r1((baseX + forkX) / 2 + (rnd() - 0.5) * tw)},${r1((baseY + forkY) / 2)}),(${forkX},${forkY})] width=[${tw + 2},${tw},${Math.max(1, tw - 1)}] fill=${a.wood}`);
+      L.push(`  shape roots sweep points=[(${baseX - tw - 1},${baseY}),(${baseX},${baseY - 1}),(${baseX + tw + 1},${baseY})] width=[1,2,1] fill=${a.wood}`);
+      L.push(`  shade trunk form=cylinder light=${a.light}`);
       break;
     }
     case "cactus": {
@@ -144,15 +175,28 @@ export function generate(a: GenArgs): string {
           ptsR.push(`(${r1(p.px + (p.r - p.px) * t + (rnd() - 0.5) * 3)},${r1(p.py + (base - p.py) * t + (rnd() - 0.5) * 3)})`);
         }
         const body = [`(${p.l},${base})`, ...ptsL.reverse(), `(${p.px},${p.py})`, ...ptsR, `(${p.r},${base})`];
-        const amt = Math.max(1, r1((base - p.py) / 18));
-        L.push(`  shape peak${i + 1} polygon points=[${body.join(",")}] fill=${a.stone} edge=crag edge_amount=${amt} edge_scale=${Math.max(4, r1((base - p.py) / 3))} seed=${(a.seed + i * 17) % 9973}`);
+        const amt = Math.max(2, r1((base - p.py) / 9));
+        L.push(`  shape peak${i + 1} polygon points=[${body.join(",")}] fill=${a.stone} edge=crag edge_amount=${amt} edge_scale=${Math.max(5, r1((base - p.py) / 4))} seed=${(a.seed + i * 17) % 9973}`);
         // the ridge: from the summit down, wandering toward the shadow side
         const ridge: string[] = [`(${p.px},${p.py})`];
         let rx = p.px;
         for (let k = 1; k <= 5; k++) { rx += (litLeft ? 1 : -1) * (base - p.py) * (0.05 + rnd() * 0.12) * (k % 2 ? 1 : 0.4); ridge.push(`(${r1(rx)},${r1(p.py + (base - p.py) * k / 5)})`); }
         const lit = litLeft ? [`(${p.l},${base})`, ...ptsL, `(${p.px},${p.py})`] : [`(${p.px},${p.py})`, ...ptsR, `(${p.r},${base})`];
         const face = litLeft ? [...lit, ...ridge.slice(1)] : [...lit, ...ridge.slice(1).reverse()];
-        L.push(`  shape face${i + 1} polygon points=[${face.join(",")}] fill=${a.step(a.stone, 1)} clip=peak${i + 1}`);
+        L.push(`  shape face${i + 1} polygon points=[${face.join(",")}] fill=${a.step(a.stone, 1)} clip=peak${i + 1} edge=crag edge_amount=${Math.max(1, r1(amt / 2))} edge_scale=5 seed=${(a.seed + i * 31) % 9973}`);
+        // gullies: a few dark lines running down the shadow face from the ridge
+        const gul = Math.max(1, Math.min(3, r1((base - p.py) / 14)));
+        for (let g = 0; g < gul; g++) {
+          const t0 = 0.25 + g * 0.22 + rnd() * 0.08, sx = r1(p.px + (rx - p.px) * t0), sy = r1(p.py + (base - p.py) * t0);
+          const ex = r1(sx + (litLeft ? 1 : -1) * (base - p.py) * (0.15 + rnd() * 0.1)), ey = r1(sy + (base - p.py) * (0.25 + rnd() * 0.15));
+          L.push(`  shape gully${i + 1}_${g + 1} line points=[(${sx},${sy}),(${r1((sx + ex) / 2 + (rnd() - 0.5) * 3)},${r1((sy + ey) / 2)}),(${ex},${ey})] color=${a.step(a.stone, -1)} clip=peak${i + 1}`);
+        }
+        if (a.fill) {
+          // snow above a ragged snowline, lit on the face side
+          const sl = r1(p.py + (base - p.py) * (0.28 + rnd() * 0.1));
+          L.push(`  shape snow${i + 1} rect size=${p.r - p.l + 8}x${sl - p.py + 3} at=(${p.l - 4},${p.py - 2}) fill=${a.step(a.fill, -1)} clip=peak${i + 1} edge=rough edge_amount=2 edge_scale=4 seed=${(a.seed + i * 13) % 9973}`);
+          L.push(`  shape snowlit${i + 1} polygon points=[${face.join(",")}] fill=${a.fill} clip=snow${i + 1}`);
+        }
       });
       break;
     }
@@ -165,6 +209,7 @@ export function generate(a: GenArgs): string {
       L.push(`  shape body polygon points=[${pts.join(",")}] fill=${a.stone} edge=crag edge_amount=${Math.max(1, r1(h / 20))} edge_scale=${Math.max(4, r1(h / 4))} seed=${a.seed % 9973}`);
       const nl = Math.max(2, r1(h / 9)), strata: string[] = [];
       for (let k = 1; k <= nl; k++) { const ly = y + capH + r1((base - apron - y - capH) * k / (nl + 1)) + (rnd() < 0.5 ? 0 : 1); strata.push(`  shape stratum${k} line points=[(${x},${ly}),(${r1(x + w * (0.3 + rnd() * 0.2))},${ly + (rnd() < 0.5 ? 0 : 1)}),(${x + w - 1},${ly})] color=${a.step(a.stone, -1)} clip=body`); }
+      L.push(`  texture body kind=rock scale=${Math.max(4, r1(h / 9))} density=0.3 light=${a.light}`);
       L.push(`  shape cap rect size=${w}x${capH} at=(${x},${y}) fill=${a.step(a.stone, 1)} clip=body`);
       // the lit face's inner edge is a jagged gully line, not a straight cut
       const inner: string[] = [];
@@ -239,7 +284,7 @@ export function generate(a: GenArgs): string {
       const nb = Math.max(2, r1(w / (h * 0.9)));
       for (let i = 0; i < nb; i++) {
         const ph = r1(h * (0.6 + rnd() * 0.4)), pw = r1(ph * (1.3 + rnd() * 0.5));
-        back.push(`  shape back${i + 1} ellipse size=${pw}x${ph} at=(${r1(x + (i + 0.5) / nb * w - pw / 2 + (rnd() - 0.5) * 4)},${base - bh - r1(ph * 0.8)}) fill=${a.step(a.fill, -1)}`);
+        back.push(`  shape back${i + 1} ellipse size=${pw}x${ph} at=(${r1(x + (i + 0.5) / nb * w - pw / 2 + (rnd() - 0.5) * 4)},${base - bh - r1(ph * 0.8)}) fill=${a.fill}`);
       }
       const nf = nb + 1, peak = 0.3 + rnd() * 0.4;
       for (let i = 0; i < nf; i++) {
@@ -247,8 +292,8 @@ export function generate(a: GenArgs): string {
         const ph = r1(h * (0.45 + 0.55 * mid) * (0.9 + rnd() * 0.1)), pw = r1(ph * (1.2 + rnd() * 0.4));
         front.push(`  shape puff${i + 1} ellipse size=${pw}x${ph} at=(${r1(x + u * (w - pw))},${base - ph - r1(bh / 2) + 1}) fill=${a.fill}`);
       }
-      L.push(...back, ...front, `  shape belly rect size=${w}x${bh} at=(${x},${base - bh + 1}) fill=${a.fill} edge=smooth`);
-      L.push(`  shade __group__ light=${a.light} strength=0.4 highlight=true scope=whole`);
+      // the classic cumulus read: bright puffs on top, a flat grey-blue belly underneath
+      L.push(`  shape belly rect size=${w}x${bh} at=(${x},${base - bh + 1}) fill=${a.step(a.fill, -1)} edge=smooth`, ...back, ...front);
       break;
     }
     default: throw new ArtError(`unknown generator "${a.kind}"`);

@@ -27,8 +27,11 @@ const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). Wo
 4. Render each MATERIAL its own way — never one shader for everything (it reads as plastic, and critique flags it):
    round soft forms: \`shade X form=dome\` · towers/trunks/masts/limbs: \`shade X form=cylinder\` · walls, sails, signs, backdrops: flat fills (\`shade X form=flat\` opts a part out of its group's shading)
    material lives in TEXTURE, built from clusters: \`texture X kind=rock|foliage|bricks|planks|shingles|waves|craters|grain|grass|stars\` (rock and foliage replace shading)
-   skies/water: \`gradient X from=bottom ease=1.4\` (clean flat bands; pros keep skies flat and put big cloud masses in them — make cloudbank — rather than dither, which turns into specks); light: \`glow BACKDROP source=LAMP\` (mode=area with a hidden shape for beams); water: \`reflect SEA source=OBJ\` (style=column for moon/sun); \`outline GROUP mode=selective\`; \`aa GROUP\`.
+   skies/water/ground: \`gradient X from=bottom ease=1.4 wave=3\` (clean bands whose boundaries wander like streaks — straight equal bands read as a poster, dither turns into specks); big cloud masses with \`make cloudbank\`; light: \`glow BACKDROP source=LAMP\` (mode=area with a hidden shape for beams); water: \`reflect SEA source=OBJ\` (style=column for moon/sun); \`outline GROUP mode=selective\`; \`aa GROUP\`.
    glass vessels: \`shade X form=dome\` then \`glass X level=0.6 color=DARK shine=WHITE\` (empty dark neck, meniscus, bubbles, specular, reflected light)
+   colored light: \`glow SKY source=HIDDEN_SHAPE mode=area color=aurora.2 fade=top\` (aurora, colored lanterns) — light tints what is there instead of painting over it
+   depth and mood: \`haze far amount=0.45 color=sky.3\` (far layers fade toward the horizon); \`palette grade color=#ffa060 amount=0.15 except=[outline]\` after the ramps (one light color unifies every material)
+   creatures and organic bodies: \`shape body blobs parts=[(x,y,r),(x,y,rx,ry)...] blend=6\` melts circles into one form (no at= → canvas coordinates); limbs/tails/necks as sweeps; wings as polygons with finger lines; separate outlined groups for limbs that must read against the body
    scene light (one per scene, after building): \`light sun1 sun dir=right elevation=low color=sun.1 ground=[desert] backlit=1\` (rims on the lit edges, long cast shadows, backlit faces darker) or \`light lamp point source=candle.flame radius=100 color=flame.1\` (rims toward a lamp/candle). It is what makes objects belong to one lit place.
    Share ramps across materials (one long ramp for sky+sea with steps=LO..HI ranges); lint near_duplicate_colors tells you when two ramps overlap.
 5. Refine pixels: inspect_region → edit the grid text → apply \`grid ... end\` (or \`set (x,y)=key\`). Edits stick to their node and are never overwritten by effects.
@@ -51,7 +54,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.5.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.6.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'conventions' (coordinates, colors, placement), 'lint' (rules).",

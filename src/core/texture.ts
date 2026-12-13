@@ -517,11 +517,12 @@ function stars(l: Layered, pal: Palette, p: TextureParams, ownerId: number) {
 // ---------------------------------------------------------------------------------------------
 // Light effects that read another node: reflections in water and glows on a backdrop.
 
-const mixMemo = new WeakMap<Palette, Map<number, number>>();
+const mixMemo = new WeakMap<Palette, { v: number; m: Map<number, number> }>();
 /** Palette color nearest to the OKLab mix of a and b (t = weight of b). */
 export function mixNearest(pal: Palette, a: number, b: number, t: number): number {
-  let m = mixMemo.get(pal);
-  if (!m) { m = new Map(); mixMemo.set(pal, m); }
+  let mm = mixMemo.get(pal);
+  if (!mm || mm.v !== pal.version) { mm = { v: pal.version, m: new Map() }; mixMemo.set(pal, mm); }
+  const m = mm.m;
   const key = (a << 16) | (b << 8) | Math.round(t * 100);
   const hit = m.get(key);
   if (hit !== undefined) return hit;
@@ -592,8 +593,34 @@ export function applyReflect(l: Layered, pal: Palette, src: Layered, e: ReflectP
 /** Brighten this node's ramp tones around `src` (moonlight on the sky, a lamp's halo, window light
  *  on a wall): +strength steps at the center falling to 0 at `radius`, with a checker band at each
  *  step boundary. */
-export function applyGlow(l: Layered, pal: Palette, src: Layered, radius: number, strength: number, mode: "radial" | "area" = "radial") {
+export function applyGlow(l: Layered, pal: Palette, src: Layered, radius: number, strength: number, mode: "radial" | "area" = "radial", color = 0, fade?: "top" | "bottom" | "left" | "right") {
   const sr = src.raster;
+  // colored light (aurora, a red sunset haze, a green lantern): mix toward `color` by an amount
+  // instead of stepping the backdrop's own ramp up; the result is always an existing palette color
+  const mixAmt = (amt: number) => Math.min(1, Math.max(0, amt));
+  if (mode === "area" && color) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let y = 0; y < sr.h; y++) for (let x = 0; x < sr.w; x++) if (sr.data[y * sr.w + x]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x0 === Infinity) return;
+    // per-column extent of the source, so a fade follows the shape's own wavy top/bottom
+    const colTop = new Int32Array(sr.w).fill(-1), colBot = new Int32Array(sr.w).fill(-1);
+    for (let x = 0; x < sr.w; x++) for (let y = 0; y < sr.h; y++) if (sr.data[y * sr.w + x]) { if (colTop[x] < 0) colTop[x] = y; colBot[x] = y; }
+    const { x: ox, y: oy, w, h, data } = l.raster;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!data[i] || l.lock[i]) continue;
+      const sx = ox + x - sr.x, sy = oy + y - sr.y;
+      if (sx < 0 || sy < 0 || sx >= sr.w || sy >= sr.h || !sr.data[sy * sr.w + sx]) continue;
+      let f = 1;
+      if (fade === "top" || fade === "bottom") { const a = colTop[sx], b = colBot[sx]; const u = b > a ? (sy - a) / (b - a) : 1; f = fade === "top" ? u : 1 - u; }
+      else if (fade) { const u = (sx - x0) / Math.max(1, x1 - x0); f = fade === "left" ? u : 1 - u; }
+      // quantize the fade into a few clean levels (no checker: on thin rays it only makes specks)
+      const q = Math.round(f * 3) / 3;
+      const amt = mixAmt(strength * q);
+      if (amt > 0.05) data[i] = mixNearest(pal, data[i], color, amt);
+    }
+    return;
+  }
   if (mode === "area") {
     // light shaped by the source's silhouette (a beam, a window's light on the floor): +strength
     // steps inside it, softened by a checker on its outer pixel ring. The source is usually hidden.
@@ -622,6 +649,14 @@ export function applyGlow(l: Layered, pal: Palette, src: Layered, radius: number
     const X = ox + x, Y = oy + y;
     const t = 1 - Math.hypot(X + 0.5 - cx, Y + 0.5 - cy) / radius;
     if (t <= 0) continue;
+    if (color) {
+      // colored halo: a few clean rings mixing toward the light color
+      const lv = t * 3, k = Math.floor(lv);
+      const q = (k + ((lv - k) > 0.7 && ((X + Y) & 1) ? 1 : 0)) / 3;
+      const amt = mixAmt(strength * q);
+      if (amt > 0.05) data[i] = mixNearest(pal, data[i], color, amt);
+      continue;
+    }
     const k = strength * t;
     let b = Math.floor(k);
     // a 2px checker seam just inside each step boundary (not a wide dithered ring)

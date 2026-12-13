@@ -584,8 +584,9 @@ function nodeChecks(doc: ArtDocument, r: Rendered, add: Add, on: (r: string) => 
   const { w, h } = doc.canvas;
   const vis16 = visibleCounts(r);
   const visible = { get: (id: number) => vis16[id] };
+  const underHidden = (id: number): boolean => { for (let a = doc.nodes.get(id); a && a.id !== 0; a = doc.nodes.get(a.parent)) if (a.hidden) return true; return false; };
   for (const n of doc.nodes.values()) {
-    if (n.id === 0 || n.hidden) continue;
+    if (n.id === 0 || underHidden(n.id)) continue; // hidden on purpose (a glow source, a carve shape)
     const b = r.layout.boxes.get(n.id);
     if (!b) continue;
     if (on("off_canvas") && n.kind !== "group" && n.name !== "paint" && (b.x < 0 || b.y < 0 || b.x + b.w > w || b.y + b.h > h)) {

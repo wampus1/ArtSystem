@@ -266,10 +266,64 @@ test("new generators: branching tree has clumps and branches; mountains split li
   const s = new Session();
   ok(s, `canvas pixel 160x100\nspec light=top_left\n${pal}make oak tree size=44x56 at=(4,40) leaf=leaf.2 wood=wood\nmake r mountains size=100x40 at=(56,20) stone=rock.2\nmake c cactus size=16x30 at=(140,60) leaf=g.2\nmake m mesa size=40x24 at=(100,70) stone=a.2\nmake cb cloudbank size=60x16 at=(4,2) fill=cloud.2`);
   const kids = (n: string) => s.doc.get(s.doc.find(n)).children.map((c) => s.doc.get(c).name);
-  assert.ok(kids("oak").filter((k) => k.startsWith("leaves")).length >= 3, "several leaf clumps");
+  assert.ok(kids("oak").includes("crown"), "one crown silhouette");
+  assert.ok(kids("oak").filter((k) => k.startsWith("pocket")).length >= 1, "dark pockets in the crown");
   assert.ok(kids("oak").some((k) => k.startsWith("branch")), "branches");
   const r = render(s.doc), P = s.doc.palette;
   const steps = new Set<number>();
   for (const [x, y] of mask(s, "r")) steps.add(P.entry(r.canvas.data[y * 160 + x])!.step);
   assert.ok(steps.has(2) && steps.has(3), `mountains show a shadow face and a lit face (${[...steps]})`);
+});
+
+test("gradient wave= bends band boundaries into streaks; rows stop being one color", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 96x64\n${pal}shape sky rect size=96x64 at=(0,0) fill=w\ngradient sky from=top wave=3`);
+  const d = render(s.doc).canvas.data;
+  let mixedRows = 0;
+  for (let y = 0; y < 64; y++) if (new Set(d.subarray(y * 96, y * 96 + 96)).size > 1) mixedRows++;
+  assert.ok(mixedRows >= 6, `boundaries wander (${mixedRows} mixed rows)`);
+  assert.ok(!new Session().apply(`canvas pixel 8x8\n${pal}shape sky rect size=8x8 at=(0,0) fill=w\ngradient sky wave=40`).ok);
+});
+
+test("glow color= mixes toward a light color and fades; haze lightens a far layer; palette grade moves hues", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 64x40\n${pal}palette ramp au base=#40d090 steps=3\nshape sky rect size=64x40 at=(0,0) fill=w.1 layer=sky\nshape curtain rect size=40x20 at=(10,5) fill=au\nhide curtain\nglow sky source=curtain mode=area color=au.2 strength=1 fade=top`);
+  const d = render(s.doc).canvas.data, P = s.doc.palette;
+  assert.equal(d[2 * 64 + 30], P.resolve("w.1"), "outside the curtain: untouched");
+  assert.notEqual(d[23 * 64 + 30], P.resolve("w.1"), "near the hem: tinted");
+  ok(s, `shape hill rect size=30x10 at=(0,30) fill=g.1 layer=far\nhaze far amount=0.6 color=f`);
+  const L = P.lightnessTable(), e = render(s.doc).canvas.data;
+  assert.ok(L[e[35 * 64 + 5]] > L[P.resolve("g.1")], "far hill moved toward the haze color");
+  const before = { ...P.entry(P.resolve("g.2"))!.rgb };
+  ok(s, "palette grade color=#ff8040 amount=0.3 except=[o]");
+  const after = P.entry(P.resolve("g.2"))!.rgb;
+  assert.ok(after.r > before.r && after.b < before.b, "green warmed toward orange");
+});
+
+test("clear glass shows what is behind it; blobs melt parts into one form", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 40x50\n${pal}shape wall rect size=40x50 at=(0,0) fill=a.1 layer=sky\nshape b lathe profile=[(0,3),(10,3),(16,9),(40,9)] at=(10,4) fill=g.2\nglass b level=0.4 color=w.0 shine=f clear=0.2`);
+  const d = render(s.doc).canvas.data, P = s.doc.palette;
+  const c = d[10 * 40 + 19];
+  assert.ok(P.rampOf(c)?.indices.includes(P.resolve("a.1")) || c === P.resolve("a.1") || P.entry(c)!.group !== "g", "the empty neck shows the wall, not liquid");
+  const t = new Session();
+  ok(t, `canvas pixel 40x30\n${pal}shape body blobs parts=[(8,12,6),(24,12,6)] blend=8 at=(2,2) fill=g`);
+  const mid = (m: [number, number][]) => { const xs = m.map((p) => p[0]), ys = m.map((p) => p[1]); return [Math.round((Math.min(...xs) + Math.max(...xs)) / 2), Math.round((Math.min(...ys) + Math.max(...ys)) / 2)]; };
+  const has = (m: [number, number][], x: number, y: number) => m.some(([a, b]) => a === x && b === y);
+  const m = mask(t, "body"), [mx, my] = mid(m);
+  assert.ok(has(m, mx, my - 3), "the neck between the two parts is filled (smooth union)");
+  const u = new Session();
+  ok(u, `canvas pixel 40x30\n${pal}shape body blobs parts=[(8,12,6),(24,12,6)] blend=0 at=(2,2) fill=g`);
+  const mu = mask(u, "body"), [ux, uy] = mid(mu);
+  assert.ok(!has(mu, ux, uy - 3), "without blend the parts stay apart above the axis");
+  assert.ok(!new Session().apply(`canvas pixel 10x10\n${pal}shape b blobs parts=[(1,2)] fill=g`).ok);
+});
+
+test("backlit sun keeps a skylit top on objects; auto rim is wider on big objects", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 120x100\n${pal}shape ground rect size=120x20 at=(0,80) fill=g.3\nshape butte rect size=40x70 at=(40,11) fill=a.2\nlight sunset sun dir=right elevation=low color=f backlit=1 ground=[ground]`);
+  const d = render(s.doc).canvas.data, P = s.doc.palette;
+  assert.equal(d[11 * 120 + 50], P.resolve("a.2"), "top row keeps its tone (skylight)");
+  assert.equal(d[40 * 120 + 50], P.resolve("a.1"), "the face toward us is backlit");
+  assert.notEqual(d[40 * 120 + 78], P.resolve("a.1"), "2px rim on a 70px object");
 });

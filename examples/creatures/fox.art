@@ -1,0 +1,42 @@
+# A sitting fox, three-quarter profile facing right
+canvas pixel 64x68
+spec subject="sitting fox" light=top_left palette_max=16
+style preset=cel
+
+palette ramp bg base=#3a5a5a steps=2 hue_shift=8 dl=0.06
+palette ramp fur base=#d0703a steps=4 hue_shift=14 dl=0.085
+palette ramp cream base=#f0e2c8 steps=2 hue_shift=10 dl=0.08
+palette ramp dark base=#3a2430 steps=2 hue_shift=10 dl=0.08
+palette color outline #1a1018
+palette color shine #ffffff
+
+shape backdrop rect size=64x68 at=(0,0) fill=bg.1 layer=sky
+shape ground ellipse size=50x8 at=(4,58) fill=bg.0 layer=far
+
+group fox
+  # tail wraps round the front of the feet
+  shape tail sweep points=[(16,50),(8,55),(14,60),(30,60),(42,58)] width=[7,10,10,8,4] fill=fur.2
+  shape tailtip sweep points=[(34,60),(42,58),(47,56)] width=[6,4,2] fill=cream.1 clip=tail
+  # body: haunch + chest + belly melted together
+  shape body blobs parts=[(22,46,11,10),(34,38,7,10),(30,49,9,7)] blend=6 fill=fur.2
+  shape bib blobs parts=[(37,40,4,8),(36,47,3,4)] blend=3 fill=cream.1 clip=body
+  # front legs (the far one a step darker) and paws
+  shape leg_far sweep points=[(40,44),(41,58)] width=[4,3] fill=fur.1
+  shape leg sweep points=[(36,45),(36,59)] width=[4,3] fill=fur.2
+  shape paw ellipse size=5x3 at=(34,58) fill=dark.1
+  shape paw_far ellipse size=4x3 at=(40,58) fill=dark.0
+  # head: skull + snout + cheek ruff
+  shape ear_far polygon points=[(42,15),(46,4),(49,15)] fill=fur.1
+  shape head blobs parts=[(40,22,8,7),(50,25,5,3),(36,27,6,5)] blend=4 fill=fur.2
+  shape ear polygon points=[(33,17),(36,4),(42,15)] fill=fur.2
+  shape ear_in polygon points=[(35,15),(37,8),(40,15)] fill=dark.1
+  shape muzzle blobs parts=[(48,27,5,2),(41,29,5,3)] blend=3 fill=cream.1 clip=head
+  shape nose rect size=2x2 at=(54,24) fill=outline
+  shape eye rect size=2x3 at=(44,20) fill=outline
+  shape eye_hi rect size=1x1 at=(45,20) fill=shine
+end
+shade fox.body form=dome light=top_left
+shade fox.head form=dome light=top_left
+shade fox.tail form=cylinder light=top_left
+shade fox.leg form=cylinder light=top_left
+outline fox color=outline mode=selective

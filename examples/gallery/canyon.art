@@ -1,73 +1,83 @@
-# Desert canyon at sunset: the sun sits low on the right, so everything facing us is in shadow
-# with a hot rim on its right edge and long shadows reaching left across the sand
+# Desert canyon at sunset. The low sun sits inside a stone arch on the right: every rock facing
+# us is backlit (darker, but its rock texture and lit ledges keep the form), its sun-side edge
+# burns with a 1-3px rim, long shadows run left, and the far mesas fade into the haze.
 canvas pixel 240x150
-spec subject="desert canyon at sunset" light=right palette_max=20
+spec subject="desert canyon at sunset" light=right palette_max=24
 style preset=rendered
 
-palette ramp sky base=#e8905c steps=5 hue_shift=-18 dl=0.07 base_step=3
-palette ramp sun base=#ffe8a8 steps=2 hue_shift=8 dl=0.06
-palette ramp rock base=#a8503c steps=4 hue_shift=16 dl=0.08
-palette ramp sand base=#d09060 steps=4 hue_shift=12 dl=0.07
-palette ramp plant base=#4c6e44 steps=3 hue_shift=16 dl=0.08
-palette color outline #2a1424
+palette ramp sky base=#e8905c steps=6 hue_shift=-14 dl=0.065 base_step=3
+palette ramp sun base=#fff0c0 steps=2 hue_shift=8 dl=0.06
+palette ramp mesa base=#b85a3c steps=5 hue_shift=14 dl=0.08
+palette ramp sand base=#d8a066 steps=4 hue_shift=10 dl=0.07
+palette ramp cactus base=#5a7a46 steps=3 hue_shift=12 dl=0.08
+palette color outline #2a1420
+palette grade color=#ffa060 amount=0.15 except=[outline,sun]
 
-# sky: clean flat bands (dusk violet at the top, hot orange at the horizon), big lit cloud masses
+# sky: wavy bands (dusk at the top, hot at the horizon), a halo round the sun, low streaks of cloud
 shape sky rect size=240x96 at=(0,0) fill=sky layer=sky
-gradient sky from=bottom ease=1.4 steps=0..4
-shape sun ellipse size=24x24 at=(176,72) fill=sun.1 layer=sky
-glow sky source=sun radius=40 strength=1
-make cloud1 cloudbank size=90x18 at=(62,6) fill=sky.4 seed=4
-make cloud2 cloudbank size=60x12 at=(150,40) fill=sky.1 seed=9
-group cloud1 layer=sky
-end
-group cloud2 layer=sky
-end
-
-# far mesas: silhouettes one step off the sky
-make far1 mesa size=70x18 at=(70,76) stone=sky.1 seed=3
-make far2 mesa size=50x12 at=(196,82) stone=sky.1 seed=8
-group far1 layer=far
-end
-group far2 layer=far
+gradient sky from=bottom ease=1.5 wave=3
+shape sun ellipse size=22x22 at=(175,73) fill=sun.1 layer=sky
+glow sky source=sun radius=64 strength=2
+group streaks layer=sky
+  shape s1 sweep points=[(8,30),(40,27),(80,29)] width=[1,3,1] fill=sky.4
+  shape s2 sweep points=[(96,46),(130,43),(168,45),(196,44)] width=[1,2,3,1] fill=sky.5
+  shape s3 sweep points=[(30,58),(70,56),(104,58)] width=[1,2,1] fill=sky.5
+  shape s4 sweep points=[(150,20),(190,17),(236,19)] width=[1,3,1] fill=sky.3
 end
 
-# ground
-shape desert rect size=240x56 at=(0,94) fill=sand.2 layer=far
-gradient desert from=top ease=1.2 steps=1..3
-texture desert kind=grain density=0.12
+# distant mesas, hazed toward the horizon color
+shape far_mesas polygon layer=far points=[(0,92),(8,80),(40,80),(46,90),(70,90),(76,74),(118,74),(124,90),(150,90),(204,90),(208,86),(226,86),(230,92),(239,92),(239,100),(0,100)] fill=mesa.1 edge=rough edge_amount=1 edge_scale=5
+haze far amount=0.55 color=sky.4
 
-# the big butte on the left
-make butte mesa size=96x72 at=(-10,32) stone=rock.1 seed=11
-texture butte.body kind=rock scale=6 density=0.25
+# ground: warm sand, wavy bands, light grain
+shape desert rect size=240x56 at=(0,94) fill=sand layer=far
+gradient desert from=top ease=1.1 steps=1..3 wave=2
+texture desert kind=grain density=0.2
+
+# the big butte: flat cap, sheer striped walls, a talus slope at the foot
+shape butte polygon points=[(0,38),(6,34),(50,34),(54,38),(56,40),(58,78),(60,84),(76,104),(0,104)] fill=mesa edge=crag edge_amount=2 edge_scale=9
+wrap butte rows=12..14 color=mesa.3 curve=0
+wrap butte rows=26..27 color=mesa.1 curve=0
+wrap butte rows=36..39 color=mesa.3 curve=0
+texture butte kind=rock density=0.4
 outline butte color=outline
+make talus rock size=30x14 at=(52,92) stone=mesa.1 seed=13
+group talus in_front_of=butte
+end
+outline talus color=outline
 
-# a stone arch on the right: a slab with a carved opening
-shape arch_hole ellipse size=30x42 at=(171,82) fill=rock
+# the arch on the right: a slab with a carved opening, the sun showing through
+shape arch_hole ellipse size=32x44 at=(170,80) fill=mesa
 hide arch_hole
-shape arch polygon points=[(150,112),(156,76),(170,70),(196,68),(212,74),(218,112)] fill=rock.1 carve=[arch_hole] edge=crag edge_amount=2 edge_scale=8
-texture arch kind=rock scale=6 density=0.3
+shape arch polygon points=[(150,112),(156,74),(170,68),(196,66),(212,72),(218,112)] fill=mesa carve=[arch_hole] edge=crag edge_amount=2 edge_scale=8
+texture arch kind=rock density=0.5
 outline arch color=outline
 
-# cacti
-make saguaro cactus size=20x42 on=desert at=0.4 seed=5 leaf=plant.1
-make small cactus size=12x20 on=desert at=0.56 seed=2 leaf=plant.1
+# saguaros: sweeps (trunk + arms), cylinder-shaded
 group saguaro layer=near
+  shape trunk sweep points=[(96,128),(96,108),(97,90)] width=[7,6,5] fill=cactus
+  shape arm_l sweep points=[(94,112),(87,111),(86,100)] width=[4,4,3] fill=cactus
+  shape arm_r sweep points=[(99,106),(105,105),(106,96)] width=[4,3,3] fill=cactus
 end
-group small layer=near
-end
+shade saguaro form=cylinder light=right scope=parts tones=3
 outline saguaro color=outline
-outline small color=outline
+group small_cactus layer=near
+  shape trunk sweep points=[(132,122),(132,112)] width=[5,4] fill=cactus
+  shape arm sweep points=[(134,117),(138,116),(138,111)] width=[3,3,2] fill=cactus
+end
+shade small_cactus form=cylinder light=right scope=parts tones=3
+outline small_cactus color=outline
 
 # rocks and scrub in the foreground
-make rock1 rock size=34x16 at=(10,128) stone=rock.1 seed=4
-make rock2 rock size=18x10 at=(200,132) stone=rock.2 seed=9
+make rock1 rock size=34x16 at=(10,128) stone=mesa.1 seed=4
+make rock2 rock size=18x10 at=(196,132) stone=mesa.2 seed=9
 group rock1 layer=fore
 end
 group rock2 layer=fore
 end
 outline rock1 color=outline
 outline rock2 color=outline
-make scrub bush size=16x7 at=(66,121) leaf=plant.1 seed=3
+make scrub bush size=16x7 at=(60,121) leaf=cactus.1 seed=3
 outline scrub color=outline
 
-light sunset sun dir=right elevation=low color=sun.1 ground=[desert] backlit=1 strength=0.7 exclude=[sky,sun,desert,cloud1,cloud2]
+light sunset sun dir=right elevation=low color=sun.1 ground=[desert] backlit=1 strength=0.7 exclude=[sky,sun,streaks,desert,far_mesas]

@@ -13,7 +13,7 @@ import { ellipseMask, polygonMask, blobMask, distanceInside, Pt } from "./raster
 import { splitList } from "./layout.js";
 import { ArtError } from "./errors.js";
 
-export const AREA_KINDS = new Set(["rect", "ellipse", "blob", "polygon", "lathe", "sweep", "sketch"]);
+export const AREA_KINDS = new Set(["rect", "ellipse", "blob", "blobs", "polygon", "lathe", "sweep", "sketch"]);
 export const EDGE_STYLES = ["crag", "scallop", "rough", "smooth"] as const;
 
 function hash2(x: number, y: number, s: number): number {
@@ -50,8 +50,52 @@ export function sketchRows(n: ArtNode): string[] {
   return rows;
 }
 
-/** Size a shape defines by itself (lathe, sketch), or null when it comes from size=/w=/h=. */
+/**
+ * blobs: circles/ellipses (x,y,r) or (x,y,rx,ry), in the shape's own pixel coordinates, melted
+ * together with a smooth union (`blend` px): one organic silhouette with soft necks between the
+ * parts. The natural primitive for creature bodies: torso + belly + haunch + head in one form.
+ */
+export function blobParts(n: ArtNode): { parts: [number, number, number, number][]; x0: number; y0: number; w: number; h: number } {
+  if (!n.props.parts) throw new ArtError(`blobs ${n.name} needs parts=[(x,y,r), (x,y,rx,ry), ...]`);
+  const src = n.props.parts.trim();
+  const parts: [number, number, number, number][] = [];
+  for (const m of src.matchAll(/\(([^)]*)\)/g)) {
+    const v = m[1].split(",").map((t) => Number(t.trim()));
+    if ((v.length !== 3 && v.length !== 4) || v.some((q) => !Number.isFinite(q))) throw new ArtError(`blobs part "(${m[1]})" must be (x,y,r) or (x,y,rx,ry)`);
+    const [x, y, rx, ry = rx] = v;
+    if (!(rx >= 0.5 && ry >= 0.5 && rx <= 2048 && ry <= 2048)) throw new ArtError("blobs radii must be 0.5..2048");
+    parts.push([x, y, rx, ry]);
+  }
+  if (!parts.length) throw new ArtError(`blobs ${n.name} needs at least one part`);
+  const b = Number(n.props.blend ?? 3);
+  if (!(b >= 0 && b <= 64)) throw new ArtError("blend must be 0..64 px");
+  const pad = Math.ceil(b / 4);
+  const x0 = Math.floor(Math.min(...parts.map((p) => p[0] - p[2])) - pad), y0 = Math.floor(Math.min(...parts.map((p) => p[1] - p[3])) - pad);
+  const x1 = Math.ceil(Math.max(...parts.map((p) => p[0] + p[2])) + pad), y1 = Math.ceil(Math.max(...parts.map((p) => p[1] + p[3])) + pad);
+  return { parts, x0, y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+
+function blobsMask(n: ArtNode, w: number, h: number): Uint8Array {
+  const { parts, x0, y0, w: bw, h: bh } = blobParts(n);
+  const k = Number(n.props.blend ?? 3);
+  const sx = bw / w, sy = bh / h; // the shape may be resized with size=
+  const m = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const px = x0 + (x + 0.5) * sx - 0.5, py = y0 + (y + 0.5) * sy - 0.5;
+    let d = Infinity;
+    for (const [cx, cy, rx, ry] of parts) {
+      const q = (Math.hypot((px - cx) / (rx + 0.5), (py - cy) / (ry + 0.5)) - 1) * Math.min(rx + 0.5, ry + 0.5);
+      if (k > 0) { const hh = Math.max(k - Math.abs(d - q), 0) / k; d = Math.min(d, q) - hh * hh * k / 4; }
+      else d = Math.min(d, q);
+    }
+    if (d <= 0) m[y * w + x] = 1;
+  }
+  return m;
+}
+
+/** Size a shape defines by itself (lathe, sketch, blobs), or null when it comes from size=/w=/h=. */
 export function intrinsicSize(n: ArtNode): [number, number] | null {
+  if (n.kind === "blobs") { const b = blobParts(n); return [b.w, b.h]; }
   if (n.kind === "lathe") {
     const p = latheProfile(n);
     const max = Math.max(...p.map((q) => q[1]));
@@ -92,6 +136,7 @@ export function baseMask(n: ArtNode, x: number, y: number, w: number, h: number,
     case "lathe": return latheMask(n, w, h);
     case "sweep": return sweepMask(n, x, y, w, h, pts!);
     case "sketch": return sketchMask(n, w, h);
+    case "blobs": return blobsMask(n, w, h);
   }
   return new Uint8Array(w * h);
 }

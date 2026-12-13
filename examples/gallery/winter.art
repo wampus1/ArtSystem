@@ -1,115 +1,137 @@
 # Winter village under an aurora: cel style, moonlight from the top left, warm windows.
-# Values: dark sky at the top, a glowing band low in the sky, pale far snow, darker foreground snow,
-# and near-black pines framing the view.
+# The aurora is LIGHT, not paint: hidden curtain shapes tint the sky toward green, brightest at
+# the hem and fading upward along each ray. Values step clearly: dark sky, pale far snow, darker
+# foreground snow, near-black framing pines.
 canvas pixel 240x150
-spec subject="snowy village at night with aurora" light=top_left palette_max=22
+spec subject="snowy village at night with aurora" light=top_left palette_max=24
 style preset=cel
 
 palette ramp night base=#1c2246 steps=5 hue_shift=12 dl=0.06 base_step=1
-palette ramp aurora base=#2e7a78 steps=3 hue_shift=-20 dl=0.13
-palette ramp snow base=#9eaad0 steps=4 hue_shift=8 dl=0.08 base_step=2
-palette ramp pine base=#1c3a38 steps=3 hue_shift=14 dl=0.07
-palette ramp log base=#5e3c32 steps=3 hue_shift=14 dl=0.08
+palette ramp aurora base=#3fbf8c steps=3 hue_shift=-14 dl=0.1
+palette ramp snow base=#a4b0d4 steps=4 hue_shift=8 dl=0.08 base_step=2
+palette ramp pine base=#1c3a38 steps=3 hue_shift=10 dl=0.07
+palette ramp log base=#5e3c32 steps=3 hue_shift=12 dl=0.08
 palette ramp lamp base=#f6b860 steps=2 hue_shift=18 dl=0.1
 palette color outline #0c0e20
 
-shape sky rect size=240x150 at=(0,0) fill=night.0 layer=sky
-gradient sky from=bottom ease=1.2 steps=0..2
-texture sky kind=stars color=snow.3 density=0.25
-
+shape sky rect size=240x150 at=(0,0) fill=night layer=sky
+gradient sky from=bottom ease=1.2 steps=0..2 wave=3
+texture sky kind=stars color=snow.3 density=0.3
 shape moon ellipse size=12x12 at=(174,44) fill=snow.3 layer=sky
-glow sky source=moon radius=26 strength=1
+glow sky source=moon radius=30 strength=1
 
-# aurora curtains: rays hanging from a wavy top, brightest along the lower hem, fading upward
+# aurora: hidden curtains (a hem band plus rays rising from it), used as colored light on the sky
 group aurora layer=sky
-  shape curtain1 polygon points=[(-4,10),(30,4),(70,14),(110,8),(150,20),(150,44),(110,34),(70,40),(30,30),(-4,36)] fill=aurora.0 edge=rough edge_amount=2 edge_scale=6
-  shape curtain2 polygon points=[(120,18),(160,10),(200,4),(244,12),(244,30),(200,24),(160,32),(120,40)] fill=aurora.0 edge=rough edge_amount=2 edge_scale=6
-  shape ray1 line points=[(0,34),(0,26)] color=aurora.1
-  shape ray2 line points=[(5,33),(5,20)] color=aurora.1
-  shape ray3 line points=[(8,33),(8,23)] color=aurora.1
-  shape ray4 line points=[(13,32),(13,20)] color=aurora.1
-  shape ray5 line points=[(18,31),(18,17)] color=aurora.1
-  shape ray6 line points=[(21,31),(21,17)] color=aurora.1
-  shape ray7 line points=[(24,30),(24,18)] color=aurora.1
-  shape ray8 line points=[(28,29),(28,16)] color=aurora.1
-  shape ray9 line points=[(31,29),(31,21)] color=aurora.1
-  shape ray10 line points=[(36,31),(36,19)] color=aurora.1
-  shape ray11 line points=[(41,32),(41,19)] color=aurora.1
-  shape ray12 line points=[(45,33),(45,22)] color=aurora.1
-  shape ray13 line points=[(50,34),(50,27)] color=aurora.1
-  shape ray14 line points=[(53,35),(53,20)] color=aurora.1
-  shape ray15 line points=[(56,35),(56,22)] color=aurora.1
-  shape ray16 line points=[(60,37),(60,21)] color=aurora.1
-  shape ray17 line points=[(63,37),(63,22)] color=aurora.1
-  shape ray18 line points=[(66,38),(66,31)] color=aurora.1
-  shape ray19 line points=[(71,39),(71,34)] color=aurora.1
-  shape ray20 line points=[(75,38),(75,33)] color=aurora.1
-  shape ray21 line points=[(79,38),(79,26)] color=aurora.1
-  shape ray22 line points=[(84,37),(84,21)] color=aurora.1
-  shape ray23 line points=[(88,36),(88,20)] color=aurora.1
-  shape ray24 line points=[(92,36),(92,25)] color=aurora.1
-  shape ray25 line points=[(97,35),(97,21)] color=aurora.1
-  shape ray26 line points=[(101,34),(101,27)] color=aurora.1
-  shape ray27 line points=[(105,34),(105,28)] color=aurora.1
-  shape ray28 line points=[(108,33),(108,26)] color=aurora.1
-  shape ray29 line points=[(112,33),(112,25)] color=aurora.1
-  shape ray30 line points=[(116,35),(116,20)] color=aurora.1
-  shape ray31 line points=[(120,35),(120,20)] color=aurora.1
-  shape ray32 line points=[(124,37),(124,26)] color=aurora.1
-  shape ray33 line points=[(129,38),(129,27)] color=aurora.1
-  shape ray34 line points=[(134,39),(134,29)] color=aurora.1
-  shape ray35 line points=[(139,40),(139,26)] color=aurora.1
-  shape ray36 line points=[(143,41),(143,27)] color=aurora.1
-  shape ray37 line points=[(146,42),(146,32)] color=aurora.1
-  shape ray38 line points=[(122,39),(122,34)] color=aurora.1
-  shape ray39 line points=[(126,38),(126,24)] color=aurora.1
-  shape ray40 line points=[(131,37),(131,21)] color=aurora.1
-  shape ray41 line points=[(134,36),(134,20)] color=aurora.1
-  shape ray42 line points=[(138,35),(138,22)] color=aurora.1
-  shape ray43 line points=[(143,34),(143,20)] color=aurora.1
-  shape ray44 line points=[(146,34),(146,18)] color=aurora.1
-  shape ray45 line points=[(151,33),(151,25)] color=aurora.1
-  shape ray46 line points=[(156,32),(156,18)] color=aurora.1
-  shape ray47 line points=[(160,31),(160,22)] color=aurora.1
-  shape ray48 line points=[(163,30),(163,24)] color=aurora.1
-  shape ray49 line points=[(167,30),(167,15)] color=aurora.1
-  shape ray50 line points=[(171,29),(171,23)] color=aurora.1
-  shape ray51 line points=[(175,28),(175,22)] color=aurora.1
-  shape ray52 line points=[(179,27),(179,20)] color=aurora.1
-  shape ray53 line points=[(182,27),(182,18)] color=aurora.1
-  shape ray54 line points=[(186,26),(186,15)] color=aurora.1
-  shape ray55 line points=[(189,25),(189,20)] color=aurora.1
-  shape ray56 line points=[(194,24),(194,10)] color=aurora.1
-  shape ray57 line points=[(197,24),(197,13)] color=aurora.1
-  shape ray58 line points=[(202,23),(202,9)] color=aurora.1
-  shape ray59 line points=[(206,24),(206,11)] color=aurora.1
-  shape ray60 line points=[(210,24),(210,11)] color=aurora.1
-  shape ray61 line points=[(213,25),(213,20)] color=aurora.1
-  shape ray62 line points=[(217,25),(217,20)] color=aurora.1
-  shape ray63 line points=[(220,26),(220,20)] color=aurora.1
-  shape ray64 line points=[(225,26),(225,13)] color=aurora.1
-  shape ray65 line points=[(228,27),(228,19)] color=aurora.1
-  shape ray66 line points=[(232,27),(232,18)] color=aurora.1
-  shape ray67 line points=[(237,28),(237,19)] color=aurora.1
-  shape hem1 sweep points=[(-4,36),(30,30),(70,40),(110,34),(150,44)] width=[1,2,2,2,1] fill=aurora.2
-  shape hem2 sweep points=[(120,40),(160,32),(200,24),(244,30)] width=[1,2,2,1] fill=aurora.2
+  shape hem1 sweep points=[(-4,40),(30,32),(70,42),(110,36),(150,46)] width=[2,5,4,5,2] fill=aurora
+  shape hem2 sweep points=[(118,40),(160,30),(200,22),(244,30)] width=[2,4,5,2] fill=aurora
+  shape ray1 rect size=1x33 at=(0,6) fill=aurora
+  shape ray2 rect size=2x34 at=(3,4) fill=aurora
+  shape ray3 rect size=1x28 at=(5,10) fill=aurora
+  shape ray4 rect size=1x19 at=(7,18) fill=aurora
+  shape ray5 rect size=1x29 at=(10,8) fill=aurora
+  shape ray6 rect size=1x31 at=(14,5) fill=aurora
+  shape ray7 rect size=2x14 at=(17,21) fill=aurora
+  shape ray8 rect size=1x27 at=(20,7) fill=aurora
+  shape ray9 rect size=1x26 at=(23,8) fill=aurora
+  shape ray10 rect size=2x18 at=(25,15) fill=aurora
+  shape ray11 rect size=1x18 at=(29,14) fill=aurora
+  shape ray12 rect size=1x14 at=(31,18) fill=aurora
+  shape ray13 rect size=1x19 at=(34,14) fill=aurora
+  shape ray14 rect size=1x24 at=(37,10) fill=aurora
+  shape ray15 rect size=2x19 at=(40,15) fill=aurora
+  shape ray16 rect size=1x26 at=(43,9) fill=aurora
+  shape ray17 rect size=1x25 at=(45,11) fill=aurora
+  shape ray18 rect size=1x18 at=(48,18) fill=aurora
+  shape ray19 rect size=1x24 at=(50,13) fill=aurora
+  shape ray20 rect size=2x33 at=(52,5) fill=aurora
+  shape ray21 rect size=1x16 at=(55,22) fill=aurora
+  shape ray22 rect size=1x23 at=(58,16) fill=aurora
+  shape ray23 rect size=1x19 at=(61,21) fill=aurora
+  shape ray24 rect size=1x19 at=(65,22) fill=aurora
+  shape ray25 rect size=2x14 at=(68,28) fill=aurora
+  shape ray26 rect size=1x26 at=(71,16) fill=aurora
+  shape ray27 rect size=1x25 at=(75,16) fill=aurora
+  shape ray28 rect size=1x28 at=(77,13) fill=aurora
+  shape ray29 rect size=1x33 at=(80,7) fill=aurora
+  shape ray30 rect size=1x21 at=(82,19) fill=aurora
+  shape ray31 rect size=1x30 at=(85,10) fill=aurora
+  shape ray32 rect size=1x28 at=(88,11) fill=aurora
+  shape ray33 rect size=1x23 at=(91,16) fill=aurora
+  shape ray34 rect size=1x16 at=(95,22) fill=aurora
+  shape ray35 rect size=2x30 at=(98,8) fill=aurora
+  shape ray36 rect size=1x18 at=(101,19) fill=aurora
+  shape ray37 rect size=1x31 at=(104,6) fill=aurora
+  shape ray38 rect size=1x24 at=(107,12) fill=aurora
+  shape ray39 rect size=2x16 at=(110,20) fill=aurora
+  shape ray40 rect size=1x23 at=(113,14) fill=aurora
+  shape ray41 rect size=1x15 at=(116,23) fill=aurora
+  shape ray42 rect size=1x15 at=(120,23) fill=aurora
+  shape ray43 rect size=1x22 at=(123,17) fill=aurora
+  shape ray44 rect size=1x18 at=(127,22) fill=aurora
+  shape ray45 rect size=1x29 at=(129,12) fill=aurora
+  shape ray46 rect size=2x18 at=(132,24) fill=aurora
+  shape ray47 rect size=1x34 at=(135,8) fill=aurora
+  shape ray48 rect size=1x19 at=(137,24) fill=aurora
+  shape ray49 rect size=1x18 at=(140,26) fill=aurora
+  shape ray50 rect size=1x23 at=(144,21) fill=aurora
+  shape ray51 rect size=1x33 at=(122,6) fill=aurora
+  shape ray52 rect size=2x29 at=(126,9) fill=aurora
+  shape ray53 rect size=1x29 at=(129,8) fill=aurora
+  shape ray54 rect size=1x29 at=(132,8) fill=aurora
+  shape ray55 rect size=1x17 at=(135,19) fill=aurora
+  shape ray56 rect size=1x34 at=(138,1) fill=aurora
+  shape ray57 rect size=1x19 at=(141,16) fill=aurora
+  shape ray58 rect size=2x22 at=(145,12) fill=aurora
+  shape ray59 rect size=1x16 at=(148,17) fill=aurora
+  shape ray60 rect size=1x23 at=(150,9) fill=aurora
+  shape ray61 rect size=1x29 at=(153,3) fill=aurora
+  shape ray62 rect size=2x24 at=(156,7) fill=aurora
+  shape ray63 rect size=1x32 at=(159,-2) fill=aurora
+  shape ray64 rect size=1x31 at=(163,-2) fill=aurora
+  shape ray65 rect size=1x22 at=(166,7) fill=aurora
+  shape ray66 rect size=2x30 at=(169,-2) fill=aurora
+  shape ray67 rect size=1x25 at=(172,3) fill=aurora
+  shape ray68 rect size=1x27 at=(175,0) fill=aurora
+  shape ray69 rect size=1x28 at=(178,-2) fill=aurora
+  shape ray70 rect size=1x30 at=(181,-4) fill=aurora
+  shape ray71 rect size=1x20 at=(184,5) fill=aurora
+  shape ray72 rect size=2x23 at=(188,1) fill=aurora
+  shape ray73 rect size=1x27 at=(190,-3) fill=aurora
+  shape ray74 rect size=2x23 at=(194,0) fill=aurora
+  shape ray75 rect size=1x14 at=(197,9) fill=aurora
+  shape ray76 rect size=1x32 at=(200,-10) fill=aurora
+  shape ray77 rect size=2x21 at=(203,2) fill=aurora
+  shape ray78 rect size=2x34 at=(206,-11) fill=aurora
+  shape ray79 rect size=1x29 at=(208,-6) fill=aurora
+  shape ray80 rect size=1x15 at=(211,9) fill=aurora
+  shape ray81 rect size=1x24 at=(213,0) fill=aurora
+  shape ray82 rect size=2x20 at=(217,5) fill=aurora
+  shape ray83 rect size=1x27 at=(219,-2) fill=aurora
+  shape ray84 rect size=2x26 at=(222,0) fill=aurora
+  shape ray85 rect size=1x32 at=(224,-6) fill=aurora
+  shape ray86 rect size=1x25 at=(227,2) fill=aurora
+  shape ray87 rect size=1x26 at=(230,1) fill=aurora
+  shape ray88 rect size=2x17 at=(234,11) fill=aurora
+  shape ray89 rect size=2x15 at=(237,14) fill=aurora
 end
+hide aurora
+glow sky source=aurora mode=area color=aurora.2 strength=0.9 fade=top
+shape edge1 sweep points=[(-4,42),(30,34),(70,44),(110,38),(150,48)] width=[1,1,1,1,1] fill=aurora.2 layer=sky
+shape edge2 sweep points=[(118,42),(160,32),(200,24),(244,32)] width=[1,1,1,1] fill=aurora.2 layer=sky
 
-# mountains: moonlit faces against shadow faces
-make range mountains size=250x46 at=(-6,52) stone=night.3 seed=7
+# mountains: moonlit faces, gullies on the shadow side, snow above a ragged snowline; hazed
+make range mountains size=250x48 at=(-6,50) stone=night.3 fill=snow.3 seed=7
 group range layer=far
 end
-# snow on the upper slopes: a band clipped to the range, with a rough lower edge
-shape caps rect size=250x22 at=(-6,48) fill=snow.2 clip=range edge=rough edge_amount=3 edge_scale=5 layer=far
+haze far amount=0.25 color=night.4
 
-# snowfield: pale far snow, darker foreground drifts
+# snowfield: pale far snow, darker foreground drifts, a little sparkle
 shape field polygon points=[(0,100),(18,96),(44,94),(70,98),(100,93),(128,98),(160,95),(186,91),(214,96),(239,92),(239,149),(0,149)] fill=snow edge=smooth edge_amount=2 edge_scale=12
-gradient field from=top steps=0..3 ease=0.8
+gradient field from=top steps=0..3 ease=0.8 wave=3
+texture field kind=grain density=0.15 tone=1
 
-# frozen lake reflecting the sky
 shape lake ellipse size=110x12 at=(70,104) fill=night.2 layer=mid
 
-# pine forest behind the village
 make p1 pine size=16x34 on=field at=0.05 leaf=pine.1 wood=log.0 seed=1
 make p2 pine size=12x26 on=field at=0.08 leaf=pine.1 wood=log.0 seed=2
 make p3 pine size=18x40 on=field at=0.13 leaf=pine.1 wood=log.0 seed=3
@@ -128,7 +150,7 @@ end
 texture cabin.wall kind=planks scale=3 density=0.3
 shade cabin form=flat
 outline cabin color=outline
-glow field source=cabin.window radius=16 strength=1
+glow field source=cabin.window radius=18 strength=1
 make smoke cloud size=12x6 at=(60,62) fill=night.3 seed=2
 make smoke2 cloud size=8x4 at=(67,55) fill=night.3 seed=7
 
@@ -142,7 +164,7 @@ end
 texture hut.wall kind=planks scale=3 density=0.3
 shade hut form=flat
 outline hut color=outline
-glow field source=hut.window radius=12 strength=1
+glow field source=hut.window radius=14 strength=1
 
 reflect lake source=scene gaps=0.4 wobble=0 mix=0.6
 
@@ -160,4 +182,4 @@ end
 outline pf color=outline
 outline pf2 color=outline
 
-light moon sun dir=top_left elevation=high color=snow.3 strength=0.5 shadow=1 ground=[field] exclude=[sky,moon,aurora,range,caps,lake,smoke,smoke2]
+light moon sun dir=top_left elevation=high color=snow.3 strength=0.5 shadow=1 ground=[field] exclude=[sky,moon,aurora,edge1,edge2,range,lake,smoke,smoke2]

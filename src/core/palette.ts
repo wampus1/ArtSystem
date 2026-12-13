@@ -2,7 +2,7 @@
 // Every entry has a full name ("skin.2", "outline") and an auto-assigned short key
 // ("s2", "o") used in token-efficient grid I/O. Ramps are ordered darkest -> lightest.
 
-import { RGB, generateRamp, parseHex, toHex, RampOptions, deltaE, lightness } from "./color.js";
+import { RGB, generateRamp, parseHex, toHex, RampOptions, deltaE, lightness, rgbToOklab, oklabToRgb } from "./color.js";
 import { ArtError, suggest } from "./errors.js";
 
 export interface PaletteEntry {
@@ -90,9 +90,32 @@ export class Palette {
     return ids;
   }
 
+  /** bumped whenever an entry's color changes, so color-mixing memos know to start over */
+  version = 0;
+
   setColor(index: number, rgb: RGB) {
     const e = this.entries[index];
-    if (e) e.rgb = rgb;
+    if (e) { e.rgb = rgb; this.version++; }
+  }
+
+  /**
+   * Color-grade the whole palette toward a light color: every entry's chroma (OKLab a/b) moves
+   * `amount` of the way toward the light's, lightness mostly kept. One warm grade makes a green
+   * cactus, a red rock and a blue shadow belong to the same sunset; pros pick palettes this way.
+   * Groups in `except` (e.g. the outline, a glowing lamp) are left alone. Returns entries changed.
+   */
+  grade(light: RGB, amount: number, except: Set<string> = new Set(), lightnessPull = 0.15): number {
+    const T = rgbToOklab(light);
+    let n = 0;
+    for (const e of this.entries) {
+      if (!e || except.has(e.group)) continue;
+      const A = rgbToOklab(e.rgb);
+      const rgb = oklabToRgb({ L: A.L + (T.L - A.L) * amount * lightnessPull, a: A.a + (T.a - A.a) * amount, b: A.b + (T.b - A.b) * amount });
+      e.rgb = { r: Math.max(0, Math.min(255, Math.round(rgb.r))), g: Math.max(0, Math.min(255, Math.round(rgb.g))), b: Math.max(0, Math.min(255, Math.round(rgb.b))) };
+      n++;
+    }
+    this.version++;
+    return n;
   }
 
   groupNames(): string[] { return [...this.ramps.keys(), ...this.singles.keys()]; }

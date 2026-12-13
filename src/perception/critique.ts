@@ -5,6 +5,7 @@
 import { styleOutliers, speckles } from "./style.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
+import { rgbToOklab, oklabToOklch } from "../core/color.js";
 import { lint, Finding } from "./lint.js";
 import { composition } from "./describe.js";
 
@@ -92,6 +93,23 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
     const used = new Set<number>();
     for (const v of r.canvas.data) if (v) used.add(v);
     if (used.size > 26) todo.push({ pri: 2, text: `${used.size} colors on screen (professional scenes measured 6-18): share ramps between materials (e.g. one warm dark for wood shadow and rock shadow), cut ramps to 3-4 steps, and drop near-duplicates` });
+  }
+  // hue drift: a ramp whose ends differ by more than ~70 degrees stops reading as one material
+  // (meadow grass that turns teal in shadow, sand that turns pink)
+  {
+    const used = new Set<number>();
+    for (const v of r.canvas.data) if (v) used.add(v);
+    const drift: string[] = [];
+    for (const [name, rp] of doc.palette.ramps) {
+      const live = rp.indices.filter((i) => used.has(i));
+      if (live.length < 2) continue;
+      const lch = live.map((i) => oklabToOklch(rgbToOklab(doc.palette.entry(i)!.rgb)));
+      if (Math.min(...lch.map((q) => q.C)) < 0.04) continue;
+      let span = Math.abs(lch[lch.length - 1].h - lch[0].h);
+      if (span > 180) span = 360 - span;
+      if (span > 70) drift.push(`${name} (${Math.round(span)}°)`);
+    }
+    if (drift.length) todo.push({ pri: 2, text: `ramps whose hue drifts too far across the steps you use: ${drift.join(", ")} — the darks stop reading as the same material; lower hue_shift (8-12) or use fewer steps` });
   }
   const findings = lint(doc, { waived });
   const by = new Map<string, Finding[]>();

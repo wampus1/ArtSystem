@@ -7,12 +7,17 @@
 // lit on one side and shadowed on the other — the opposite of "pillow shading", where tone
 // simply follows the outline inward.
 
+import { mixNearest } from "./texture.js";
 import { Palette } from "./palette.js";
 import { Raster, distanceInside, innerBoundary, outerRing } from "./raster.js";
 import { rgbToOklab, oklabToRgb, deltaE } from "./color.js";
 import { ArtError } from "./errors.js";
 
-export interface Layered { raster: Raster; owner: Uint16Array; lock: Uint8Array }
+export interface Layered {
+  raster: Raster; owner: Uint16Array; lock: Uint8Array;
+  /** see-through glass: canvas pixels (Y*8192+X) the scene pass replaces with what is behind, tinted */
+  glass?: { holes: number[]; tint: number; amount: number };
+}
 
 
 const DIRS: Record<string, [number, number]> = {
@@ -439,13 +444,18 @@ export function applyAA(l0: Layered, pal: Palette, edges: "inner" | "outer" | "b
  * straddles each step boundary: the classic pixel-art sky/water treatment.
  * range = [lo, hi] limits the ramp steps used (default: the whole ramp).
  */
-export function applyGradient(l: Layered, pal: Palette, from: string, dither: boolean, range: [number, number] | null, ease = 1, graded = false, seam = 3) {
+export function applyGradient(l: Layered, pal: Palette, from: string, dither: boolean, range: [number, number] | null, ease = 1, graded = false, seam = 3, wave = 0) {
   const { w, h, data } = l.raster;
   const [dx, dy] = lightDir(from);
   // projection of each pixel onto the direction pointing AWAY from `from`
   let pmin = Infinity, pmax = -Infinity;
   for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) { const p = -(x * dx + y * dy); pmin = Math.min(pmin, p); pmax = Math.max(pmax, p); }
   const span = pmax - pmin || 1;
+  // wavy band boundaries: each boundary is displaced along the bands by its own smooth wave (two
+  // sines, phase per boundary), so bands read as streaks of sky rather than ruler-straight stripes.
+  // The offset is whole pixels, so boundaries stay clean pixel runs (long steps, no specks).
+  const qlen = Math.abs(dx) > Math.abs(dy) ? h : w; // length along the bands
+  const waveAt = (q: number, b: number) => Math.round(wave * (0.65 * Math.sin((q / Math.max(24, qlen * 0.55)) * 6.283 + b * 2.1) + 0.35 * Math.sin((q / Math.max(10, qlen * 0.18)) * 6.283 + b * 4.7)));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, c = data[i];
     if (!c || l.lock[i]) continue;
@@ -455,7 +465,15 @@ export function applyGradient(l: Layered, pal: Palette, from: string, dither: bo
     const lo = range ? Math.max(0, Math.min(n - 1, range[0])) : 0, hi = range ? Math.max(lo, Math.min(n - 1, range[1])) : n - 1;
     let t = (-(x * dx + y * dy) - pmin) / span; // 0 at the `from` side
     if (ease !== 1) t = Math.pow(t, ease); // >1: light bands stay wide near `from`; <1: they hug it
-    const f = hi + 1 - t * (hi - lo + 1); // lightest at the from side; step = floor(f)
+    let f = hi + 1 - t * (hi - lo + 1); // lightest at the from side; step = floor(f)
+    if (wave) {
+      // shift by the nearest boundary's wave, converted from pixels to steps at this pixel's rate
+      let t1 = (-((x + dx) * dx + (y + dy) * dy) - pmin) / span;
+      if (ease !== 1) t1 = Math.pow(Math.max(0, t1), ease);
+      const rate = Math.abs((t1 - t) * (hi - lo + 1)) || 1e-6;
+      const q = Math.abs(dx) > Math.abs(dy) ? y : x;
+      f += waveAt(q, Math.round(f)) * rate;
+    }
     let k = Math.floor(f);
     if (dither) {
       // the transition is a short seam measured in PIXELS from the step boundary (pros dither a
@@ -487,7 +505,7 @@ export function applyGradient(l: Layered, pal: Palette, from: string, dither: bo
  * sits on the lit shoulder of the widest part, with a thin shine line up the empty neck; reflected
  * light brightens the far lower edge. Only pixels of the node's own fill ramp change (labels stay).
  */
-export function applyGlass(l: Layered, pal: Palette, o: { level: number; glass: number; shine: number; fillRamp: number; light: [number, number]; bubbles: number; seed: number }) {
+export function applyGlass(l: Layered, pal: Palette, o: { level: number; glass: number; shine: number; fillRamp: number; light: [number, number]; bubbles: number; seed: number; clear?: number }) {
   const { w, h, data } = l.raster;
   const rampOfIdx = (c: number) => pal.rampOf(c);
   const fill = rampOfIdx(o.fillRamp);
@@ -503,6 +521,7 @@ export function applyGlass(l: Layered, pal: Palette, o: { level: number; glass: 
   if (y0 < 0) return;
   const top = y0 + Math.round((1 - o.level) * (y1 - y0 + 1));
   const litLeft = o.light[0] <= 0;
+  const holes: number[] = [];
   const hash = (x: number, y: number) => { let k = Math.imul(x + 1, 374761393) ^ Math.imul(y + 7, 668265263) ^ Math.imul(o.seed, 1442695041); k = Math.imul(k ^ (k >>> 13), 1274126177); return ((k ^ (k >>> 16)) >>> 0) / 4294967296; };
   // widest liquid row (the bulb) for the highlight
   let wy = -1, ww = 0;
@@ -514,15 +533,29 @@ export function applyGlass(l: Layered, pal: Palette, o: { level: number; glass: 
       const i = y * w + x, c = data[i];
       if (!isLiquid(c) || l.lock[i]) continue;
       const edge = x === a || x === b;
-      if (y < top) data[i] = edge || (litLeft ? x === a + 1 : x === b - 1) && b - a >= 4 ? pal.shift(o.glass, 1) : o.glass;
+      if (y < top) {
+        if (o.clear) {
+          // clear glass: the edges are thin light lines, the inside shows what is behind it
+          // (filled in by the scene pass, tinted toward the glass color)
+          if (edge) data[i] = mixNearest(pal, o.glass, o.shine, 0.45);
+          else { data[i] = o.glass; holes.push((l.raster.y + y) * 8192 + l.raster.x + x); }
+        } else data[i] = edge || (litLeft ? x === a + 1 : x === b - 1) && b - a >= 4 ? pal.shift(o.glass, 1) : o.glass;
+      }
       else if (y === top && !edge) data[i] = pal.shift(c, 1);
       else if (y > top + 1 && !edge && hash(x, y) < o.bubbles * 0.05 && x > a + 1 && x < b - 1) data[i] = pal.shift(c, 1);
       // reflected light: the far side's lower half, one pixel in
       if (y >= top + (y1 - top) / 2 && (litLeft ? x === b - 1 : x === a + 1) && b - a >= 5) data[i] = pal.shift(data[i], 1);
     }
     // shine line up the empty neck, on the lit side
-    if (y < top && b - a >= 2) { const x = litLeft ? a + 1 : b - 1; const i = y * w + x; if (data[i] && !l.lock[i] && (y - y0) % 4 !== 3) data[i] = o.shine; }
+    if (y < top && b - a >= 2) {
+      const x = litLeft ? a + 1 : b - 1; const i = y * w + x;
+      if (data[i] && !l.lock[i] && (y - y0) % 4 !== 3) {
+        data[i] = o.shine;
+        if (o.clear) { const k = holes.indexOf((l.raster.y + y) * 8192 + l.raster.x + x); if (k >= 0) holes.splice(k, 1); }
+      }
+    }
   }
+  if (o.clear && holes.length) l.glass = { holes, tint: o.glass, amount: o.clear };
   if (wy >= 0 && ww >= 6) {
     const [a, b] = spans[wy];
     const x = litLeft ? a + Math.max(1, Math.round(ww * 0.2)) : b - Math.max(1, Math.round(ww * 0.2));

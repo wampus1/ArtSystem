@@ -2,26 +2,27 @@
 # Few shared ramps: the grass ramp also colors the trees, stone also colors the path, cloud white
 # is also the sails, the sun and the sheep.
 canvas pixel 240x150
-spec subject="windmill on a summer meadow" light=top_left palette_max=22
+spec subject="windmill on a summer meadow" light=top_left palette_max=24
 style preset=flat
 
-palette ramp sky base=#76bce8 steps=3 hue_shift=-6 dl=0.07
+palette ramp sky base=#7cc4ee steps=3 hue_shift=-6 dl=0.06
 palette ramp cloud base=#f4f6fa steps=2 hue_shift=-10 dl=0.08 base_step=1
 palette ramp far base=#88b8b0 steps=2 hue_shift=10 dl=0.06
-palette ramp grass base=#6cae52 steps=5 hue_shift=18 dl=0.08 base_step=3
+palette ramp grass base=#86bc4c steps=5 hue_shift=9 dl=0.075 base_step=3
 palette ramp stone base=#d8c8a8 steps=3 hue_shift=10 dl=0.08
 palette ramp wood base=#7a4e34 steps=2 hue_shift=14 dl=0.1
 palette ramp roof base=#b8503c steps=2 hue_shift=14 dl=0.1
 palette color flower #f07ab0
+palette ramp sun base=#fff0a0 steps=2 dl=0.06
 palette color outline #24303a
 
 # sky: three clean bands, big cloud masses with lit tops
 shape sky rect size=240x150 at=(0,0) fill=sky layer=sky
-gradient sky from=bottom steps=0..2 ease=1.1
-shape sun ellipse size=16x16 at=(14,8) fill=cloud.1 layer=sky
-glow sky source=sun radius=26 strength=1
-make c1 cloudbank size=96x24 at=(58,10) fill=cloud.1 seed=31
-make c2 cloudbank size=52x14 at=(172,38) fill=cloud.1 seed=17
+gradient sky from=bottom steps=0..2 ease=1.3 wave=3
+shape sun ellipse size=16x16 at=(14,8) fill=sun.1 layer=sky
+glow sky source=sun radius=30 strength=1
+make c1 cloudbank size=84x22 at=(56,8) fill=cloud.1 seed=31
+make c2 cloudbank size=50x14 at=(176,34) fill=cloud.1 seed=17
 group c1 layer=sky
 end
 group c2 layer=sky
@@ -34,6 +35,8 @@ texture hill_mid kind=grass density=0.45
 shape hill_near polygon points=[(0,112),(60,104),(120,110),(180,102),(239,108),(239,149),(0,149)] fill=grass.2 edge=smooth edge_amount=2 edge_scale=18
 texture hill_near kind=grass density=0.45
 texture hill_near kind=stars color=flower density=0.35
+texture hill_mid kind=stars color=sun.1 density=0.3
+haze far amount=0.35 color=sky.2
 
 group mill
   shape tower lathe profile=[(0,7),(40,11)] on=hill_mid at=0.62 sink=3 fill=stone.1
@@ -69,8 +72,8 @@ end
 outline fence color=outline
 
 # trees: branching oaks with leaf clumps; bushes
-make oak tree size=48x56 on=hill_mid at=0.06 leaf=grass.2 wood=wood.0 seed=8
-make oak2 tree size=32x38 on=hill_mid at=0.26 leaf=grass.2 wood=wood.0 seed=3 lean=0.3
+make oak tree size=44x50 on=hill_mid at=0.06 leaf=grass.2 wood=wood.0 seed=8
+make oak2 tree size=28x32 on=hill_mid at=0.25 leaf=grass.1 wood=wood.0 seed=3 lean=0.3
 make bush1 bush size=22x10 on=hill_near at=0.62 leaf=grass.1 seed=2
 make bush2 bush size=16x8 on=hill_near at=0.9 leaf=grass.1 seed=5
 outline oak color=outline

@@ -1,0 +1,76 @@
+# A wyvern hatchling perched on a rock, wings half spread, facing left
+canvas pixel 96x72
+spec subject="wyvern hatchling on a rock" light=top_left palette_max=22
+style preset=cel
+
+palette ramp sky base=#e8a070 steps=3 hue_shift=-14 dl=0.06
+palette ramp scale base=#3c8a7a steps=4 hue_shift=12 dl=0.085
+palette ramp belly base=#e8c070 steps=2 hue_shift=10 dl=0.08
+palette ramp wing base=#a05a78 steps=3 hue_shift=12 dl=0.08
+palette ramp stone base=#6a6070 steps=3 hue_shift=10 dl=0.08
+palette color outline #18101a
+palette color eye #f8e060
+palette color shine #ffffff
+
+shape sky rect size=96x72 at=(0,0) fill=sky layer=sky
+gradient sky from=bottom steps=0..2 ease=1.3 wave=3
+make cl cloudbank size=40x10 at=(6,6) fill=sky.2 seed=3
+group cl layer=sky
+end
+
+make perch rock size=50x16 at=(30,57) stone=stone.1 seed=6
+outline perch color=outline
+
+# far wing: behind the body, a step darker, raised up and back
+group farwing
+  shape mem polygon points=[(53,37),(57,7),(67,0),(77,6),(69,12),(83,19),(71,26),(81,37),(67,41)] fill=wing.0
+  shape bone sweep points=[(53,37),(57,7),(67,0)] width=[3,2,1] fill=scale.0
+  shape ff1 line points=[(57,8),(77,6)] color=scale.0
+  shape ff2 line points=[(57,9),(83,19)] color=scale.0
+  shape ff3 line points=[(57,11),(81,37)] color=scale.0
+end
+outline farwing color=outline mode=outer
+
+group tail
+  shape t sweep points=[(64,52),(76,58),(86,54),(90,44)] width=[7,5,3,2] fill=scale.2
+  shape spade polygon points=[(88,46),(86,38),(92,36),(94,42)] fill=scale.1
+end
+shade tail.t form=cylinder light=top_left
+outline tail color=outline mode=selective
+
+group drake
+  shape leg_far sweep points=[(44,50),(42,58)] width=[3,2] fill=scale.0
+  shape body blobs parts=[(46,44,9,8),(58,48,10,8),(40,38,5,5)] blend=6 fill=scale.2
+  shape belly blobs parts=[(42,46,4,5),(49,51,6,3)] blend=4 fill=belly.1 clip=body
+  shape ridge1 line points=[(47,35),(49,34)] color=scale.0
+  shape ridge2 line points=[(54,38),(56,37)] color=scale.0
+  shape ridge3 line points=[(61,40),(63,40)] color=scale.0
+  shape thigh blobs parts=[(60,52,6,5)] fill=scale.2
+  shape shin sweep points=[(60,55),(56,59)] width=[3,3] fill=scale.2
+  shape leg sweep points=[(40,48),(38,58)] width=[3,3] fill=scale.2
+  shape claws line points=[(35,59),(40,59)] color=belly.0
+  shape claws2 line points=[(53,59),(58,59)] color=belly.0
+  shape neck sweep points=[(42,40),(36,30),(30,24)] width=[7,5,5] fill=scale.2
+  shape horn polygon points=[(30,18),(40,10),(34,20)] fill=belly.0
+  shape head blobs parts=[(28,21,6,5),(20,24,5,3)] blend=4 fill=scale.2
+  shape jaw line points=[(16,26),(24,26)] color=scale.0
+  shape nostril rect size=1x1 at=(17,23) fill=outline
+  shape eye rect size=3x2 at=(26,20) fill=eye
+  shape pupil rect size=1x2 at=(27,20) fill=outline
+end
+shade drake.body form=dome light=top_left
+shade drake.head form=dome light=top_left
+shade drake.neck form=cylinder light=top_left
+outline drake color=outline mode=selective
+
+# near wing: membrane between finger bones, scalloped trailing edge, raised up and back
+group wing
+  shape mem polygon points=[(46,40),(50,10),(60,3),(70,9),(62,15),(76,22),(64,29),(74,40),(60,44)] fill=wing.1
+  shape lit polygon points=[(50,10),(60,3),(70,9),(56,20)] fill=wing.2 clip=mem
+  shape arm sweep points=[(46,40),(50,10),(60,4)] width=[4,3,2] fill=scale.1
+  shape f1 line points=[(50,11),(70,9)] color=scale.1
+  shape f2 line points=[(50,12),(76,22)] color=scale.1
+  shape f3 line points=[(50,14),(74,40)] color=scale.1
+  shape claw rect size=2x2 at=(49,8) fill=belly.0
+end
+outline wing color=outline mode=outer

@@ -113,14 +113,17 @@ note hero.plume "tried darker red: too low contrast"
 
 ### `palette`
 
-Manage the semantic palette. Ramps are generated in OKLCH with hue shifting; index 0 is darkest.
+Manage the semantic palette. Ramps are generated in OKLCH with hue shifting; index 0 is darkest. `palette grade` pulls every color's hue/chroma toward the scene's light (a warm sunset, a cold moon) so separately chosen ramps belong to one light — run it after defining the ramps.
 
 ```
-palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=16] [dl=0.12] [key=K] | palette set NAME #hex | palette remove NAME | palette show
+palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=16] [dl=0.12] [key=K] | palette set NAME #hex | palette grade color=#hex|C [amount=0.2] [except=[outline,...]] | palette remove NAME | palette show
 ```
 
 | key | meaning |
 |---|---|
+| `color=` | grade: the light color (#hex or a palette color) |
+| `amount=` | grade: 0..0.8 how far hues move toward the light (default 0.2) |
+| `except=` | grade: [groups] to leave as they are (outline, a lamp) |
 | `base=` | base color of a ramp |
 | `steps=` | number of ramp steps (2-12) |
 | `hue_shift=` | degrees of hue rotation per step (lighter→warm, darker→cool); default 16, measured pro references use 13-43 |
@@ -139,7 +142,7 @@ palette color outline #1b1325
 
 ### `shape`
 
-Create a shape node. KIND: rect, ellipse, blob, lathe, sweep, sketch, line, polygon, curve. Shapes rasterize pixel-perfect (symmetric ellipses, no doubled pixels in lines).
+Create a shape node. KIND: rect, ellipse, blob, blobs, lathe, sweep, sketch, line, polygon, curve. Shapes rasterize pixel-perfect (symmetric ellipses, no doubled pixels in lines).
 
 ```
 shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLACEMENT
@@ -181,6 +184,8 @@ shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLA
 | `smooth=` | lathe: true eases between profile points (bulges, bells) instead of straight tapers |
 | `width=` | sweep: stroke width at each spine point, one value or [w1,w2,...] (tapers: [6,4,1]) |
 | `rows=` | sketch: ["..##..", ".####.", ...] small ASCII silhouette (# filled, . empty), upscaled smoothly |
+| `parts=` | blobs: [(x,y,r), (x,y,rx,ry), ...] circles/ellipses — in canvas pixels when the shape has no placement, else relative to its box — melted into one smooth form — creature bodies (chest + belly + haunch), heads (skull + snout + cheeks), mushrooms, slimes |
+| `blend=` | blobs: how softly parts melt together, in px (default 3; 0 = plain union) |
 | `scale=` | sketch: pixels per sketch cell (default 4) |
 | `edge=` | carve an edge character: crag (angular rock), scallop (clouds, foliage), rough (worn, organic), smooth (rounded) |
 | `edge_amount=` | edge: depth of the carving in px (default 2) |
@@ -308,7 +313,7 @@ make NAME tree|pine|bush|rock|cloud|cloudbank|cactus|mountains|mesa size=WxH (at
 | `leaf=` | foliage ramp/color (tree, pine, bush) |
 | `wood=` | trunk ramp/color |
 | `stone=` | rock ramp/color (rock, mountains, mesa; use a mid step so the lit face can be one step up) |
-| `fill=` | cloud color (cloudbank: a mid step; the back row uses one step down) |
+| `fill=` | cloud color (cloudbank: a light step; its flat belly uses one step down); mountains: snow color (optional: adds snow above a ragged snowline) |
 | `lean=` | -1..1 lean (tree) |
 | `seed=` | variation seed (default from the name) |
 | `light=` | light direction (default spec light) |
@@ -383,6 +388,8 @@ edit NAME key=value ...
 | `smooth=` | lathe: true eases between profile points (bulges, bells) instead of straight tapers |
 | `width=` | sweep: stroke width at each spine point, one value or [w1,w2,...] (tapers: [6,4,1]) |
 | `rows=` | sketch: ["..##..", ".####.", ...] small ASCII silhouette (# filled, . empty), upscaled smoothly |
+| `parts=` | blobs: [(x,y,r), (x,y,rx,ry), ...] circles/ellipses — in canvas pixels when the shape has no placement, else relative to its box — melted into one smooth form — creature bodies (chest + belly + haunch), heads (skull + snout + cheeks), mushrooms, slimes |
+| `blend=` | blobs: how softly parts melt together, in px (default 3; 0 = plain union) |
 | `scale=` | sketch: pixels per sketch cell (default 4) |
 | `edge=` | carve an edge character: crag (angular rock), scallop (clouds, foliage), rough (worn, organic), smooth (rounded) |
 | `edge_amount=` | edge: depth of the carving in px (default 2) |
@@ -649,11 +656,12 @@ shade hero light=top_left style=cel
 Attach a linear ramp across a node (skies, water, backdrops, light falloff): ramp colors become the ramp step for their position, lightest on the `from` side. Default: clean bands, like professional skies (measured: flat sky colors, interest carried by cloud masses). dither= adds a SHORT seam at each step boundary — a few pixels, never half a band (full-band dithering is what fills a picture with 1px specks; critique measures it). Use instead of shade on flat backdrops.
 
 ```
-gradient NAME [from=top] [dither=false|true|graded] [seam=3] [steps=LO..HI] [ease=1] | gradient NAME off
+gradient NAME [from=top] [wave=0] [dither=false|true|graded] [seam=3] [steps=LO..HI] [ease=1] | gradient NAME off
 ```
 
 | key | meaning |
 |---|---|
+| `wave=` | 0..12 px: each band boundary wanders by its own smooth wave, so big skies/grounds read as streaks instead of ruler-straight stripes (2-4 suits a sky; 0 = straight) |
 | `seam=` | with dither: seam height in px at each boundary (default 3, 1..8) |
 | `from=` | side the light comes from: top\|bottom\|left\|right\|top_left\|... or degrees |
 | `dither=` | false (default): clean bands; true: a 50% checker seam; graded: a 75/50/25% ordered seam |
@@ -744,7 +752,7 @@ reflect sea source=moon style=column mix=0.35
 Light this node's tones up around another node: moonlight in the sky around the moon, a lamp's halo, window light spilling onto a wall or the ground. Shifts ramp colors up by up to `strength` steps at the source's center, falling to 0 at `radius`, with checker bands at the steps. Apply it to the BACKDROP, not the light source. mode=area lights the backdrop inside the source's silhouette instead (beams, light pools): draw the beam as a shape, hide it, and glow the backdrop with it.
 
 ```
-glow NAME source=NODE [mode=radial|area] [radius=R] [strength=1] | glow NAME off [source=NODE]
+glow NAME source=NODE [mode=radial|area] [radius=R] [strength=1] [color=C] [fade=top|bottom|left|right] | glow NAME off [source=NODE]
 ```
 
 | key | meaning |
@@ -752,12 +760,15 @@ glow NAME source=NODE [mode=radial|area] [radius=R] [strength=1] | glow NAME off
 | `source=` | the light source node (or, for mode=area, the hidden shape of the light) |
 | `mode=` | radial (default): falls off with distance; area: fills the source's silhouette |
 | `radius=` | reach in px from the source's center (default 2x its size) |
-| `strength=` | steps of brightening at the center (default 1) |
+| `strength=` | steps of brightening at the center (default 1); with color=, the mix amount 0.2..1 |
+| `color=` | colored light: mix the backdrop toward this color (always landing on existing palette colors) instead of stepping its own ramp up — aurora, colored lanterns, a warm sun halo |
+| `fade=` | mode=area: the light fades out toward this side of the source shape (aurora curtains: fade=top) |
 
 Example:
 
 ```
 glow sky source=moon radius=50 strength=2
+glow sky source=curtain mode=area color=aurora.2 strength=0.8 fade=top
 ```
 
 ### `wrap`
@@ -804,22 +815,42 @@ contact rock on=sea color=foam.2
 contact cottage on=beach style=shadow
 ```
 
+### `haze`
+
+Atmospheric perspective for a depth layer (far, mid, ...): every pixel of objects on that layer mixes toward `color` (usually a light sky tone near the horizon) by `amount`, landing on existing palette colors. Far things get lighter, cooler and lower in contrast, which is what makes them read as distant. Typical: haze far amount=0.45, haze mid amount=0.15.
+
+```
+haze LAYER amount=0.4 color=C | haze LAYER off
+```
+
+| key | meaning |
+|---|---|
+| `amount=` | 0.05..0.9 how far colors move toward the haze color |
+| `color=` | the haze color (a sky step near the horizon) |
+
+Example:
+
+```
+haze far amount=0.45 color=sky.3
+```
+
 ### `light`
 
 A SCENE light: it lights every object at once, so the light tells one story. Objects get a rim of the light's color on the edges that face it (on the lit side the dark outline turns into a lit tone, like a selective outline). sun: elevation=low is sunset/sunrise light — it rims vertical faces and casts long shadows across the ground= nodes; backlit=1 darkens everything outside the rim (sun behind the subject, near-silhouettes). point: a candle, lamp or fire node lights the edges facing it, fading out at radius. Backdrops (over 35% of the canvas) and grounds aren't rimmed. Without a scene light, objects facing a sunset look lit at noon.
 
 ```
-light NAME sun dir=right [elevation=low|mid|high] [color=C] [rim=1] [strength=0.6] [shadow=1 ground=[a,b]] [backlit=0] [exclude=[...]] | light NAME point source=NODE [radius=48] [color=C] [rim=1] [strength=0.7] | light NAME off
+light NAME sun dir=right [elevation=low|mid|high] [color=C] [rim=auto] [sky=1] [strength=0.6] [shadow=1 ground=[a,b]] [backlit=0] [exclude=[...]] | light NAME point source=NODE [radius=48] [color=C] [rim=1] [strength=0.7] | light NAME off
 ```
 
 | key | meaning |
 |---|---|
+| `sky=` | sun: steps of skylight kept on top-facing surfaces (default 1 when backlit): the tops of mesas, roofs and rocks stay lighter than their backlit faces, which keeps the form |
+| `rim=` | rim width in px, or auto (default: 1px on small objects up to 3px on big ones) |
 | `dir=` | sun: where the light comes FROM (left, right, top_left, top_right, top) |
 | `elevation=` | sun: low (long shadows, side rims) \| mid \| high |
 | `source=` | point: the light node |
 | `radius=` | point: reach in px (default 48) |
 | `color=` | rim color (default: a ramp step lighter) |
-| `rim=` | rim width in px (default 1) |
 | `strength=` | 0..1 share of the light color in the rim (default 0.6) |
 | `shadow=` | sun: steps darker in cast shadows (default 1 when ground= is given) |
 | `ground=` | [node, ...] that receive cast shadows |
@@ -835,16 +866,17 @@ light candle point source=candle.flame radius=70 color=flame.2
 
 ### `glass`
 
-Render a shape as a glass vessel holding liquid (potions, bottles, jars, lanterns). The shape's fill is the LIQUID: above `level` (share filled from the bottom) the empty glass turns dark (`color`) with a lighter edge and a shine line up the lit side of the neck; the liquid's surface gets a lighter meniscus; bubbles dot the liquid; a sharp 2-3 px highlight (`shine`) sits on the lit shoulder of the widest part; reflected light brightens the far lower edge. Labels (other ramps, e.g. wraps) are left alone. Shade the bottle with form=dome first for a round bulb.
+Render a shape as a glass vessel holding liquid (potions, bottles, jars, lanterns). The shape's fill is the LIQUID: above `level` (share filled from the bottom) the empty glass is see-through — it shows the wall behind it, tinted toward `color` — with thin light edges and a shine line up the lit side of the neck; the liquid's surface gets a lighter meniscus; bubbles dot the liquid; a sharp 2-3 px highlight (`shine`) sits on the lit shoulder of the widest part; reflected light brightens the far lower edge. Labels (other ramps, e.g. wraps) are left alone. Shade the bottle with form=dome first for a round bulb.
 
 ```
-glass NAME [level=0.6] [color=C] [shine=C] [bubbles=0.5] [light=DIR] | glass NAME off
+glass NAME [level=0.6] [color=C] [shine=C] [clear=0.35] [bubbles=0.5] [light=DIR] | glass NAME off
 ```
 
 | key | meaning |
 |---|---|
 | `level=` | 0..1 share of the vessel filled with liquid (default 0.6) |
-| `color=` | empty-glass color (a dark ramp step) |
+| `clear=` | 0..1: the empty glass shows what is behind it, mixed this far toward `color` (default 0.35); 0 = opaque dark glass |
+| `color=` | empty-glass tint (a dark, cool color) |
 | `shine=` | specular color (the lightest color you have) |
 | `bubbles=` | 0..1 how many bubbles in the liquid (default 0.5) |
 | `light=` | light direction (default spec light) |

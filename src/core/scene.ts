@@ -126,7 +126,9 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
     if (e.type === "contact") contacts.push({ n, e });
     if (e.type === "reflect" && e.source === "scene") reflects.push({ n, e });
   }
-  if (!contacts.length && !reflects.length && !doc.style.separation && !doc.lights.length) return;
+  const glassy: number[] = [];
+  for (const n of doc.nodes.values()) if (n.effects.some((e) => e.type === "glass" && e.clear)) glassy.push(n.id);
+  if (!contacts.length && !reflects.length && !doc.style.separation && !doc.lights.length && !doc.haze.length && !glassy.length) return;
   const pal = doc.palette;
   const R = root.raster, W = R.w, H = R.h;
   const owner0 = root.owner.slice(); // ownership before any pass (who is really there)
@@ -135,8 +137,38 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
   order.forEach((id, i) => zr.set(id, i));
   const at = (X: number, Y: number) => { const x = X - R.x, y = Y - R.y; return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; };
 
-  // 0. scene lights, before reflections so the water reflects lit objects
+  // 0. see-through glass: each hole shows the topmost pixel of the objects drawn before the
+  //    vessel's own object, tinted toward the glass color (only where the vessel is still on top)
+  for (const gid of glassy) {
+    const g = node(gid).glass;
+    if (!g) continue;
+    const rootId = top.get(gid) ?? gid, zi = order.indexOf(rootId);
+    for (const p of g.holes) {
+      const X = p % 8192, Y = Math.floor(p / 8192), i = at(X, Y);
+      if (i < 0 || owner0[i] !== gid) continue;
+      let c = 0;
+      for (let k = zi - 1; k >= 0 && !c; k--) {
+        const r = node(order[k]).raster, x = X - r.x, y = Y - r.y;
+        if (x >= 0 && y >= 0 && x < r.w && y < r.h) c = r.data[y * r.w + x];
+      }
+      if (c) R.data[i] = mixNearest(pal, c, g.tint, g.amount);
+    }
+  }
+
+  // 1. scene lights, before reflections so the water reflects lit objects
   for (const lt of doc.lights) applyLight(doc, lt, R, root.lock, owner0, top, order, node, at);
+
+  // 2. atmospheric perspective: far layers fade toward the haze color (always a palette color)
+  if (doc.haze.length) {
+    const byLayer = new Map(doc.haze.map((hz) => [hz.layer, hz]));
+    const hazeOf = new Map<number, { c: number; a: number }>();
+    for (const id of order) { const hz = byLayer.get(doc.get(id).props.layer ?? "mid"); if (hz) hazeOf.set(id, { c: pal.resolve(hz.color), a: hz.amount }); }
+    for (let i = 0; i < W * H; i++) {
+      const t = top.get(owner0[i]);
+      const hz = t !== undefined ? hazeOf.get(t) : undefined;
+      if (hz && R.data[i] && !root.lock[i]) R.data[i] = mixNearest(pal, R.data[i], hz.c, hz.a);
+    }
+  }
 
   // 1. scene reflections: each object, back to front, mirrored about its own waterline (the line
   //    it stands at in the water, or the line of the ground it stands on), into visible water only
@@ -299,8 +331,10 @@ function applyLight(doc: ArtDocument, lt: import("./document.js").SceneLight, R:
     // object's own value range: outline pixels are the darkest few
     const ls = pts.map((i) => Lt[R.data[i]]).sort((a, b) => a - b);
     const darkCut = ls[Math.floor(ls.length * 0.08)] + 0.02, lightest = ls[ls.length - 1];
-    let bottom = 0;
-    for (const i of pts) bottom = Math.max(bottom, Math.floor(i / W) + R.y);
+    let bottom = 0, topY = Infinity;
+    for (const i of pts) { const y = Math.floor(i / W) + R.y; bottom = Math.max(bottom, y); topY = Math.min(topY, y); }
+    // rim width: given, or scaled to the object (a 1px rim vanishes on a 70px butte)
+    const rimW = lt.rim || Math.max(1, Math.min(3, Math.round((bottom - topY + 1) / 30)));
     const rimSet = new Set<number>();
     for (const i of pts) {
       if (lock[i] || grounds.has(owner0[i])) continue;
@@ -316,7 +350,7 @@ function applyLight(doc: ArtDocument, lt: import("./document.js").SceneLight, R:
       if (!sx && !sy) continue;
       // facing the light: the next pixel toward it (or straight sideways, for side light) is outside
       let face = false;
-      for (let k = 1; k <= lt.rim && !face; k++) {
+      for (let k = 1; k <= rimW && !face; k++) {
         if (!mine(at(X + sx * k, Y + sy * k)) || (sx && !mine(at(X + sx * k, Y)))) face = true;
       }
       // an outline pixel on the lit side passes the light one pixel inward
@@ -331,7 +365,20 @@ function applyLight(doc: ArtDocument, lt: import("./document.js").SceneLight, R:
         R.data[i] = color ? mixNearest(pal, c, color, t * 0.6) : pal.shift(c, 1);
       } else R.data[i] = color ? mixNearest(pal, c, color, t) : pal.shift(c, t > 0.5 ? 2 : 1);
     }
-    if (lt.backlit > 0) for (const i of pts) if (!rimSet.has(i) && !lock[i] && pal.rampOf(R.data[i])) R.data[i] = pal.shift(R.data[i], -lt.backlit);
+    // skylight: surfaces facing up (the pixel above, or above the outline, is outside) catch the
+    // sky's light, so a backlit butte keeps a lit top and ledges instead of turning into one blob
+    const skySet = new Set<number>();
+    if (lt.sky) for (const i of pts) {
+      if (rimSet.has(i) || lock[i]) continue;
+      const X = (i % W) + R.x, Y = Math.floor(i / W) + R.y;
+      for (let k = 1; k <= rimW + 1; k++) {
+        const j = at(X, Y - k);
+        if (!mine(j)) { skySet.add(i); break; }
+        if (Lt[R.data[j]] > darkCut) break; // only through the outline, not the body
+      }
+    }
+    for (const i of skySet) if (pal.rampOf(R.data[i]) && Lt[R.data[i]] > darkCut) R.data[i] = pal.shift(R.data[i], (lt.sky ?? 0) - lt.backlit + (lt.backlit ? 0 : 0));
+    if (lt.backlit > 0) for (const i of pts) if (!rimSet.has(i) && !skySet.has(i) && !lock[i] && pal.rampOf(R.data[i])) R.data[i] = pal.shift(R.data[i], -lt.backlit);
     // cast shadow: the silhouette sheared away from the sun along the ground, flattened
     if (lt.kind === "sun" && lt.shadow > 0 && grounds.size && dx0 !== 0) {
       const away = -Math.sign(dx0), len = elev === "low" ? 1.8 : elev === "mid" ? 0.8 : 0.3;

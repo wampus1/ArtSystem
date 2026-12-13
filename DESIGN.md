@@ -821,7 +821,36 @@ The v0.4 gallery was measured against professional pieces: crawl tiles and DawnL
 - Rim lights on scalloped edges break into dots, so clouds are excluded from the scene light.
 - The speck share for meadow and canyon (45–52%) comes mostly from grass and rock textures on large objects.
 
-## 39. Remaining gaps
+## 39. v0.6: when a fix makes things worse
+
+v0.5's remakes measured better (fewer colors, half the specks) but some looked worse than v0.4. Measuring noise and color count rewarded removing things. What carried the picture went too: rock texture, sky luminosity, and form under backlight. Looking at zoomed crops side by side showed each regression and its cause:
+
+- **Backlight flattened form.** Shifting everything not in the rim down a step is right only when the object has internal structure to keep.
+  - The mesa generator had none: two flat planes.
+  - The fix has two parts. The mesa gets its rock texture back. Top-facing pixels are exempt from backlight (`sky`), because the sky lights them.
+  - Rim width now scales with object height: a 1 px rim vanishes on a 70 px butte.
+- **Clean bands read as stripes.**
+  - **Pro skies:** flat colors, but the boundaries are never straight lines across the whole canvas.
+  - **The fix:** each boundary gets its own displacement, two sines with a per-boundary phase, quantized to whole pixels. Boundaries become long clean runs with steps, which adds no specks, and neighboring boundaries are not parallel.
+- **Glass needs what is behind it.**
+  - Node effects run before compositing, so a node cannot see behind itself. The glass effect therefore records the canvas positions of its empty interior on the node's layer (`Layered.glass`).
+  - A scene pass then replaces each position still owned by the vessel with the topmost pixel of the earlier root objects, mixed toward the tint.
+  - The node keeps its pixels until then, so group outlines don't trace the hole.
+- **Light is not paint.**
+  - The aurora as filled shapes covered the stars and sky. As a colored `glow` it changes what is already there, so the stars show through the curtain.
+  - The fade uses each source column's own top and bottom, so rays fade along their length.
+  - The 1 px checker between fade levels made specks on thin rays and was dropped.
+- **Texture scale must follow part size.** The foliage texture is sized for a whole canopy, so on small clumps it produced one diagonal plane per clump.
+  - Pros paint clumps as forms: a dark underside, a mid-tone and a lit cap, with lower clumps overlapping higher ones.
+  - The generator now writes exactly that, as clipped ellipses, back to front.
+  - Pockets placed symmetrically read as a pair of eyes, so pockets are asymmetric and open downward.
+- **Hue drift.** A 72° hue span across a grass ramp turned shadowed grass teal. Critique now checks the span over the steps actually used.
+
+**Creatures** needed one new primitive: a smooth union of circles. It is a signed-distance union with a polynomial smooth-min over parts, evaluated per pixel, and the box is derived from the parts. With it, chests, haunches, skulls, snouts and cheeks melt into single forms that dome shading treats as one body. What still needs a human eye:
+- Overlapping wings. The near-wing outline against the far wing is a single pixel and easy to lose.
+- Eyes, which decide whether a creature reads at all.
+
+## 40. Remaining gaps
 
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.
 - Separation and outlines still run per object before stacking. Outlines recomputed on the composite, broken where objects overlap, would be closer to how pros draw.

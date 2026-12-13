@@ -14,8 +14,8 @@ import { Overlay } from "./overlay.js";
 import type { TextureKind } from "./texture.js";
 export { Overlay } from "./overlay.js";
 
-export type NodeKind = "group" | "rect" | "ellipse" | "blob" | "lathe" | "sweep" | "sketch" | "line" | "polygon" | "curve" | "pixels" | "mirror";
-export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "blob", "lathe", "sweep", "sketch", "line", "polygon", "curve", "pixels"];
+export type NodeKind = "group" | "rect" | "ellipse" | "blob" | "blobs" | "lathe" | "sweep" | "sketch" | "line" | "polygon" | "curve" | "pixels" | "mirror";
+export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "blob", "blobs", "lathe", "sweep", "sketch", "line", "polygon", "curve", "pixels"];
 
 export type PointName =
   | "top_left" | "top_center" | "top_right"
@@ -39,20 +39,20 @@ export interface ShadeEffect { type: "shade"; light: string; style: "cel" | "sof
 /** Manual-style anti-aliasing: in-between tones in the notches of stepped color edges. */
 export interface AAEffect { type: "aa"; against?: string; edges: "inner" | "outer" | "both" }
 /** Linear ramp across the node's box (skies, water, backdrops): steps follow position, not form. */
-export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null; ease?: number; graded?: boolean; seam?: number }
+export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null; ease?: number; graded?: boolean; seam?: number; wave?: number }
 /** Material texture built from clusters (see core/texture.ts). Several kinds may stack on one node. */
 export interface TextureEffect { type: "texture"; kind: TextureKind; scale: number; scaleAuto?: boolean; tones?: number; density: number; seed: number; light: string; color?: string; tone?: number; dir?: "horizontal" | "vertical" }
 /** Reflection of another node in this node's pixels (water), below canvas row `line`. */
 export interface ReflectEffect { type: "reflect"; source: string; line: number; style: "mirror" | "column"; mix: number; wobble: number; gaps: number; seed: number; /** source="scene": nodes left out of the reflection */ exclude?: string[] }
 /** Brightens this node's tones around another node (moonlight on sky, lamp halo, light spill). */
-export interface GlowEffect { type: "glow"; source: string; radius: number; strength: number; mode?: "radial" | "area" }
+export interface GlowEffect { type: "glow"; source: string; radius: number; strength: number; mode?: "radial" | "area"; color?: string; fade?: "top" | "bottom" | "left" | "right" }
 /** A band painted around a form (stripes on a lighthouse, a belt, a ring on a vase): clipped to the
  *  node's silhouette and applied BEFORE shading, so it is shaded exactly like the form under it. */
 export interface WrapEffect { type: "wrap"; rows: [number, number]; color: string; curve?: number }
 /** Where this object meets another node (ground, water): foam or a contact shadow. */
 export interface ContactEffect { type: "contact"; on: string; style: "foam" | "shadow"; color?: string; size: number; seed: number }
 /** Glass with liquid: dark empty glass above `level`, meniscus, bubbles, specular, reflected light. */
-export interface GlassEffect { type: "glass"; level: number; color: string; shine: string; bubbles: number; light: string; seed: number }
+export interface GlassEffect { type: "glass"; level: number; color: string; shine: string; bubbles: number; light: string; seed: number; clear?: number }
 export type Effect = GlassEffect | OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect | WrapEffect | ContactEffect;
 
 /** A scene light: lights every object, not one. sun: a direction (low = sunset/sunrise light that
@@ -65,7 +65,8 @@ export interface SceneLight {
   source?: string; // point: the light node
   radius?: number; // point: reach in px
   color?: string; // rim color (default: one ramp step lighter)
-  rim: number; // rim width in px
+  rim: number; // rim width in px; 0 = auto (scales with each object's height, 1..3)
+  sky?: number; // steps of skylight on top-facing surfaces (they stay lighter in a backlit scene)
   strength: number; // 0..1 share of the light color in rim pixels
   shadow: number; // sun: cast shadow steps darker on the grounds (0 = none)
   ground?: string[]; // sun: nodes that receive cast shadows
@@ -130,6 +131,8 @@ export class ArtDocument {
   spec: Spec = {};
   style: StyleProfile = { ...DEFAULT_STYLE };
   lights: SceneLight[] = [];
+  /** atmospheric perspective per depth layer: pixels of that layer mix toward `color` */
+  haze: { layer: string; amount: number; color: string }[] = [];
   nextId = 1;
   /** Bumped on every mutation; renders and lints are cached against it. */
   version = 0;
@@ -293,7 +296,7 @@ export class ArtDocument {
       overlay: n.overlay.toJSON(),
       hidden: n.hidden || undefined, note: n.note,
     }));
-    return { format: "artsystem", version: 1, canvas: this.canvas, palette: this.palette.toJSON(), spec: this.spec, style: this.style, ...(this.lights.length ? { lights: this.lights } : {}), nextId: this.nextId, nodes };
+    return { format: "artsystem", version: 1, canvas: this.canvas, palette: this.palette.toJSON(), spec: this.spec, style: this.style, ...(this.lights.length ? { lights: this.lights } : {}), ...(this.haze.length ? { haze: this.haze } : {}), nextId: this.nextId, nodes };
   }
 
   static fromJSON(j: any): ArtDocument {
@@ -304,6 +307,7 @@ export class ArtDocument {
     d.spec = j.spec ?? {};
     d.style = { ...DEFAULT_STYLE, ...(j.style ?? {}) };
     d.lights = (j.lights ?? []).map((x: SceneLight) => ({ ...x }));
+    d.haze = (j.haze ?? []).map((x: ArtDocument["haze"][number]) => ({ ...x }));
     d.nextId = j.nextId;
     d.nodes.clear();
     for (const n of j.nodes) {
@@ -321,6 +325,7 @@ export class ArtDocument {
     d.spec = structuredClone(this.spec);
     d.style = { ...this.style };
     d.lights = this.lights.map((x) => ({ ...x }));
+    d.haze = this.haze.map((x) => ({ ...x }));
     d.nextId = this.nextId;
     d.version = this.version;
     d.nodes = new Map([...this.nodes].map(([k, n]) => [k, { ...n, children: [...n.children], props: { ...n.props }, place: n.place ? { ...n.place } : null, effects: n.effects.map((e) => ({ ...e })), overlay: n.overlay.clone() }]));
