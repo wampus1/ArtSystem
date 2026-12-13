@@ -1,12 +1,25 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.1). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.2). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
 <img src="examples/knight.png" width="256" alt="knight sprite"> <img src="examples/knight-zoom.png" width="256" alt="zoom view with coordinate labels">
 
 *`examples/knight.art`: 21 lines of ArtScript (spec, palette, 10 named shapes with relations, shading, selective outline). The right image is the `zoom` view an agent sees: coordinate labels drawn as text, gridlines, and blue lines every 8 px.*
+
+<img src="examples/harbor.png" width="512" alt="night harbor scene, 256x160">
+
+*`examples/harbor.art`: a 256×160 scene in 66 lines. It uses gradient skies and sea with checker-dither bands, a dithered moon, anti-aliased edges and selective outlines. Canvases go up to 4096², and the `overview` view and `inspect format=blocks` minimap keep large canvases readable for a model.*
+
+## What's new in v0.2
+
+- **High resolutions.** Overlays are sparse 32×32 tiles with copy-on-write. Lint and group compositing are incremental: only the dirty rectangle is re-checked. A one-pixel edit on a 2048² canvas costs about 80 ms, including the receipt and lint delta (it was about 1.4 s in v0.1).
+- **Professional techniques as effects.** `gradient` gives stepped ramps with 50% checker transitions. `shade … dither=true` uses checker bands between tones. `aa` adds selective anti-aliasing on notches, using in-between tones from the shared ramp. Shading uses an exact Euclidean distance transform, with blur that scales with form size, so large forms get smooth bands instead of creases.
+- **Craft analyzer (`analyze`).** It measures the statistics professionals' art shows: color and cluster counts, the share of 1–2 px clusters, AA share, hue shift per ramp step, the chroma trend, value range, banding and dither share. Use `against=FILE.png` to compare with a reference image and get plain-language flags. The lint thresholds were recalibrated against measured professional sprites (see DESIGN.md §28).
+- **New lint rules.** `banding` (staircased parallel tone edges) and `pure_black` (info). `orphan_pixel` and `doubles` now tell deliberate dither dots, AA and diagonal staircases apart from real mistakes.
+- **PNG import.** `import NAME file=… [palette=extract|map] [max_colors=] [scale=] [fit]` decodes any PNG (all color types and bit depths, tRNS, Adam7). It detects and undoes integer upscaling, quantizes in OKLab, and rebuilds the image's palette as named ramps by spatial adjacency. The knight sprite round-trips to its 5 original ramps.
+- **Perception at scale.** `view overview` is an integer downsample with labels in canvas coordinates. `inspect_region format=blocks` is a text minimap. `measure hotspots` ranks tiles by lint findings and suggests the next `inspect_region` call.
 
 ## Why
 
@@ -41,7 +54,7 @@ node dist/src/cli.js run examples/knight.art --describe --lint --critique --png 
 claude mcp add artsystem -- node /absolute/path/to/ArtSystem/dist/src/mcp/server.js
 ```
 
-The server exposes 19 tools: `help`, `apply`, `describe`, `inspect_region`, `measure`, `lint`, `apply_fixes`, `critique`, `view`, `diff`, `checkpoint`, `revert`, `undo`, `history`, `palette`, `export`, `project_new`, `project_open` and `project_save`. Most of the capability lives in ArtScript, sent through `apply`.
+The server exposes 20 tools: `help`, `apply`, `describe`, `inspect_region`, `measure`, `analyze`, `lint`, `apply_fixes`, `critique`, `view`, `diff`, `checkpoint`, `revert`, `undo`, `history`, `palette`, `export`, `project_new`, `project_open` and `project_save`. Most of the capability lives in ArtScript, sent through `apply`.
 
 ## A taste of the loop
 
@@ -91,10 +104,10 @@ Manual pixel edits are stored on the node that owns the pixel, so they move with
 ## Layout
 
 ```
-src/core/        color (OKLab ramps), palette, expressions, document, layout, raster kernels, effects, render, edit routing
+src/core/        color (OKLab ramps), palette, expressions, document, tiled overlay, layout, raster kernels (EDT), effects, render, edit routing, PNG importer
 src/script/      ArtScript parser, command registry (drives validation, help and docs), help
-src/perception/  describe, grid inspection, measure, lint, critique
-src/render/      PNG encoder, bitmap font, model-oriented views
+src/perception/  describe, grid inspection, measure, lint (incremental), analyze, critique
+src/render/      PNG encoder and decoder, bitmap font, model-oriented views
 src/mcp/         MCP server          src/cli.ts   CLI          src/session.ts   transactions and history
 test/            node:test suites    bench/       benchmarks
 ```
@@ -110,3 +123,17 @@ npm run bench
 ```bash
 npm run docs
 ```
+
+### Performance
+
+`npm run bench` (one container core; `BENCH_SIZES` picks the sizes). A one-pixel edit includes the receipt and the lint delta.
+
+| Canvas, parts | One-pixel edit | 16×16 grid write | Lint, all rules | Uncached render |
+|---|---|---|---|---|
+| 32², 26 | 0.7 ms | — | 0.4 ms | — |
+| 256², 138 | 1.7 ms | — | 2.3 ms | — |
+| 512², 266 | 4.8 ms | 5.1 ms | 4.8 ms | 1.9 ms |
+| 1024², 400 | 18.7 ms | 18.9 ms | 18.3 ms | 7.9 ms |
+| 2048², 400 | 84 ms | 68 ms | 79 ms | 25 ms |
+
+Applying a whole scene from scratch (every part shaded and outlined) takes 0.3 s at 512², 1.6 s at 1024² and 5.9 s at 2048².

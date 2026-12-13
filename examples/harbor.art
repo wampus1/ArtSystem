@@ -1,0 +1,75 @@
+# A 256x160 night harbor: a large scene that exercises the high-resolution path
+# (big dithered forms, many parts, per-part shading, AA between materials).
+canvas pixel 256x160
+spec subject="night harbor with lighthouse" light=top_right palette_max=40
+
+palette ramp night base=#26355e steps=5 hue_shift=14 dl=0.07
+palette ramp moon base=#e8d9a8 steps=4 hue_shift=6 dl=0.07
+palette ramp sea base=#2f6a8a steps=5 hue_shift=14 dl=0.07
+palette ramp rock base=#5a5a6e steps=5 hue_shift=16
+palette ramp wall base=#d8d0c0 steps=4 hue_shift=14 dl=0.1
+palette ramp roof base=#a83c3c steps=4 hue_shift=18
+palette ramp lamp base=#f2c45a steps=3 hue_shift=20 dl=0.1
+palette ramp pine base=#2f5a46 steps=4 hue_shift=20
+palette color ink #141026
+
+# sky: a dithered vertical gradient, darkest at the top of the night sky
+shape sky rect size=256x102 at=(0,0) fill=night
+gradient sky from=bottom
+
+# moon
+shape moon ellipse size=44x44 at=(178,14) fill=moon
+shade moon light=top_right dither=true
+
+# sea: gradient from the horizon (lighter) to deep water
+shape sea rect size=256x58 anchor=canvas.bottom_center fill=sea
+gradient sea from=top
+
+# rocky headland with the lighthouse
+group headland
+  shape cliff polygon points=[(0,112),(18,86),(44,76),(78,80),(104,98),(120,112),(120,120),(0,120)] fill=rock
+  shape boulder ellipse size=34x22 at=(84,94) fill=rock
+  shape pine1 ellipse size=16x26 at=(20,62) fill=pine
+  shape pine2 ellipse size=12x20 at=(36,66) fill=pine
+end
+shade headland light=top_right
+outline headland color=ink mode=selective light=top_right
+aa headland
+
+group lighthouse
+  shape tower polygon points=[(58,30),(70,30),(74,80),(54,80)] fill=wall
+  shape band1 rect size=19x4 at=(55,48) fill=roof
+  shape band2 rect size=20x4 at=(54,64) fill=roof
+  shape gallery rect size=18x3 at=(55,27) fill=rock.1
+  shape lantern rect size=8x7 at=(60,20) fill=lamp.2
+  shape cap polygon points=[(57,20),(64,13),(71,20)] fill=roof
+end
+shade lighthouse light=top_right
+outline lighthouse color=ink
+
+# cottage on the shore
+shape shore polygon points=[(136,112),(146,104),(190,104),(204,112)] fill=rock.3
+gradient shore from=top dither=false
+outline shore color=ink mode=selective light=top_right
+group cottage
+  shape house rect size=30x20 at=(150,86) fill=wall
+  shape roof_part polygon points=[(146,87),(165,72),(184,87)] fill=roof
+  shape door rect size=5x9 at=(162,97) fill=rock.1
+  shape window_l rect size=5x5 at=(153,91) fill=lamp.2
+  shape window_r rect size=5x5 at=(172,91) fill=lamp.2
+end
+shade cottage light=top_right
+outline cottage color=ink
+aa cottage
+
+# a boat
+group boat
+  shape hull polygon points=[(196,124),(232,124),(226,132),(202,132)] fill=roof.1
+  shape mast line points=[(214,123),(214,100)] color=rock.1
+  shape sail polygon points=[(215,101),(215,121),(229,121)] fill=wall.3
+end
+shade boat light=top_right
+outline boat color=ink
+
+# stars (single hand-placed light points)
+set (12,10)=moon.3 (40,22)=moon.3 (96,8)=moon.3 (120,30)=moon.2 (140,12)=moon.3 (160,40)=moon.2 (236,60)=moon.3 (248,20)=moon.2 (30,40)=moon.2 (110,52)=moon.2

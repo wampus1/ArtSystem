@@ -53,6 +53,7 @@ export function analyze(doc: ArtDocument, spec: { node?: string } = {}): Stats {
   const lab = new Int32Array(rw * rh).fill(-1);
   const sizes: number[] = [];
   const stack: number[] = [];
+  let lattice = 0;
   for (let i = 0; i < g.length; i++) {
     if (!g[i] || lab[i] >= 0) continue;
     const id = sizes.length, c = g[i];
@@ -68,6 +69,14 @@ export function analyze(doc: ArtDocument, spec: { node?: string } = {}): Stats {
       }
     }
     sizes.push(n);
+    // a single pixel with ≥2 same-color diagonal neighbors is part of a dither lattice (texture),
+    // not noise: keep it out of the cluster statistics
+    if (n === 1) {
+      const x = i % rw, y = (i - x) / rw;
+      let dg = 0;
+      for (const [dx, dy] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) if (at(x + dx, y + dy) === c) dg++;
+      if (dg >= 2) { sizes.pop(); lattice++; }
+    }
   }
   // lint-derived rates inside the subject
   const fs = lint(doc).filter((f) => f.x !== undefined && f.y !== undefined && f.x >= reg.x0 && f.x <= reg.x1 && f.y >= reg.y0 && f.y <= reg.y1 && at(f.x - reg.x0, f.y - reg.y0));
@@ -140,7 +149,7 @@ export function analyze(doc: ArtDocument, spec: { node?: string } = {}): Stats {
   const small = sizes.filter((n) => n <= 2).length;
   return {
     region: reg, px: rw * rh, opaque, colors: used.size,
-    clusters: sizes.length, meanCluster: sizes.length ? opaque / sizes.length : 0, smallClusterShare: sizes.length ? small / sizes.length : 0, smallClusterPx: opaque ? sizes.filter((n) => n <= 2).reduce((a, n) => a + n, 0) / opaque : 0,
+    clusters: sizes.length, meanCluster: sizes.length ? (opaque - lattice) / sizes.length : 0, smallClusterShare: sizes.length ? small / sizes.length : 0, smallClusterPx: opaque - lattice ? sizes.filter((n) => n <= 2).reduce((a, n) => a + n, 0) / (opaque - lattice) : 0,
     orphanPer1k: per1k("orphan_pixel"), doublesPer1k: per1k("doubles"), jaggiesPer1k: per1k("jaggies"),
     edgePx: edge, outlineCoverage: edge ? darkEdge / edge : 0, outlineColors,
     aaShare: border ? aa / border : 0,
@@ -153,7 +162,7 @@ export function analyze(doc: ArtDocument, spec: { node?: string } = {}): Stats {
 const ROWS: [keyof Stats, string, (v: number) => string, string][] = [
   ["opaque", "opaque px", (v) => String(v), ""],
   ["colors", "colors used", (v) => String(v), ""],
-  ["meanCluster", "mean cluster size (px)", (v) => v.toFixed(1), "bigger = cleaner color areas"],
+  ["meanCluster", "mean cluster size (px)", (v) => v.toFixed(1), "bigger = cleaner color areas (dither lattices excluded)"],
   ["smallClusterShare", "clusters of 1-2 px", pct, "pro reference pieces: 39-64% (AA, highlights, detail)"],
   ["smallClusterPx", "pixels in 1-2 px clusters", pct, "pro references: 2.4-2.9%"],
   ["orphanPer1k", "orphan pixels /1000px", (v) => v.toFixed(2), ""],

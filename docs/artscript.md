@@ -90,14 +90,14 @@ note hero.plume "tried darker red: too low contrast"
 Manage the semantic palette. Ramps are generated in OKLCH with hue shifting; index 0 is darkest.
 
 ```
-palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=12] [dl=0.12] [key=K] | palette set NAME #hex | palette remove NAME | palette show
+palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=16] [dl=0.12] [key=K] | palette set NAME #hex | palette remove NAME | palette show
 ```
 
 | key | meaning |
 |---|---|
 | `base=` | base color of a ramp |
 | `steps=` | number of ramp steps (2-12) |
-| `hue_shift=` | degrees of hue rotation per step (lighter→warm, darker→cool) |
+| `hue_shift=` | degrees of hue rotation per step (lighter→warm, darker→cool); default 16, measured pro references use 13-43 |
 | `dl=` | lightness change per step (OKLab L, default 0.12) |
 | `key=` | explicit short key prefix for grids |
 | `base_step=` | which step the base color sits at (default middle) |
@@ -188,6 +188,31 @@ Example:
 
 ```
 pixels emblem size=5x5 inside=shield
+```
+
+### `import`
+
+Load a PNG as a pixels node you can inspect, lint, analyze and edit. Undoes integer upscaling (scale=auto), and either adds the image's colors as hue-named ramps sorted dark→light (palette=extract) or snaps them to the current palette (palette=map). `fit` resizes the canvas to the image.
+
+```
+import NAME file=PATH.png [palette=extract|map] [max_colors=48] [scale=auto|N] [at=(x,y)] [fit]
+```
+
+| key | meaning |
+|---|---|
+| `file=` | path to a PNG |
+| `palette=` | extract (default) or map |
+| `max_colors=` | cap for extracted colors (k-means in OKLab beyond it) |
+| `scale=` | auto (detect upscaling), or an integer downscale factor |
+| `at=` | top-left (x,y), default (0,0) |
+| `alpha=` | alpha threshold 0-255 (default 128) |
+
+Flags: `fit`
+
+Example:
+
+```
+import ref file=refs/tree.png palette=extract fit
 ```
 
 ### `group`
@@ -493,7 +518,7 @@ outline hero color=outline mode=selective light=top_left
 Attach a live first-pass shading effect: the form is inflated into a dome from its silhouette and lit from a direction, shifting each ramp color up/down its ramp (directional, not pillow shading). Only ramp colors are shaded. Refine by hand afterwards; manual edits are never overwritten.
 
 ```
-shade NAME [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] | shade NAME off
+shade NAME [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] [dither=false] | shade NAME off
 ```
 
 | key | meaning |
@@ -503,11 +528,51 @@ shade NAME [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [h
 | `scope=` | on a group: parts (default; each child is its own form) or whole (the group is one form) |
 | `strength=` | 0.1..3 (how strongly edges turn away) |
 | `highlight=` | false to skip the highlight band |
+| `dither=` | true: 50% checker bands at tone transitions; only on forms ≥12px thick (dither suits large, gradual areas) |
 
 Example:
 
 ```
 shade hero light=top_left style=cel
+```
+
+### `gradient`
+
+Attach a linear ramp across a node (skies, water, backdrops, light falloff): ramp colors become the ramp step for their position, lightest on the `from` side, with a 50% checker band across each step boundary. Use instead of shade on flat backdrops (shade inflates forms into domes).
+
+```
+gradient NAME [from=top] [dither=true] [steps=LO..HI] | gradient NAME off
+```
+
+| key | meaning |
+|---|---|
+| `from=` | side the light comes from: top\|bottom\|left\|right\|top_left\|... or degrees |
+| `dither=` | true (default) or false for hard bands |
+| `steps=` | limit to ramp steps LO..HI, e.g. 1..3 |
+
+Example:
+
+```
+gradient sky from=top dither=true
+```
+
+### `aa`
+
+Attach manual-style anti-aliasing: one in-between tone in the notch of each stepped color edge (slopes with runs ≥2; pure 1:1 diagonals are left crisp). Uses the middle ramp step between two tones of one ramp, or the palette color nearest the mix of two materials. inner (default) smooths edges between colors inside the form; outer smooths the silhouette against a known background color (against=). Applied after outline; hand edits are never changed.
+
+```
+aa NAME [edges=inner|outer|both] [against=COLOR] | aa NAME off
+```
+
+| key | meaning |
+|---|---|
+| `edges=` | inner (default), outer or both |
+| `against=` | background color for outer AA (sprites on unknown backgrounds should not get outer AA) |
+
+Example:
+
+```
+aa hero edges=inner
 ```
 
 ## Lint rules
@@ -525,3 +590,5 @@ shade hero light=top_left style=cel
 | `off_canvas` | a node extends beyond the canvas |
 | `hidden_part` | a node is drawn but fully covered by others |
 | `sliver` | a node is mostly covered and only a 1px-thin strip of it shows (reads as noise; hide it, move it, or reorder) |
+| `banding` | a strip of one tone, 1px wide, running between a darker and a lighter tone of the same ramp (tones stacked parallel to an edge read as lines, not form) |
+| `pure_black` | pure black (or near-black, untinted) in use; most pixel artists tint their darkest color toward the shadow hue (info: some styles use black deliberately) |

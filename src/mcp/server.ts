@@ -19,12 +19,14 @@ import { helpText } from "../script/help.js";
 
 const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). Work semantically, not by coordinates:
 1. Brief → spec: apply \`spec subject="..." palette_max=16 light=top_left parts=[...]\`.
-2. Palette: \`palette ramp NAME base=#hex steps=4\` (dark→light, step 0 darkest) and \`palette color outline #hex\`.
+2. Palette: \`palette ramp NAME base=#hex steps=4\` (dark→light, step 0 darkest; hue-shifted 16°/step by default) and \`palette color outline #hex\`.
 3. Block in with named shapes and relations (anchor=, above=, inside=, mirror). The engine rasterizes them pixel-perfectly.
-4. Effects for a first pass: \`shade GROUP light=...\`, \`outline GROUP color=... mode=selective\`.
+4. Effects for a first pass: \`shade GROUP light=...\` (forms), \`gradient NODE from=top\` (skies, water, backdrops), \`outline GROUP color=... mode=selective\`, \`aa GROUP\` (in-between tones at stepped color edges). Big forms: \`shade ... dither=true\`.
 5. Refine pixels: inspect_region → edit the grid text → apply \`grid ... end\` (or \`set (x,y)=key\`). Edits stick to their node and are never overwritten by effects.
-6. Check with describe / lint / critique (text first). Use view for gestalt (actual, silhouette, value). Fix lint findings or waive them with a reason.
-7. checkpoint before risky changes; revert or undo freely.
+6. Check with describe / lint / critique (text first). Use view for gestalt (actual, silhouette, value). Fix lint warnings or waive them with a reason; info findings are usually deliberate (AA, highlights, dither).
+7. Learn from references: \`import ref file=some.png\` loads existing art (upscaling undone, palette extracted into ramps); \`analyze node=mine against=ref\` compares craft statistics and says where yours departs.
+8. Big canvases (up to 4096²): view kind=overview, inspect_region format=blocks, measure what=hotspots to find where to look; then zoom into regions.
+9. checkpoint before risky changes; revert or undo freely.
 Call help (no topic) for the command list, help conventions for coordinate/color rules.`;
 
 const session = { s: new Session() };
@@ -40,7 +42,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.1.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.2.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
@@ -103,7 +105,7 @@ export function createServer(): McpServer {
   }));
 
   server.registerTool("lint", {
-    description: "Run pixel-art lint rules (orphan pixels, doubles, jaggies, pillow shading, color budget, near-duplicate colors, ramp contrast, layout, off-canvas, hidden parts). Each finding has a stable id and often a fix. waive=[{id, reason}] accepts a finding deliberately (e.g. a sparkle pixel).",
+    description: "Run pixel-art lint rules (orphan pixels, doubles, jaggies, banding, pillow shading, pure black, color budget, near-duplicate colors, ramp contrast, layout, off-canvas, hidden parts, slivers), calibrated on professional pixel art: hand-placed pixels that read as AA/highlights and consistent stepped contours are info, not warnings. Each finding has a stable id and often a fix. waive=[{id, reason}] accepts a finding deliberately (e.g. a sparkle pixel).",
     inputSchema: {
       rules: z.array(z.string()).optional(), show_info: z.boolean().optional(),
       waive: z.array(z.object({ id: z.string(), reason: z.string() })).optional(),

@@ -634,6 +634,69 @@ The model answers in its next `apply` with `note second_look "1 yes, 2 no: helme
 - **Deterministic replay:** every transaction stores its script, so recorded agent sessions replay exactly. They become regression tests for engine changes ("does the new shading make old pieces worse?").
 - **Goodhart guardrail:** "lint clean" is necessary, not sufficient. Human ratings are tracked next to the lint metrics, so we don't optimize the tool, or the agents, toward pleasing the linter.
 
+# Part IV — v0.2: high resolution, calibration and techniques
+
+## 28. Calibrating against professional art
+
+**Sources.** The pixel-art blogs and asset sites we wanted to compare against (Lospec, OpenGameArt, Saint11's tutorials, Pedro Medeiros's articles) were blocked by this environment's network. The references came from the one channel that was open, the package registries. The Arcade game library's PyPI wheel bundles art by Luis Zuno (ansimuz), whose license allows use, modification and redistribution, and Kenney assets (CC0). We measured these PNGs locally and did not commit them.
+
+**Method.** Each reference is imported with `import … fit` (upscale detection, exact palette extraction) and then measured with `analyze` and `lint`. That puts our art and the references through the same code path, pixel for pixel.
+
+| Metric | car (sprite) | cybercity fg | palms | buildings | knight (ours) | harbor (ours) |
+|---|---|---|---|---|---|---|
+| Colors | 14 | 18 | 7 | 7 | 12 | 34 |
+| Pixels in 1–2 px clusters | 2.5% | 2.4% | 1.7% | 0.5% | 9.7% | 0.9% |
+| Jaggies /1000 px | 0 | 0 | 0 | 0 | 0 | 0.02 |
+| Orphans /1000 px (lint) | 1.5 | 2.3 | 1.3 | 0.3 | 0 | 0.9 |
+| Doubles /1000 px (lint) | 1.4 | 2.9 | 0.3 | 0.4 | 2.6 | 0.02 |
+| In-between tones at color borders | 42% | 41% | 40% | 34% | 40% | 25% |
+| Hue shift per ramp step | 16.5° | 13.3° | 42.7° | 21.9° | 10.5° | 12.6° |
+| Ramp steps lighter→warmer | 78% | 50% | 100% | 100% | 89% | 77% |
+| Pure black/white pixels | 21% | 30% | 0% | — | 0% | 0% |
+
+What the numbers taught us:
+
+1. **Professionals never leave jaggies** (0 in every piece), so `jaggies` stays a warning with no tolerance.
+2. **Orphans and doubles are not zero in pro work.** Before recalibration the references scored 1–10 orphans and 0.3–5 doubles per 1000 px. Inspection showed three deliberate patterns behind most of them:
+   - dither dots
+   - single AA or highlight pixels
+   - the inner corners of 1:2 diagonal staircases
+
+   v0.1 flagged all three. Now:
+   - `orphan_pixel` exempts dither lattices when a dithered effect is present.
+   - Locked single pixels that read as AA or highlights are reported as `info`.
+   - `doubles` treats a corner with another candidate 2–3 px away (Chebyshev) as a staircase (`info`).
+3. **About 40% of color borders carry an in-between tone** (AA or tonal transition). Our flat-shaded art was at about 25%, which motivated the `aa` effect.
+4. **Hue shifting is universal but varied** (13–43° per step, mostly warmer toward the light). The `hue_shift` default went from 12 to 16, and the highlight chroma taper was halved (0.12 to 0.06 per step), since the references keep chroma nearly constant (+0.00 to +0.04).
+5. **Pure black is a valid style.** Zuno's car uses 21% pure black. `pure_black` is therefore `info`, a style note rather than a warning.
+6. **Small detail is sparse.** Only 0.5–2.9% of pixels sit in 1–2 px clusters. The knight's 9.7% is the price of a 32² sprite: nearly every feature is 1–2 px there.
+
+`analyze against=ref.png` prints these comparisons as plain-language flags, so the model gets "your border transitions are 25% vs the reference's 41%: consider `aa`" instead of a number to interpret.
+
+## 29. Techniques implemented
+
+| Technique (pro practice) | Implementation | Known limits |
+|---|---|---|
+| Selective anti-aliasing | `aa NAME edges=inner\|outer\|both`. It finds notches (a step in an edge), skips 1:1 diagonals, never alters silhouette or outline pixels from inside, and picks the tone from the shared ramp's middle step, else the closest-lightness tone of the fill's ramp, else the nearest OKLab mix (ΔE < 0.09). | It cannot find inner notches on outlines without corners, such as an ellipse outline drawn as a stroke. |
+| Stepped gradients with dithered transitions | `gradient NAME from=top dither=true steps=LO..HI`. A linear ramp with a 50% checker band at each boundary. | Linear only; no radial gradient yet. |
+| Dithered shading | `shade … dither=true`. Where two tones meet over a wide form (`dmax ≥ 6`), they alternate in a checker within ±0.035 of the threshold. | Only the 50% checker; no ordered 25/75% patterns, because sparse Bayer dots produced hundreds of orphans in testing. |
+| Large-form shading | An exact Euclidean distance transform (Felzenszwalb–Huttenlocher) replaces the chamfer distance. Blur radius scales with form size. Band thinning runs before the orphan cleanup. Forms under 48 px are skipped. | It is still a height-field approximation; no explicit planes. |
+| Banding detection | `banding` lint: a strip of ≥ 6 pixels 1 px wide between a darker and a lighter tone of the same ramp. | Flags intentional lane stripes (86 on the highway reference). |
+| Contact shadows, rim light, color reflection | Not implemented. Designed for v0.3 as effects driven by relations (`below=X touching`), because the relations already know which parts touch. | — |
+
+## 30. Scaling to 4096²
+
+| Layer | v0.1 | v0.2 |
+|---|---|---|
+| Manual pixels | `Map<string, number>` per node | Sparse 32×32 `Uint16` tiles, copy-on-write on clone; a stamp gives an O(1) signature; JSON switches to base64 tiles past 2048 edits |
+| Group composite | rebuilt on any child change | memoized per group; the dirty rectangle is recomposited and cleaned up only inside a window |
+| Lint | full pass per version | incremental: canvas, owner and lock diffs give a dirty rectangle. Orphans, doubles, jaggies and banding re-run in clipped windows (jaggies trace each chain to its canonical end, so results are exact). Falls back to a full pass when the dirty area exceeds 30% of the canvas. Tested for equality with a full pass over 60 scenes × 12 edits. |
+| Distance field | chamfer 3-4 | exact EDT, O(n) |
+| Perception | `zoom` and `actual` views | adds `overview` (integer block downsample with canvas-coordinate labels), `inspect format=blocks`, `measure hotspots` |
+
+Result: a one-pixel edit at 2048² went from about 1.4 s to about 80 ms, including the receipt and the lint delta (full table in the README). Building a whole scene from scratch is still seconds at 2048², because every part is shaded and outlined. The next step there is a worker pool per top-level group.
+
+
 ## Prior art
 
 Existing Aseprite MCP servers ([diivi/aseprite-mcp](https://github.com/diivi/aseprite-mcp), [rkdfx/aseprite-mcp](https://github.com/rkdfx/aseprite-mcp), [pixel-mcp](https://pkg.go.dev/github.com/willibrandon/pixel-mcp)) show that a model can drive a pixel editor through tools. They wrap a **human** editor's operations (draw pixel, fill, screenshot), so the model still depends on coordinates and screenshots. ArtSystem differs in its semantic scene graph, constraint placement, grid formats designed around tokenization, an engine that guarantees correctness, and a text-first perception layer.

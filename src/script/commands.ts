@@ -597,9 +597,9 @@ const defs: CommandDef[] = [
   },
   {
     verb: "shade", topic: "Effects",
-    syntax: "shade NAME [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] | shade NAME off",
+    syntax: "shade NAME [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] [dither=false] | shade NAME off",
     summary: "Attach a live first-pass shading effect: the form is inflated into a dome from its silhouette and lit from a direction, shifting each ramp color up/down its ramp (directional, not pillow shading). Only ramp colors are shaded. Refine by hand afterwards; manual edits are never overwritten.",
-    keys: { light: "top_left|top|top_right|left|right|bottom_*|front or angle in degrees", style: "cel (crisper bands) or soft", scope: "on a group: parts (default; each child is its own form) or whole (the group is one form)", strength: "0.1..3 (how strongly edges turn away)", highlight: "false to skip the highlight band" },
+    keys: { light: "top_left|top|top_right|left|right|bottom_*|front or angle in degrees", style: "cel (crisper bands) or soft", scope: "on a group: parts (default; each child is its own form) or whole (the group is one form)", strength: "0.1..3 (how strongly edges turn away)", highlight: "false to skip the highlight band", dither: "true: 50% checker bands at tone transitions; only on forms ≥12px thick (dither suits large, gradual areas)" },
     example: "shade hero light=top_left style=cel",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
@@ -610,8 +610,46 @@ const defs: CommandDef[] = [
       if (style !== "cel" && style !== "soft") throw new ArtError(`style must be cel or soft`);
       const scope = (c.kv.get("scope") ?? "parts") as "parts";
       if (scope !== "parts" && scope !== "whole") throw new ArtError("scope must be parts or whole");
-      const e: Effect = { type: "shade", light, style, strength: Number(c.kv.get("strength") ?? 1), highlight: c.kv.get("highlight") !== "false", scope };
+      const e: Effect = { type: "shade", light, style, strength: Number(c.kv.get("strength") ?? 1), highlight: c.kv.get("highlight") !== "false", scope, ...(c.kv.get("dither") === "true" ? { dither: true } : {}) };
       n.effects = [...n.effects.filter((x) => x.type !== "shade"), e];
+      ctx.doc.touch();
+      markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "gradient", topic: "Effects",
+    syntax: "gradient NAME [from=top] [dither=true] [steps=LO..HI] | gradient NAME off",
+    summary: "Attach a linear ramp across a node (skies, water, backdrops, light falloff): ramp colors become the ramp step for their position, lightest on the `from` side, with a 50% checker band across each step boundary. Use instead of shade on flat backdrops (shade inflates forms into domes).",
+    keys: { from: "side the light comes from: top|bottom|left|right|top_left|... or degrees", dither: "true (default) or false for hard bands", steps: "limit to ramp steps LO..HI, e.g. 1..3" },
+    example: "gradient sky from=top dither=true",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "gradient"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
+      const from = c.kv.get("from") ?? "top";
+      lightDir(from);
+      let range: [number, number] | null = null;
+      if (c.kv.has("steps")) { const m = /^(\d+)\.\.(\d+)$/.exec(c.kv.get("steps")!); if (!m) throw new ArtError("steps must look like 1..3"); range = [+m[1], +m[2]]; }
+      const e: Effect = { type: "gradient", from, dither: c.kv.get("dither") !== "false", range };
+      n.effects = [...n.effects.filter((x) => x.type !== "gradient"), e];
+      ctx.doc.touch();
+      markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "aa", topic: "Effects",
+    syntax: "aa NAME [edges=inner|outer|both] [against=COLOR] | aa NAME off",
+    summary: "Attach manual-style anti-aliasing: one in-between tone in the notch of each stepped color edge (slopes with runs ≥2; pure 1:1 diagonals are left crisp). Uses the middle ramp step between two tones of one ramp, or the palette color nearest the mix of two materials. inner (default) smooths edges between colors inside the form; outer smooths the silhouette against a known background color (against=). Applied after outline; hand edits are never changed.",
+    keys: { edges: "inner (default), outer or both", against: "background color for outer AA (sprites on unknown backgrounds should not get outer AA)" },
+    example: "aa hero edges=inner",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "aa"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
+      const edges = (c.kv.get("edges") ?? "inner") as "inner";
+      if (!["inner", "outer", "both"].includes(edges)) throw new ArtError(`edges must be inner, outer or both`);
+      const against = c.kv.get("against");
+      if (edges !== "inner" && !against) throw new ArtError("outer AA needs against=COLOR (the background it will be seen on)", { hint: "sprites shown on varying backgrounds usually get no outer AA" });
+      const e: Effect = { type: "aa", edges, ...(against ? { against: colorName(ctx.doc, against) } : {}) };
+      n.effects = [...n.effects.filter((x) => x.type !== "aa"), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
     },

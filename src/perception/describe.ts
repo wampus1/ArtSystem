@@ -44,7 +44,7 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
     const pt = placementText(n.place, n);
     if (pt) parts.push(pt);
     if (n.props.offset) parts.push(`offset ${n.props.offset}`);
-    const fx = n.effects.map((e) => (e.type === "outline" ? `outline ${e.mode} ${e.color}` : `shade ${e.light} ${e.style}`));
+    const fx = n.effects.map((e) => (e.type === "outline" ? `outline ${e.mode} ${e.color}` : e.type === "aa" ? `aa ${e.edges}${e.against ? ` against ${e.against}` : ""}` : e.type === "gradient" ? `gradient from ${e.from}${e.dither ? " dithered" : ""}` : `shade ${e.light} ${e.style}${e.dither ? " dither" : ""}`));
     if (fx.length) parts.push(`[${fx.join("; ")}]`);
     if (n.overlay.size) parts.push(`${n.overlay.size} manual px`);
     if (n.hidden) parts.push("HIDDEN");

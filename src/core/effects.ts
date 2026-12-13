@@ -9,9 +9,11 @@
 
 import { Palette } from "./palette.js";
 import { Raster, distanceInside, innerBoundary, outerRing } from "./raster.js";
+import { rgbToOklab, oklabToRgb, deltaE } from "./color.js";
 import { ArtError } from "./errors.js";
 
 export interface Layered { raster: Raster; owner: Uint16Array; lock: Uint8Array }
+
 
 const DIRS: Record<string, [number, number]> = {
   top_left: [-1, -1], top: [0, -1], top_right: [1, -1], left: [-1, 0], right: [1, 0],
@@ -40,7 +42,7 @@ export function pad(l: Layered, p: number): Layered {
   return out;
 }
 
-export function applyShade(l: Layered, pal: Palette, light: string, strength: number, highlight: boolean, style: "cel" | "soft") {
+export function applyShade(l: Layered, pal: Palette, light: string, strength: number, highlight: boolean, style: "cel" | "soft", dither = false) {
   const { w, h, data } = l.raster;
   const mask = new Uint8Array(w * h);
   for (let i = 0; i < mask.length; i++) mask[i] = data[i] ? 1 : 0;
@@ -48,7 +50,11 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
   let dmax = 0;
   for (let i = 0; i < dist.length; i++) if (dist[i] > dmax) dmax = dist[i];
   if (dmax <= 1) return; // 1px-thick forms (lines, strands) have no volume to shade
+  let area = 0;
+  for (let i = 0; i < mask.length; i++) area += mask[i];
+  if (area < 48) return; // tiny details (windows, studs, eyes): a dome over a few px is just noise
   const R = Math.max(1.5, dmax);
+  const doDither = dither && dmax >= 6; // pros: dither suits large gradual areas, not small sprites
   const raw = new Float32Array(w * h);
   for (let i = 0; i < raw.length; i++) {
     if (!mask[i]) continue;
@@ -101,7 +107,15 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
       let nx = -gx * k, ny = -gy * k, nz = 1;
       const nl = Math.sqrt(nx * nx + ny * ny + nz * nz); nx /= nl; ny /= nl; nz /= nl;
       const lam = nx * Lx + ny * Ly + nz * Lz;
-      steps[i] = lam > flat + hiT && highlight ? 1 : lam < flat - deepT ? -2 : lam < flat - loT ? -1 : 0;
+      // ordered dithering (large forms only): jitter the light value with a 4x4 Bayer threshold so
+      // tone transitions become checker bands instead of hard edges
+      const q = (v: number) => (v > flat + hiT && highlight ? 1 : v < flat - deepT ? -2 : v < flat - loT ? -1 : 0);
+      if (doDither) {
+        // checker band: within ±m of a step boundary alternate the two steps in a 50% checker,
+        // the clean single-pattern dither pixel artists use (no sparse ordered-dither dots)
+        const a = q(lam - 0.035), b = q(lam + 0.035);
+        steps[i] = a === b ? a : ((x + y) & 1 ? b : a);
+      } else steps[i] = q(lam);
     }
   }
   // band thinning: a tone strip 1px wide squeezed between a darker and a lighter step (along x or
@@ -276,4 +290,129 @@ export function cleanupToneOrphans(l: Layered, pal: Palette, win?: [number, numb
     for (const v of touched) cnt[v] = 0;
   }
   for (let k = 0; k < fix.length; k += 2) data[fix[k]] = fix[k + 1];
+}
+
+/**
+ * Manual-style anti-aliasing (the pixel artist's AA, not a blur). In the notch of a stepped
+ * edge between colors A and B — a B pixel whose two perpendicular neighbors and the diagonal
+ * between them are A — place one in-between tone. Following professional advice to use AA
+ * sparingly, notches on pure 1:1 diagonals (both runs 1px) are skipped, and only a tone that
+ * really lies between A and B is used: the middle step when A and B share a ramp, otherwise the
+ * palette color nearest their OKLab mix with lightness between theirs (within ΔE 0.09).
+ * edges: inner = between opaque colors; outer = silhouette against `against` (transparent
+ * pixels are treated as that color; needs against=). Locked (hand-edited) pixels are untouched.
+ */
+export function applyAA(l0: Layered, pal: Palette, edges: "inner" | "outer" | "both", against: number | null, ownerId: number): Layered {
+  const outer = edges !== "inner" && against !== null;
+  const l = outer ? pad(l0, 1) : l0;
+  const { w, h, data } = l.raster;
+  const src = data.slice();
+  const L = pal.lightnessTable();
+  const memo = new Map<number, number>();
+  const between = (a: number, b: number): number => {
+    const k = a * 256 + b;
+    let v = memo.get(k);
+    if (v !== undefined) return v;
+    v = 0;
+    const ea = pal.entry(a), eb = pal.entry(b);
+    if (ea && eb) {
+      const ra = pal.rampOf(a);
+      if (ra && ra === pal.rampOf(b)) {
+        if (Math.abs(ea.step - eb.step) >= 2) v = ra.indices[Math.round((ea.step + eb.step) / 2)];
+      } else if (ra || pal.rampOf(b)) {
+        // two materials, one of them a ramp (typically outline vs fill): use the ramp tone whose
+        // lightness is closest to the midpoint, strictly between the two — the pixel artist's
+        // choice ("AA with the fill's darker shade"), keeping the palette tight
+        const rr = pal.rampOf(b) ?? ra!;
+        const lo = Math.min(L[a], L[b]) + 0.02, hi = Math.max(L[a], L[b]) - 0.02, mid = (L[a] + L[b]) / 2;
+        let bd = Infinity;
+        for (const i of rr.indices) if (i !== a && i !== b && L[i] > lo && L[i] < hi && Math.abs(L[i] - mid) < bd) { bd = Math.abs(L[i] - mid); v = i; }
+      }
+      if (!v && !(ra && ra === pal.rampOf(b))) {
+        const A = rgbToOklab(ea.rgb), B = rgbToOklab(eb.rgb);
+        const mix = oklabToRgb({ L: (A.L + B.L) / 2, a: (A.a + B.a) / 2, b: (A.b + B.b) / 2 });
+        let bd = 0.09;
+        const lo = Math.min(L[a], L[b]) + 0.02, hi = Math.max(L[a], L[b]) - 0.02;
+        for (let i = 1; i < 256; i++) {
+          const e = pal.entry(i);
+          if (!e || i === a || i === b || L[i] <= lo || L[i] >= hi) continue;
+          const d = deltaE(e.rgb, mix);
+          if (d < bd) { bd = d; v = i; }
+        }
+      }
+    }
+    memo.set(k, v);
+    return v;
+  };
+  const col = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return outer ? against! : -1;
+    const v = src[y * w + x];
+    return v === 0 && outer ? against! : v;
+  };
+  const touchesTransparent = (x: number, y: number) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = x + dx, yy = y + dy;
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h || src[yy * w + xx] === 0) return true;
+    }
+    return false;
+  };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (l.lock[i]) continue;
+    const isBg = src[i] === 0;
+    if (isBg && !outer) continue;
+    const b = col(x, y);
+    if (b <= 0 && !(isBg && outer)) continue;
+    for (const [dx, dy] of [[1, -1], [-1, -1], [1, 1], [-1, 1]] as const) {
+      const a = col(x, y + dy);
+      if (a <= 0 || a === b || a === against && isBg) continue;
+      if (col(x + dx, y) !== a || col(x + dx, y + dy) !== a) continue;
+      if (col(x - dx, y) === a || col(x, y - dy) === a) continue; // more than a step corner
+      const realA = src[(y + dy) * w + x] !== 0, realB = !isBg;
+      if (edges === "inner" && !(realA && realB)) continue;
+      if (realB && touchesTransparent(x, y)) continue; // never recolor the silhouette edge / outline from inside
+      if (edges === "outer" && realA && realB) continue;
+      // skip 1:1 diagonals: at least one arm of the step must be ≥2px long
+      if (col(x - dx, y + dy) !== a && col(x + dx, y - dy) !== a) continue;
+      const m = between(a, b);
+      if (!m) continue;
+      data[i] = m;
+      if (isBg) l.owner[i] = ownerId;
+      break;
+    }
+  }
+  return l;
+}
+
+/**
+ * Linear gradient: each ramp color is replaced by the ramp step chosen by the pixel's position
+ * along `from` → opposite side (from=top: lightest at the top). With dither, a 50% checker band
+ * straddles each step boundary: the classic pixel-art sky/water treatment.
+ * range = [lo, hi] limits the ramp steps used (default: the whole ramp).
+ */
+export function applyGradient(l: Layered, pal: Palette, from: string, dither: boolean, range: [number, number] | null) {
+  const { w, h, data } = l.raster;
+  const [dx, dy] = lightDir(from);
+  // projection of each pixel onto the direction pointing AWAY from `from`
+  let pmin = Infinity, pmax = -Infinity;
+  for (const [x, y] of [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1]]) { const p = -(x * dx + y * dy); pmin = Math.min(pmin, p); pmax = Math.max(pmax, p); }
+  const span = pmax - pmin || 1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, c = data[i];
+    if (!c || l.lock[i]) continue;
+    const ramp = pal.rampOf(c);
+    if (!ramp) continue;
+    const n = ramp.indices.length;
+    const lo = range ? Math.max(0, Math.min(n - 1, range[0])) : 0, hi = range ? Math.max(lo, Math.min(n - 1, range[1])) : n - 1;
+    const t = (-(x * dx + y * dy) - pmin) / span; // 0 at the `from` side
+    const f = hi + 1 - t * (hi - lo + 1); // lightest at the from side; step = floor(f)
+    let k = Math.floor(f);
+    if (dither) {
+      // 50% checker band straddling each step boundary (a third of each step's span on each side
+      // is solid): clean pattern dithering without isolated dots
+      const fr = f - k;
+      if (fr < 0.25 && ((x + y) & 1)) k -= 1;
+    }
+    data[i] = ramp.indices[Math.max(lo, Math.min(hi, k))];
+  }
 }

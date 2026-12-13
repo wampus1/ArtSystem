@@ -31,8 +31,12 @@ export type Placement =
   | { mode: "inside"; ref: string; fx: number; fy: number };
 
 export interface OutlineEffect { type: "outline"; color: string; mode: "outer" | "inner" | "selective"; corners: boolean; light: string }
-export interface ShadeEffect { type: "shade"; light: string; style: "cel" | "soft"; strength: number; highlight: boolean; scope?: "parts" | "whole" }
-export type Effect = OutlineEffect | ShadeEffect;
+export interface ShadeEffect { type: "shade"; light: string; style: "cel" | "soft"; strength: number; highlight: boolean; scope?: "parts" | "whole"; dither?: boolean }
+/** Manual-style anti-aliasing: in-between tones in the notches of stepped color edges. */
+export interface AAEffect { type: "aa"; against?: string; edges: "inner" | "outer" | "both" }
+/** Linear ramp across the node's box (skies, water, backdrops): steps follow position, not form. */
+export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null }
+export type Effect = OutlineEffect | ShadeEffect | AAEffect | GradientEffect;
 
 export interface ArtNode {
   id: number;

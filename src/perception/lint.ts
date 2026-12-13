@@ -36,6 +36,8 @@ export const RULES: Record<string, string> = {
   off_canvas: "a node extends beyond the canvas",
   hidden_part: "a node is drawn but fully covered by others",
   sliver: "a node is mostly covered and only a 1px-thin strip of it shows (reads as noise; hide it, move it, or reorder)",
+  banding: "a strip of one tone, 1px wide, running between a darker and a lighter tone of the same ramp (tones stacked parallel to an edge read as lines, not form)",
+  pure_black: "pure black (or near-black, untinted) in use; most pixel artists tint their darkest color toward the shadow hue (info: some styles use black deliberately)",
 };
 
 const N8: [number, number][] = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
@@ -51,9 +53,9 @@ export interface LintOptions {
 interface Win { x0: number; y0: number; x1: number; y1: number }
 
 /** Rules whose findings depend only on nearby pixels (re-checked inside a dirty window). */
-const LOCAL = new Set(["orphan_pixel", "doubles", "jaggies"]);
+const LOCAL = new Set(["orphan_pixel", "doubles", "jaggies", "banding"]);
 
-interface LintState { version: number; ctx: string; r: Rendered; all: Finding[] }
+interface LintState { version: number; ctx: string; r: Rendered; all: Finding[]; band?: Uint8Array }
 /** Per document, one entry per context (rule subset/spec/palette...), so a filtered lint call
  *  doesn't evict the full-rule state that apply receipts update incrementally. */
 const lintCache = new WeakMap<ArtDocument, Map<string, { wkey: string; out: Finding[]; st: LintState }>>();
@@ -106,8 +108,9 @@ function full(doc: ArtDocument, opt: LintOptions, ctx: string): LintState {
   if (on("orphan_pixel")) orphans(doc, r, add, W);
   if (on("doubles")) doubles(doc, r, add, W);
   if (on("jaggies")) jaggies(doc, r, add, W, null);
+  const band = on("banding") ? banding(doc, r, add, null, null) : undefined;
   sortFindings(all);
-  return { version: doc.version, ctx, r, all };
+  return { version: doc.version, ctx, r, all, band };
 }
 
 /** Non-local rules: cheap (cached per node raster) or O(colors), so always recomputed. */
@@ -117,6 +120,7 @@ function global(doc: ArtDocument, r: Rendered, add: Add, on: (rule: string) => b
     for (const w of r.warnings) add({ rule: "layout", severity: "info", node: doc.path(w.node), msg: w.msg, id: `layout_note@${doc.path(w.node)}:${hash(w.msg)}` });
   }
   if (on("pillow_shading")) pillow(doc, r, add);
+  if (on("pure_black")) pureBlack(doc, r, add);
   if (on("color_count") || on("near_duplicate_colors") || on("ramp_contrast")) colors(doc, r, add, on);
   if (on("off_canvas") || on("hidden_part") || on("sliver")) nodeChecks(doc, r, add, on);
 }
@@ -148,7 +152,7 @@ function incremental(doc: ArtDocument, opt: LintOptions, prev: LintState, ctx: s
     for (const f of prev.all) if (LOCAL.has(f.rule)) all.push(f);
     sortFindings(all);
     lintStats.incremental++; lintStats.lastDirty = 0;
-    return { version: doc.version, ctx, r, all };
+    return { version: doc.version, ctx, r, all, band: prev.band };
   }
   const area = (x1 - x0 + 1) * (y1 - y0 + 1);
   if (area > W * H * 0.3) return null;
@@ -160,11 +164,19 @@ function incremental(doc: ArtDocument, opt: LintOptions, prev: LintState, ctx: s
   if (on("orphan_pixel")) orphans(doc, r, add, oWin);
   if (on("doubles")) { const tmp: Finding[] = []; doubles(doc, r, collector(tmp), dRun); for (const f of tmp) if (inWin(f, dKeep)) all.push(f); }
   if (on("jaggies")) jaggies(doc, r, add, clip(1), touched);
+  let band: Uint8Array | undefined, flooded: Uint8Array | null = null;
+  if (on("banding")) {
+    if (!prev.band) return null;
+    band = prev.band.slice();
+    flooded = new Uint8Array(W * H);
+    banding(doc, r, add, { band, win: clip(1), seeds: clip(2) }, flooded);
+  }
   for (const f of prev.all) {
     if (!LOCAL.has(f.rule)) continue;
     if (f.rule === "orphan_pixel" && inWin(f, oWin)) continue;
     if (f.rule === "doubles" && inWin(f, dKeep)) continue;
     if (f.rule === "jaggies" && (inWin(f, clip(1)) || touched[f.y! * W + f.x!])) continue;
+    if (f.rule === "banding" && (inWin(f, clip(2)) || flooded![f.y! * W + f.x!])) continue;
     all.push(f);
   }
   // a chain re-traced in this pass may also have been kept from prev (finding outside the window
@@ -172,7 +184,7 @@ function incremental(doc: ArtDocument, opt: LintOptions, prev: LintState, ctx: s
   const seen = new Set<string>();
   const dedup = all.filter((f) => (seen.has(f.id) ? false : (seen.add(f.id), true)));
   sortFindings(dedup);
-  return { version: doc.version, ctx, r, all: dedup };
+  return { version: doc.version, ctx, r, all: dedup, band };
 }
 
 function hash(s: string): string {
@@ -213,6 +225,11 @@ function orphans(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
     }
     // deliberate single-pixel details: a node that is itself tiny (an eye, a stud)
     const oid = r.owner[y * w + x];
+    if (oid && dithered(doc, oid)) {
+      let far = 0; // same color 2px away in a dither lattice
+      for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, -2], [2, -2], [-2, 2]]) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h && d[yy * w + xx] === c) far++; }
+      if (far >= 2) { add({ rule: "orphan_pixel", severity: "info", x, y, node: ownerPath(doc, r, x, y), msg: `dither dot (${key(doc, c)}) at the edge of a dithered transition` }); continue; }
+    }
     if (oid) {
       const n = doc.get(oid);
       const b = r.layout.boxes.get(oid);
@@ -234,6 +251,12 @@ function orphans(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
     }
     add({ rule: "orphan_pixel", severity: "warn", x, y, node: ownerPath(doc, r, x, y), msg: `single ${key(doc, c)} pixel surrounded by other colors`, fix: `set (${x},${y})=${key(doc, best)}` });
   }
+}
+
+/** Is this node (or an ancestor) shaded with ordered dithering? */
+function dithered(doc: ArtDocument, id: number): boolean {
+  for (let n = doc.nodes.get(id); n; n = doc.nodes.get(n.parent)) if (n.effects.some((e) => (e.type === "shade" && e.dither) || (e.type === "gradient" && e.dither))) return true;
+  return false;
 }
 
 /** Does a lone hand-placed pixel look like deliberate AA or a highlight? Returns the reading or null. */
@@ -573,4 +596,59 @@ export function formatFindings(fs: Finding[], showInfo: boolean, limit = 40): st
   const info = fs.length - shown.length;
   if (info) lines.push(`(${info} info findings hidden; show_info=true to list)`);
   return [head, ...lines].join("\n");
+}
+
+/**
+ * 1px tonal bands: pixels whose tone sits strictly between the tones on opposite sides (left/right
+ * or up/down), all of one ramp. Reported per connected strip of ≥ 6 such pixels (short ones are
+ * normal transitions; professional references have ~0.4-1.3% band pixels, mostly in short strips).
+ */
+function banding(doc: ArtDocument, r: Rendered, add: Add, inc: { band: Uint8Array; win: Win; seeds: Win } | null, flooded: Uint8Array | null): Uint8Array {
+  const { w, h } = doc.canvas, d = r.canvas.data, pal = doc.palette;
+  const { rampId } = pal.tables();
+  const step = new Int16Array(256).fill(-1);
+  for (let i = 1; i < 256; i++) { const e = pal.entry(i); if (e && e.step >= 0) step[i] = e.step; }
+  const band = inc ? inc.band : new Uint8Array(w * h);
+  const win = inc ? inc.win : { x0: 0, y0: 0, x1: w, y1: h };
+  for (let y = Math.max(1, win.y0); y < Math.min(h - 1, win.y1); y++) for (let x = Math.max(1, win.x0); x < Math.min(w - 1, win.x1); x++) {
+    const i = y * w + x, c = d[i], rc = rampId[c];
+    band[i] = 0;
+    if (!rc) continue;
+    for (const [a, b] of [[i - 1, i + 1], [i - w, i + w]]) {
+      const ca = d[a], cb = d[b];
+      if (rampId[ca] !== rc || rampId[cb] !== rc) continue;
+      if ((step[ca] - step[c]) * (step[cb] - step[c]) < 0) { band[i] = 1; break; }
+    }
+  }
+  // strips = 8-connected components of band pixels; incremental passes flood only from seeds
+  const seen = flooded ?? new Uint8Array(w * h);
+  const sw = inc ? inc.seeds : win;
+  for (let y = sw.y0; y < sw.y1; y++) for (let x = sw.x0; x < sw.x1; x++) {
+    const i = y * w + x;
+    if (!band[i] || seen[i]) continue;
+    const st = [i]; seen[i] = 1; let n = 0, first = i;
+    while (st.length) {
+      const j = st.pop()!; n++; if (j < first) first = j;
+      const jx = j % w, jy = (j - jx) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = jx + dx, yy = jy + dy, k = yy * w + xx;
+        if (xx >= 0 && yy >= 0 && xx < w && yy < h && band[k] && !seen[k]) { seen[k] = 1; st.push(k); }
+      }
+    }
+    if (n < 6) continue;
+    const fx = first % w, fy = (first - fx) / w;
+    add({ rule: "banding", severity: "warn", x: fx, y: fy, node: ownerPath(doc, r, fx, fy), msg: `a ${n}px strip of ${key(doc, d[first])}, 1px wide, runs between a darker and a lighter tone: banding. Widen it to 2px+ in places, merge it into a neighbor tone, or vary the strip so it doesn't trace the edge`, id: `banding@${fx},${fy}` });
+  }
+  return band;
+}
+
+function pureBlack(doc: ArtDocument, r: Rendered, add: Add) {
+  const pal = doc.palette;
+  const hist = new Uint32Array(256), d = r.canvas.data;
+  for (let i = 0; i < d.length; i++) hist[d[i]]++;
+  for (let c = 1; c < 256; c++) {
+    if (!hist[c]) continue;
+    const e = pal.entry(c)!;
+    if (Math.max(e.rgb.r, e.rgb.g, e.rgb.b) <= 12) add({ rule: "pure_black", severity: "info", msg: `${e.name} (${hist[c]}px) is pure black; a dark tinted toward the shadow hue (e.g. deep blue-violet) usually reads richer`, id: `pure_black@${e.name}` });
+  }
 }

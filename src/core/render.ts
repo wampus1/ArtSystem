@@ -9,7 +9,7 @@
 import { ArtDocument, ArtNode, ROOT } from "./document.js";
 import { resolveLayout, LayoutResult } from "./layout.js";
 import { Raster, ellipseMask, polygonMask, polylinePoints, curvePoints, innerBoundary, flipRaster, Pt } from "./raster.js";
-import { Layered, applyShade, applyOutline, cleanupToneOrphans } from "./effects.js";
+import { Layered, applyShade, applyOutline, applyAA, applyGradient, cleanupToneOrphans } from "./effects.js";
 import { ArtError } from "./errors.js";
 
 export interface Rendered {
@@ -131,9 +131,11 @@ function renderUncached(doc: ArtDocument): Rendered {
       }
       default: l = renderShape(n, box.x, box.y, box.w, box.h);
     }
+    for (const e of n.effects) if (e.type === "gradient") applyGradient(l, doc.palette, e.from, e.dither, e.range);
     // effects: shading before outlines so outlines aren't shaded
-    for (const e of n.effects) if (e.type === "shade" && !(n.kind === "group" && (e.scope ?? "parts") === "parts")) applyShade(l, doc.palette, e.light, e.strength, e.highlight, e.style);
+    for (const e of n.effects) if (e.type === "shade" && !(n.kind === "group" && (e.scope ?? "parts") === "parts")) applyShade(l, doc.palette, e.light, e.strength, e.highlight, e.style, e.dither);
     for (const e of n.effects) if (e.type === "outline") l = applyOutline(l, doc.palette, doc.palette.resolve(e.color), e.mode, e.corners, e.light, n.id);
+    for (const e of n.effects) if (e.type === "aa") l = applyAA(l, doc.palette, e.edges, e.against ? doc.palette.resolve(e.against) : null, n.id);
     if (n.overlay.size) l = applyOverlay(l, n, box.x, box.y);
     return l;
   }
@@ -178,14 +180,14 @@ function renderUncached(doc: ArtDocument): Rendered {
     // per-part shading: each child is its own form, lit by the same light (cached per child, so
     // editing one part of a 400-part group reshades one part, not 400)
     if (partShade && partShade.type === "shade") {
-      const sk = `${partShade.light}|${partShade.strength}|${partShade.highlight}|${partShade.style}|${palSig}`;
+      const sk = `${partShade.light}|${partShade.strength}|${partShade.highlight}|${partShade.style}|${partShade.dither}|${palSig}`;
       kids = kids.map((k, j) => {
         if (!k.raster.w || !k.raster.h) return k;
         const key = sk + keyOf(ids[j]);
         const hit = psc!.get(ids[j]);
         if (hit && hit.key === key) return hit.l;
         const c: Layered = { raster: { ...k.raster, data: k.raster.data.slice() }, owner: k.owner, lock: k.lock };
-        applyShade(c, doc.palette, partShade.light, partShade.strength, partShade.highlight, partShade.style);
+        applyShade(c, doc.palette, partShade.light, partShade.strength, partShade.highlight, partShade.style, partShade.dither);
         psc!.set(ids[j], { key, l: c });
         return c;
       });

@@ -140,9 +140,10 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
   const cols = reg.x1 - reg.x0 + 1, rows = reg.y1 - reg.y0 + 1;
   const budget = opt.budget ?? 1200;
   const lut = doc.palette.lut();
+  const bgIdx = doc.canvas.bg && doc.canvas.bg !== "transparent" ? (() => { try { return doc.palette.resolve(doc.canvas.bg); } catch { return 0; } })() : 0;
   const rgbAt = (data: Uint8Array) => (x: number, y: number): [number, number, number] | null => {
     if (x < 0 || y < 0 || x >= W || y >= H) return null;
-    const v = data[y * W + x];
+    const v = data[y * W + x] || bgIdx;
     return v ? [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]] : null;
   };
   const paint = rgbAt(r.canvas.data);
@@ -208,7 +209,7 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       }
       const s = fitScale(cw, ch, budget, 40, 20, 8);
       const vreg = { x0: 0, y0: 0, x1: cw - 1, y1: ch - 1 };
-      img = gridPanel(vreg, s, (x, y) => { const v = cells[y * cw + x]; return v ? [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]] : null; }, { grid: false, labels: true, unit: f, origin: [reg.x0, reg.y0] });
+      img = gridPanel(vreg, s, (x, y) => { const v = cells[y * cw + x] || bgIdx; return v ? [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]] : null; }, { grid: false, labels: true, unit: f, origin: [reg.x0, reg.y0] });
       note = f === 1 ? `full resolution at ${s}x (no downsampling needed)` : `downsampled ${f}:1 (each cell = most common color of a ${f}x${f} block), ${s}px per cell; labels are canvas coordinates. Zoom into a region for exact pixels.`;
       break;
     }
