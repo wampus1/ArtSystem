@@ -1,75 +1,159 @@
-# A 256x160 night harbor: a large scene that exercises the high-resolution path
-# (big dithered forms, many parts, per-part shading, AA between materials).
+# A 256x160 moonlit harbor. Each material gets its own treatment instead of one shader for all:
+#   sky/sea: eased gradients, glow around light sources, stars, wave strokes, reflections
+#   rock: chiseled planes (texture rock); foliage: lit leaf clumps (texture foliage)
+#   lighthouse: cylinder shading; cottage: flat planes + boards and shingles; moon: craters, no form shading
 canvas pixel 256x160
-spec subject="night harbor with lighthouse" light=top_right palette_max=40
+spec subject="moonlit harbor with lighthouse" light=top_right palette_max=56
 
-palette ramp night base=#26355e steps=5 hue_shift=14 dl=0.07
-palette ramp moon base=#e8d9a8 steps=4 hue_shift=6 dl=0.07
-palette ramp sea base=#2f6a8a steps=5 hue_shift=14 dl=0.07
-palette ramp rock base=#5a5a6e steps=5 hue_shift=16
-palette ramp wall base=#d8d0c0 steps=4 hue_shift=14 dl=0.1
-palette ramp roof base=#a83c3c steps=4 hue_shift=18
-palette ramp lamp base=#f2c45a steps=3 hue_shift=20 dl=0.1
-palette ramp pine base=#2f5a46 steps=4 hue_shift=20
-palette color ink #141026
+# one long ramp serves sky, sea and the distant shore (pros share ramps across materials)
+palette ramp night base=#2a3d62 steps=8 hue_shift=9 dl=0.052 base_step=4
+palette ramp moon base=#efe2b4 steps=4 hue_shift=8 dl=0.07
+palette ramp rock base=#4b4960 steps=5 hue_shift=14 dl=0.08
+palette ramp leaf base=#2e5640 steps=5 hue_shift=18 dl=0.075
+palette ramp wall base=#bcbab6 steps=5 hue_shift=10 dl=0.085
+palette ramp red base=#963a3c steps=4 hue_shift=16 dl=0.08
+palette ramp wood base=#6a4a38 steps=4 hue_shift=14 dl=0.08
+palette ramp lamp base=#f2a94e steps=3 hue_shift=18 dl=0.1
 
-# sky: a dithered vertical gradient, darkest at the top of the night sky
-shape sky rect size=256x102 at=(0,0) fill=night
-gradient sky from=bottom
+# --- sky: light falls off from the horizon; the moon lights the sky around it
+shape sky rect size=256x104 at=(0,0) fill=night
+gradient sky from=bottom ease=1.7 steps=0..5 dither=graded
+texture sky kind=stars color=moon.2 density=0.5
 
-# moon
-shape moon ellipse size=44x44 at=(178,14) fill=moon
-shade moon light=top_right dither=true
+shape moon ellipse size=30x30 at=(186,16) fill=moon.2
+texture moon kind=craters scale=3 density=0.6
+glow sky source=moon radius=48 strength=1.4
 
-# sea: gradient from the horizon (lighter) to deep water
-shape sea rect size=256x58 anchor=canvas.bottom_center fill=sea
-gradient sea from=top
+shape cloud1 blob size=58x10 at=(120,40) fill=night.4 flat=true lumps=6
+shape cloud2 blob size=40x8 at=(212,58) fill=night.4 flat=true lumps=4
+shade cloud1 light=top_right strength=0.6
+shade cloud2 light=top_right strength=0.6
 
-# rocky headland with the lighthouse
+# --- distant shore: flat, low contrast (atmospheric perspective: no texture, no outline)
+shape far_hills polygon points=[(104,103),(122,97),(140,99),(166,92),(190,96),(214,90),(240,94),(255,92),(255,104),(104,104)] fill=night.3
+
+# --- sea
+shape sea rect size=256x56 at=(0,104) fill=night
+gradient sea from=top ease=1.4 steps=1..6
+texture sea kind=waves scale=5 density=0.7
+reflect sea source=moon style=column mix=0.3 gaps=0.3 wobble=2
+
+# --- headland: hard rock planes with a mossy, grassy top
 group headland
-  shape cliff polygon points=[(0,112),(18,86),(44,76),(78,80),(104,98),(120,112),(120,120),(0,120)] fill=rock
-  shape boulder ellipse size=34x22 at=(84,94) fill=rock
-  shape pine1 ellipse size=16x26 at=(20,62) fill=pine
-  shape pine2 ellipse size=12x20 at=(36,66) fill=pine
+  shape cliff polygon points=[(0,68),(12,60),(28,56),(46,54),(56,55),(66,59),(80,66),(96,80),(106,90),(113,99),(118,108),(0,108)] fill=rock.2
+  shape moss polygon points=[(0,68),(12,60),(28,56),(46,54),(56,55),(66,59),(80,66),(86,71),(72,66),(58,62),(44,60),(28,62),(12,66),(0,73)] fill=leaf.3
+  shape boulder blob size=30x18 at=(88,92) fill=rock.2 seed=7 lumps=3
 end
-shade headland light=top_right
-outline headland color=ink mode=selective light=top_right
-aa headland
+texture headland.cliff kind=rock scale=15 density=0.5
+texture headland.boulder kind=rock scale=10
+texture headland.moss kind=grass scale=3 density=0.6
+texture headland.moss kind=grain tone=-1 density=0.4
+outline headland color=night.0 mode=selective light=top_right
 
+group trees
+  shape tree_a blob size=24x28 at=(2,34) fill=leaf seed=3 lumps=4
+  shape tree_b blob size=18x20 at=(20,42) fill=leaf seed=9 lumps=3
+  shape trunk_a rect size=2x6 at=(13,61) fill=wood.0
+end
+texture trees.tree_a kind=foliage scale=4 density=0.4
+texture trees.tree_b kind=foliage scale=4 density=0.4
+outline trees color=night.0 mode=selective light=top_right
+
+# --- lighthouse: a tapered cylinder with red bands; the lamp lights the sky around it
 group lighthouse
-  shape tower polygon points=[(58,30),(70,30),(74,80),(54,80)] fill=wall
-  shape band1 rect size=19x4 at=(55,48) fill=roof
-  shape band2 rect size=20x4 at=(54,64) fill=roof
-  shape gallery rect size=18x3 at=(55,27) fill=rock.1
-  shape lantern rect size=8x7 at=(60,20) fill=lamp.2
-  shape cap polygon points=[(57,20),(64,13),(71,20)] fill=roof
+  shape tower polygon points=[(44,22),(54,22),(57,58),(41,58)] fill=wall.3
+  shape band1 polygon points=[(43,31),(55,31),(55,35),(43,35)] fill=red.2
+  shape band2 polygon points=[(42,43),(56,43),(56,47),(42,47)] fill=red.2
+  shape gallery rect size=16x2 at=(41,20) fill=rock.1
+  shape lantern rect size=8x6 at=(45,14) fill=lamp.2
+  shape cap polygon points=[(44,14),(49,9),(54,14)] fill=red.2
+  shape door rect size=4x5 at=(47,53) fill=wood.0
 end
-shade lighthouse light=top_right
-outline lighthouse color=ink
+shade lighthouse form=cylinder light=top_right
+shade lighthouse.lantern form=flat
+shade lighthouse.door form=flat
+outline lighthouse color=night.0
+glow sky source=lighthouse.lantern radius=22 strength=1
+# the beam: a hidden wedge that lights the sky inside it
+shape beam polygon points=[(45,15),(0,2),(0,24),(45,18)] fill=lamp.0
+hide beam
+glow sky source=beam mode=area strength=2
+reflect sea source=lighthouse mix=0.68 gaps=0.4 wobble=1
+reflect sea source=headland mix=0.75 gaps=0.3 wobble=1
 
-# cottage on the shore
-shape shore polygon points=[(136,112),(146,104),(190,104),(204,112)] fill=rock.3
-gradient shore from=top dither=false
-outline shore color=ink mode=selective light=top_right
+# --- the cottage on a rocky spit, with a jetty
+shape spit blob size=80x20 at=(144,90) fill=rock.2 seed=5 lumps=5 flat=true
+texture spit kind=rock scale=10
+outline spit color=night.0 mode=selective light=top_right
+
 group cottage
-  shape house rect size=30x20 at=(150,86) fill=wall
-  shape roof_part polygon points=[(146,87),(165,72),(184,87)] fill=roof
-  shape door rect size=5x9 at=(162,97) fill=rock.1
-  shape window_l rect size=5x5 at=(153,91) fill=lamp.2
-  shape window_r rect size=5x5 at=(172,91) fill=lamp.2
+  shape front rect size=28x16 at=(160,84) fill=wall.2
+  shape gable polygon points=[(160,84),(174,73),(187,84)] fill=wall.2
+  shape roof_l polygon points=[(156,85),(174,69),(174,73),(160,86)] fill=red.1
+  shape roof_r polygon points=[(174,69),(192,85),(187,86),(174,73)] fill=red.2
+  shape eave rect size=28x1 at=(160,86) fill=wall.0
+  shape window_l rect size=5x5 at=(164,89) fill=lamp.2
+  shape window_r rect size=5x5 at=(179,89) fill=lamp.2
+  shape door rect size=4x8 at=(172,92) fill=wood.0
+  shape mullion_l rect size=1x5 at=(166,89) fill=wood.0
+  shape mullion_r rect size=1x5 at=(181,89) fill=wood.0
+  shape sill_l rect size=7x1 at=(163,94) fill=wall.0
+  shape sill_r rect size=7x1 at=(178,94) fill=wall.0
+  shape chimney rect size=4x7 at=(181,70) fill=red.0
 end
-shade cottage light=top_right
-outline cottage color=ink
-aa cottage
+shade cottage form=flat
+texture cottage.front kind=planks dir=vertical scale=3 density=0.4
+texture cottage.gable kind=planks dir=vertical scale=3 density=0.3
+texture cottage.roof_l kind=shingles scale=3
+texture cottage.roof_r kind=shingles scale=3
+outline cottage color=night.0
+glow cottage.front source=cottage.window_l radius=7 strength=1
+glow spit source=cottage.door radius=16 strength=1
+shape bush blob size=16x10 at=(188,92) fill=leaf.3 seed=4 lumps=3 flat=true
+texture bush kind=foliage scale=3 density=0.3
+outline bush color=night.0 mode=selective light=top_right
 
-# a boat
+group jetty
+  shape deck rect size=34x3 at=(118,101) fill=wood.2
+  shape post1 rect size=2x5 at=(120,104) fill=wood.0
+  shape post2 rect size=2x5 at=(134,104) fill=wood.0
+  shape post3 rect size=2x5 at=(146,104) fill=wood.0
+end
+texture jetty.deck kind=planks dir=vertical scale=4 density=0.3
+outline jetty color=night.0
+reflect sea source=jetty mix=0.65 gaps=0.3 wobble=1
+
+# --- boat, moored off the spit
 group boat
-  shape hull polygon points=[(196,124),(232,124),(226,132),(202,132)] fill=roof.1
-  shape mast line points=[(214,123),(214,100)] color=rock.1
-  shape sail polygon points=[(215,101),(215,121),(229,121)] fill=wall.3
+  shape hull polygon points=[(194,124),(230,124),(225,131),(199,131)] fill=wood.1
+  shape stripe polygon points=[(195,125),(229,125),(228,126),(196,126)] fill=red.2
+  shape mast rect size=1x26 at=(212,98) fill=wood.0
+  shape sail polygon points=[(214,100),(214,122),(229,122)] fill=wall.3
+  shape jib polygon points=[(210,103),(210,122),(200,122)] fill=wall.2
 end
-shade boat light=top_right
-outline boat color=ink
+texture boat.hull kind=planks scale=2 density=0.2
+shade boat.sail form=flat
+shade boat.jib form=flat
+outline boat color=night.0
+reflect sea source=boat line=131 mix=0.68 gaps=0.35 wobble=1
 
-# stars (single hand-placed light points)
-set (12,10)=moon.3 (40,22)=moon.3 (96,8)=moon.3 (120,30)=moon.2 (140,12)=moon.3 (160,40)=moon.2 (236,60)=moon.3 (248,20)=moon.2 (30,40)=moon.2 (110,52)=moon.2
+# --- foam where rock and hull meet the water
+shape foam1 line points=[(3,109),(16,109)] color=wall.1
+shape foam2 line points=[(30,109),(41,109)] color=wall.1
+shape foam3 line points=[(70,109),(84,109)] color=wall.1
+shape foam4 line points=[(100,109),(114,109)] color=wall.1
+shape foam5 line points=[(150,108),(164,108)] color=wall.1
+shape foam6 line points=[(196,108),(214,108)] color=wall.1
+shape foam7 line points=[(201,132),(222,132)] color=wall.0
+
+# --- foreground rocks frame the lower left
+group foreground
+  shape rock_a blob size=62x26 at=(0,136) fill=rock.1 seed=11 lumps=4 flat=true
+  shape rock_b blob size=24x12 at=(54,148) fill=rock.1 seed=2 lumps=3 flat=true
+end
+texture foreground.rock_a kind=rock scale=12
+texture foreground.rock_b kind=rock scale=8
+outline foreground color=night.0 mode=selective light=top_right
+
+# --- hand cleanup: the last pixel pass (from lint's suggested fixes)
+set (37,42)=leaf.3 (229,121)=night.0 (228,127)=red.2 (54,14)=night.0 (31,43)=leaf.3 (42,58)=night.0 (73,62)=leaf.3 (155,95)=night.5 (56,152)=rock.1 (56,153)=rock.1

@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.2). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.3). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -8,9 +8,29 @@ See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs
 
 *`examples/knight.art`: 21 lines of ArtScript (spec, palette, 10 named shapes with relations, shading, selective outline). The right image is the `zoom` view an agent sees: coordinate labels drawn as text, gridlines, and blue lines every 8 px.*
 
-<img src="examples/harbor.png" width="512" alt="night harbor scene, 256x160">
+<img src="examples/harbor.png" width="512" alt="moonlit harbor scene, 256x160">
 
-*`examples/harbor.art`: a 256×160 scene in 66 lines. It uses gradient skies and sea with checker-dither bands, a dithered moon, anti-aliased edges and selective outlines. Canvases go up to 4096², and the `overview` view and `inspect format=blocks` minimap keep large canvases readable for a model.*
+*`examples/harbor.art`: a 256×160 moonlit harbor. Each material is rendered its own way. Rock is chiseled planes with lit ledges and cracks, and the trees are lit leaf clumps. The lighthouse is a cylinder, and the cottage is flat planes with board and shingle textures. The moon has craters and maria and no form shading. Glow lights the sky around the moon and lamp, the beam is a glow shaped by a hidden wedge, and the water has wave strokes and reflections. Canvases go up to 4096².*
+
+## What's new in v0.3: materials, not one shader
+
+v0.2's harbor (below) was built with one dome shader on every part and no texture, and it looked amateur. v0.3 adds the missing professional practices, and critique now flags that failure on its own.
+
+<img src="examples/harbor-v0.2.png" width="384" alt="v0.2 harbor: everything dome-shaded, no texture">
+
+- **Shading forms per material.** `shade X form=dome|cylinder|flat`. Cylinders get a highlight stripe, a core shadow and a reflected-light rim. A `flat` part opts out of its group's shading.
+- **Textures built from clusters, never noise** (`texture X kind=…`):
+  - `rock`: Voronoi planes, each with one flat tone, plus lit ridges and shadow cracks along ledges.
+  - `foliage`: overlapping lit leaf clumps with a scalloped silhouette.
+  - `bricks`, `planks`, `shingles`: courses, joints and grain.
+  - `waves`: crest and trough strokes in perspective.
+  - `craters`, `grain`, `grass`, `stars`.
+
+  Pattern textures shift tones relative to the current color, so they sit on top of gradients and shading. All of them are seeded and deterministic, and none of them touch hand edits.
+- **Light between objects.** `glow BACKDROP source=LAMP` brightens a backdrop's tones around a light; `mode=area` lights it inside a hidden shape, for beams. `reflect SEA source=OBJ` makes a live, rippled reflection in the water's colors, and `style=column` gives the broken dash column under the moon or sun.
+- **`blob` shapes** for organic silhouettes. **`gradient … dither=graded ease=1.7`** gives sky falloff with 75/50/25% ordered transitions.
+- **The checks know about all this.** `critique` flags one-shader-for-everything, large flat areas and missing texture. `analyze` reports detail density and the share of large flat areas: professional scenes measure 44–65% and 44–60%. v0.2's harbor measured 33% and 72%; v0.3's measures 53% and 52%. Lint treats texture and reflection strokes as deliberate, and `pillow_shading` no longer pushes toward shading everything.
+- **Performance.** A node's result before its hand edits is cached, so a 1-pixel edit on a textured 1000² surface costs 25–58 ms instead of re-texturing the whole surface.
 
 ## What's new in v0.2
 
@@ -54,7 +74,7 @@ node dist/src/cli.js run examples/knight.art --describe --lint --critique --png 
 claude mcp add artsystem -- node /absolute/path/to/ArtSystem/dist/src/mcp/server.js
 ```
 
-The server exposes 20 tools: `help`, `apply`, `describe`, `inspect_region`, `measure`, `analyze`, `lint`, `apply_fixes`, `critique`, `view`, `diff`, `checkpoint`, `revert`, `undo`, `history`, `palette`, `export`, `project_new`, `project_open` and `project_save`. Most of the capability lives in ArtScript, sent through `apply`.
+The server (v0.3) exposes 20 tools: `help`, `apply`, `describe`, `inspect_region`, `measure`, `analyze`, `lint`, `apply_fixes`, `critique`, `view`, `diff`, `checkpoint`, `revert`, `undo`, `history`, `palette`, `export`, `project_new`, `project_open` and `project_save`. Most of the capability lives in ArtScript, sent through `apply`.
 
 ## A taste of the loop
 

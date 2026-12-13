@@ -49,9 +49,35 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
   const rowHas = (y: number) => { for (let x = 0; x < w; x++) if (d[y * w + x]) return true; return false; };
   const colHas = (x: number) => { for (let y = 0; y < h; y++) if (d[y * w + x]) return true; return false; };
   if (n) { if (rowHas(0)) edges.push("top"); if (rowHas(h - 1)) edges.push("bottom"); if (colHas(0)) edges.push("left"); if (colHas(w - 1)) edges.push("right"); }
-  if (edges.length && !spec.tileable) todo.push({ pri: 3, text: `content touches the canvas ${edges.join("/")} edge — it will look cropped; leave ≥1px margin (or set spec tileable=true for tiles)` });
+  const scene = cov > 0.9; // a full illustration fills the frame on purpose
+  if (edges.length && !spec.tileable && !scene) todo.push({ pri: 3, text: `content touches the canvas ${edges.join("/")} edge — it will look cropped; leave ≥1px margin (or set spec tileable=true for tiles)` });
   const comps = components(r.canvas.data, w, h);
   if (comps > 3) todo.push({ pri: 3, text: `${comps} separate pixel islands — a fragmented silhouette reads poorly at small sizes (check view silhouette)` });
+
+  // rendering variety: one shader for every material reads as plastic. Pros choose per material:
+  // planes for buildings and rock, cylinders for towers and limbs, clumps for foliage, nothing for
+  // the moon or backdrops, and carry material in texture.
+  const shadedBy = new Map<string, number>();
+  let textured = 0, parts = 0;
+  for (const nd of doc.nodes.values()) {
+    if (nd.id === 0 || nd.kind === "group" || nd.hidden) continue;
+    parts++;
+    let how = "none";
+    for (let a: typeof nd | undefined = nd; a && a.id !== 0; a = doc.nodes.get(a.parent)) {
+      const sh = a.effects.find((e) => e.type === "shade");
+      if (a.effects.some((e) => e.type === "texture")) { textured++; if (a === nd) { how = "texture"; break; } }
+      if (sh && sh.type === "shade") { how = sh.form ?? "dome"; break; }
+    }
+    shadedBy.set(how, (shadedBy.get(how) ?? 0) + 1);
+  }
+  const dome = shadedBy.get("dome") ?? 0;
+  if (dome >= 4 && dome >= 0.6 * parts) todo.push({ pri: 1, text: `${dome} of ${parts} parts use the same dome shading: everything will look like soft plastic. Choose per material — shade form=cylinder (towers, trunks, masts), form=flat (walls, signs, sails, backdrops), texture kind=rock|foliage for rock and trees, and only dome for round soft forms` });
+  if (w * h >= 64 * 64 && n) {
+    const st = analyzeFlat(r.canvas.data, w, h);
+    if (st > 0.65) todo.push({ pri: 2, text: `${(st * 100).toFixed(0)}% of the picture is large flat single-color areas (professional scenes measured 44-60%): materials need texture — texture kind=bricks|planks|shingles|rock|foliage|waves|grain|grass, gradients with dither=graded on skies` });
+    else ok.push(`texture coverage (${(st * 100).toFixed(0)}% large flat areas)`);
+  }
+  if (!textured && parts >= 8 && w * h >= 64 * 64) todo.push({ pri: 2, text: "no part has a material texture: at this size, surfaces read as empty fills (try texture on the largest surfaces)" });
 
   const findings = lint(doc, { waived });
   const by = new Map<string, Finding[]>();
@@ -101,4 +127,30 @@ function components(d: Uint8Array, w: number, h: number): number {
     }
   }
   return n;
+}
+
+/** Share of opaque pixels in 4-connected single-color areas of at least 400 px. */
+function analyzeFlat(d: Uint8Array, w: number, h: number): number {
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  let opaque = 0, flat = 0;
+  for (let i = 0; i < d.length; i++) {
+    if (!d[i]) continue;
+    opaque++;
+    if (seen[i]) continue;
+    const c = d[i];
+    const members: number[] = [];
+    stack.push(i); seen[i] = 1;
+    while (stack.length) {
+      const j = stack.pop()!;
+      members.push(j);
+      const x = j % w, y = (j - x) / w;
+      if (x + 1 < w && !seen[j + 1] && d[j + 1] === c) { seen[j + 1] = 1; stack.push(j + 1); }
+      if (x > 0 && !seen[j - 1] && d[j - 1] === c) { seen[j - 1] = 1; stack.push(j - 1); }
+      if (y + 1 < h && !seen[j + w] && d[j + w] === c) { seen[j + w] = 1; stack.push(j + w); }
+      if (y > 0 && !seen[j - w] && d[j - w] === c) { seen[j - w] = 1; stack.push(j - w); }
+    }
+    if (members.length >= 400) flat += members.length;
+  }
+  return opaque ? flat / opaque : 0;
 }

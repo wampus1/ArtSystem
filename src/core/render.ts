@@ -6,10 +6,11 @@
 // Per-node pipeline:  base raster (shape / children / mirrored source)
 //                     -> shade effects -> outline effects -> overlay (manual edits, final)
 
-import { ArtDocument, ArtNode, ROOT } from "./document.js";
+import { ArtDocument, ArtNode, ROOT, ShadeEffect } from "./document.js";
 import { resolveLayout, LayoutResult } from "./layout.js";
-import { Raster, ellipseMask, polygonMask, polylinePoints, curvePoints, innerBoundary, flipRaster, Pt } from "./raster.js";
-import { Layered, applyShade, applyOutline, applyAA, applyGradient, cleanupToneOrphans } from "./effects.js";
+import { Raster, blobMask, ellipseMask, polygonMask, polylinePoints, curvePoints, innerBoundary, flipRaster, Pt } from "./raster.js";
+import { Layered, applyShade, applyCylinder, applyOutline, applyAA, applyGradient, cleanupToneOrphans } from "./effects.js";
+import { applyTexture, applyReflect, applyGlow, nameSeed } from "./texture.js";
 import { ArtError } from "./errors.js";
 
 export interface Rendered {
@@ -28,6 +29,9 @@ const cache = new WeakMap<ArtDocument, Rendered>();
  *  only that node and its ancestors (and mirrors of it), not every part. */
 const nodeCache = new WeakMap<ArtDocument, Map<number, { key: string; l: Layered }>>();
 /** Per-part shading results (a child shaded by its group's `shade scope=parts`), same keying. */
+/** Shape nodes before their hand edits: effects never depend on the overlay (it is applied last),
+ *  so a pixel edit on a heavily textured node only re-applies the overlay. */
+const preOverlayCache = new WeakMap<ArtDocument, Map<number, { key: string; l: Layered }>>();
 const partShadeCache = new WeakMap<ArtDocument, Map<number, { key: string; l: Layered }>>();
 /** Per group: its children's layers and composite from the last render, so changing one part of a
  *  large group re-composites only the changed rectangle instead of every child. */
@@ -55,6 +59,8 @@ function renderUncached(doc: ArtDocument): Rendered {
   const visiting = new Set<number>();
   let nc = nodeCache.get(doc);
   if (!nc) { nc = new Map(); nodeCache.set(doc, nc); }
+  let poc = preOverlayCache.get(doc);
+  if (!poc) { poc = new Map(); preOverlayCache.set(doc, poc); }
   let psc = partShadeCache.get(doc);
   if (!psc) { psc = new Map(); partShadeCache.set(doc, psc); }
   let gcm = groupCache.get(doc);
@@ -70,6 +76,7 @@ function renderUncached(doc: ArtDocument): Rendered {
     const pts = layout.points.get(id);
     if (pts) key += `|${pts.join(";")}`;
     if (n.kind === "group") key += `|[${n.children.map(keyOf).join("][")}]`;
+    for (const e of n.effects) if ((e.type === "reflect" || e.type === "glow")) { const src = doc.tryFind(e.source); key += `|fx:${src !== null ? keyOf(src) : "?"}`; }
     if (n.kind === "mirror") { const src = doc.tryFind(n.props.source); const ax = layout.mirrorAxis.get(id); key += `|${src !== null ? keyOf(src) : "?"}|${ax?.axis}${ax?.a2}`; }
     keys.set(id, key);
     return key;
@@ -109,6 +116,23 @@ function renderUncached(doc: ArtDocument): Rendered {
   function renderNode(n: ArtNode): Layered {
     const box = layout.boxes.get(n.id);
     if (!box) return empty(0, 0, 0, 0);
+    if (n.kind !== "group" && n.kind !== "mirror") {
+      // everything but the overlay; sources of reflect/glow effects are covered by their keys
+      let pk = `${palSig}|${n.kind}|${box.x},${box.y},${box.w},${box.h}|${JSON.stringify(n.props)}|${JSON.stringify(n.effects)}|${layout.points.get(n.id)?.join(";") ?? ""}`;
+      for (const e of n.effects) if (e.type === "reflect" || e.type === "glow") { const src = doc.tryFind(e.source); pk += `|${src !== null ? keyOf(src) : "?"}`; }
+      const hit = poc!.get(n.id);
+      let base: Layered;
+      if (hit && hit.key === pk) base = hit.l;
+      else { base = renderEffects(n, box); poc!.set(n.id, { key: pk, l: base }); }
+      if (!n.overlay.size) return base;
+      return applyOverlay(copyLayered(base), n, box.x, box.y);
+    }
+    let l = renderEffects(n, box);
+    if (n.overlay.size) l = applyOverlay(l, n, box.x, box.y);
+    return l;
+  }
+
+  function renderEffects(n: ArtNode, box: { x: number; y: number; w: number; h: number }): Layered {
     let l: Layered;
     switch (n.kind) {
       case "group": l = renderGroup(n); break;
@@ -131,13 +155,22 @@ function renderUncached(doc: ArtDocument): Rendered {
       }
       default: l = renderShape(n, box.x, box.y, box.w, box.h);
     }
-    for (const e of n.effects) if (e.type === "gradient") applyGradient(l, doc.palette, e.from, e.dither, e.range);
+    for (const e of n.effects) if (e.type === "gradient") applyGradient(l, doc.palette, e.from, e.dither, e.range, e.ease ?? 1, !!e.graded);
     // effects: shading before outlines so outlines aren't shaded
-    for (const e of n.effects) if (e.type === "shade" && !(n.kind === "group" && (e.scope ?? "parts") === "parts")) applyShade(l, doc.palette, e.light, e.strength, e.highlight, e.style, e.dither);
+    for (const e of n.effects) if (e.type === "shade" && !(n.kind === "group" && (e.scope ?? "parts") === "parts")) shadeWith(l, e);
+    for (const e of n.effects) if (e.type === "glow") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyGlow(l, doc.palette, node(s), e.radius, e.strength, e.mode ?? "radial"); }
+    for (const e of n.effects) if (e.type === "texture") l = applyTexture(l, doc.palette, { kind: e.kind, scale: e.scale, density: e.density, seed: e.seed, light: e.light, color: e.color ? doc.palette.resolve(e.color) : null, tone: e.tone ?? -1, dir: e.dir ?? "horizontal" }, n.id);
+    for (const e of n.effects) if (e.type === "reflect") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyReflect(l, doc.palette, node(s), e); }
     for (const e of n.effects) if (e.type === "outline") l = applyOutline(l, doc.palette, doc.palette.resolve(e.color), e.mode, e.corners, e.light, n.id);
     for (const e of n.effects) if (e.type === "aa") l = applyAA(l, doc.palette, e.edges, e.against ? doc.palette.resolve(e.against) : null, n.id);
-    if (n.overlay.size) l = applyOverlay(l, n, box.x, box.y);
     return l;
+  }
+
+  function shadeWith(l: Layered, e: ShadeEffect) {
+    const form = e.form ?? "dome";
+    if (form === "flat") return;
+    if (form === "cylinder") applyCylinder(l, doc.palette, e.light, e.highlight, e.axis ?? "vertical");
+    else applyShade(l, doc.palette, e.light, e.strength, e.highlight, e.style, e.dither);
   }
 
   function renderShape(n: ArtNode, x: number, y: number, w: number, h: number): Layered {
@@ -149,6 +182,7 @@ function renderUncached(doc: ArtDocument): Rendered {
     switch (n.kind) {
       case "rect": mask = new Uint8Array(w * h).fill(1); break;
       case "ellipse": mask = ellipseMask(w, h); break;
+      case "blob": mask = blobMask(w, h, Number(n.props.seed ?? nameSeed(n.name)), Number(n.props.lumps ?? 5), n.props.flat === "true"); break;
       case "polygon": {
         const pts = layout.points.get(n.id)!.map(([px, py]) => [px - x + 0.5, py - y + 0.5] as Pt);
         mask = polygonMask(pts, w, h);
@@ -180,14 +214,15 @@ function renderUncached(doc: ArtDocument): Rendered {
     // per-part shading: each child is its own form, lit by the same light (cached per child, so
     // editing one part of a 400-part group reshades one part, not 400)
     if (partShade && partShade.type === "shade") {
-      const sk = `${partShade.light}|${partShade.strength}|${partShade.highlight}|${partShade.style}|${partShade.dither}|${palSig}`;
+      const sk = `${partShade.light}|${partShade.strength}|${partShade.highlight}|${partShade.style}|${partShade.dither}|${partShade.form}|${partShade.axis}|${palSig}`;
       kids = kids.map((k, j) => {
         if (!k.raster.w || !k.raster.h) return k;
+        if (selfLit(doc.get(ids[j]))) return k; // the part has its own rendering (shade form, foliage, rock)
         const key = sk + keyOf(ids[j]);
         const hit = psc!.get(ids[j]);
         if (hit && hit.key === key) return hit.l;
         const c: Layered = { raster: { ...k.raster, data: k.raster.data.slice() }, owner: k.owner, lock: k.lock };
-        applyShade(c, doc.palette, partShade.light, partShade.strength, partShade.highlight, partShade.style, partShade.dither);
+        shadeWith(c, partShade);
         psc!.set(ids[j], { key, l: c });
         return c;
       });
@@ -299,4 +334,9 @@ function blit(dst: Layered, src: Layered, all = false, clip?: [number, number, n
       else if (src.lock[si]) dst.lock[di] = 1;
     }
   }
+}
+
+/** A node that brings its own form rendering is not reshaded by a parent group's per-part shade. */
+function selfLit(n: ArtNode): boolean {
+  return n.effects.some((e) => e.type === "shade" || (e.type === "texture" && (e.kind === "foliage" || e.kind === "rock")));
 }

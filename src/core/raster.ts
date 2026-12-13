@@ -265,3 +265,33 @@ export function flipRaster(r: Raster, horizontal: boolean): Raster {
   }
   return out;
 }
+
+/** Organic silhouette: a body ellipse plus seeded lumps around its upper rim (bushes, canopies,
+ *  clouds, boulders). flat=true cuts the bottom flat (clouds, mounds sitting on the ground). */
+export function blobMask(w: number, h: number, seed: number, lumps: number, flat: boolean): Uint8Array {
+  const m = new Uint8Array(w * h);
+  if (w <= 0 || h <= 0) return m;
+  let a = seed >>> 0;
+  const R = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const circles: [number, number, number, number][] = []; // cx, cy, rx, ry
+  const bx = w / 2, by = h * (flat ? 0.68 : 0.6), brx = w * 0.42, bry = h * (flat ? 0.32 : 0.36);
+  circles.push([bx, by, brx, bry]);
+  const n = Math.max(2, lumps);
+  for (let k = 0; k < n; k++) {
+    const t = n === 1 ? 0.5 : k / (n - 1);
+    const ang = Math.PI * (1.05 + 0.9 * t) + (R() - 0.5) * 0.35; // across the upper rim, left to right
+    let r = Math.min(w, h) * (0.2 + 0.18 * R()) * (1 + 0.5 * Math.sin(Math.PI * t)); // bigger in the middle
+    const cx = bx + Math.cos(ang) * brx * 0.8;
+    let cy = by + Math.sin(ang) * bry * 0.9;
+    // keep every lump inside the box, so the silhouette is never cut flat by the frame
+    r = Math.min(r, cx - 0.5, w - 0.5 - cx);
+    if (cy - r * 0.9 < 0.5) cy = 0.5 + r * 0.9;
+    if (r > 1) circles.push([cx, cy, r, r * 0.9]);
+  }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const px = x + 0.5, py = y + 0.5;
+    if (flat && py > h * 0.9) continue;
+    for (const [cx, cy, rx, ry] of circles) if (((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1) { m[y * w + x] = 1; break; }
+  }
+  return m;
+}

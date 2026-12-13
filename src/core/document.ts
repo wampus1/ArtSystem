@@ -11,10 +11,11 @@
 import { Palette } from "./palette.js";
 import { ArtError, suggest } from "./errors.js";
 import { Overlay } from "./overlay.js";
+import type { TextureKind } from "./texture.js";
 export { Overlay } from "./overlay.js";
 
-export type NodeKind = "group" | "rect" | "ellipse" | "line" | "polygon" | "curve" | "pixels" | "mirror";
-export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "line", "polygon", "curve", "pixels"];
+export type NodeKind = "group" | "rect" | "ellipse" | "blob" | "line" | "polygon" | "curve" | "pixels" | "mirror";
+export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "blob", "line", "polygon", "curve", "pixels"];
 
 export type PointName =
   | "top_left" | "top_center" | "top_right"
@@ -31,12 +32,20 @@ export type Placement =
   | { mode: "inside"; ref: string; fx: number; fy: number };
 
 export interface OutlineEffect { type: "outline"; color: string; mode: "outer" | "inner" | "selective"; corners: boolean; light: string }
-export interface ShadeEffect { type: "shade"; light: string; style: "cel" | "soft"; strength: number; highlight: boolean; scope?: "parts" | "whole"; dither?: boolean }
+export interface ShadeEffect { type: "shade"; light: string; style: "cel" | "soft"; strength: number; highlight: boolean; scope?: "parts" | "whole"; dither?: boolean;
+  /** dome (default): inflated silhouette; cylinder: bands along an axis; flat: deliberately unshaded (also exempts the node from a parent group's per-part shading). */
+  form?: "dome" | "cylinder" | "flat"; axis?: "vertical" | "horizontal" }
 /** Manual-style anti-aliasing: in-between tones in the notches of stepped color edges. */
 export interface AAEffect { type: "aa"; against?: string; edges: "inner" | "outer" | "both" }
 /** Linear ramp across the node's box (skies, water, backdrops): steps follow position, not form. */
-export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null }
-export type Effect = OutlineEffect | ShadeEffect | AAEffect | GradientEffect;
+export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null; ease?: number; graded?: boolean }
+/** Material texture built from clusters (see core/texture.ts). Several kinds may stack on one node. */
+export interface TextureEffect { type: "texture"; kind: TextureKind; scale: number; density: number; seed: number; light: string; color?: string; tone?: number; dir?: "horizontal" | "vertical" }
+/** Reflection of another node in this node's pixels (water), below canvas row `line`. */
+export interface ReflectEffect { type: "reflect"; source: string; line: number; style: "mirror" | "column"; mix: number; wobble: number; gaps: number; seed: number }
+/** Brightens this node's tones around another node (moonlight on sky, lamp halo, light spill). */
+export interface GlowEffect { type: "glow"; source: string; radius: number; strength: number; mode?: "radial" | "area" }
+export type Effect = OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect;
 
 export interface ArtNode {
   id: number;

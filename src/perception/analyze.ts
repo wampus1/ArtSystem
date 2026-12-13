@@ -25,6 +25,8 @@ export interface Stats {
   valueMin: number; valueMax: number; valueLevels: number;
   hueShiftPerStep: number; warmLightShare: number; chromaTrend: number; ramps: number;
   pureBlackWhite: number; ditherShare: number; bandingShare: number;
+  detailDensity: number; // share of opaque px with a differently colored opaque 4-neighbor (texture + edges)
+  flatShare: number; // share of opaque px in large single-color areas (≥ 400 px): untextured fills
 }
 
 export function analyze(doc: ArtDocument, spec: { node?: string } = {}): Stats {
@@ -147,6 +149,13 @@ export function analyze(doc: ArtDocument, spec: { node?: string } = {}): Stats {
     chroma += hi.C - lo.C; chromaN++;
   }
   const small = sizes.filter((n) => n <= 2).length;
+  let detail = 0, flat = 0;
+  for (let i = 0; i < g.length; i++) {
+    if (!g[i]) continue;
+    if (sizes[lab[i]] >= 400) flat++;
+    const x = i % rw, y = (i - x) / rw;
+    if ((x + 1 < rw && g[i + 1] && g[i + 1] !== g[i]) || (x > 0 && g[i - 1] && g[i - 1] !== g[i]) || (y + 1 < rh && g[i + rw] && g[i + rw] !== g[i]) || (y > 0 && g[i - rw] && g[i - rw] !== g[i])) detail++;
+  }
   return {
     region: reg, px: rw * rh, opaque, colors: used.size,
     clusters: sizes.length, meanCluster: sizes.length ? (opaque - lattice) / sizes.length : 0, smallClusterShare: sizes.length ? small / sizes.length : 0, smallClusterPx: opaque - lattice ? sizes.filter((n) => n <= 2).reduce((a, n) => a + n, 0) / (opaque - lattice) : 0,
@@ -156,6 +165,7 @@ export function analyze(doc: ArtDocument, spec: { node?: string } = {}): Stats {
     valueMin: vals[0] ?? 0, valueMax: vals[vals.length - 1] ?? 0, valueLevels: levels,
     hueShiftPerStep: steps ? shift / steps : 0, warmLightShare: warmN ? warm / warmN : 0, chromaTrend: chromaN ? chroma / chromaN : 0, ramps: rampsUsed,
     pureBlackWhite: opaque ? pbw / opaque : 0, ditherShare: opaque ? dither / opaque : 0, bandingShare: rampPx ? band / rampPx : 0,
+    detailDensity: opaque ? detail / opaque : 0, flatShare: opaque ? flat / opaque : 0,
   };
 }
 
@@ -180,6 +190,8 @@ const ROWS: [keyof Stats, string, (v: number) => string, string][] = [
   ["pureBlackWhite", "pure black/white px", pct, "some pros use pure black outlines/shadows; most tint their darkest color"],
   ["ditherShare", "checker-dither px", pct, ""],
   ["bandingShare", "1px tonal bands (banding)", pct, "tone strips 1px wide between darker and lighter tones of a ramp"],
+  ["detailDensity", "detail density", pct, "px touching another color (edges + texture)"],
+  ["flatShare", "large flat areas (≥400px one color)", pct, "untextured fills; high = material carried by shading alone"],
 ];
 function pct(v: number) { return `${(v * 100).toFixed(1)}%`; }
 
@@ -205,6 +217,8 @@ export function formatCompare(a: Stats, b: Stats, la: string, lb: string): strin
   if (a.bandingShare > b.bandingShare * 2 && a.bandingShare > 0.04) flags.push("more 1px tonal bands than the reference: widen or merge shading steps (banding)");
   if (a.aaShare > b.aaShare * 2 && a.aaShare > 0.1) flags.push("more in-between edge pixels than the reference: AA may be blurring shapes");
   if (a.doublesPer1k + a.jaggiesPer1k > (b.doublesPer1k + b.jaggiesPer1k) * 2 + 0.5) flags.push("rougher lines than the reference (doubles/jaggies): run lint and apply fixes");
+  if (a.flatShare > b.flatShare + 0.2) flags.push("much more of the picture is large flat single-color areas than in the reference: give materials texture (texture kind=rock|foliage|bricks|planks|shingles|waves|grain) instead of relying on shading");
+  if (a.detailDensity < b.detailDensity * 0.6) flags.push("less detail per pixel than the reference: add material texture and secondary forms");
   if (a.colors > b.colors * 1.6 && a.colors > 12) flags.push("many more colors than the reference: consolidate ramps");
   lines.push(flags.length ? "flags:\n" + flags.map((f) => `  - ${f}`).join("\n") : "flags: none — the craft statistics are in line with the reference");
   lines.push("(statistics describe craft, not subject or composition; compare like with like: similar size and style)");

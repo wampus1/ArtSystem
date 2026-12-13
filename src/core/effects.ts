@@ -42,6 +42,47 @@ export function pad(l: Layered, p: number): Layered {
   return out;
 }
 
+/**
+ * Cylinder shading (towers, trunks, masts, pipes, columns): each row's run is a slice of a
+ * vertical cylinder (axis=horizontal: each column's run of a horizontal one). Bands run along the
+ * axis: core shadow on the far side with a 1-step reflected-light rim at its very edge, base tone,
+ * and a highlight stripe toward the light — the classic pixel-art cylinder.
+ */
+export function applyCylinder(l: Layered, pal: Palette, light: string, highlight: boolean, axis: "vertical" | "horizontal") {
+  const { w, h, data } = l.raster;
+  const [lx, ly] = lightDir(light);
+  const lat = axis === "vertical" ? lx : ly; // light component across the cylinder
+  const ll = Math.hypot(lat, 0.85) || 1;
+  const La = lat / ll, Lz = 0.85 / ll;
+  const outer = axis === "vertical" ? h : w, inner = axis === "vertical" ? w : h;
+  const idx = (o: number, k: number) => (axis === "vertical" ? o * w + k : k * w + o);
+  const lams: number[] = [];
+  for (let s = 0; s <= 64; s++) { const nx = -1 + s / 32; lams.push(nx * La + Math.sqrt(Math.max(0, 1 - nx * nx)) * Lz); }
+  const lmin = Math.min(...lams), lmax = Math.max(...lams);
+  for (let o = 0; o < outer; o++) {
+    let k = 0;
+    while (k < inner) {
+      if (!data[idx(o, k)]) { k++; continue; }
+      let e = k;
+      while (e < inner && data[idx(o, e)]) e++;
+      const n = e - k;
+      if (n >= 3) {
+        for (let q = k; q < e; q++) {
+          const i = idx(o, q);
+          if (l.lock[i] || !pal.rampOf(data[i])) continue;
+          const nx = (2 * (q - k + 0.5)) / n - 1;
+          const lam = nx * La + Math.sqrt(Math.max(0, 1 - nx * nx)) * Lz;
+          const t = (lam - lmin) / (lmax - lmin || 1);
+          let st = t > 0.86 && highlight ? 1 : t > 0.5 ? 0 : t > 0.22 ? -1 : -2;
+          if (st === -2 && n >= 8 && (q === k || q === e - 1) && Math.abs(nx) > 0.8) st = -1; // reflected light
+          if (st) data[i] = pal.shift(data[i], st);
+        }
+      }
+      k = e;
+    }
+  }
+}
+
 export function applyShade(l: Layered, pal: Palette, light: string, strength: number, highlight: boolean, style: "cel" | "soft", dither = false) {
   const { w, h, data } = l.raster;
   const mask = new Uint8Array(w * h);
@@ -390,7 +431,7 @@ export function applyAA(l0: Layered, pal: Palette, edges: "inner" | "outer" | "b
  * straddles each step boundary: the classic pixel-art sky/water treatment.
  * range = [lo, hi] limits the ramp steps used (default: the whole ramp).
  */
-export function applyGradient(l: Layered, pal: Palette, from: string, dither: boolean, range: [number, number] | null) {
+export function applyGradient(l: Layered, pal: Palette, from: string, dither: boolean, range: [number, number] | null, ease = 1, graded = false) {
   const { w, h, data } = l.raster;
   const [dx, dy] = lightDir(from);
   // projection of each pixel onto the direction pointing AWAY from `from`
@@ -404,14 +445,21 @@ export function applyGradient(l: Layered, pal: Palette, from: string, dither: bo
     if (!ramp) continue;
     const n = ramp.indices.length;
     const lo = range ? Math.max(0, Math.min(n - 1, range[0])) : 0, hi = range ? Math.max(lo, Math.min(n - 1, range[1])) : n - 1;
-    const t = (-(x * dx + y * dy) - pmin) / span; // 0 at the `from` side
+    let t = (-(x * dx + y * dy) - pmin) / span; // 0 at the `from` side
+    if (ease !== 1) t = Math.pow(t, ease); // >1: light bands stay wide near `from`; <1: they hug it
     const f = hi + 1 - t * (hi - lo + 1); // lightest at the from side; step = floor(f)
     let k = Math.floor(f);
     if (dither) {
       // 50% checker band straddling each step boundary (a third of each step's span on each side
       // is solid): clean pattern dithering without isolated dots
       const fr = f - k;
-      if (fr < 0.25 && ((x + y) & 1)) k -= 1;
+      if (graded) {
+        // graded transition over half a band: 75% → 50% → 25% of the darker step, using the 2x2
+        // ordered pattern (thresholds 0,2,3,1 /4) so each density is a clean regular lattice
+        const b = [0, 2, 3, 1][((y & 1) << 1) | (x & 1)] / 4;
+        const cover = fr < 0.5 ? 0.75 - fr * 1.5 : 0; // share of pixels taking the darker step
+        if (b < cover) k -= 1;
+      } else if (fr < 0.25 && ((x + y) & 1)) k -= 1;
     }
     data[i] = ramp.indices[Math.max(lo, Math.min(hi, k))];
   }

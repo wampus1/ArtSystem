@@ -697,6 +697,63 @@ What the numbers taught us:
 Result: a one-pixel edit at 2048² went from about 1.4 s to about 80 ms, including the receipt and the lint delta (full table in the README). Building a whole scene from scratch is still seconds at 2048², because every part is shaded and outlined. The next step there is a worker pool per top-level group.
 
 
+# Part V — v0.3: materials, not one shader
+
+## 31. What was wrong with the v0.2 harbor
+
+User feedback on the v0.2 harbor was blunt: it "looks like a 2 year old made it", because everything is shaded and nothing is textured. Reading it pixel by pixel confirmed six failures. None of the statistics in §28 caught them:
+
+1. **One shader for every material.** Trees, rocks, moon, sail and house were all dome-lit. Pros pick a form per material: planes for buildings and rock, a cylinder for a tower, clumps for foliage, and no form at all for the moon, which is lit face-on.
+2. **No texture.** Smooth tone ramps stood in for material. There were no leaf clusters, facets, courses, shingles or wave strokes.
+3. **Mechanical gradients.** The bands were equal width, with the same checker row at every boundary.
+4. **No light logic.** The light sources didn't light anything, and nothing reflected in the water.
+5. **No grounding.** Objects floated, with no waterlines, foam or contact.
+6. **Primitive silhouettes.** Ellipse trees, a triangle island.
+
+The lesson for the tool: the craft statistics from §28 (orphans, doubles, AA share, hue shift) measure *line and cluster hygiene*. They say nothing about *material*. A clean but textureless scene passes all of them.
+
+## 32. What v0.3 adds
+
+| Problem | Tool answer |
+|---|---|
+| One shader | `shade form=dome\|cylinder\|flat`. Parts with their own rendering are skipped by a group's per-part shading. `critique` flags scenes where ≥60% of parts share dome shading. |
+| No texture | `texture kind=rock\|foliage\|bricks\|planks\|shingles\|waves\|craters\|grain\|grass\|stars`. Every kind is built from clusters (≥2 px features or lattices). Each works in ramp steps relative to the current tone and ends with a pass that removes single-pixel islands. |
+| Mechanical gradients | `ease=` (band widths follow a power curve) and `dither=graded` (75/50/25% ordered transitions over half a band). |
+| No light logic | `glow` (radial, or area-shaped by a hidden node) and `reflect` (mirror or column). Both read another node, and that node's key is part of the render cache key, so they stay live. |
+| Primitive silhouettes | `blob` shapes; foliage rebuilds its silhouette from clumps. |
+| Overbuilt palettes | (Practice, not code) one long ramp shared by sky, sea and distant shore through `steps=LO..HI`. `near_duplicate_colors` found five overlapping ramps in the first draft. |
+
+**How the rock texture evolved.** Each version was checked by viewing the render:
+- Voronoi facets with cracks on every edge read as cobblestones.
+- Adding rims and cracks to every facet pair read as stained glass.
+- What finally read as rock was large facets, one flat tone per facet from an outward normal plus a seeded tilt, and edges drawn *only where the light logic calls for them*: a lit ridge where a lit plane turns away from the light, a shadow crack under a lit ledge, and only occasional cracks inside a plane.
+
+**How the foliage evolved.** Blending a clump's local lighting with the canopy's overall lighting merged neighboring clumps into diagonal streaks. Separation came from quantizing each clump's own lighting first, letting the canopy's position bias it by at most one step, and darkening the rim of each clump where it sits on the next one.
+
+## 33. Measuring material
+
+`analyze` adds two metrics, and `critique` uses the second:
+- **Detail density:** the share of pixels that touch another opaque color.
+- **Flat share:** the share of pixels in single-color areas of 400 px or more.
+
+| | detail density | flat share |
+|---|---|---|
+| ansimuz car (sprite) | 50% | 49% |
+| cybercity foreground | 65% | 44% |
+| cybercity back buildings | 53% | 60% |
+| highway layer | 44% | 52% |
+| harbor v0.2 | 33% | 72% |
+| harbor v0.3 | 53% | 52% |
+
+Parallax background layers (palms 71% flat, buildings 91% flat) are flat on purpose: they sit behind detailed foregrounds. So the critique threshold (65% flat) applies to whole scenes, not to layers.
+
+## 34. Remaining gaps
+
+- The rock and foliage generators produce one convincing style each; there are no style presets (chunky vs fine, painterly vs graphic).
+- Foam and contact shadows are still drawn by hand (lines in the example). A `contact` effect driven by `touching` relations is the natural next step.
+- `reflect` mirrors about a horizontal line only, and doesn't do perspective foreshortening.
+- The example still has 4 banding warnings (where the beam and glow edges meet gradient bands), 1 jaggy, 2 near-duplicate color pairs, and 1 off_canvas (the foreground rock deliberately runs off the bottom edge). They are listed by `lint` and left visible on purpose.
+
 ## Prior art
 
 Existing Aseprite MCP servers ([diivi/aseprite-mcp](https://github.com/diivi/aseprite-mcp), [rkdfx/aseprite-mcp](https://github.com/rkdfx/aseprite-mcp), [pixel-mcp](https://pkg.go.dev/github.com/willibrandon/pixel-mcp)) show that a model can drive a pixel editor through tools. They wrap a **human** editor's operations (draw pixel, fill, screenshot), so the model still depends on coordinates and screenshots. ArtSystem differs in its semantic scene graph, constraint placement, grid formats designed around tokenization, an engine that guarantees correctness, and a text-first perception layer.

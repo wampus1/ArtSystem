@@ -113,7 +113,7 @@ palette color outline #1b1325
 
 ### `shape`
 
-Create a shape node. KIND: rect, ellipse, line, polygon, curve. Shapes rasterize pixel-perfect (symmetric ellipses, no doubled pixels in lines).
+Create a shape node. KIND: rect, ellipse, blob, line, polygon, curve. Shapes rasterize pixel-perfect (symmetric ellipses, no doubled pixels in lines).
 
 ```
 shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLACEMENT
@@ -144,6 +144,9 @@ shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLA
 | `to=` | line end point |
 | `tension=` | curve tension 0..1 (0 = round, 1 = straight) |
 | `closed=` | true to close a line into a loop |
+| `seed=` | blob: random seed for the lumps (default from the name) |
+| `lumps=` | blob: number of lumps on the upper rim (default 5) |
+| `flat=` | blob: true cuts the bottom flat (clouds, mounds) |
 | `note=` | free-text note stored on the node |
 
 Flags: `touching`
@@ -289,6 +292,9 @@ edit NAME key=value ...
 | `to=` | line end point |
 | `tension=` | curve tension 0..1 (0 = round, 1 = straight) |
 | `closed=` | true to close a line into a loop |
+| `seed=` | blob: random seed for the lumps (default from the name) |
+| `lumps=` | blob: number of lumps on the upper rim (default 5) |
+| `flat=` | blob: true cuts the bottom flat (clouds, mounds) |
 | `note=` | free-text note stored on the node |
 | `source=` | mirror source |
 | `across=` | mirror axis |
@@ -515,14 +521,16 @@ outline hero color=outline mode=selective light=top_left
 
 ### `shade`
 
-Attach a live first-pass shading effect: the form is inflated into a dome from its silhouette and lit from a direction, shifting each ramp color up/down its ramp (directional, not pillow shading). Only ramp colors are shaded. Refine by hand afterwards; manual edits are never overwritten.
+Attach a live first-pass shading effect that shifts ramp colors up/down their ramp by a form under a directional light. Pick the form per material — do NOT dome everything: dome for round soft forms (heads, fruit, cushions), cylinder for towers/trunks/masts/limbs, flat for planes, signs, buildings faces, backdrops (flat also exempts a part from its group's shading). Foliage and rock get their form from `texture` instead. Refine by hand afterwards; manual edits are never overwritten.
 
 ```
-shade NAME [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] [dither=false] | shade NAME off
+shade NAME [form=dome|cylinder|flat] [axis=vertical|horizontal] [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] [dither=false] | shade NAME off
 ```
 
 | key | meaning |
 |---|---|
+| `form=` | dome (default) \| cylinder \| flat |
+| `axis=` | cylinder axis: vertical (default) or horizontal |
 | `light=` | top_left\|top\|top_right\|left\|right\|bottom_*\|front or angle in degrees |
 | `style=` | cel (crisper bands) or soft |
 | `scope=` | on a group: parts (default; each child is its own form) or whole (the group is one form) |
@@ -541,19 +549,20 @@ shade hero light=top_left style=cel
 Attach a linear ramp across a node (skies, water, backdrops, light falloff): ramp colors become the ramp step for their position, lightest on the `from` side, with a 50% checker band across each step boundary. Use instead of shade on flat backdrops (shade inflates forms into domes).
 
 ```
-gradient NAME [from=top] [dither=true] [steps=LO..HI] | gradient NAME off
+gradient NAME [from=top] [dither=true|graded|false] [steps=LO..HI] [ease=1] | gradient NAME off
 ```
 
 | key | meaning |
 |---|---|
 | `from=` | side the light comes from: top\|bottom\|left\|right\|top_left\|... or degrees |
-| `dither=` | true (default) or false for hard bands |
+| `dither=` | true (default): one 50% checker band at each step; graded: 75%/50%/25% ordered-dither transition over half a band (smooth skies on large areas); false: hard bands |
 | `steps=` | limit to ramp steps LO..HI, e.g. 1..3 |
+| `ease=` | band spacing: 1 = equal bands (mechanical on big areas); 1.5-2.5 = bands get narrower away from `from`, like real sky falloff |
 
 Example:
 
 ```
-gradient sky from=top dither=true
+gradient sky from=bottom dither=true ease=1.8
 ```
 
 ### `aa`
@@ -573,6 +582,79 @@ Example:
 
 ```
 aa hero edges=inner
+```
+
+### `texture`
+
+Attach a material texture built from deliberate clusters (never per-pixel noise), the way pixel artists render materials. foliage: rebuilds a canopy from overlapping lit leaf clumps with a scalloped silhouette and leaf ticks (replaces shading). rock: chiseled flat planes with cracks and pits (replaces shading). bricks/planks/shingles: courses, joints and grain on walls, boards, roofs. waves: crest and trough dashes with perspective (long in front, short at the horizon). craters: maria and lit-rim craters (moons, asteroids). grain: sparse 2-3px clusters (sand, dirt, plaster). grass: tufted blades growing out of the top edge. stars: varied stars over a sky (needs color=). Patterns shift tones relative to the current color, so they sit on top of a gradient or shade. Several kinds can stack on one node.
+
+```
+texture NAME kind=foliage|rock|bricks|planks|shingles|waves|craters|grain|grass|stars [scale=N] [density=0.5] [seed=N] [light=…] [color=C] [tone=-1] [dir=horizontal|vertical] | texture NAME off [kind=K]
+```
+
+| key | meaning |
+|---|---|
+| `kind=` | foliage \| rock \| bricks \| planks \| shingles \| waves \| craters \| grain \| grass \| stars |
+| `scale=` | feature size in px (clump radius, facet size, course height, dash length, blade height) |
+| `density=` | 0..1 how much detail (default 0.5) |
+| `seed=` | random seed (default from the node name) |
+| `light=` | light direction (default spec light) |
+| `color=` | stars: star color (a ramp color: dim stars use one step darker) |
+| `tone=` | grain: step offset of the clusters (-1 darker, 1 lighter) |
+| `dir=` | planks: horizontal (default) or vertical boards |
+
+Example:
+
+```
+texture canopy kind=foliage scale=5
+texture wall kind=bricks scale=4
+texture sea kind=waves density=0.6
+```
+
+### `reflect`
+
+Reflect another node in this node (water). mirror: a flipped copy about canvas row `line` (default: this node's top), rippled sideways and broken into lines; column: a broken column of horizontal dashes under the source, widening toward the viewer (moon, sun, lamps). Colors are the palette color nearest the mix of source and water, so reflections take the water's hue. Live: moving the source moves its reflection.
+
+```
+reflect NAME source=NODE [line=Y] [style=mirror|column] [mix=0.5] [wobble=2] [gaps=0.3] [seed=N] | reflect NAME off [source=NODE]
+```
+
+| key | meaning |
+|---|---|
+| `source=` | node to reflect |
+| `line=` | waterline canvas row (default: top of this node) |
+| `style=` | mirror (default) or column |
+| `mix=` | 0..1 share of the water color (default 0.5; more = fainter) |
+| `wobble=` | max sideways ripple in px (default 2) |
+| `gaps=` | 0..1 share of rows that drop out (default 0.3) |
+| `seed=` | random seed |
+
+Example:
+
+```
+reflect sea source=lighthouse
+reflect sea source=moon style=column mix=0.35
+```
+
+### `glow`
+
+Light this node's tones up around another node: moonlight in the sky around the moon, a lamp's halo, window light spilling onto a wall or the ground. Shifts ramp colors up by up to `strength` steps at the source's center, falling to 0 at `radius`, with checker bands at the steps. Apply it to the BACKDROP, not the light source. mode=area lights the backdrop inside the source's silhouette instead (beams, light pools): draw the beam as a shape, hide it, and glow the backdrop with it.
+
+```
+glow NAME source=NODE [mode=radial|area] [radius=R] [strength=1] | glow NAME off [source=NODE]
+```
+
+| key | meaning |
+|---|---|
+| `source=` | the light source node (or, for mode=area, the hidden shape of the light) |
+| `mode=` | radial (default): falls off with distance; area: fills the source's silhouette |
+| `radius=` | reach in px from the source's center (default 2x its size) |
+| `strength=` | steps of brightening at the center (default 1) |
+
+Example:
+
+```
+glow sky source=moon radius=50 strength=2
 ```
 
 ## Lint rules

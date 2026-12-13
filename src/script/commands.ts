@@ -11,6 +11,7 @@ import { render } from "../core/render.js";
 import { boxProp, splitList } from "../core/layout.js";
 import { polylinePoints, curvePoints, floodRegion, Pt } from "../core/raster.js";
 import { lightDir } from "../core/effects.js";
+import { TEXTURE_KINDS, TEXTURE_DEFAULT_SCALE, TextureKind, nameSeed } from "../core/texture.js";
 import { Command, unquote } from "./parse.js";
 import { importImage } from "../core/importer.js";
 import { decodePNG } from "../render/png.js";
@@ -63,6 +64,7 @@ const SHAPE_KEYS: Record<string, string> = {
   points: "[(x,y), ...] for line/polygon/curve; node points allowed (hand.center)",
   from: "line start point", to: "line end point",
   tension: "curve tension 0..1 (0 = round, 1 = straight)", closed: "true to close a line into a loop",
+  seed: "blob: random seed for the lumps (default from the name)", lumps: "blob: number of lumps on the upper rim (default 5)", flat: "blob: true cuts the bottom flat (clouds, mounds)",
   note: "free-text note stored on the node",
 };
 
@@ -597,9 +599,9 @@ const defs: CommandDef[] = [
   },
   {
     verb: "shade", topic: "Effects",
-    syntax: "shade NAME [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] [dither=false] | shade NAME off",
-    summary: "Attach a live first-pass shading effect: the form is inflated into a dome from its silhouette and lit from a direction, shifting each ramp color up/down its ramp (directional, not pillow shading). Only ramp colors are shaded. Refine by hand afterwards; manual edits are never overwritten.",
-    keys: { light: "top_left|top|top_right|left|right|bottom_*|front or angle in degrees", style: "cel (crisper bands) or soft", scope: "on a group: parts (default; each child is its own form) or whole (the group is one form)", strength: "0.1..3 (how strongly edges turn away)", highlight: "false to skip the highlight band", dither: "true: 50% checker bands at tone transitions; only on forms ≥12px thick (dither suits large, gradual areas)" },
+    syntax: "shade NAME [form=dome|cylinder|flat] [axis=vertical|horizontal] [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] [dither=false] | shade NAME off",
+    summary: "Attach a live first-pass shading effect that shifts ramp colors up/down their ramp by a form under a directional light. Pick the form per material — do NOT dome everything: dome for round soft forms (heads, fruit, cushions), cylinder for towers/trunks/masts/limbs, flat for planes, signs, buildings faces, backdrops (flat also exempts a part from its group's shading). Foliage and rock get their form from `texture` instead. Refine by hand afterwards; manual edits are never overwritten.",
+    keys: { form: "dome (default) | cylinder | flat", axis: "cylinder axis: vertical (default) or horizontal", light: "top_left|top|top_right|left|right|bottom_*|front or angle in degrees", style: "cel (crisper bands) or soft", scope: "on a group: parts (default; each child is its own form) or whole (the group is one form)", strength: "0.1..3 (how strongly edges turn away)", highlight: "false to skip the highlight band", dither: "true: 50% checker bands at tone transitions; only on forms ≥12px thick (dither suits large, gradual areas)" },
     example: "shade hero light=top_left style=cel",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
@@ -610,7 +612,11 @@ const defs: CommandDef[] = [
       if (style !== "cel" && style !== "soft") throw new ArtError(`style must be cel or soft`);
       const scope = (c.kv.get("scope") ?? "parts") as "parts";
       if (scope !== "parts" && scope !== "whole") throw new ArtError("scope must be parts or whole");
-      const e: Effect = { type: "shade", light, style, strength: Number(c.kv.get("strength") ?? 1), highlight: c.kv.get("highlight") !== "false", scope, ...(c.kv.get("dither") === "true" ? { dither: true } : {}) };
+      const form = (c.kv.get("form") ?? "dome") as "dome";
+      if (!["dome", "cylinder", "flat"].includes(form)) throw new ArtError(`unknown shade form "${form}"`, { suggestions: suggest(form, ["dome", "cylinder", "flat"]) });
+      const axis = (c.kv.get("axis") ?? "vertical") as "vertical";
+      if (axis !== "vertical" && axis !== "horizontal") throw new ArtError("axis must be vertical or horizontal");
+      const e: Effect = { type: "shade", light, style, strength: Number(c.kv.get("strength") ?? 1), highlight: c.kv.get("highlight") !== "false", scope, ...(c.kv.get("dither") === "true" ? { dither: true } : {}), ...(form !== "dome" ? { form } : {}), ...((form as string) === "cylinder" && axis !== "vertical" ? { axis } : {}) };
       n.effects = [...n.effects.filter((x) => x.type !== "shade"), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
@@ -618,10 +624,10 @@ const defs: CommandDef[] = [
   },
   {
     verb: "gradient", topic: "Effects",
-    syntax: "gradient NAME [from=top] [dither=true] [steps=LO..HI] | gradient NAME off",
+    syntax: "gradient NAME [from=top] [dither=true|graded|false] [steps=LO..HI] [ease=1] | gradient NAME off",
     summary: "Attach a linear ramp across a node (skies, water, backdrops, light falloff): ramp colors become the ramp step for their position, lightest on the `from` side, with a 50% checker band across each step boundary. Use instead of shade on flat backdrops (shade inflates forms into domes).",
-    keys: { from: "side the light comes from: top|bottom|left|right|top_left|... or degrees", dither: "true (default) or false for hard bands", steps: "limit to ramp steps LO..HI, e.g. 1..3" },
-    example: "gradient sky from=top dither=true",
+    keys: { from: "side the light comes from: top|bottom|left|right|top_left|... or degrees", dither: "true (default): one 50% checker band at each step; graded: 75%/50%/25% ordered-dither transition over half a band (smooth skies on large areas); false: hard bands", steps: "limit to ramp steps LO..HI, e.g. 1..3", ease: "band spacing: 1 = equal bands (mechanical on big areas); 1.5-2.5 = bands get narrower away from `from`, like real sky falloff" },
+    example: "gradient sky from=bottom dither=true ease=1.8",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
       if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "gradient"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
@@ -629,7 +635,11 @@ const defs: CommandDef[] = [
       lightDir(from);
       let range: [number, number] | null = null;
       if (c.kv.has("steps")) { const m = /^(\d+)\.\.(\d+)$/.exec(c.kv.get("steps")!); if (!m) throw new ArtError("steps must look like 1..3"); range = [+m[1], +m[2]]; }
-      const e: Effect = { type: "gradient", from, dither: c.kv.get("dither") !== "false", range };
+      const ease = Number(c.kv.get("ease") ?? 1);
+      if (!(ease > 0.2 && ease < 5)) throw new ArtError("ease must be between 0.2 and 5");
+      const dv = c.kv.get("dither") ?? "true";
+      if (!["true", "false", "graded"].includes(dv)) throw new ArtError("dither must be true, graded or false");
+      const e: Effect = { type: "gradient", from, dither: dv !== "false", range, ...(ease !== 1 ? { ease } : {}), ...(dv === "graded" ? { graded: true } : {}) };
       n.effects = [...n.effects.filter((x) => x.type !== "gradient"), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
@@ -650,6 +660,96 @@ const defs: CommandDef[] = [
       if (edges !== "inner" && !against) throw new ArtError("outer AA needs against=COLOR (the background it will be seen on)", { hint: "sprites shown on varying backgrounds usually get no outer AA" });
       const e: Effect = { type: "aa", edges, ...(against ? { against: colorName(ctx.doc, against) } : {}) };
       n.effects = [...n.effects.filter((x) => x.type !== "aa"), e];
+      ctx.doc.touch();
+      markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "texture", topic: "Effects",
+    syntax: `texture NAME kind=${TEXTURE_KINDS.join("|")} [scale=N] [density=0.5] [seed=N] [light=…] [color=C] [tone=-1] [dir=horizontal|vertical] | texture NAME off [kind=K]`,
+    summary: "Attach a material texture built from deliberate clusters (never per-pixel noise), the way pixel artists render materials. foliage: rebuilds a canopy from overlapping lit leaf clumps with a scalloped silhouette and leaf ticks (replaces shading). rock: chiseled flat planes with cracks and pits (replaces shading). bricks/planks/shingles: courses, joints and grain on walls, boards, roofs. waves: crest and trough dashes with perspective (long in front, short at the horizon). craters: maria and lit-rim craters (moons, asteroids). grain: sparse 2-3px clusters (sand, dirt, plaster). grass: tufted blades growing out of the top edge. stars: varied stars over a sky (needs color=). Patterns shift tones relative to the current color, so they sit on top of a gradient or shade. Several kinds can stack on one node.",
+    keys: { kind: TEXTURE_KINDS.join(" | "), scale: "feature size in px (clump radius, facet size, course height, dash length, blade height)", density: "0..1 how much detail (default 0.5)", seed: "random seed (default from the node name)", light: "light direction (default spec light)", color: "stars: star color (a ramp color: dim stars use one step darker)", tone: "grain: step offset of the clusters (-1 darker, 1 lighter)", dir: "planks: horizontal (default) or vertical boards" },
+    example: "texture canopy kind=foliage scale=5\ntexture wall kind=bricks scale=4\ntexture sea kind=waves density=0.6",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (c.pos[1] === "off") {
+        const k = c.kv.get("kind");
+        n.effects = n.effects.filter((e) => e.type !== "texture" || (k !== undefined && e.kind !== k));
+        ctx.doc.touch(); markChanged(ctx, n.id); return;
+      }
+      const kind = c.kv.get("kind") as TextureKind | undefined;
+      if (!kind || !(TEXTURE_KINDS as readonly string[]).includes(kind)) throw new ArtError(`texture needs kind=one of ${TEXTURE_KINDS.join(", ")}`, { suggestions: kind ? suggest(kind, TEXTURE_KINDS) : undefined });
+      const scale = Number(c.kv.get("scale") ?? TEXTURE_DEFAULT_SCALE[kind]);
+      const density = Number(c.kv.get("density") ?? 0.5);
+      if (!(scale >= 1 && scale <= 64)) throw new ArtError("scale must be 1..64");
+      if (!(density >= 0 && density <= 1)) throw new ArtError("density must be 0..1");
+      const light = c.kv.get("light") ?? (ctx.doc.spec.light as string) ?? "top_left";
+      lightDir(light);
+      const color = c.kv.get("color");
+      if (kind === "stars" && !color) throw new ArtError("stars need color=", { hint: "a light ramp color, e.g. color=moon.3" });
+      const dir = (c.kv.get("dir") ?? "horizontal") as "horizontal";
+      if (dir !== "horizontal" && dir !== "vertical") throw new ArtError("dir must be horizontal or vertical");
+      const e: Effect = { type: "texture", kind, scale, density, seed: Number(c.kv.get("seed") ?? nameSeed(n.name + kind)), light, ...(color ? { color: colorName(ctx.doc, color) } : {}), ...(c.kv.has("tone") ? { tone: Math.max(-2, Math.min(2, Number(c.kv.get("tone")))) } : {}), ...(dir !== "horizontal" ? { dir } : {}) };
+      n.effects = [...n.effects.filter((x) => x.type !== "texture" || x.kind !== kind), e];
+      ctx.doc.touch();
+      markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "reflect", topic: "Effects",
+    syntax: "reflect NAME source=NODE [line=Y] [style=mirror|column] [mix=0.5] [wobble=2] [gaps=0.3] [seed=N] | reflect NAME off [source=NODE]",
+    summary: "Reflect another node in this node (water). mirror: a flipped copy about canvas row `line` (default: this node's top), rippled sideways and broken into lines; column: a broken column of horizontal dashes under the source, widening toward the viewer (moon, sun, lamps). Colors are the palette color nearest the mix of source and water, so reflections take the water's hue. Live: moving the source moves its reflection.",
+    keys: { source: "node to reflect", line: "waterline canvas row (default: top of this node)", style: "mirror (default) or column", mix: "0..1 share of the water color (default 0.5; more = fainter)", wobble: "max sideways ripple in px (default 2)", gaps: "0..1 share of rows that drop out (default 0.3)", seed: "random seed" },
+    example: "reflect sea source=lighthouse\nreflect sea source=moon style=column mix=0.35",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (c.pos[1] === "off") {
+        const src = c.kv.get("source");
+        n.effects = n.effects.filter((e) => e.type !== "reflect" || (src !== undefined && e.source !== src));
+        ctx.doc.touch(); markChanged(ctx, n.id); return;
+      }
+      const source = c.kv.get("source");
+      if (!source) throw new ArtError("reflect needs source=NODE");
+      const sid = ctx.doc.find(source);
+      if (sid === n.id) throw new ArtError("a node can't reflect itself");
+      const box = render(ctx.doc).layout.boxes.get(n.id);
+      const line = c.kv.has("line") ? Math.round(Number(c.kv.get("line"))) : box ? box.y : 0;
+      if (!Number.isFinite(line)) throw new ArtError("line must be a canvas row number");
+      const style = (c.kv.get("style") ?? "mirror") as "mirror";
+      if (style !== "mirror" && style !== "column") throw new ArtError("style must be mirror or column");
+      const num = (k: string, d: number, lo: number, hi: number) => { const v = Number(c.kv.get(k) ?? d); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be ${lo}..${hi}`); return v; };
+      const e: Effect = { type: "reflect", source: ctx.doc.path(sid), line, style, mix: num("mix", 0.5, 0, 1), wobble: num("wobble", 2, 0, 16), gaps: num("gaps", 0.3, 0, 0.9), seed: Number(c.kv.get("seed") ?? nameSeed(source)) };
+      n.effects = [...n.effects.filter((x) => x.type !== "reflect" || x.source !== e.source), e];
+      ctx.doc.touch();
+      markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "glow", topic: "Effects",
+    syntax: "glow NAME source=NODE [mode=radial|area] [radius=R] [strength=1] | glow NAME off [source=NODE]",
+    summary: "Light this node's tones up around another node: moonlight in the sky around the moon, a lamp's halo, window light spilling onto a wall or the ground. Shifts ramp colors up by up to `strength` steps at the source's center, falling to 0 at `radius`, with checker bands at the steps. Apply it to the BACKDROP, not the light source. mode=area lights the backdrop inside the source's silhouette instead (beams, light pools): draw the beam as a shape, hide it, and glow the backdrop with it.",
+    keys: { source: "the light source node (or, for mode=area, the hidden shape of the light)", mode: "radial (default): falls off with distance; area: fills the source's silhouette", radius: "reach in px from the source's center (default 2x its size)", strength: "steps of brightening at the center (default 1)" },
+    example: "glow sky source=moon radius=50 strength=2",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (c.pos[1] === "off") {
+        const src = c.kv.get("source");
+        n.effects = n.effects.filter((e) => e.type !== "glow" || (src !== undefined && e.source !== src));
+        ctx.doc.touch(); markChanged(ctx, n.id); return;
+      }
+      const source = c.kv.get("source");
+      if (!source) throw new ArtError("glow needs source=NODE");
+      const sid = ctx.doc.find(source);
+      if (sid === n.id) throw new ArtError("a node can't glow on itself; apply glow to the backdrop around it");
+      const sb = render(ctx.doc).layout.boxes.get(sid);
+      const radius = Number(c.kv.get("radius") ?? (sb ? Math.max(sb.w, sb.h) * 2 : 16));
+      const strength = Number(c.kv.get("strength") ?? 1);
+      if (!(radius >= 1 && radius <= 4096)) throw new ArtError("radius must be 1..4096");
+      if (!(strength >= 0.2 && strength <= 4)) throw new ArtError("strength must be 0.2..4");
+      const mode = (c.kv.get("mode") ?? "radial") as "radial";
+      if (mode !== "radial" && mode !== "area") throw new ArtError("mode must be radial or area");
+      const e: Effect = { type: "glow", source: ctx.doc.path(sid), radius, strength, ...(mode !== "radial" ? { mode } : {}) };
+      n.effects = [...n.effects.filter((x) => x.type !== "glow" || x.source !== e.source), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
     },

@@ -225,6 +225,7 @@ function orphans(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
     }
     // deliberate single-pixel details: a node that is itself tiny (an eye, a stud)
     const oid = r.owner[y * w + x];
+    if (oid && textured(doc, oid)) { add({ rule: "orphan_pixel", severity: "info", x, y, node: ownerPath(doc, r, x, y), msg: `texture detail (${key(doc, c)}) from a texture/reflect effect` }); continue; }
     if (oid && dithered(doc, oid)) {
       let far = 0; // same color 2px away in a dither lattice
       for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, -2], [2, -2], [-2, 2]]) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h && d[yy * w + xx] === c) far++; }
@@ -253,9 +254,26 @@ function orphans(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
   }
 }
 
+/** Does this node or any descendant use a non-dome rendering (cylinder, flat, texture)? */
+function deliberateForm(doc: ArtDocument, id: number): boolean {
+  const stack = [id];
+  while (stack.length) {
+    const n = doc.get(stack.pop()!);
+    if (n.effects.some((e) => e.type === "texture" || (e.type === "shade" && (e.form ?? "dome") !== "dome"))) return true;
+    stack.push(...n.children);
+  }
+  return false;
+}
+
+/** Is this node (or an ancestor) carrying a deliberate cluster texture or reflection? */
+function textured(doc: ArtDocument, id: number): boolean {
+  for (let n = doc.nodes.get(id); n; n = doc.nodes.get(n.parent)) if (n.effects.some((e) => e.type === "texture" || e.type === "reflect")) return true;
+  return false;
+}
+
 /** Is this node (or an ancestor) shaded with ordered dithering? */
 function dithered(doc: ArtDocument, id: number): boolean {
-  for (let n = doc.nodes.get(id); n; n = doc.nodes.get(n.parent)) if (n.effects.some((e) => (e.type === "shade" && e.dither) || (e.type === "gradient" && e.dither))) return true;
+  for (let n = doc.nodes.get(id); n; n = doc.nodes.get(n.parent)) if (n.effects.some((e) => (e.type === "shade" && e.dither) || (e.type === "gradient" && e.dither) || e.type === "glow")) return true;
   return false;
 }
 
@@ -324,6 +342,8 @@ function doubles(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;
       if (at2.get((k.y + dy) * w + k.x + dx) === k.c) near++;
     }
+    const oid = r.owner[k.y * w + k.x];
+    if (oid && textured(doc, oid)) { add({ rule: "doubles", severity: "info", x: k.x, y: k.y, node: ownerPath(doc, r, k.x, k.y), msg: `L-corner in ${key(doc, k.c)} texture/reflection strokes (deliberate)` }); continue; }
     if (near) add({ rule: "doubles", severity: "info", x: k.x, y: k.y, node: ownerPath(doc, r, k.x, k.y), msg: `stepped (4-connected) ${key(doc, k.c)} line: reads bolder; fine as a deliberate contour style, use pixel-perfect diagonals for thin lines`, fix: `set (${k.x},${k.y})=${key(doc, k.best)}` });
     else add({ rule: "doubles", severity: "warn", x: k.x, y: k.y, node: ownerPath(doc, r, k.x, k.y), msg: `L-corner in a 1px ${key(doc, k.c)} line makes it look doubled`, fix: `set (${k.x},${k.y})=${key(doc, k.best)}` });
   }
@@ -475,6 +495,9 @@ function pillow(doc: ArtDocument, r: Rendered, add: Add) {
   for (const id of doc.root().children) {
     const l = r.nodes.get(id);
     if (!l || !l.raster.w) continue;
+    // tone that follows the edge is deliberate under these renderings: cylinders (bands parallel to
+    // the sides), material textures (courses, facets, clumps), flat planes with outlines
+    if (deliberateForm(doc, id)) continue;
     // node rasters are reused across renders while unchanged, so cache the verdict per raster
     const ck = `${light[0]},${light[1]}|${doc.palette.size}`;
     let pc = pillowCache.get(l);
@@ -483,7 +506,7 @@ function pillow(doc: ArtDocument, r: Rendered, add: Add) {
     if (!v) continue;
     const { cd, cp } = v;
     if (cd > 0.55 && Math.abs(cp) < 0.2) {
-      add({ rule: "pillow_shading", severity: "warn", node: doc.path(id), msg: `tone follows distance from the edge (r=${cd.toFixed(2)}) but not the light direction (r=${cp.toFixed(2)}): pillow shading. Shade from one side (spec light=${doc.spec.light ?? "top_left"})`, fix: `shade ${doc.path(id)} light=${doc.spec.light ?? "top_left"}` });
+      add({ rule: "pillow_shading", severity: "warn", node: doc.path(id), msg: `tone follows distance from the edge (r=${cd.toFixed(2)}) but not the light direction (r=${cp.toFixed(2)}): pillow shading. Light it from one side (spec light=${doc.spec.light ?? "top_left"}) with the form that fits the material: shade form=dome (round), form=cylinder, a texture (rock, foliage), or flat planes` });
     }
   }
   function pillowStats(l: Layered): { cd: number; cp: number } | null {

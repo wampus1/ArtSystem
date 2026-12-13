@@ -21,7 +21,11 @@ const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). Wo
 1. Brief → spec: apply \`spec subject="..." palette_max=16 light=top_left parts=[...]\`.
 2. Palette: \`palette ramp NAME base=#hex steps=4\` (dark→light, step 0 darkest; hue-shifted 16°/step by default) and \`palette color outline #hex\`.
 3. Block in with named shapes and relations (anchor=, above=, inside=, mirror). The engine rasterizes them pixel-perfectly.
-4. Effects for a first pass: \`shade GROUP light=...\` (forms), \`gradient NODE from=top\` (skies, water, backdrops), \`outline GROUP color=... mode=selective\`, \`aa GROUP\` (in-between tones at stepped color edges). Big forms: \`shade ... dither=true\`.
+4. Render each MATERIAL its own way — never one shader for everything (it reads as plastic, and critique flags it):
+   round soft forms: \`shade X form=dome\` · towers/trunks/masts/limbs: \`shade X form=cylinder\` · walls, sails, signs, backdrops: flat fills (\`shade X form=flat\` opts a part out of its group's shading)
+   material lives in TEXTURE, built from clusters: \`texture X kind=rock|foliage|bricks|planks|shingles|waves|craters|grain|grass|stars\` (rock and foliage replace shading)
+   skies/water: \`gradient X from=bottom ease=1.7 dither=graded\`; light: \`glow BACKDROP source=LAMP\` (mode=area with a hidden shape for beams); water: \`reflect SEA source=OBJ\` (style=column for moon/sun); \`outline GROUP mode=selective\`; \`aa GROUP\`.
+   Share ramps across materials (one long ramp for sky+sea with steps=LO..HI ranges); lint near_duplicate_colors tells you when two ramps overlap.
 5. Refine pixels: inspect_region → edit the grid text → apply \`grid ... end\` (or \`set (x,y)=key\`). Edits stick to their node and are never overwritten by effects.
 6. Check with describe / lint / critique (text first). Use view for gestalt (actual, silhouette, value). Fix lint warnings or waive them with a reason; info findings are usually deliberate (AA, highlights, dither).
 7. Learn from references: \`import ref file=some.png\` loads existing art (upscaling undone, palette extracted into ramps); \`analyze node=mine against=ref\` compares craft statistics and says where yours departs.
@@ -42,7 +46,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.2.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.3.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
