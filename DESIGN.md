@@ -850,7 +850,216 @@ v0.5's remakes measured better (fewer colors, half the specks) but some looked w
 - Overlapping wings. The near-wing outline against the far wing is a single pixel and easy to lose.
 - Eyes, which decide whether a creature reads at all.
 
-## 40. Remaining gaps
+## 40. v0.7 design: fine detail
+
+The tool now gets the big things right: composition, light, atmosphere, materials. Where the images still look amateur is at the scale of 1–6 pixels: eyes, noses, beaks, claws, marks, thin lines, the joint between two parts. A professional spends most of the time there. `docs/images/detail-failures.png` shows the evidence, at 6–8x:
+
+| Detail | What is wrong | Cause |
+|---|---|---|
+| Fox eye | A dark 1×3 slit with no highlight. The scene file asked for a white highlight pixel, but the render shows fur | The cel style's cleanup pass treated the 1 px `eye_hi` node as an orphan pixel and recolored it. Nothing told the pass the pixel was intended. |
+| Fox body | Light and dark patches shaped like amoebas, unrelated to anatomy. The head casts no shadow on the chest. The two front legs merge into one bar | `shade form=dome` lights each blob alone, as if it were one sphere. Nothing knows that the head is in front of the chest or the leg in front of the body. |
+| Owl beak | A one-pixel orange zigzag | A tiny polygon was rasterized as geometry. At 2×3 px a shape is a handful of pixel choices, and geometry makes those choices at random. |
+| Owl chest | Identical "v" marks on a regular grid | The marks are stamps with no variation, and they ignore the shape of the chest. |
+| Wyvern eye and horn | A 2×1 yellow dash with no pupil; a flat ochre lump | Same as the beak. |
+| Wyvern wing | Bones are thin lines with uneven steps and breaks; the membrane reads as stacked paper | The line rasterizer doesn't keep slopes consistent; the membrane has no form between the bones. |
+| Sheep | A white blob with a black rectangle; no legs, ear or face | The prop has only one representation, whatever its size. Nobody decided which 6 pixels make a sheep read at 14 px. |
+| Windmill sails | 2 px spars with inconsistent stair steps; no lattice | Same as the wyvern's bones. |
+
+There are five causes behind these. All are about how detail is made, not missing effects:
+
+1. **Detail is rasterized, not decided.** Below about 8 px a shape is a few pixel choices. Pros make each choice on purpose, from a small set of shapes they know. The tool runs continuous geometry through a rasterizer, so the choices are accidental.
+2. **Global passes don't know what is intended.** Cleanup, outlines and shading treat a 1 px eye highlight the same as quantization noise. A detail has to survive every pass after it.
+3. **Shading is per node, not per form.** Each blob is lit alone. A figure has volume: parts overlap, occlude each other and cast shadows. Contact lines where parts meet are what separate a leg from a body.
+4. **Marks are stamped, not distributed.** Fur, feathers and scales should follow the form, vary in size and spacing, and gather at the terminator (where light turns to shadow).
+5. **The AI can't see pixels.** An image scaled down for viewing hides 1 px features. The fox's highlight vanished and nobody noticed until a per-pixel owner probe. The AI writes coordinates blind and checks only the overall impression.
+
+The designs below follow from these causes. They are ordered so that each phase is useful on its own.
+
+### 40.1 Intent: a detail survives the pipeline (phase 1)
+
+- **Tiny nodes are deliberate.** A node with 6 or fewer pixels is always treated as deliberate (the same protection stars and dither get), so cleanup can't touch it. The same goes for a node with `keep` set or one made by `feature` (40.3).
+  - Today's `deliberateOwners` only checks node kind and effects. This one-line rule would have saved the fox's eye.
+- **A detail layer.** The children of a node marked `detail=true` render after the parent's shading and outline. The parent's passes can't light, outline or clean them. Eyes, mouths, marks and patches go here by default.
+- **Passes report what they change.** Cleanup, AA and outline record every pixel they recolor from a node of 20 pixels or fewer, and `render` reports it ("cleanup recolored 1 of 1 pixels of fox.eye_hi"). Silent loss of intended detail becomes a warning.
+
+### 40.2 Seeing and touching pixels: `look` and `patch` (phase 1)
+
+Language models read a grid of characters far more reliably than a 1–2 px feature in a scaled image. The tool should give the AI the picture as text at detail scale:
+
+```
+look 38,16,56,30            # region at 1x, one character per palette color
+look fox.head owners        # the node's box; second grid shows which node owns each pixel
+```
+
+The output is a grid with a ruler every 5 pixels and a legend (`a=outline b=fur.1 c=fur.2 …`). `look … diff` marks pixels that changed since the last `look` of the same region. The output stays small: 40×40 is 1,600 characters.
+
+`patch` is the matching edit: a hand-drawn pixel overlay stored on a node in node space, using colors relative to the ramp:
+
+```
+patch fox.head at=(43,19) stage=after_shade map="""
+.oo.
+ogpo
+.pp.
+"""  key={o:outline, p:outline, g:shine}
+```
+
+- **Relative keys:** `+1` and `-1` mean one ramp step lighter or darker than the pixel underneath. `=` keeps the pixel, `x` erases it, and `.` leaves it alone. A patch therefore survives lighting changes, regrading and recolors.
+- **Anchoring:** a patch moves with its node. If the node is rescaled, the patch is flagged stale and not resampled.
+- **Stages:** `stage=after_shade` (the default) or `after_outline`.
+
+Patches are the escape hatch for the last 5%. Procedural tools come first; a patch fixes what they can't. That is how pros finish too: blocking and shading are systematic, and the final pass is hand-placed.
+
+### 40.3 Feature templates: `feature` (phase 2)
+
+Small features come from a library of hand-authored templates for each size, not from geometry. Each template pixel has a role, not a color:
+
+```
+feature eye on=fox.head at=(44,20) size=3 style=bead look=right
+feature eye on=owl.head at=(22,24) size=5 style=round pair=(34,24)
+feature beak on=owl.head at=(28,28) size=3 style=hooked
+feature nose on=fox.head at=(54,24) size=2
+```
+
+An example template, a round eye of size 5 (looking right, light from top-left):
+
+```
+.ooo.      o  outline
+oigpo      i  iris (a ramp step of iris=, default amber)
+oippo      p  pupil (outline color or the iris ramp's darkest step)
+oiiio      g  glint: the pupil's corner toward the light
+.ooo.      w  sclera, in styles that have one
+```
+
+- **Roles to colors:** at render time each role resolves to a palette color: outline, a ramp step of the host or of `iris=`, the shine color.
+  - The glint goes on the side toward the scene light. If there is no light, it goes on the side toward the `spec` light.
+  - `look=` shifts the pupil within the template.
+  - `pair=` draws the second eye. In a three-quarter view (inferred when the pair is horizontal and the head is turned, or set with `view=`) the far eye is one pixel narrower.
+- **Library, first set:**
+  - Faces: eye (bead, round, slit, sleepy, closed, angry), nose (pad, nostril), beak (hooked, cone, flat), mouth (line, smile, open, fang), inner ear.
+  - Body: claw/toe group, horn (ridged), tooth, fur tuft, feather tip, scale.
+  - Props: petal/flower (replacing the "+" flowers), leaf, flame, sparkle, rivet, crack, window pane, handle.
+  - Sizes 1–8 px.
+- **Authoring:** I write the templates by hand from the conventions pros use, each as an ASCII block in `src/features/`. Tests check each one: symmetric where it should be, no orphan pixels except the glint, the glint inside the pupil.
+- **Features are nodes.** They can be moved, mirrored and deleted, they are deliberate (40.1), and they render on the detail layer.
+
+### 40.4 Small-shape canon and pixel-perfect strokes (phase 1)
+
+- **Canonical small shapes.** Any ellipse, circle or blob part under 16 px on an axis is drawn from a table of hand-tuned pixel circles and ellipses, not from the analytic test.
+  - The table is built from run-length rules: arcs whose step runs change monotonically, such as 1-1-2-3 and never 1-2-1-3.
+  - Polygons below the same size snap each edge to the nearest clean slope (1:1, 1:2, 1:3, 2:1, 3:1, horizontal, vertical) before filling.
+- **Pixel-perfect strokes.** `line`, `curve` and `sweep` with a width of 2 or less use a stroke rasterizer:
+  - Each segment is a repeated run pattern for its slope (2:1 is runs of 2, never 2-1-3).
+  - No L-shaped corners (no doubles).
+  - Curves are split where the slope class changes, so runs lengthen or shorten monotonically.
+  - Tapers shorten runs instead of dropping random pixels.
+  - Wing bones, sail spars, whiskers, branches and beak lines all use it.
+- **Lint becomes a fix.** The existing `jaggies` and `doubles` lints already find these. For strokes and small shapes the fix becomes the default, and it is reported.
+
+### 40.5 Figures with volume: `figure` (phase 3)
+
+This is the largest change, and the one that fixes amoeba shading, merged legs and paper wings. Blobs and sweeps already have signed distances. A `figure` group turns them into one height field:
+
+```
+group fox figure light=top_left
+  shape body blobs parts=[...] depth=0
+  shape leg  sweep points=[...] depth=+3      # nearer the viewer
+  shape leg_far sweep points=[...] depth=-2
+  ...
+end
+```
+
+1. **Height per part.** A blob part is an ellipsoid, height = r·√(1 − d²/r²). A sweep is a capsule along its spine. `depth` adds a z offset; by default depth follows drawing order.
+2. **Union.** Where parts are within `blend` of each other, a smooth maximum joins them (chest into neck). Elsewhere a hard maximum keeps them separate (the near leg in front of the body).
+3. **Light.** Normals come from the height field. Lambert lighting is quantized to ramp steps. The band boundaries then go through the contour regularizer and a minimum-cluster rule (no band island under 3 px). Shapes follow anatomy because they come from the real form.
+4. **Occlusion.**
+   - Crevices where two parts meet get one step darker: neck under the chin, armpit, where a leg joins the body.
+   - A short march toward the light over the height field gives self-shadow: the head on the chest, an ear on the skull, the near wing on the body.
+5. **Contact lines.** Where a nearer part overlaps a farther one (the height jumps by more than a threshold):
+   - A 1 px line goes on the far part, in its darkest step.
+   - It breaks on the lit side, a selective outline inside the figure.
+   - This is what separates the fox's front legs.
+6. **Membranes.** A `membrane` part between spines (wing bones) is a ruled surface, the lines between consecutive bones. It sags in the middle by `sag=`. It is lit like any other surface, so the folds come from light, not from stacked panels.
+
+**Cost.** The height field is computed only inside the figure's box, at one sample per pixel. The shadow march is at most 12 steps, at half resolution. That is in line with the current dome shading, and much cheaper than glow.
+
+### 40.6 Marks that follow form: `marks` (phase 4)
+
+```
+marks owl.chest glyph=feather_v density=0.5 flow=form jitter=0.4 zone=terminator
+marks fox.body glyph=fur_stroke flow=(1,1) zone=shadow edge=tufts
+```
+
+- **Placement:** Poisson-disk sampling, so marks never sit on a lattice. Spacing, size and glyph variant are each jittered.
+- **Orientation** follows a flow field: across the form (`flow=form`, from the height-field gradient), a fixed direction, or along a curve.
+- **Zones:** density is modulated by light. Marks gather at the terminator, thin out in the highlight and merge into the shadow. This is the pros' "detail lives at the edge of light".
+- **Colors** are relative to the ramp: a mark is one step darker than the pixel under it, so it follows the shading.
+- **Edge tufts** (`edge=tufts`) break the silhouette with small fur or feather notches. They go on the shadow side, where pros put them.
+- **Glyphs** come from the feature library (40.3), so a feather mark at 3 px is a decided shape too.
+
+### 40.7 Level of detail for props (phase 4)
+
+Each generator declares a read set for each size band: the minimum features that make the object read at that size.
+
+| Generator | Under 16 px | 16–40 px | Over 40 px |
+|---|---|---|---|
+| sheep | Body blob, 4 legs of 1×2, head with ear pixel | Adds wool scallop edge and face | Adds wool marks |
+| tree | Crown and trunk | Adds clumps | Adds pockets and branches |
+| windmill | Sails as 2 lines | Adds lattice | Adds cloth shading |
+
+`make sheep size=14` picks its band automatically. A sheep, bird, cow, cat, fish and person get generators with read sets, because they are the props scenes need most.
+
+### 40.8 Detail critique (phases 2–4)
+
+New perception checks. Each gives coordinates and a suggested command, so the AI can act on it:
+
+- **Feature readability.** For each eye, nose or mouth feature or tagged node:
+  - Contrast against the surroundings (OKLab ΔL ≥ 0.25).
+  - Size of 2 px or more.
+  - A glint on the side toward the light.
+  - Pairs matching in size and height, or narrower on the far side in three-quarter view.
+  - It would have caught the fox's eye.
+- **Mechanical repetition.** Autocorrelation of mark positions and shapes inside a node flags lattices and identical stamps (the owl's chest).
+- **Stroke quality.** A slope-consistency score for each stroke (the spars, the wing bones).
+- **Amoeba clusters.** Shading clusters with a high perimeter²/area ratio and no texture or source to explain them (the fox's body).
+- **Tangents.** Two contours running parallel and touching for more than 4 px (the fox's legs). Pros avoid these, because the eye can't tell which part is in front.
+- **Squint test.** Downscale to ½ and ¼, find the strongest value contrast, and compare its position with `focus` (40.9). A failed squint test means the detail is in the wrong place.
+
+### 40.9 Focus and detail budget (phase 4)
+
+`focus at=(x,y) radius=r` (one or more) marks where the eye should go.
+
+- Outside the focus, marks thin out, texture amplitude drops by a step, and small features may use one size smaller.
+- The critique's squint test checks that the strongest contrast falls inside the focus.
+- This is how pros spend pixels: a face gets ten times the decisions of a flank.
+
+### 40.10 Workflow for the AI
+
+The instructions in `src/mcp/server.ts` change to a coarse-to-fine protocol with a pixel review at each stage:
+
+1. **Block:** silhouettes only; check at ¼ scale.
+2. **Volume:** figure parts and depth; check the contact lines.
+3. **Light:** scene light, haze and glow.
+4. **Features:** `feature` for eyes, mouths and so on; `look` each one at 1x.
+5. **Marks:** `marks`, then the critique for repetition and amoeba clusters.
+6. **Polish:** `look` the focus region, `patch` what the procedures missed, and run a final `lint` and critique.
+
+### Plan and acceptance
+
+| Phase | Contents | Acceptance |
+|---|---|---|
+| 1 | Intent protection, `look`/`patch`, small-shape canon, pixel-perfect strokes | Fox highlight survives; `look` round-trips (grid → patch → same pixels); the windmill's spars and the wyvern's bones pass the slope check |
+| 2 | Feature templates; readability critique | Every creature eye passes readability; the owl beak and wyvern eye are templates |
+| 3 | `figure` volume model, occlusion, self-shadow, contact lines, membranes | The fox's legs separate, the head shadows the chest, the amoeba score drops; the wyvern's wing reads as a membrane |
+| 4 | `marks`, read sets, `focus`, repetition and squint checks | The owl's chest passes the repetition check; a sheep at 14 px reads (legs, head, ear) |
+
+After each phase, the five creatures and the meadow are remade and put side by side with the current versions at 8x crops. This sheet is the baseline.
+
+**Risks:**
+- **Templates carry one author's taste.** They are data, they can be overridden by `patch`, and later by user templates (`feature define`).
+- **Patches can drift from their node** after big edits. They are anchored in node space and flagged stale on rescale, never resampled silently.
+- **The figure model could replace too much.** It is opt-in through `group … figure`. Plain groups keep per-node shading, so scenes and props are unaffected.
+
+## 41. Remaining gaps
 
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.
 - Separation and outlines still run per object before stacking. Outlines recomputed on the composite, broken where objects overlap, would be closer to how pros draw.
