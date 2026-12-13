@@ -16,6 +16,7 @@ export interface Rendered {
   version: number;
   canvas: Raster; // full canvas, palette indices
   owner: Uint16Array; // canvas-sized: node id responsible for each pixel (0 = none)
+  lock: Uint8Array; // canvas-sized: 1 where the pixel was set by hand (overlay edits, imports)
   layout: LayoutResult;
   nodes: Map<number, Layered>;
   errors: { node: number; msg: string }[];
@@ -248,7 +249,7 @@ function renderUncached(doc: ArtDocument): Rendered {
   const W = doc.canvas.w, H = doc.canvas.h;
   const canvas = empty(0, 0, W, H);
   blit(canvas, root);
-  return { version: doc.version, canvas: canvas.raster, owner: canvas.owner, layout, nodes: out, errors, warnings };
+  return { version: doc.version, canvas: canvas.raster, owner: canvas.owner, lock: canvas.lock, layout, nodes: out, errors, warnings };
 }
 
 const opaqueCache = new WeakMap<Layered, number>();

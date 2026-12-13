@@ -19,7 +19,7 @@ export interface Receipt { ok: boolean; tx: number | null; text: string; failed:
 
 interface HistoryEntry { tx: number; label: string; before: ArtDocument; script: string }
 
-const CREATORS = new Set(["shape", "pixels", "group", "mirror"]);
+const CREATORS = new Set(["shape", "pixels", "group", "mirror", "import"]);
 
 export class Session {
   doc = new ArtDocument();
@@ -171,7 +171,7 @@ export class Session {
 
   applyFixes(ids: string[] | "all", rules?: string[]): Receipt {
     const fs = lint(this.doc, { waived: this.waivedSet(), rules });
-    const chosen = fs.filter((f) => f.fix && (ids === "all" || ids.includes(f.id)));
+    const chosen = fs.filter((f) => f.fix && (ids === "all" ? f.severity !== "info" : ids.includes(f.id))); // "all" never touches info findings (often deliberate AA/highlights)
     const missing = ids === "all" ? [] : ids.filter((i) => !fs.some((f) => f.id === i && f.fix));
     if (!chosen.length) return { ok: false, tx: null, failed: 0, text: `no fixable findings matched${missing.length ? `: ${missing.join(", ")}` : ""}` };
     const r = this.apply(chosen.map((f) => f.fix).join("\n"), { label: `apply ${chosen.length} lint fixes` });

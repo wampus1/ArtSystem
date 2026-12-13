@@ -6,8 +6,9 @@ import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { deltaE, lightness, toHex } from "../core/color.js";
 import { ArtError } from "../core/errors.js";
+import { lint } from "./lint.js";
 
-export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast"] as const;
+export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast", "hotspots"] as const;
 export type MeasureKind = (typeof MEASURES)[number];
 
 export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string; b?: string; x?: number; y?: number; axis?: "vertical" | "horizontal" }): string {
@@ -26,6 +27,25 @@ export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string;
     return { id, l, x0: l.raster.x + x0, y0: l.raster.y + y0, x1: l.raster.x + x1, y1: l.raster.y + y1 };
   };
   switch (what) {
+    case "hotspots": {
+      // where to look on a big canvas: tiles ranked by open lint warnings, with the rules involved
+      const T = Math.max(16, 2 ** Math.ceil(Math.log2(Math.max(w, h) / 8)));
+      const tiles = new Map<string, { n: number; rules: Map<string, number> }>();
+      for (const f of lint(doc)) {
+        if (f.severity === "info" || f.x === undefined || f.y === undefined) continue;
+        const k = `${Math.floor(f.x / T)},${Math.floor(f.y / T)}`;
+        const t = tiles.get(k) ?? { n: 0, rules: new Map() };
+        t.n++; t.rules.set(f.rule, (t.rules.get(f.rule) ?? 0) + 1);
+        tiles.set(k, t);
+      }
+      if (!tiles.size) return `hotspots: no located lint warnings on the ${w}x${h} canvas`;
+      const top = [...tiles].sort((a, b) => b[1].n - a[1].n).slice(0, 8);
+      return [`hotspots (${T}x${T} tiles, by open lint warnings):`, ...top.map(([k, t]) => {
+        const [tx, ty] = k.split(",").map(Number);
+        const x0 = tx * T, y0 = ty * T, x1 = Math.min(w, x0 + T) - 1, y1 = Math.min(h, y0 + T) - 1;
+        return `  x=${x0}..${x1} y=${y0}..${y1}: ${t.n} (${[...t.rules].map(([r, n]) => `${r} ${n}`).join(", ")}) → inspect_region x0=${x0} y0=${y0} x1=${x1} y1=${y1}${T * T > 1024 ? " format=blocks" : ""}`;
+      })].join("\n");
+    }
     case "pixel": {
       const { x, y } = args;
       if (x === undefined || y === undefined) throw new ArtError("pixel needs x and y");

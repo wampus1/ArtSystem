@@ -55,19 +55,30 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
     const t = Math.min(1, dist[i] / R);
     raw[i] = Math.sqrt(1 - (1 - t) * (1 - t)); // circular dome profile
   }
-  // 3x3 box blur (zero outside the mask and the raster) removes the diagonal creases a chamfer
-  // distance field leaves. Separable, into a 1px-padded buffer so the gradient needs no bounds checks.
+  // Box blur (zero outside the mask and the raster) of the dome removes the creases and grid
+  // quantization of the distance field. Small forms: one 3x3 pass. Large forms: the radius grows
+  // with the form (two passes ≈ Gaussian), otherwise band edges come out ragged at high res.
   const W = w + 2;
-  const hrow = new Float64Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const r = y * w;
-    for (let x = 0; x < w; x++) hrow[r + x] = (x > 0 ? raw[r + x - 1] : 0) + raw[r + x] + (x < w - 1 ? raw[r + x + 1] : 0);
+  const rb = R < 12 ? 1 : Math.max(1, Math.round(R / 10));
+  const passes = R < 12 ? 1 : 2;
+  let cur: Float64Array = Float64Array.from(raw);
+  const tmp = new Float64Array(w * h), pre = new Float64Array(Math.max(w, h) + 1);
+  for (let p = 0; p < passes; p++) {
+    for (let y = 0; y < h; y++) { // horizontal
+      const r = y * w;
+      for (let x = 0; x < w; x++) pre[x + 1] = pre[x] + cur[r + x];
+      for (let x = 0; x < w; x++) tmp[r + x] = pre[Math.min(w, x + rb + 1)] - pre[Math.max(0, x - rb)];
+    }
+    for (let x = 0; x < w; x++) { // vertical
+      for (let y = 0; y < h; y++) pre[y + 1] = pre[y] + tmp[y * w + x];
+      for (let y = 0; y < h; y++) cur[y * w + x] = (pre[Math.min(h, y + rb + 1)] - pre[Math.max(0, y - rb)]) / ((2 * rb + 1) * (2 * rb + 1));
+    }
+    if (p < passes - 1) for (let i = 0; i < cur.length; i++) if (!mask[i]) cur[i] = 0;
   }
   const hp = new Float32Array(W * (h + 2)); // padded height
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
-    if (!mask[i]) continue;
-    hp[(y + 1) * W + x + 1] = ((y > 0 ? hrow[i - w] : 0) + hrow[i] + (y < h - 1 ? hrow[i + w] : 0)) / 9;
+    if (mask[i]) hp[(y + 1) * W + x + 1] = cur[i];
   }
   const [lx, ly] = lightDir(light);
   // 3D light: mostly from the viewer's side so flat interiors read as the base tone
@@ -93,6 +104,25 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
       steps[i] = lam > flat + hiT && highlight ? 1 : lam < flat - deepT ? -2 : lam < flat - loT ? -1 : 0;
     }
   }
+  // band thinning: a tone strip 1px wide squeezed between a darker and a lighter step (along x or
+  // y) is "banding"; measured professional pieces have ~1% of such pixels, raw quantization ~5%.
+  // Merge each such pixel into whichever neighboring step it shares more 8-neighbors with.
+  const st2 = steps.slice();
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x;
+    if (!active[i]) continue;
+    const s0 = steps[i];
+    for (const [a, b] of [[i - 1, i + 1], [i - w, i + w]]) {
+      if (!active[a] || !active[b]) continue;
+      const sa = steps[a], sb = steps[b];
+      if ((sa - s0) * (sb - s0) >= 0) continue;
+      let ca = 0, cb = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const j = i + dy * w + dx; if (!active[j]) continue; if (steps[j] === sa) ca++; else if (steps[j] === sb) cb++; }
+      st2[i] = ca >= cb ? sa : sb;
+      break;
+    }
+  }
+  steps.set(st2);
   // cleanup: a band pixel that shares its step with none of its 8 neighbors is quantization
   // noise (an orphan); give it the most common neighboring step. Two passes converge in practice.
   // (steps are -2..1, so counts live in a 4-slot array indexed by step+2: no allocation per pixel)

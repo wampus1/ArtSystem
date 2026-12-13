@@ -12,6 +12,9 @@ import { boxProp, splitList } from "../core/layout.js";
 import { polylinePoints, curvePoints, floodRegion, Pt } from "../core/raster.js";
 import { lightDir } from "../core/effects.js";
 import { Command, unquote } from "./parse.js";
+import { importImage } from "../core/importer.js";
+import { decodePNG } from "../render/png.js";
+import { readFileSync } from "node:fs";
 
 export interface ExecCtx {
   doc: ArtDocument;
@@ -199,9 +202,9 @@ const defs: CommandDef[] = [
   },
   {
     verb: "palette", topic: "Palette",
-    syntax: "palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=12] [dl=0.12] [key=K] | palette set NAME #hex | palette remove NAME | palette show",
+    syntax: "palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=16] [dl=0.12] [key=K] | palette set NAME #hex | palette remove NAME | palette show",
     summary: "Manage the semantic palette. Ramps are generated in OKLCH with hue shifting; index 0 is darkest.",
-    keys: { base: "base color of a ramp", steps: "number of ramp steps (2-12)", hue_shift: "degrees of hue rotation per step (lighter→warm, darker→cool)", dl: "lightness change per step (OKLab L, default 0.12)", key: "explicit short key prefix for grids", base_step: "which step the base color sits at (default middle)" },
+    keys: { base: "base color of a ramp", steps: "number of ramp steps (2-12)", hue_shift: "degrees of hue rotation per step (lighter→warm, darker→cool); default 16, measured pro references use 13-43", dl: "lightness change per step (OKLab L, default 0.12)", key: "explicit short key prefix for grids", base_step: "which step the base color sits at (default middle)" },
     example: "palette ramp skin base=#d9a066 steps=4 hue_shift=10\npalette color outline #1b1325",
     run(ctx, c) {
       const sub = need(c, 0, "subcommand (use|color|ramp|set|remove|show)");
@@ -230,7 +233,7 @@ const defs: CommandDef[] = [
           if (!base) throw new ArtError("palette ramp needs base=#hex");
           const steps = Number(c.kv.get("steps") ?? 4);
           const idx = p.generateRamp(name, base, {
-            steps, hueShift: Number(c.kv.get("hue_shift") ?? 12), dl: Number(c.kv.get("dl") ?? 0.12),
+            steps, hueShift: Number(c.kv.get("hue_shift") ?? 16), dl: Number(c.kv.get("dl") ?? 0.12),
             baseIndex: c.kv.has("base_step") ? Number(c.kv.get("base_step")) : undefined,
           }, c.kv.get("key"));
           ctx.info.push(`ramp ${name}: ${idx.map((i) => p.entry(i)!.key).join(" ")} (dark→light)`);
@@ -291,6 +294,34 @@ const defs: CommandDef[] = [
       const n = ctx.doc.addNode(ctx.parent, name, "pixels", props, parsePlacement(c) ?? { mode: "at", at: "(0,0)" });
       ctx.created.push(ctx.doc.path(n.id));
       markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "import", topic: "Nodes",
+    syntax: "import NAME file=PATH.png [palette=extract|map] [max_colors=48] [scale=auto|N] [at=(x,y)] [fit]",
+    summary: "Load a PNG as a pixels node you can inspect, lint, analyze and edit. Undoes integer upscaling (scale=auto), and either adds the image's colors as hue-named ramps sorted dark→light (palette=extract) or snaps them to the current palette (palette=map). `fit` resizes the canvas to the image.",
+    keys: { file: "path to a PNG", palette: "extract (default) or map", max_colors: "cap for extracted colors (k-means in OKLab beyond it)", scale: "auto (detect upscaling), or an integer downscale factor", at: "top-left (x,y), default (0,0)", alpha: "alpha threshold 0-255 (default 128)" }, flags: ["fit"],
+    example: "import ref file=refs/tree.png palette=extract fit",
+    run(ctx, c) {
+      const name = need(c, 0, "name");
+      const file = c.kv.get("file");
+      if (!file) throw new ArtError("import needs file=PATH.png");
+      let bytes: Buffer;
+      try { bytes = readFileSync(unquote(file)); } catch (e) { throw new ArtError(`can't read ${file}: ${(e as Error).message}`); }
+      let img;
+      try { img = decodePNG(bytes); } catch (e) { throw new ArtError(`${file}: ${(e as Error).message}`); }
+      const pal = c.kv.get("palette") ?? "extract";
+      if (pal !== "extract" && pal !== "map") throw new ArtError(`palette must be extract or map, not "${pal}"`);
+      const sc = c.kv.get("scale") ?? "auto";
+      if (sc !== "auto" && !/^\d+$/.test(sc)) throw new ArtError(`scale must be auto or an integer`);
+      let at: [number, number] = [0, 0];
+      if (c.kv.has("at")) { const m = /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)$/.exec(c.kv.get("at")!); if (!m) throw new ArtError("at must look like (x,y)"); at = [+m[1], +m[2]]; }
+      const r = importImage(ctx.doc, img, { name, at, palette: pal, maxColors: c.kv.has("max_colors") ? +c.kv.get("max_colors")! : undefined, scale: sc === "auto" ? "auto" : +sc, alphaThreshold: c.kv.has("alpha") ? +c.kv.get("alpha")! : undefined, parent: ctx.parent });
+      if (c.pos.includes("fit")) { ctx.doc.canvas = { ...ctx.doc.canvas, w: at[0] + r.w, h: at[1] + r.h }; ctx.info.push(`canvas resized to ${ctx.doc.canvas.w}x${ctx.doc.canvas.h}`); }
+      else if (at[0] + r.w > ctx.doc.canvas.w || at[1] + r.h > ctx.doc.canvas.h) ctx.warnings.push(`${name} (${r.w}x${r.h}) extends past the ${ctx.doc.canvas.w}x${ctx.doc.canvas.h} canvas; add \`fit\` or resize the canvas`);
+      ctx.info.push(`imported ${name}: ${r.w}x${r.h}, ${r.colors} colors${r.ramps.length ? `, ramps ${r.ramps.join(" ")}` : ""}`, ...r.info);
+      ctx.created.push(ctx.doc.path(r.node.id));
+      markChanged(ctx, r.node.id);
     },
   },
   {

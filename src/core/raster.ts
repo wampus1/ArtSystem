@@ -184,7 +184,38 @@ export function floodRegion(data: Uint8Array, w: number, h: number, sx: number, 
 }
 
 /** Two-pass chamfer (3-4) distance to the nearest pixel outside the mask, in pixel units. */
+/**
+ * Exact Euclidean distance (pixel centers) from each inside pixel to the nearest outside pixel,
+ * with everything beyond the raster counting as outside; edge pixels get 1. Felzenszwalb &
+ * Huttenlocher's separable lower-envelope algorithm: O(w*h). Chamfer approximations leave
+ * straight diagonal creases that show up as polygonal shading bands on large forms.
+ */
 export function distanceInside(mask: Uint8Array, w: number, h: number): Float32Array {
+  const W = w + 2, H = h + 2, INF = 1e20;
+  const f = new Float64Array(W * H);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) f[(y + 1) * W + x + 1] = mask[y * w + x] ? INF : 0;
+  const n = Math.max(W, H);
+  const z = new Float64Array(n + 1), v = new Int32Array(n), g = new Float64Array(n), out = new Float64Array(n);
+  const pass1d = (len: number) => { // squared distance transform of g[0..len) into out
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    const meet = (q: number, p: number) => ((g[q] + q * q) - (g[p] + p * p)) / (2 * q - 2 * p);
+    for (let q = 1; q < len; q++) {
+      let sq = meet(q, v[k]);
+      while (sq <= z[k]) { k--; sq = meet(q, v[k]); } // z[0] = -INF stops this at k = 0
+      k++; v[k] = q; z[k] = sq; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; const p = v[k]; out[q] = (q - p) * (q - p) + g[p]; }
+  };
+  for (let x = 0; x < W; x++) { for (let y = 0; y < H; y++) g[y] = f[y * W + x]; pass1d(H); for (let y = 0; y < H; y++) f[y * W + x] = out[y]; }
+  for (let y = 0; y < H; y++) { const r = y * W; for (let x = 0; x < W; x++) g[x] = f[r + x]; pass1d(W); for (let x = 0; x < W; x++) f[r + x] = out[x]; }
+  const d = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (mask[i]) d[i] = Math.sqrt(f[(y + 1) * W + x + 1]); }
+  return d;
+}
+
+/** Chamfer 3-4 approximation of distanceInside (kept for comparison/tests). */
+export function distanceInsideChamfer(mask: Uint8Array, w: number, h: number): Float32Array {
   // chamfer 3-4 on a 1px zero-padded buffer (no bounds checks in the hot loops)
   const INF = 1 << 29, W = w + 2;
   const p = new Int32Array(W * (h + 2));

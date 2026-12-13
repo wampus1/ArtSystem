@@ -135,7 +135,9 @@ export function generateRamp(base: RGB, opt: RampOptions): RGB[] {
     const L = Math.max(0.08, Math.min(0.98, b.L + k * opt.dl));
     const target = k > 0 ? WARM_HUE : COOL_HUE;
     const h = b.C < 0.02 ? b.h : rotateToward(b.h, target, Math.abs(k) * Math.abs(opt.hueShift));
-    const taper = k > 0 ? 1 - 0.12 * k : 1 - 0.05 * -k;
+    // highlights keep most of their chroma: measured professional references keep or even raise
+    // chroma toward the light (lightest-darkest chroma +0.00..+0.04), so the taper is gentle
+    const taper = k > 0 ? 1 - 0.06 * k : 1 - 0.05 * -k;
     const C = Math.max(0, b.C * Math.max(0.35, taper));
     out.push(oklchToRgbGamut({ L, C, h }));
   }

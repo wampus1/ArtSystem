@@ -10,7 +10,7 @@ import { render } from "../core/render.js";
 import { toHex } from "../core/color.js";
 import { ArtError } from "../core/errors.js";
 
-export type GridFormat = "keyed" | "rle" | "owners";
+export type GridFormat = "keyed" | "rle" | "owners" | "blocks";
 
 export interface Region { x0: number; y0: number; x1: number; y1: number } // inclusive
 
@@ -35,12 +35,13 @@ export function regionFor(doc: ArtDocument, spec: { node?: string; x0?: number; 
   return reg;
 }
 
-export function inspectRegion(doc: ArtDocument, reg: Region, format: GridFormat = "keyed", force = false): string {
+export function inspectRegion(doc: ArtDocument, reg: Region, format: GridFormat = "keyed", force = false, opts: { block?: number } = {}): string {
   const r = render(doc);
   const { w } = doc.canvas;
   const rw = reg.x1 - reg.x0 + 1, rh = reg.y1 - reg.y0 + 1;
+  if (format === "blocks") return blocks(doc, reg, opts.block);
   if (rw * rh > MAX_CELLS && !force) {
-    throw new ArtError(`region ${rw}x${rh} = ${rw * rh} cells exceeds ${MAX_CELLS}`, { hint: `inspect a node or a smaller region (e.g. half: y=${reg.y0}..${reg.y0 + Math.floor(rh / 2) - 1}), use format=rle, or pass force=true` });
+    throw new ArtError(`region ${rw}x${rh} = ${rw * rh} cells exceeds ${MAX_CELLS}`, { hint: `inspect a node or a smaller region (e.g. half: y=${reg.y0}..${reg.y0 + Math.floor(rh / 2) - 1}), use format=blocks for a minimap of the whole area, format=rle, or force=true` });
   }
   const pal = doc.palette;
   const keyOf = (v: number) => (v === 0 ? "." : pal.entry(v)?.key ?? "?");
@@ -93,4 +94,48 @@ function emitGrid(lines: string[], reg: Region, grid: string[][]) {
   for (let x = reg.x0; x <= reg.x1; x++) ruler.push(pad(String(x)));
   lines.push(" ".repeat(labelW + 1) + ruler.join(" ").trimEnd());
   grid.forEach((row, i) => lines.push(`${String(reg.y0 + i).padStart(labelW - 1, " ")}: ${row.map(pad).join(" ").trimEnd()}`));
+}
+
+/**
+ * Text minimap: the region in b x b blocks, each shown as its most common key (a block that is
+ * mostly transparent shows "."). Block size is chosen so the map stays within ~48x48 cells. Rows
+ * and the ruler carry CANVAS coordinates of each block's top-left, so the model can go straight
+ * to `inspect_region x0=.. y0=..` for exact pixels. Not pasteable into a grid (it is lossy).
+ */
+function blocks(doc: ArtDocument, reg: Region, block?: number): string {
+  const r = render(doc), W = doc.canvas.w, pal = doc.palette;
+  const rw = reg.x1 - reg.x0 + 1, rh = reg.y1 - reg.y0 + 1;
+  const b = Math.max(1, block ?? Math.ceil(Math.max(rw, rh) / 48));
+  const cw = Math.ceil(rw / b), ch = Math.ceil(rh / b);
+  const cnt = new Uint32Array(256), seen: number[] = [];
+  const grid: string[][] = [];
+  const used = new Set<number>();
+  let mixed = 0;
+  for (let cy = 0; cy < ch; cy++) {
+    const row: string[] = [];
+    for (let cx = 0; cx < cw; cx++) {
+      seen.length = 0;
+      const bx = reg.x0 + cx * b, by = reg.y0 + cy * b;
+      let tot = 0;
+      for (let y = by; y < Math.min(by + b, reg.y1 + 1); y++) for (let x = bx; x < Math.min(bx + b, reg.x1 + 1); x++) { const v = r.canvas.data[y * W + x]; if (!cnt[v]++) seen.push(v); tot++; }
+      let best = 0, bc = -1;
+      for (const v of seen) { if (cnt[v] > bc) { bc = cnt[v]; best = v; } cnt[v] = 0; }
+      if (bc < tot * 0.5) mixed++;
+      used.add(best);
+      row.push(best ? pal.entry(best)?.key ?? "?" : ".");
+    }
+    grid.push(row);
+  }
+  const lines = [`region x=${reg.x0}..${reg.x1} y=${reg.y0}..${reg.y1} (${rw}x${rh}), format=blocks: ${cw}x${ch} blocks of ${b}x${b} px, each = its most common color`];
+  const labelW = String(reg.y0 + (ch - 1) * b).length + 1;
+  const cellW = Math.max(...grid.flat().map((c) => c.length), 1);
+  // ruler: every 4th block's x, written vertically compact as "x=" lines would be noisy; list them instead
+  const marks: string[] = [];
+  for (let cx = 0; cx < cw; cx += 4) marks.push(`col ${cx}→x=${reg.x0 + cx * b}`);
+  lines.push(`columns: ${marks.join(", ")}`);
+  grid.forEach((row, i) => lines.push(`${String(reg.y0 + i * b).padStart(labelW - 1, " ")}: ${row.map((c) => c.padEnd(cellW, " ")).join(" ").trimEnd()}`));
+  const legend = [...used].filter((v) => v).sort((a, c) => a - c).map((v) => { const e = pal.entry(v)!; return `${e.key}=${e.name}`; });
+  lines.push(`legend: ${legend.join("  ")}  .=transparent · ${mixed} of ${cw * ch} blocks have no majority color (detail lives there)`);
+  lines.push(`row labels are canvas y of each block row; block (col c,row) starts at x=${reg.x0}+c*${b}`);
+  return lines.join("\n");
 }

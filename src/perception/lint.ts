@@ -132,12 +132,12 @@ function incremental(doc: ArtDocument, opt: LintOptions, prev: LintState, ctx: s
   const a = prev.r, W = doc.canvas.w, H = doc.canvas.h;
   if (a.canvas.w !== W || a.canvas.h !== H) return null;
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
-  const ad = a.canvas.data, bd = r.canvas.data, ao = a.owner, bo = r.owner;
+  const ad = a.canvas.data, bd = r.canvas.data, ao = a.owner, bo = r.owner, al = a.lock, bl = r.lock;
   for (let y = 0; y < H; y++) {
     const row = y * W;
     for (let x = 0; x < W; x++) {
       const i = row + x;
-      if (ad[i] !== bd[i] || ao[i] !== bo[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (ad[i] !== bd[i] || ao[i] !== bo[i] || al[i] !== bl[i]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     }
   }
   const on = (rule: string) => !opt.rules || opt.rules.includes(rule);
@@ -155,7 +155,7 @@ function incremental(doc: ArtDocument, opt: LintOptions, prev: LintState, ctx: s
   lintStats.incremental++; lintStats.lastDirty = area;
   const clip = (m: number): Win => ({ x0: Math.max(0, x0 - m), y0: Math.max(0, y0 - m), x1: Math.min(W, x1 + 1 + m), y1: Math.min(H, y1 + 1 + m) });
   const inWin = (f: Finding, w: Win) => f.x !== undefined && f.y !== undefined && f.x >= w.x0 && f.x < w.x1 && f.y >= w.y0 && f.y < w.y1;
-  const oWin = clip(1), dKeep = clip(3), dRun = clip(12);
+  const oWin = clip(1), dKeep = clip(6), dRun = clip(14); // doubles: arms (2) + staircase radius (3) + dedupe warm-up
   const touched = new Uint8Array(W * H); // pixels on any re-traced chain
   if (on("orphan_pixel")) orphans(doc, r, add, oWin);
   if (on("doubles")) { const tmp: Finding[] = []; doubles(doc, r, collector(tmp), dRun); for (const f of tmp) if (inWin(f, dKeep)) all.push(f); }
@@ -225,8 +225,26 @@ function orphans(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
     if (!opaque) { add({ rule: "orphan_pixel", severity: "info", x, y, node: ownerPath(doc, r, x, y), msg: `isolated ${key(doc, c)} pixel on transparency (fine if it's a sparkle/star)` }); continue; }
     let best = 0, bc = 0;
     for (const [v, n] of counts) if (n > bc) { bc = n; best = v; }
+    // Calibrated on professional art: hand-placed single pixels are mostly deliberate in-between
+    // tones (manual AA / transitions) or specular highlights. Procedural pixels are never
+    // deliberate, so only hand-placed ones get the benefit of the doubt.
+    if (r.lock[y * w + x]) {
+      const why = deliberateSingle(doc, c, counts);
+      if (why) { add({ rule: "orphan_pixel", severity: "info", x, y, node: ownerPath(doc, r, x, y), msg: `single ${key(doc, c)} pixel reads as ${why} (fine if intended)`, fix: `set (${x},${y})=${key(doc, best)}` }); continue; }
+    }
     add({ rule: "orphan_pixel", severity: "warn", x, y, node: ownerPath(doc, r, x, y), msg: `single ${key(doc, c)} pixel surrounded by other colors`, fix: `set (${x},${y})=${key(doc, best)}` });
   }
+}
+
+/** Does a lone hand-placed pixel look like deliberate AA or a highlight? Returns the reading or null. */
+function deliberateSingle(doc: ArtDocument, c: number, neighbors: Map<number, number>): string | null {
+  const pal = doc.palette, ramp = pal.rampOf(c), L = pal.lightnessTable();
+  const ns = [...neighbors.keys()];
+  const sameRamp = ramp ? ns.some((v) => pal.rampOf(v) === ramp) : false;
+  const ls = ns.map((v) => L[v]), lc = L[c], lo = Math.min(...ls), hi = Math.max(...ls);
+  if (lc > lo + 0.01 && lc < hi - 0.01 && (sameRamp || ns.length >= 2)) return "an in-between tone (manual anti-aliasing / transition)";
+  if (lc > hi + 0.01 && (sameRamp || lc > hi + 0.2)) return "a highlight / light point";
+  return null;
 }
 
 function doubles(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
@@ -235,6 +253,7 @@ function doubles(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
   // only "is the arm longer than 1?" matters, so arms are measured up to 2 (keeps the rule local)
   const arm = (x: number, y: number, dx: number, dy: number, c: number) => { let n = 0; while (n < 2 && at(x + dx * (n + 1), y + dy * (n + 1)) === c) n++; return n; };
   const flagged = new Set<number>(); // one report per L: either pixel fixes it, fixing both breaks the line
+  const cands: { x: number; y: number; c: number; best: number }[] = [];
   for (let y = win.y0; y < win.y1; y++) for (let x = win.x0; x < win.x1; x++) {
     const c = d[y * w + x];
     if (!c) continue;
@@ -269,7 +288,21 @@ function doubles(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
     for (const [v, n] of counts) if (n > bc) { bc = n; best = v; }
     if (flagged.has((y - 1) * w + x) || flagged.has(y * w + x - 1)) continue;
     flagged.add(y * w + x);
-    add({ rule: "doubles", severity: "warn", x, y, node: ownerPath(doc, r, x, y), msg: `L-corner in a 1px ${key(doc, c)} line makes it look doubled`, fix: `set (${x},${y})=${key(doc, best)}` });
+    cands.push({ x, y, c, best });
+  }
+  // A lone L in an otherwise clean line is the classic mistake. When the Ls repeat along the line
+  // (every step overlaps: a 4-connected "staircase"), it is a deliberate bolder line style that
+  // professionals use on contours, so it is reported as info.
+  const at2 = new Map<number, number>();
+  for (const k of cands) at2.set(k.y * w + k.x, k.c);
+  for (const k of cands) {
+    let near = 0;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;
+      if (at2.get((k.y + dy) * w + k.x + dx) === k.c) near++;
+    }
+    if (near) add({ rule: "doubles", severity: "info", x: k.x, y: k.y, node: ownerPath(doc, r, k.x, k.y), msg: `stepped (4-connected) ${key(doc, k.c)} line: reads bolder; fine as a deliberate contour style, use pixel-perfect diagonals for thin lines`, fix: `set (${k.x},${k.y})=${key(doc, k.best)}` });
+    else add({ rule: "doubles", severity: "warn", x: k.x, y: k.y, node: ownerPath(doc, r, k.x, k.y), msg: `L-corner in a 1px ${key(doc, k.c)} line makes it look doubled`, fix: `set (${k.x},${k.y})=${key(doc, k.best)}` });
   }
 }
 

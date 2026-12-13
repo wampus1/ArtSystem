@@ -12,7 +12,7 @@ import { encodeRGBA } from "./png.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 
-export const VIEW_KINDS = ["zoom", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -63,10 +63,12 @@ function labelStep(maxLabel: string, s: number, fs: number): number {
 }
 
 /** A zoomed, gridded, coordinate-labeled panel. */
-function gridPanel(reg: Region, s: number, paint: Painter, opts: { grid: boolean; labels: boolean; cellText?: (x: number, y: number) => { t: string; dark: boolean } | null }): Img {
+function gridPanel(reg: Region, s: number, paint: Painter, opts: { grid: boolean; labels: boolean; cellText?: (x: number, y: number) => { t: string; dark: boolean } | null; unit?: number; origin?: [number, number] }): Img {
   const cols = reg.x1 - reg.x0 + 1, rows = reg.y1 - reg.y0 + 1;
+  // unit/origin: cells stand for unit x unit canvas pixels starting at origin (overview); labels are canvas coordinates
+  const unit = opts.unit ?? 1, [ox, oy] = opts.origin ?? [0, 0];
   const fs = s >= 14 ? 2 : 1;
-  const left = opts.labels ? textWidth(String(reg.y1), fs) + 6 : 0;
+  const left = opts.labels ? textWidth(String(oy + reg.y1 * unit), fs) + 6 : 0;
   const top = opts.labels ? GLYPH_H * fs + 6 : 0;
   const img = new Img(left + cols * s + (opts.labels ? 2 : 0), top + rows * s + (opts.labels ? 2 : 0), [255, 255, 255]);
   for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
@@ -98,17 +100,17 @@ function gridPanel(reg: Region, s: number, paint: Painter, opts: { grid: boolean
     }
   }
   if (opts.labels) {
-    const xs = labelStep(String(reg.x1), s, fs), ys = Math.max(1, labelStep("0", s, fs) && Math.ceil((GLYPH_H * fs + 2) / s));
+    const xs = labelStep(String(ox + reg.x1 * unit), s, fs), ys = Math.max(1, labelStep("0", s, fs) && Math.ceil((GLYPH_H * fs + 2) / s));
     for (let x = 0; x < cols; x++) {
       const ax = reg.x0 + x;
       if (ax % xs !== 0 && x !== 0) continue;
-      const t = String(ax);
+      const t = String(ox + ax * unit);
       img.text(left + x * s + Math.floor((s - textWidth(t, fs)) / 2), 2, t, fs);
     }
     for (let y = 0; y < rows; y++) {
       const ay = reg.y0 + y;
       if (ay % ys !== 0 && y !== 0) continue;
-      const t = String(ay);
+      const t = String(oy + ay * unit);
       img.text(left - 4 - textWidth(t, fs), top + y * s + Math.floor((s - GLYPH_H * fs) / 2), t, fs);
     }
   }
@@ -148,7 +150,7 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
   const needScale = (min: number, s: number) => {
     if (s < min) {
       const need = estimateTokens(cols * min + 40, rows * min + 20);
-      throw new ArtError(`a ${cols}x${rows} region can't be shown at ≥${min}px per art pixel within ${budget} tokens`, { hint: `crop to a node/region, or raise budget to ~${need}` });
+      throw new ArtError(`a ${cols}x${rows} region can't be shown at ≥${min}px per art pixel within ${budget} tokens`, { hint: `crop to a node/region, raise budget to ~${need}, or use kind=overview for the whole picture` });
     }
   };
   switch (opt.kind) {
@@ -185,12 +187,39 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       note = `${s}px per art pixel, gridlines every pixel (blue every 8)` + (note ? `; ${note}` : "");
       break;
     }
+    case "overview": {
+      // Downsample by an integer factor f: each cell is the most common color of its f x f block
+      // (transparent only if most of the block is). Labels stay in canvas coordinates.
+      let f = 1;
+      while (fitScale(Math.ceil(cols / f), Math.ceil(rows / f), budget, 40, 20, 4) < 2 && f < 256) f++;
+      const cw = Math.ceil(cols / f), ch = Math.ceil(rows / f);
+      const cells = new Uint8Array(cw * ch);
+      const cnt = new Uint32Array(256), seen: number[] = [];
+      for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
+        seen.length = 0;
+        const bx = reg.x0 + cx * f, by = reg.y0 + cy * f;
+        for (let y = by; y < Math.min(by + f, reg.y1 + 1); y++) for (let x = bx; x < Math.min(bx + f, reg.x1 + 1); x++) {
+          const v = r.canvas.data[y * W + x];
+          if (!cnt[v]++) seen.push(v);
+        }
+        let best = 0, bc = -1;
+        for (const v of seen) { if (cnt[v] > bc || (cnt[v] === bc && v && !best)) { bc = cnt[v]; best = v; } cnt[v] = 0; }
+        cells[cy * cw + cx] = best;
+      }
+      const s = fitScale(cw, ch, budget, 40, 20, 8);
+      const vreg = { x0: 0, y0: 0, x1: cw - 1, y1: ch - 1 };
+      img = gridPanel(vreg, s, (x, y) => { const v = cells[y * cw + x]; return v ? [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]] : null; }, { grid: false, labels: true, unit: f, origin: [reg.x0, reg.y0] });
+      note = f === 1 ? `full resolution at ${s}x (no downsampling needed)` : `downsampled ${f}:1 (each cell = most common color of a ${f}x${f} block), ${s}px per cell; labels are canvas coordinates. Zoom into a region for exact pixels.`;
+      break;
+    }
     case "actual": {
       const panels: Img[] = [], caps: string[] = [];
       for (const s of [1, 2, 4]) {
-        if (estimateTokens((cols * 7 + 40) * 1, rows * 4 + 20) > budget && s === 4) break;
+        const pw = panels.reduce((a, p) => a + p.w + 12, 0) + cols * s;
+        if (cols * s > MAX_EDGE || rows * s > MAX_EDGE || estimateTokens(pw, rows * s + 20) > budget) break;
         panels.push(gridPanel(reg, s, paint, { grid: false, labels: false })); caps.push(`${s}x`);
       }
+      if (!panels.length) throw new ArtError(`a ${cols}x${rows} region is too large to show at 1x within ${budget} tokens`, { hint: "use kind=overview for the whole picture, or view a region" });
       img = hstack(panels, caps);
       note = "the art at its real display sizes (1x, 2x, 4x): this is what players see";
       break;

@@ -11,6 +11,7 @@ import { ArtError } from "../core/errors.js";
 import { describe } from "../perception/describe.js";
 import { inspectRegion, regionFor } from "../perception/grid.js";
 import { measure, MEASURES } from "../perception/measure.js";
+import { analyze, formatStats, formatCompare } from "../perception/analyze.js";
 import { lint, formatFindings } from "../perception/lint.js";
 import { critique } from "../perception/critique.js";
 import { view, VIEW_KINDS } from "../render/views.js";
@@ -75,21 +76,31 @@ export function createServer(): McpServer {
   }, guard(({ node, depth }) => text(describe(session.s.doc, { node, depth }))));
 
   server.registerTool("inspect_region", {
-    description: "Exact pixels as text. format=keyed (default): space-separated palette keys with y: row labels and an x ruler — edit it and paste back inside `grid ... end`. format=rle: run-length rows for big flat areas. format=owners: which node owns each pixel (where edits will be stored). Give node (with optional pad) or x0,y0,x1,y1 (inclusive). Max 1024 cells unless force=true.",
+    description: "Exact pixels as text. format=keyed (default): space-separated palette keys with y: row labels and an x ruler — edit it and paste back inside `grid ... end`. format=rle: run-length rows for big flat areas. format=owners: which node owns each pixel (where edits will be stored). format=blocks: lossy minimap of a big area (each cell = most common color of a block, labels in canvas coordinates) — use it to navigate canvases larger than 32x32. Give node (with optional pad) or x0,y0,x1,y1 (inclusive). Max 1024 cells unless force=true.",
     inputSchema: {
       node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
       x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
-      format: z.enum(["keyed", "rle", "owners"]).optional(), force: z.boolean().optional(),
+      format: z.enum(["keyed", "rle", "owners", "blocks"]).optional(), force: z.boolean().optional(),
+      block: z.number().int().min(1).max(256).optional(),
     },
-  }, guard((a) => text(inspectRegion(session.s.doc, regionFor(session.s.doc, a), a.format ?? "keyed", a.force))));
+  }, guard((a) => text(inspectRegion(session.s.doc, regionFor(session.s.doc, a), a.format ?? "keyed", a.force, { block: a.block }))));
 
   server.registerTool("measure", {
-    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: value/hue contrast verdict).",
+    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases).",
     inputSchema: {
       what: z.enum(MEASURES), a: z.string().optional(), b: z.string().optional(),
       x: z.number().int().optional(), y: z.number().int().optional(), axis: z.enum(["vertical", "horizontal"]).optional(),
     },
   }, guard((a) => text(measure(session.s.doc, a.what, a))));
+
+  server.registerTool("analyze", {
+    description: "Pixel-level craft statistics for a node or the whole canvas: cluster sizes and share of 1-2px clusters, orphan/doubles/jaggies rates, outline coverage and colors, AA usage, value range/levels, hue shift per ramp step and warm-light consistency, pure black/white, dither and 1px banding. With against=NODE (e.g. a reference imported with `import ref file=... `), prints both side by side with plain-language flags where your work departs from the reference.",
+    inputSchema: { node: z.string().optional(), against: z.string().optional() },
+  }, guard(({ node, against }) => {
+    const a = analyze(session.s.doc, { node });
+    if (!against) return text(formatStats(a, node ?? "canvas"));
+    return text(formatCompare(a, analyze(session.s.doc, { node: against }), node ?? "canvas", against));
+  }));
 
   server.registerTool("lint", {
     description: "Run pixel-art lint rules (orphan pixels, doubles, jaggies, pillow shading, color budget, near-duplicate colors, ramp contrast, layout, off-canvas, hidden parts). Each finding has a stable id and often a fix. waive=[{id, reason}] accepts a finding deliberately (e.g. a sparkle pixel).",
@@ -114,7 +125,7 @@ export function createServer(): McpServer {
   }, guard(() => text(critique(session.s.doc, session.s.waivedSet()))));
 
   server.registerTool("view", {
-    description: "Render an image built for model vision, within a token budget (default 1200). kinds: zoom (gridlines + coordinate labels), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check). Prefer text tools for exact pixels; use views for gestalt.",
+    description: "Render an image built for model vision, within a token budget (default 1200). kinds: zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check). Prefer text tools for exact pixels; use views for gestalt.",
     inputSchema: {
       kind: z.enum(VIEW_KINDS), node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
       x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
