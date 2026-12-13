@@ -1,0 +1,201 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Session } from "../src/session.js";
+import { render } from "../src/core/render.js";
+import { measure } from "../src/perception/measure.js";
+import { critique } from "../src/perception/critique.js";
+import { objectStyles } from "../src/perception/style.js";
+import { GENERATORS } from "../src/script/generators.js";
+
+const pal = "palette ramp a base=#7a7484 steps=5 dl=0.09\npalette ramp g base=#3e7a45 steps=5 dl=0.09\npalette ramp w base=#2f6a8a steps=6 dl=0.06\npalette ramp wood base=#6a4a38 steps=4 dl=0.08\npalette ramp leaf base=#2e5640 steps=5 dl=0.08\npalette ramp rock base=#4b4960 steps=5 dl=0.08\npalette ramp cloud base=#8090b0 steps=4 dl=0.07\npalette color o #141026\npalette color f #d8e0e8\n";
+
+function ok(s: Session, src: string) { const r = s.apply(src); assert.ok(r.ok, r.text); return r; }
+function mask(s: Session, name: string) {
+  const r = render(s.doc), id = s.doc.find(name), W = s.doc.canvas.w;
+  const sub = new Set<number>([id]); const st = [id];
+  while (st.length) for (const c of s.doc.get(st.pop()!).children) { sub.add(c); st.push(c); }
+  const pts: [number, number][] = [];
+  for (let i = 0; i < r.owner.length; i++) if (r.canvas.data[i] && sub.has(r.owner[i])) pts.push([i % W, (i / W) | 0]);
+  return pts;
+}
+const rows = (pts: [number, number][]) => { const m = new Map<number, number[]>(); for (const [x, y] of pts) { const a = m.get(y) ?? []; a.push(x); m.set(y, a); } return m; };
+
+test("lathe: symmetric, sized by its profile, widening monotonically along a straight taper", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 40x50\n${pal}shape t lathe profile=[(0,4),(36,8)] at=(10,4) fill=a`);
+  const b = render(s.doc).layout.boxes.get(s.doc.find("t"))!;
+  assert.deepEqual([b.w, b.h], [16, 37]);
+  let prev = 0;
+  for (const [, xs] of [...rows(mask(s, "t"))].sort((p, q) => p[0] - q[0])) {
+    const x0 = Math.min(...xs), x1 = Math.max(...xs);
+    assert.equal(xs.length, x1 - x0 + 1, "one solid span per row (no rogue pixels)");
+    assert.equal(x0 - b.x, b.x + b.w - 1 - x1, "symmetric");
+    assert.ok(xs.length >= prev, "never narrows going down");
+    prev = xs.length;
+  }
+  const odd = new Session();
+  ok(odd, `canvas pixel 40x50\n${pal}shape t lathe profile=[(0,4),(20,6)] odd=true at=(4,4) fill=a`);
+  assert.equal(render(odd.doc).layout.boxes.get(odd.doc.find("t"))!.w % 2, 1);
+});
+
+test("sweep, sketch and edge styles make clean organic silhouettes; edges only carve inward", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 80x60\n${pal}shape trunk sweep points=[(10,55),(14,35),(8,10)] width=[6,3,2] fill=wood\nshape crown sketch rows=["..##..",".####.","######",".####."] scale=6 at=(30,4) fill=leaf`);
+  assert.ok(mask(s, "trunk").length > 60);
+  const crown = mask(s, "crown");
+  assert.ok(crown.length > 300);
+  // no 1px spurs: every pixel has at least 2 of its 4 neighbors in the shape
+  const set = new Set(crown.map(([x, y]) => `${x},${y}`));
+  for (const [x, y] of crown) assert.ok([[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => set.has(`${x + dx},${y + dy}`)).length >= 2, `spur at ${x},${y}`);
+  for (const edge of ["crag", "scallop", "rough", "smooth"]) {
+    const base = new Session(), carved = new Session();
+    ok(base, `canvas pixel 60x40\n${pal}shape r ellipse size=50x30 at=(5,5) fill=a`);
+    ok(carved, `canvas pixel 60x40\n${pal}shape r ellipse size=50x30 at=(5,5) fill=a edge=${edge} edge_amount=3 seed=4`);
+    const bset = new Set(mask(base, "r").map(([x, y]) => `${x},${y}`));
+    const c = mask(carved, "r");
+    for (const [x, y] of c) assert.ok(bset.has(`${x},${y}`), `${edge} grew outside the shape at ${x},${y}`);
+    assert.ok(c.length < bset.size && c.length > bset.size * 0.7, `${edge} carves a little (${c.length}/${bset.size})`);
+  }
+  assert.ok(!s.apply("shape bad ellipse size=4x4 at=(0,0) fill=a edge=wobbly").ok);
+});
+
+test("blob parameters are stored on the node (seed/lumps/flat used to be dropped)", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 60x30\n${pal}shape b blob size=40x16 at=(4,4) fill=a seed=9 lumps=6 flat=true`);
+  const n = s.doc.get(s.doc.find("b"));
+  assert.deepEqual([n.props.seed, n.props.lumps, n.props.flat], ["9", "6", "true"]);
+  const t = new Session();
+  ok(t, `canvas pixel 60x30\n${pal}shape b blob size=40x16 at=(4,4) fill=a seed=2 lumps=6 flat=true`);
+  assert.notDeepEqual(mask(s, "b"), mask(t, "b"));
+});
+
+test("on= stands an object on the ground's real surface; embedded= sinks it in and hides the buried part", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 80x60\n${pal}shape hill polygon points=[(0,50),(40,30),(79,50),(79,59),(0,59)] fill=g\nshape post rect size=4x10 on=hill at=0.25 sink=1 fill=wood`);
+  const post = mask(s, "post"), hill = new Set(mask(s, "hill").map(([x, y]) => `${x},${y}`));
+  const bottom = Math.max(...post.map((p) => p[1]));
+  const cols = [...new Set(post.map((p) => p[0]))];
+  // the post reaches the ground in its columns: no gap between foot and ground
+  for (const x of cols) {
+    let y = bottom + 1;
+    while (y < 60 && !hill.has(`${x},${y}`) && !post.some((p) => p[0] === x && p[1] === y)) y++;
+    assert.ok(y <= bottom + 2, `post floats above the hill at x=${x}`);
+  }
+  // moving the hill moves the post (live relation)
+  const y0 = render(s.doc).layout.boxes.get(s.doc.find("post"))!.y;
+  ok(s, "move hill by=(0,5)");
+  assert.equal(render(s.doc).layout.boxes.get(s.doc.find("post"))!.y, y0 + 5);
+
+  const e = new Session();
+  ok(e, `canvas pixel 80x60\n${pal}shape spit rect size=60x20 at=(10,40) fill=rock\nshape house rect size=20x14 embedded=spit at=0.5 sink=4 lip=1 fill=a`);
+  const hb = render(e.doc).layout.boxes.get(e.doc.find("house"))!;
+  const vis = mask(e, "house");
+  assert.ok(Math.max(...vis.map((p) => p[1])) <= 40, "nothing of the house shows below the rock line + lip");
+  assert.ok(hb.y + hb.h - 1 > 40, "but its box extends into the rock");
+});
+
+test("layers and behind/in_front_of decide drawing order, not source order", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 40x30\n${pal}shape front rect size=20x20 at=(5,5) fill=a layer=fore\nshape back rect size=20x20 at=(10,8) fill=g`);
+  const d = render(s.doc).canvas.data;
+  assert.equal(d[12 * 40 + 15], s.doc.palette.resolve("a"), "fore layer drawn over mid even though declared first");
+  ok(s, "edit back in_front_of=front");
+  // in_front_of only reorders within the relation; layer rank still applies first, so put them on one layer
+  ok(s, "edit front layer=mid");
+  assert.equal(render(s.doc).canvas.data[12 * 40 + 15], s.doc.palette.resolve("g"));
+  assert.ok(!s.apply("edit front layer=middle").ok);
+});
+
+test("wrap bands follow the silhouette exactly and shade with the form", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 40x50\n${pal}palette ramp red base=#963a3c steps=4 dl=0.08\nshape t lathe profile=[(0,4),(36,8)] at=(10,4) fill=a\nwrap t rows=8..12 color=red.2`);
+  const r = render(s.doc), W = 40;
+  const red = new Set([0, 1, 2, 3].map((i) => s.doc.palette.resolve(`red.${i}`)));
+  const tower = new Set(mask(s, "t").map(([x, y]) => `${x},${y}`));
+  let n = 0;
+  for (let i = 0; i < r.canvas.data.length; i++) if (red.has(r.canvas.data[i])) {
+    const x = i % W, y = (i / W) | 0;
+    assert.ok(tower.has(`${x},${y}`), "band pixel outside the tower");
+    assert.ok(y >= 12 && y <= 16, `band row ${y} outside rows 8..12`);
+    n++;
+  }
+  assert.ok(n > 40);
+});
+
+test("style presets cap the tones of shading and textures; style is saved with the document", () => {
+  const tonesOf = (preset: string) => {
+    const s = new Session();
+    ok(s, `canvas pixel 60x60\n${pal}style preset=${preset}\nshape b ellipse size=50x50 at=(5,5) fill=a\nshade b light=top_left`);
+    const used = new Set<number>();
+    for (const c of render(s.doc).canvas.data) if (c) used.add(c);
+    return { n: used.size, s };
+  };
+  assert.ok(tonesOf("flat").n <= 2);
+  assert.ok(tonesOf("cel").n <= 3);
+  const r = tonesOf("rendered");
+  assert.ok(r.n >= 3);
+  const json = JSON.stringify(r.s.doc.toJSON());
+  assert.match(json, /"preset":"rendered"/);
+  const s = new Session();
+  ok(s, `canvas pixel 8x8\nstyle preset=cel tones=2`);
+  assert.equal(s.doc.style.tones, 2);
+  assert.equal(s.doc.style.preset, "cel+");
+  assert.ok(!s.apply("style preset=painterly").ok);
+});
+
+test("scene reflection mirrors every object about its own waterline; exclude= and sky layer are left out", () => {
+  const src = `canvas pixel 60x60\n${pal}shape sky rect size=60x30 at=(0,0) fill=w.4 layer=sky\nshape sea rect size=60x30 at=(0,30) fill=w.1 layer=far\nshape rock rect size=10x10 at=(5,21) fill=a.3\nshape buoy rect size=6x6 at=(40,25) fill=a.4\n`;
+  const plain = new Session(); ok(plain, src);
+  const s = new Session(); ok(s, src + "reflect sea source=scene exclude=[buoy] gaps=0 wobble=0");
+  const a = render(plain.doc).canvas.data, b = render(s.doc).canvas.data;
+  let under = 0, buoy = 0, elsewhere = 0;
+  for (let y = 30; y < 60; y++) for (let x = 0; x < 60; x++) if (a[y * 60 + x] !== b[y * 60 + x]) {
+    if (x >= 5 && x < 15 && y <= 41) under++; else if (x >= 40 && x < 46) buoy++; else elsewhere++;
+  }
+  assert.ok(under >= 50, `rock reflected (${under})`);
+  assert.equal(buoy, 0, "excluded object not reflected");
+  assert.equal(elsewhere, 0, "sky is not reflected");
+});
+
+test("contact foam lies on the water under the object's foot in straight broken runs", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 80x40\n${pal}shape sea rect size=80x20 at=(0,20) fill=w.1\nshape rock blob size=40x14 at=(20,8) fill=a flat=true\ncontact rock on=sea color=f size=2`);
+  const r = render(s.doc), f = s.doc.palette.resolve("f");
+  const ys = new Set<number>(), xs: number[] = [];
+  for (let i = 0; i < r.canvas.data.length; i++) if (r.canvas.data[i] === f) { ys.add((i / 80) | 0); xs.push(i % 80); }
+  assert.ok(xs.length > 15);
+  assert.ok([...ys].every((y) => y >= 21 && y <= 22), `foam rows ${[...ys]}`);
+  assert.ok(Math.min(...xs) >= 16 && Math.max(...xs) <= 63);
+  assert.ok(!s.apply("contact rock on=sea style=foam").ok, "foam needs a color");
+});
+
+test("make generators build editable groups; seeds vary the silhouette; on= stands them on the ground", () => {
+  for (const kind of GENERATORS) {
+    const s = new Session();
+    const r = ok(s, `canvas pixel 100x80\n${pal}shape ground rect size=100x20 at=(0,60) fill=g\nmake thing ${kind} size=30x24 ${kind === "cloud" ? "at=(10,5)" : "on=ground at=0.4"}`);
+    assert.match(r.text, new RegExp(`made ${kind}`));
+    const g = s.doc.get(s.doc.find("thing"));
+    assert.equal(g.kind, "group");
+    assert.ok(g.children.length >= 1);
+    const m1 = mask(s, "thing");
+    assert.ok(m1.length > 100, `${kind} draws something (${m1.length})`);
+    const t = new Session();
+    ok(t, `canvas pixel 100x80\n${pal}shape ground rect size=100x20 at=(0,60) fill=g\nmake thing ${kind} size=30x24 seed=777 ${kind === "cloud" ? "at=(10,5)" : "on=ground at=0.4"}`);
+    assert.notDeepEqual(m1, mask(t, "thing"), `${kind}: seeds differ`);
+    if (kind !== "cloud") assert.ok(Math.max(...m1.map((p) => p[1])) >= 59, `${kind} stands on the ground`);
+  }
+  assert.ok(!new Session().apply(`canvas pixel 20x20\n${pal}make x dragon size=10x10 at=(0,0)`).ok);
+});
+
+test("measure silhouette describes shape in words; style consistency flags an over-rendered object", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 120x60\n${pal}shape a1 rect size=20x20 at=(2,30) fill=a\nshade a1 form=flat\nshape a2 rect size=20x20 at=(26,30) fill=a\nshade a2 form=flat\nshape a3 rect size=20x20 at=(50,30) fill=a\nshade a3 form=flat\nshape busy ellipse size=30x30 at=(80,20) fill=leaf\ntexture busy kind=foliage scale=2`);
+  const sil = measure(s.doc, "silhouette", { a: "busy" });
+  assert.match(sil, /symmetry/);
+  assert.match(sil, /reads as:/);
+  assert.match(measure(s.doc, "silhouette", { a: "a1" }), /boxy/);
+  const st = objectStyles(s.doc);
+  assert.ok(st.find((o) => o.name === "busy")!.detail > st.find((o) => o.name === "a1")!.detail);
+  assert.match(measure(s.doc, "style", {}), /busy: .*(tones|detail)/);
+  assert.match(critique(s.doc), /outside the scene's style/);
+});

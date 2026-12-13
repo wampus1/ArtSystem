@@ -7,8 +7,9 @@ import { render } from "../core/render.js";
 import { deltaE, lightness, toHex } from "../core/color.js";
 import { ArtError } from "../core/errors.js";
 import { lint } from "./lint.js";
+import { silhouette, formatStyle } from "./style.js";
 
-export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast", "hotspots"] as const;
+export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast", "hotspots", "silhouette", "style"] as const;
 export type MeasureKind = (typeof MEASURES)[number];
 
 export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string; b?: string; x?: number; y?: number; axis?: "vertical" | "horizontal" }): string {
@@ -27,6 +28,11 @@ export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string;
     return { id, l, x0: l.raster.x + x0, y0: l.raster.y + y0, x1: l.raster.x + x1, y1: l.raster.y + y1 };
   };
   switch (what) {
+    case "silhouette": {
+      if (!args.a) throw new ArtError("measure silhouette needs a=NODE");
+      return silhouette(doc, args.a);
+    }
+    case "style": return formatStyle(doc);
     case "hotspots": {
       // where to look on a big canvas: tiles ranked by open lint warnings, with the rules involved
       const T = Math.max(16, 2 ** Math.ceil(Math.log2(Math.max(w, h) / 8)));

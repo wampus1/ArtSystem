@@ -174,23 +174,44 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
     const gset = subtree(doc, g), mine = subtree(doc, n.id);
     const color = e.color ? pal.resolve(e.color) : 0;
     const l = node(n.id), lr = l.raster;
-    for (let x = -2; x < lr.w + 2; x++) {
-      const X = lr.x + x;
-      // lowest visible pixel of this object in the column (or a neighboring one, so foam wraps the ends)
-      let foot = -1;
-      for (const cx of [X, X - 1, X + 1, X - 2, X + 2]) {
-        for (let Y = lr.y + lr.h - 1; Y >= lr.y; Y--) { const i = at(cx, Y); if (i >= 0 && mine.has(owner0[i])) { foot = Math.max(foot, Y); break; } }
-        if (foot >= 0 && cx === X) break;
+    // the object's foot per column (lowest visible pixel with ground right below it)
+    const feet = new Map<number, number>();
+    for (let X = lr.x; X < lr.x + lr.w; X++) {
+      for (let Y = lr.y + lr.h - 1; Y >= lr.y; Y--) {
+        const i = at(X, Y);
+        if (i >= 0 && mine.has(owner0[i])) { const j = at(X, Y + 1); if (j >= 0 && gset.has(owner0[j])) feet.set(X, Y); break; }
       }
-      if (foot < 0) continue;
-      for (let k = 1; k <= e.size; k++) {
+    }
+    if (!feet.size) continue;
+    if (e.style === "foam") {
+      if (!color) continue;
+      // foam lies on the water as straight runs: one row per object (its usual foot), broken into
+      // dashes of 3+ px, a shorter second row under the middle of each dash, and spilling 1-2 px
+      // past the ends where the water meets the object's sides
+      const hist = new Map<number, number>();
+      for (const y of feet.values()) hist.set(y, (hist.get(y) ?? 0) + 1);
+      const row = [...hist].sort((p, q) => q[1] - p[1] || q[0] - p[0])[0][0] + 1;
+      const xs = [...feet].filter(([, y]) => y >= row - 2).map(([x]) => x);
+      const x0 = Math.min(...xs) - 2, x1 = Math.max(...xs) + 2;
+      let X = x0;
+      while (X <= x1) {
+        const len = 3 + Math.floor(hash2(X, row, e.seed) * 6), gap = 1 + Math.floor(hash2(X, row + 7, e.seed) * 3);
+        for (let k = 0; k < e.size; k++) {
+          const inset = k * 2, Y = row + k;
+          if (len - 2 * inset < 2) break; // no single-pixel specks
+          for (let x = X + inset; x < X + len - inset && x <= x1; x++) {
+            const i = at(x, Y);
+            if (i < 0 || !gset.has(owner0[i]) || root.lock[i]) continue;
+            R.data[i] = color; root.owner[i] = n.id;
+          }
+        }
+        X += len + gap;
+      }
+    } else {
+      for (const [X, foot] of feet) for (let k = 1; k <= e.size; k++) {
         const i = at(X, foot + k);
         if (i < 0 || !gset.has(owner0[i]) || root.lock[i]) continue;
-        if (e.style === "foam") {
-          if (!color) continue;
-          if (hash2(Math.floor(X / 3), foot, e.seed) < 0.22 || (k > 1 && hash2(X, foot + k, e.seed) < 0.5)) continue; // broken, thinner below
-          R.data[i] = color; root.owner[i] = n.id;
-        } else if (pal.rampOf(R.data[i])) R.data[i] = pal.shift(R.data[i], -1);
+        if (pal.rampOf(R.data[i])) R.data[i] = pal.shift(R.data[i], -1);
       }
     }
   }

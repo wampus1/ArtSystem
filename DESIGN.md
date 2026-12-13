@@ -754,6 +754,61 @@ Parallax background layers (palms 71% flat, buildings 91% flat) are flat on purp
 - `reflect` mirrors about a horizontal line only, and doesn't do perspective foreshortening.
 - The example still has 4 banding warnings (where the beam and glow edges meet gradient bands), 1 jaggy, 2 near-duplicate color pairs, and 1 off_canvas (the foreground rock deliberately runs off the bottom edge). They are listed by `lint` and left visible on purpose.
 
+# Part VI — v0.4: organic shapes, depth and one consistent style
+
+## 35. What was wrong with the v0.3 harbor
+
+Feedback on v0.3 was that it is "much better", with four remaining issues. Each traces back to a missing capability, not to the example:
+
+1. **Organic shapes.** An LLM writes outlines as coordinate lists, and organic outlines are where that fails. Every tree was an ellipse or a blob, and every rock a polygon.
+2. **The lighthouse.** It was a tapered polygon with rectangle bands. Rasterizing the taper gave uneven steps, so the band ends stuck out past the tower edge, and the cylinder shading tried to curve the bands without the bands curving. The result was rogue pixels and a curve that read as a mistake.
+3. **Layering.** Order was source order. Nothing knew that the cottage sits *in* the spit, that trees stand *on* the cliff behind the lighthouse, or that foam belongs under an object's actual foot. Reflections were per object and ignored what covered what.
+4. **Inconsistent rendering.** Each effect picked its own number of tones and its own feature size. The tree came out with 4 tones and fine clumps, the rock with 4 tones of big planes, and the lighthouse with a 3-tone cylinder. Side by side, they read as three different games.
+
+## 36. What v0.4 adds
+
+| Problem | Tool answer |
+|---|---|
+| Organic shapes | Generators: `make NAME tree\|pine\|bush\|rock\|cloud`. They write ordinary ArtScript (a group of parts), so everything stays editable. New shape kinds: `sketch` (an ASCII mask, bilinear upscale plus blur and threshold) and `sweep` (Catmull-Rom spine stamped with interpolated widths). `edge=crag\|scallop\|rough\|smooth` carves inward only, from Voronoi cells, contour-spaced bumps, value noise or a blur. `carve=` and `clip=` combine shapes. |
+| Rogue pixels | `lathe`: a symmetric profile, so each row is one solid span mirrored about the axis and the taper is regular by construction. `wrap` paints bands *through the silhouette mask*, so a band can never stick out. Contour cleanup runs on every organic mask: spurs out, notches filled, span lengths smoothed on rows then columns, and the original kept if the result loses over 20% of its area. Polygons get spur removal only. An optional per-object cleanup recolors isolated pixels to the majority of their neighbors, skipping hand edits and deliberate effects (stars, glow, reflections, dither). |
+| Layering | Placement `on=` and `embedded=` reads the ground's **top surface** under the object's footprint. `on` uses the median top; `embedded` uses the lowest point, and rows below the surface plus `lip` are hidden. Both stay live through the render cache key. Order comes from `layer` rank, then relations (`behind`, `in_front_of`, and on/embedded grounds drawn first), then source order. Scene passes run on the root composite: `reflect source=scene` mirrors each object about its own waterline (inherited through `on=`), using only its *visible* pixels; `contact` draws foam in straight broken runs on the object's usual foot row, or a contact shadow; separation darkens a front object's edge where it meets a same-value object behind it. |
+| Inconsistent rendering | `style preset=flat\|cel\|rendered` sets tones (2, 3 or 4), detail (a texture scale multiplier), leaf ticks, projection, default outline mode, cleanup and separation. Shading, cylinders and every texture clamp their steps to the style's tones. Textures without an explicit `scale=` scale with `detail`, and wraps curve only in three_quarter. |
+
+## 37. Measuring consistency and silhouettes
+
+`measure what=style` gives one row per root object, measured on the visible canvas:
+- **tones:** steps of the object's main ramp, each with at least 4% of its pixels.
+- **detail:** color changes per 100 neighbor pairs, counting *interior* pixels only. Outlines are excluded because they inflated small objects.
+- **value range:** L, 5th to 95th percentile.
+- **outline share:** the share of edge pixels in the object's darkest 15% of values.
+
+Backdrops (layer sky or far, or objects over 30% of the canvas) are listed but not judged. An object is an outlier when:
+- its tones exceed the style's tones by more than 1, or the scene median by 2 or more;
+- its detail exceeds 1.6× the median, or falls below 0.45× the median (for objects of at least 300 px).
+
+| | trees | cottage | boat | jetty | lighthouse | rock (headland) | median | outliers |
+|---|---|---|---|---|---|---|---|---|
+| harbor v0.3 | 36 | 41 | 28 | 27 | 16 | 13 | 16 | trees, cottage, boat, jetty |
+| harbor v0.4 | 21 / 14 | 33 | 31 | 30 | 16 | 13 | 21 | none |
+
+Value range was measured too but is not judged. Focal objects (the white lighthouse, the lit cottage, the boat's sail) are *meant* to carry the most contrast, and range flagged exactly those.
+
+`measure what=silhouette a=X` describes a silhouette in words: bounds, fill ratio (>90% reads as boxy), mirror symmetry (>95% reads as stiff for natural objects), lean (centroid of the top half against the bottom half), bumps along a smoothed top edge, the number of 1 px thin pixels, and a 12-sample top profile.
+
+Whole-scene statistics for v0.4's harbor: detail density 53%, flat share 55%, both inside the professional range of §33.
+
+**How the generators evolved.** Each step was checked by viewing the render:
+- **Pine.** A zig-zag lathe profile vanished under the foliage texture. Stacked overlapping triangle tiers with drooping tips read as a conifer.
+- **Clouds.** A flat-bottomed blob with scallops read as a mountain range, and a sketch of overlapping disks blurred into one dome. Separate puff ellipses on a shared base, the tallest off-center, with dome shading over the whole cloud, finally read as cumulus. Per-puff shading drew dark crescents that read as scribbles.
+- **Trees.** The trunk was a sweep entering the crown at 60% of its height, with a canopy sketch made from a noisy-rim ellipse with lumps.
+
+## 38. Remaining gaps
+
+- Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.
+- Separation and outlines still run per object before stacking. Outlines recomputed on the composite, broken where objects overlap, would be closer to how pros draw.
+- The style check measures tones and texture detail. It does not yet measure projection (front versus three-quarter), so a flat-on house next to a three-quarter tower passes.
+- The example keeps 25 lint warnings visible on purpose, listed by `lint`. Five are banding at gradient and glow edges. Two are doubles where foam meets an outline corner, five are jaggies along the crag edge, nine are orphan pixels at the selective outline of single-pixel grass blades, two are near-duplicate color pairs and two are off_canvas, where the foreground rocks run off the bottom edge.
+
 ## Prior art
 
 Existing Aseprite MCP servers ([diivi/aseprite-mcp](https://github.com/diivi/aseprite-mcp), [rkdfx/aseprite-mcp](https://github.com/rkdfx/aseprite-mcp), [pixel-mcp](https://pkg.go.dev/github.com/willibrandon/pixel-mcp)) show that a model can drive a pixel editor through tools. They wrap a **human** editor's operations (draw pixel, fill, screenshot), so the model still depends on coordinates and screenshots. ArtSystem differs in its semantic scene graph, constraint placement, grid formats designed around tokenization, an engine that guarantees correctness, and a text-first perception layer.

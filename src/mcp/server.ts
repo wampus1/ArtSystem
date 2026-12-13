@@ -20,7 +20,10 @@ import { helpText } from "../script/help.js";
 const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). Work semantically, not by coordinates:
 1. Brief → spec: apply \`spec subject="..." palette_max=16 light=top_left parts=[...]\`.
 2. Palette: \`palette ramp NAME base=#hex steps=4\` (dark→light, step 0 darkest; hue-shifted 16°/step by default) and \`palette color outline #hex\`.
-3. Block in with named shapes and relations (anchor=, above=, inside=, mirror). The engine rasterizes them pixel-perfectly.
+3. Pick ONE scene style first: \`style preset=flat|cel|rendered\` (tones per material, texture chunkiness, projection). Every effect takes its defaults from it, so objects match; \`measure what=style\` / critique flag objects rendered outside it.
+   Block in with named shapes and relations (anchor=, above=, inside=, mirror). The engine rasterizes them pixel-perfectly.
+   Organic and symmetric shapes — don't write outlines as coordinates: \`make NAME tree|pine|bush|rock|cloud size=WxH\` generators; \`lathe profile=[(y,halfwidth)...]\` for towers/bottles/vases; \`sweep points=[...] width=[...]\` for trunks/limbs/tails; \`sketch rows=["..##..",...]\` for any silhouette; \`edge=crag|scallop|rough|smooth\` on any area shape; \`carve=[...]\` / \`clip=\` to cut and mask; \`wrap X rows=A..B color=\` for bands.
+   Depth: stand things ON others (\`on=GROUND at=0.3\`, or \`embedded=GROUND\` to sink a house into rock); order with \`layer=sky|far|mid|near|fore\` and \`behind=\`/\`in_front_of=\`; \`contact X on=SEA color=foam\` for foam/shadows; \`reflect SEA source=scene\` reflects everything correctly occluded. \`measure what=silhouette a=X\` describes a shape in words.
 4. Render each MATERIAL its own way — never one shader for everything (it reads as plastic, and critique flags it):
    round soft forms: \`shade X form=dome\` · towers/trunks/masts/limbs: \`shade X form=cylinder\` · walls, sails, signs, backdrops: flat fills (\`shade X form=flat\` opts a part out of its group's shading)
    material lives in TEXTURE, built from clusters: \`texture X kind=rock|foliage|bricks|planks|shingles|waves|craters|grain|grass|stars\` (rock and foliage replace shading)
@@ -46,7 +49,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.3.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.4.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
@@ -92,7 +95,7 @@ export function createServer(): McpServer {
   }, guard((a) => text(inspectRegion(session.s.doc, regionFor(session.s.doc, a), a.format ?? "keyed", a.force, { block: a.block }))));
 
   server.registerTool("measure", {
-    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases).",
+    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases), silhouette (a: size, fill, symmetry, lean, bumps, thin parts, top profile — in words), style (per-object tones/detail/value range vs the scene and the style profile, with outliers: the 2D-bridge-next-to-3D-tree check).",
     inputSchema: {
       what: z.enum(MEASURES), a: z.string().optional(), b: z.string().optional(),
       x: z.number().int().optional(), y: z.number().int().optional(), axis: z.enum(["vertical", "horizontal"]).optional(),

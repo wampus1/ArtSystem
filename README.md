@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.3). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.4). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -10,13 +10,44 @@ See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs
 
 <img src="examples/harbor.png" width="512" alt="moonlit harbor scene, 256x160">
 
-*`examples/harbor.art`: a 256×160 moonlit harbor. Each material is rendered its own way. Rock is chiseled planes with lit ledges and cracks, and the trees are lit leaf clumps. The lighthouse is a cylinder, and the cottage is flat planes with board and shingle textures. The moon has craters and maria and no form shading. Glow lights the sky around the moon and lamp, the beam is a glow shaped by a hidden wedge, and the water has wave strokes and reflections. Canvases go up to 4096².*
+*`examples/harbor.art`: a 256×160 moonlit harbor, rendered at one level throughout (`style preset=cel`). The lighthouse is a `lathe` standing **on** the headland, with wrapped bands. The cottage is **embedded** in the rocky spit, with every part anchored to its front wall. Trees, bush, rocks and clouds come from generators. The water reflects the whole scene, each object about its own waterline, and foam comes from `contact`, not drawn lines. Canvases go up to 4096².*
+
+<img src="examples/harbor-detail.png" width="512" alt="detail of the harbor at 5x">
+
+## What's new in v0.4: organic shapes, depth and one consistent style
+
+v0.3's harbor (below) still had four problems. Organic shapes were hard to make. The lighthouse had rogue pixels and a curve effect that didn't work. Things overlapped in the wrong order. And objects were rendered at different levels: a flat lighthouse and bridge next to a 3D rock next to an even rounder tree. v0.4 fixes each of these in the engine, not in the example.
+
+<img src="examples/harbor-v0.3.png" width="384" alt="v0.3 harbor">
+
+- **Organic shapes without coordinates.**
+  - `make NAME tree|pine|bush|rock|cloud size=WxH` generates editable groups. Each seed gives a different, natural silhouette, and `on=GROUND` stands the object on the ground.
+  - `sketch rows=["..##..",...]` turns a small ASCII silhouette into a smooth shape.
+  - `sweep points=[...] width=[6,3,1]` draws tapered trunks, limbs and tails.
+  - `edge=crag|scallop|rough|smooth` carves an edge character into any area shape.
+  - `carve=[...]` and `clip=X` cut shapes out of each other or mask one by another.
+  - Every organic mask goes through contour cleanup: spurs and pinholes are removed and step lengths are evened out.
+- **Clean symmetric construction.**
+  - `lathe profile=[(0,5),(36,8)]` builds towers, bottles and vases: symmetric, one solid span per row, with a regular taper.
+  - `wrap X rows=A..B color=C` paints a band clipped exactly to the silhouette, and it curves only in a three-quarter style.
+  - An automatic per-object cleanup removes stray single pixels.
+- **A depth model.**
+  - `on=GROUND [at=fx] [sink=]` stands an object on the ground's real top surface under its footprint. `embedded=GROUND [lip=]` sinks it in and hides the buried part. Both are live: move the ground and the object follows.
+  - `layer=sky|far|mid|near|fore`, `behind=`, `in_front_of=` set the drawing order, independent of source order.
+  - `reflect SEA source=scene` reflects every object about its own waterline, and only what is visible of it.
+  - `contact X on=SEA color=foam` draws foam (or a contact shadow) under the object's real foot.
+  - Where overlapping objects have nearly the same value, their edges are darkened apart.
+- **One style for the whole scene.** `style preset=flat|cel|rendered` sets tones per material (2, 3 or 4), texture chunkiness, projection, default outline, cleanup and separation. Shading and textures take their defaults from it. `measure what=style` lists tones, interior detail and value range per object against the scene median, and `critique` flags outliers. On the v0.3 harbor it flags the trees, cottage, boat and jetty (2× the rock's detail); the v0.4 harbor passes.
+- **Silhouette perception.** `measure what=silhouette a=X` describes a shape in words: fill ratio, symmetry, lean, bumps along the top, thin parts, and a top profile.
+- **Fixes.**
+  - Blob `seed`, `lumps` and `flat` were silently dropped by the parser. They are now stored.
+  - `critique` counted info-level lint findings as warnings.
 
 ## What's new in v0.3: materials, not one shader
 
-v0.2's harbor (below) was built with one dome shader on every part and no texture, and it looked amateur. v0.3 adds the missing professional practices, and critique now flags that failure on its own.
+v0.2's harbor was built with one dome shader on every part and no texture, and it looked amateur. v0.3 adds the missing professional practices, and critique now flags that failure on its own.
 
-<img src="examples/harbor-v0.2.png" width="384" alt="v0.2 harbor: everything dome-shaded, no texture">
+<img src="examples/harbor-v0.2.png" width="256" alt="v0.2 harbor: everything dome-shaded, no texture">
 
 - **Shading forms per material.** `shade X form=dome|cylinder|flat`. Cylinders get a highlight stripe, a core shadow and a reflected-light rim. A `flat` part opts out of its group's shading.
 - **Textures built from clusters, never noise** (`texture X kind=…`):

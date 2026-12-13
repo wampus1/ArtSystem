@@ -44,6 +44,32 @@ Example:
 canvas pixel 32x32 bg=transparent
 ```
 
+### `style`
+
+Set the scene's rendering style so every object is drawn at the same level of rendering — the fix for a 2D bridge next to a 3D rock next to an even rounder tree. Effects take their defaults from it: shade and texture never use more than `tones` tones, texture feature sizes scale with `detail`, wraps curve only in three_quarter, outline's default mode follows `outline`. cleanup removes stray single pixels per object; separation darkens an object's edge where it overlaps something of nearly the same value. Pick the preset FIRST; `critique` then flags objects rendered outside it. With no keys, reports the current style.
+
+```
+style [preset=flat|cel|rendered] [tones=2..4] [detail=N] [projection=front|three_quarter] [outline=none|dark|selective] [leaf_ticks=true] [cleanup=true] [separation=true]
+```
+
+| key | meaning |
+|---|---|
+| `preset=` | flat (2 tones, chunky, outlined) \| cel (3 tones) \| rendered (4 tones, 3/4 view) |
+| `tones=` | max tones per material 2..4 |
+| `detail=` | texture feature-size multiplier (1 = default; bigger = chunkier) |
+| `projection=` | front (flat-on faces) or three_quarter (bands curve around round forms) |
+| `outline=` | none \| dark \| selective (default outline mode) |
+| `leaf_ticks=` | true/false: single-pixel leaf highlights in foliage |
+| `cleanup=` | true/false: automatic stray-pixel cleanup per object |
+| `separation=` | true/false: edge darkening between overlapping same-value objects |
+
+Example:
+
+```
+style preset=cel
+style preset=flat detail=2
+```
+
 ### `spec`
 
 Record the brief that critique checks against: subject, size, palette_max, light, style, parts=[a,b,...], must_read_at.
@@ -113,7 +139,7 @@ palette color outline #1b1325
 
 ### `shape`
 
-Create a shape node. KIND: rect, ellipse, blob, line, polygon, curve. Shapes rasterize pixel-perfect (symmetric ellipses, no doubled pixels in lines).
+Create a shape node. KIND: rect, ellipse, blob, lathe, sweep, sketch, line, polygon, curve. Shapes rasterize pixel-perfect (symmetric ellipses, no doubled pixels in lines).
 
 ```
 shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLACEMENT
@@ -132,6 +158,9 @@ shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLA
 | `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
 | `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
 | `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `on=` | node name: stand on its top surface (the engine finds the surface under this node's footprint); at=fx (0..1) slides along it; sink=px |
+| `embedded=` | node name: sit IN it — sunk to the lowest surface point under the footprint, the part below the surface hidden (houses on rock, posts in sand) |
+| `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
 | `offset=` | (dx,dy) extra shift applied after placement |
 | `size=` | WxH, e.g. 10x8 (or use w= and h=) |
 | `w=` | width (number or expression like head.w*1.3) |
@@ -144,9 +173,25 @@ shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLA
 | `to=` | line end point |
 | `tension=` | curve tension 0..1 (0 = round, 1 = straight) |
 | `closed=` | true to close a line into a loop |
-| `seed=` | blob: random seed for the lumps (default from the name) |
+| `seed=` | blob/edge: random seed (default from the name) |
 | `lumps=` | blob: number of lumps on the upper rim (default 5) |
 | `flat=` | blob: true cuts the bottom flat (clouds, mounds) |
+| `profile=` | lathe: [(y,halfwidth), ...] from the top (y=0) down; symmetric with a regular taper, e.g. [(0,4),(36,7)] |
+| `odd=` | lathe: true for an odd width (1px center column); default even |
+| `smooth=` | lathe: true eases between profile points (bulges, bells) instead of straight tapers |
+| `width=` | sweep: stroke width at each spine point, one value or [w1,w2,...] (tapers: [6,4,1]) |
+| `rows=` | sketch: ["..##..", ".####.", ...] small ASCII silhouette (# filled, . empty), upscaled smoothly |
+| `scale=` | sketch: pixels per sketch cell (default 4) |
+| `edge=` | carve an edge character: crag (angular rock), scallop (clouds, foliage), rough (worn, organic), smooth (rounded) |
+| `edge_amount=` | edge: depth of the carving in px (default 2) |
+| `edge_scale=` | edge: feature spacing in px (default 6) |
+| `clean=` | contour cleanup: true (default for organic kinds), spurs (polygons: remove stray tip pixels), false |
+| `carve=` | [node, ...] cut these nodes' silhouettes out of this shape (doorways, coves, bites) |
+| `clip=` | node name: keep only the part of this shape inside that node's silhouette (windows, decals, stripes) |
+| `layer=` | depth layer: sky \| far \| mid (default) \| near \| fore — drawing order across the scene |
+| `behind=` | node name: always draw just behind it |
+| `in_front_of=` | node name: always draw just in front of it |
+| `lip=` | embedded: rows of overlap kept below the ground surface (default 1) |
 | `note=` | free-text note stored on the node |
 
 Flags: `touching`
@@ -179,6 +224,9 @@ pixels NAME size=WxH PLACEMENT
 | `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
 | `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
 | `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `on=` | node name: stand on its top surface (the engine finds the surface under this node's footprint); at=fx (0..1) slides along it; sink=px |
+| `embedded=` | node name: sit IN it — sunk to the lowest surface point under the footprint, the part below the surface hidden (houses on rock, posts in sand) |
+| `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
 | `offset=` | (dx,dy) extra shift applied after placement |
 | `size=` | WxH |
 | `w=` | width |
@@ -231,6 +279,9 @@ end
 | key | meaning |
 |---|---|
 | `note=` | free-text note |
+| `layer=` | depth layer: sky \| far \| mid (default) \| near \| fore |
+| `behind=` | node name: always draw just behind it |
+| `in_front_of=` | node name: always draw just in front of it |
 
 Example:
 
@@ -238,6 +289,35 @@ Example:
 group hero
   shape body rect size=10x12 anchor=canvas.bottom_center+(0,-2) fill=cloth.2
 end
+```
+
+### `make`
+
+Generate an organic object as a group of ordinary, editable parts: tree (lean-able sweep trunk + scalloped canopy with foliage texture), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (flat-bottomed scalloped blob). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.
+
+```
+make NAME tree|pine|bush|rock|cloud size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]
+```
+
+| key | meaning |
+|---|---|
+| `size=` | WxH of the whole object |
+| `at=` | (x,y) top-left; with on=, a fraction 0..1 along the ground |
+| `on=` | ground node to stand on (placed once at creation) |
+| `sink=` | with on=: px sunk into the ground (default 1) |
+| `leaf=` | foliage ramp/color (tree, pine, bush) |
+| `wood=` | trunk ramp/color |
+| `stone=` | rock ramp/color |
+| `fill=` | cloud color |
+| `lean=` | -1..1 lean (tree) |
+| `seed=` | variation seed (default from the name) |
+| `light=` | light direction (default spec light) |
+
+Example:
+
+```
+make oak tree size=28x34 on=hill at=0.3 leaf=leaf wood=wood
+make boulder rock size=24x14 at=(90,80) stone=rock
 ```
 
 ### `mirror`
@@ -280,6 +360,9 @@ edit NAME key=value ...
 | `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
 | `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
 | `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `on=` | node name: stand on its top surface (the engine finds the surface under this node's footprint); at=fx (0..1) slides along it; sink=px |
+| `embedded=` | node name: sit IN it — sunk to the lowest surface point under the footprint, the part below the surface hidden (houses on rock, posts in sand) |
+| `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
 | `offset=` | (dx,dy) extra shift applied after placement |
 | `size=` | WxH, e.g. 10x8 (or use w= and h=) |
 | `w=` | width (number or expression like head.w*1.3) |
@@ -292,9 +375,25 @@ edit NAME key=value ...
 | `to=` | line end point |
 | `tension=` | curve tension 0..1 (0 = round, 1 = straight) |
 | `closed=` | true to close a line into a loop |
-| `seed=` | blob: random seed for the lumps (default from the name) |
+| `seed=` | blob/edge: random seed (default from the name) |
 | `lumps=` | blob: number of lumps on the upper rim (default 5) |
 | `flat=` | blob: true cuts the bottom flat (clouds, mounds) |
+| `profile=` | lathe: [(y,halfwidth), ...] from the top (y=0) down; symmetric with a regular taper, e.g. [(0,4),(36,7)] |
+| `odd=` | lathe: true for an odd width (1px center column); default even |
+| `smooth=` | lathe: true eases between profile points (bulges, bells) instead of straight tapers |
+| `width=` | sweep: stroke width at each spine point, one value or [w1,w2,...] (tapers: [6,4,1]) |
+| `rows=` | sketch: ["..##..", ".####.", ...] small ASCII silhouette (# filled, . empty), upscaled smoothly |
+| `scale=` | sketch: pixels per sketch cell (default 4) |
+| `edge=` | carve an edge character: crag (angular rock), scallop (clouds, foliage), rough (worn, organic), smooth (rounded) |
+| `edge_amount=` | edge: depth of the carving in px (default 2) |
+| `edge_scale=` | edge: feature spacing in px (default 6) |
+| `clean=` | contour cleanup: true (default for organic kinds), spurs (polygons: remove stray tip pixels), false |
+| `carve=` | [node, ...] cut these nodes' silhouettes out of this shape (doorways, coves, bites) |
+| `clip=` | node name: keep only the part of this shape inside that node's silhouette (windows, decals, stripes) |
+| `layer=` | depth layer: sky \| far \| mid (default) \| near \| fore — drawing order across the scene |
+| `behind=` | node name: always draw just behind it |
+| `in_front_of=` | node name: always draw just in front of it |
+| `lip=` | embedded: rows of overlap kept below the ground surface (default 1) |
 | `note=` | free-text note stored on the node |
 | `source=` | mirror source |
 | `across=` | mirror axis |
@@ -509,7 +608,7 @@ outline NAME color=C [mode=outer|inner|selective] [corners=false] [light=top_lef
 | key | meaning |
 |---|---|
 | `color=` | outline color |
-| `mode=` | outer\|inner\|selective |
+| `mode=` | outer\|inner\|selective (default from style: selective, else outer) |
 | `corners=` | true to include diagonal corners |
 | `light=` | light direction for selective mode |
 
@@ -529,6 +628,7 @@ shade NAME [form=dome|cylinder|flat] [axis=vertical|horizontal] [light=top_left]
 
 | key | meaning |
 |---|---|
+| `tones=` | max tones (2..4; default: the style's) |
 | `form=` | dome (default) \| cylinder \| flat |
 | `axis=` | cylinder axis: vertical (default) or horizontal |
 | `light=` | top_left\|top\|top_right\|left\|right\|bottom_*\|front or angle in degrees |
@@ -594,8 +694,9 @@ texture NAME kind=foliage|rock|bricks|planks|shingles|waves|craters|grain|grass|
 
 | key | meaning |
 |---|---|
+| `tones=` | max tones for this texture (default: the style's) |
 | `kind=` | foliage \| rock \| bricks \| planks \| shingles \| waves \| craters \| grain \| grass \| stars |
-| `scale=` | feature size in px (clump radius, facet size, course height, dash length, blade height) |
+| `scale=` | feature size in px (default scales with style detail) (clump radius, facet size, course height, dash length, blade height) |
 | `density=` | 0..1 how much detail (default 0.5) |
 | `seed=` | random seed (default from the node name) |
 | `light=` | light direction (default spec light) |
@@ -613,15 +714,16 @@ texture sea kind=waves density=0.6
 
 ### `reflect`
 
-Reflect another node in this node (water). mirror: a flipped copy about canvas row `line` (default: this node's top), rippled sideways and broken into lines; column: a broken column of horizontal dashes under the source, widening toward the viewer (moon, sun, lamps). Colors are the palette color nearest the mix of source and water, so reflections take the water's hue. Live: moving the source moves its reflection.
+Reflect another node in this node (water). mirror: a flipped copy about canvas row `line` (default: this node's top), rippled sideways and broken into lines; column: a broken column of horizontal dashes under the source, widening toward the viewer (moon, sun, lamps). Colors are the palette color nearest the mix of source and water, so reflections take the water's hue. Live: moving the source moves its reflection. source=scene reflects EVERY object in front of the water (except layer=sky and exclude=), each about its own waterline — where it stands in the water or on the ground it stands on — and only what is visible of it, so occlusion and layering carry into the reflection.
 
 ```
-reflect NAME source=NODE [line=Y] [style=mirror|column] [mix=0.5] [wobble=2] [gaps=0.3] [seed=N] | reflect NAME off [source=NODE]
+reflect NAME source=NODE|scene [exclude=[a,b]] [line=Y] [style=mirror|column] [mix=0.5] [wobble=2] [gaps=0.3] [seed=N] | reflect NAME off [source=NODE]
 ```
 
 | key | meaning |
 |---|---|
-| `source=` | node to reflect |
+| `exclude=` | with source=scene: [node, ...] to leave out (e.g. objects behind a sandbar) |
+| `source=` | node to reflect, or scene for everything in front of the water |
 | `line=` | waterline canvas row (default: top of this node) |
 | `style=` | mirror (default) or column |
 | `mix=` | 0..1 share of the water color (default 0.5; more = fainter) |
@@ -655,6 +757,50 @@ Example:
 
 ```
 glow sky source=moon radius=50 strength=2
+```
+
+### `wrap`
+
+Paint a band around a shape — stripes on a lighthouse, a belt, a gallery rail, the rings of a barrel — clipped to its silhouette, rows counted from the shape's top. The band follows the outline exactly (no stray pixels at tapered edges); curve=N sags it N px at the middle for a 3/4 view (default from style projection: front 0). Shading and texture run on top, so the band is shaded with the form.
+
+```
+wrap NAME rows=A..B color=C [curve=N] | wrap NAME off [rows=A..B]
+```
+
+| key | meaning |
+|---|---|
+| `rows=` | A..B rows from the top of the shape (inclusive) |
+| `color=` | band color (a ramp color; shading shifts it) |
+| `curve=` | sag in px at the middle (0 = straight) |
+
+Example:
+
+```
+wrap tower rows=8..13 color=red.2
+wrap barrel rows=2..3 color=iron.1 curve=1
+```
+
+### `contact`
+
+Mark where this object meets the ground or water, under its actual visible foot: style=foam draws a broken foam line on the water (needs color=), shadow darkens the ground one step. Computed from the rendered scene, so it follows the object when it moves and never floats.
+
+```
+contact NAME on=GROUND [style=foam|shadow] [color=C] [size=2] [seed=N] | contact NAME off
+```
+
+| key | meaning |
+|---|---|
+| `on=` | the ground or water node |
+| `style=` | foam (default when color= is given) or shadow |
+| `color=` | foam color |
+| `size=` | rows below the foot (default 2 for foam, 1 for shadow) |
+| `seed=` | random seed for the breaks |
+
+Example:
+
+```
+contact rock on=sea color=foam.2
+contact cottage on=beach style=shadow
 ```
 
 ## Lint rules

@@ -2,6 +2,7 @@
 // to-do list. It deliberately judges objective things (missing parts, color budget, light
 // consistency, readability proxies), not taste.
 
+import { styleOutliers } from "./style.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { lint, Finding } from "./lint.js";
@@ -77,11 +78,14 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
     if (st > 0.65) todo.push({ pri: 2, text: `${(st * 100).toFixed(0)}% of the picture is large flat single-color areas (professional scenes measured 44-60%): materials need texture — texture kind=bricks|planks|shingles|rock|foliage|waves|grain|grass, gradients with dither=graded on skies` });
     else ok.push(`texture coverage (${(st * 100).toFixed(0)}% large flat areas)`);
   }
+  const outl = styleOutliers(doc);
+  if (outl.length) todo.push({ pri: 1, text: `objects rendered outside the scene's style (mixed 2D/3D reads as amateur): ${outl.map((o) => `${o.name}: ${o.text}`).join(" | ")} — set one \`style preset=\` and let shading/texture follow it, or adjust these objects (measure what=style for the table)` });
+  else if (doc.get(0).children.length >= 4) ok.push("objects rendered at a consistent level (style)");
   if (!textured && parts >= 8 && w * h >= 64 * 64) todo.push({ pri: 2, text: "no part has a material texture: at this size, surfaces read as empty fills (try texture on the largest surfaces)" });
 
   const findings = lint(doc, { waived });
   const by = new Map<string, Finding[]>();
-  for (const f of findings) { const l = by.get(f.rule) ?? []; l.push(f); by.set(f.rule, l); }
+  for (const f of findings) { if (f.severity === "info") continue; const l = by.get(f.rule) ?? []; l.push(f); by.set(f.rule, l); }
   for (const [rule, fs] of by) {
     const sev = fs[0].severity;
     if (sev === "info") continue;

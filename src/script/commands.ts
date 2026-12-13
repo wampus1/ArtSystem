@@ -15,7 +15,8 @@ import { TEXTURE_KINDS, TEXTURE_DEFAULT_SCALE, TextureKind, nameSeed } from "../
 import { EDGE_STYLES } from "../core/shapes.js";
 import { LAYERS } from "../core/scene.js";
 import { STYLE_PRESETS, DEFAULT_STYLE } from "../core/document.js";
-import { Command, unquote } from "./parse.js";
+import { Command, unquote, parseScript } from "./parse.js";
+import { GENERATORS, GeneratorKind, generate } from "./generators.js";
 import { importImage } from "../core/importer.js";
 import { decodePNG } from "../render/png.js";
 import { readFileSync } from "node:fs";
@@ -392,6 +393,68 @@ const defs: CommandDef[] = [
       markChanged(ctx, g.id);
       // children are executed by the executor with parent = g.id
       (c as Command & { _groupId?: number })._groupId = g.id;
+    },
+  },
+  {
+    verb: "make", topic: "Nodes",
+    syntax: "make NAME tree|pine|bush|rock|cloud size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]",
+    summary: "Generate an organic object as a group of ordinary, editable parts: tree (lean-able sweep trunk + scalloped canopy with foliage texture), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (flat-bottomed scalloped blob). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.",
+    keys: { size: "WxH of the whole object", at: "(x,y) top-left; with on=, a fraction 0..1 along the ground", on: "ground node to stand on (placed once at creation)", sink: "with on=: px sunk into the ground (default 1)", leaf: "foliage ramp/color (tree, pine, bush)", wood: "trunk ramp/color", stone: "rock ramp/color", fill: "cloud color", lean: "-1..1 lean (tree)", seed: "variation seed (default from the name)", light: "light direction (default spec light)" },
+    example: "make oak tree size=28x34 on=hill at=0.3 leaf=leaf wood=wood\nmake boulder rock size=24x14 at=(90,80) stone=rock",
+    run(ctx, c) {
+      const name = need(c, 0, "name");
+      const kind = need(c, 1, "kind") as GeneratorKind;
+      if (!(GENERATORS as readonly string[]).includes(kind)) throw new ArtError(`unknown generator "${kind}"`, { suggestions: suggest(kind, GENERATORS), hint: `generators: ${GENERATORS.join(", ")}` });
+      const sz = /^(\d+)x(\d+)$/.exec(c.kv.get("size") ?? "");
+      if (!sz) throw new ArtError("make needs size=WxH");
+      const w = Number(sz[1]), h = Number(sz[2]);
+      if (w < 4 || h < 4 || w > 2048 || h > 2048) throw new ArtError("size must be 4..2048 per side");
+      let x: number, y: number;
+      const sink = Number(c.kv.get("sink") ?? 1);
+      if (c.kv.has("on")) {
+        const gid = ctx.doc.find(c.kv.get("on")!);
+        const r = render(ctx.doc);
+        const gl = r.nodes.get(gid), gb = r.layout.boxes.get(gid);
+        if (!gl || !gb) throw new ArtError(`"${c.kv.get("on")}" has nothing rendered to stand on`);
+        const fx = Number(c.kv.get("at") ?? 0.5);
+        if (!(fx >= 0 && fx <= 1)) throw new ArtError("with on=, at= is a fraction 0..1");
+        x = Math.round(gb.x + fx * (gb.w - w));
+        const R = gl.raster, tops: number[] = [];
+        // footprint: the trunk area for trees, the whole width otherwise
+        const f0 = kind === "tree" || kind === "pine" ? x + Math.round(w * 0.4) : x, f1 = kind === "tree" || kind === "pine" ? x + Math.round(w * 0.6) : x + w - 1;
+        for (let X = f0; X <= f1; X++) {
+          const cx = X - R.x;
+          if (cx < 0 || cx >= R.w) continue;
+          for (let yy = 0; yy < R.h; yy++) if (R.data[yy * R.w + cx]) { tops.push(R.y + yy); break; }
+        }
+        if (!tops.length) throw new ArtError(`no ground of "${c.kv.get("on")}" under x=${f0}..${f1}`, { hint: "change at= to a spot above the ground" });
+        tops.sort((a, b) => a - b);
+        y = tops[tops.length >> 1] + sink - h + 1;
+      } else {
+        const m = /^\(\s*(-?\d+)\s*,\s*(-?\d+)\s*\)$/.exec(c.kv.get("at") ?? "");
+        if (!m) throw new ArtError("make needs at=(x,y) or on=GROUND");
+        x = Number(m[1]); y = Number(m[2]);
+      }
+      const lean = Number(c.kv.get("lean") ?? 0);
+      if (!(lean >= -1 && lean <= 1)) throw new ArtError("lean must be -1..1");
+      const ramp = (k: string, d: string) => colorName(ctx.doc, c.kv.get(k) ?? (ctx.doc.palette.ramps.has(d) ? d : (() => { throw new ArtError(`make ${kind} needs ${k}= (no "${d}" ramp in the palette)`); })()));
+      const needs: Record<GeneratorKind, string[]> = { tree: ["leaf", "wood"], pine: ["leaf", "wood"], bush: ["leaf"], rock: ["stone"], cloud: ["fill"] };
+      const defaults: Record<string, string> = { leaf: "leaf", wood: "wood", stone: "rock", fill: "cloud" };
+      const cols: Record<string, string> = { leaf: "", wood: "", stone: "", fill: "" };
+      for (const k of needs[kind]) cols[k] = ramp(k, defaults[k]);
+      const script = generate({ name, kind, x, y, w, h, seed: Number(c.kv.get("seed") ?? nameSeed(name + kind)), lean, light: c.kv.get("light") ?? String(ctx.doc.spec.light ?? "top_left"), leaf: cols.leaf, wood: cols.wood, stone: cols.stone, fill: cols.fill });
+      const parsed = parseScript(script);
+      if (parsed.errors.length) throw new ArtError(`internal: generator script failed to parse: ${parsed.errors[0].format()}`);
+      const parent = ctx.parent;
+      const exec = (cmds: Command[], p: number) => {
+        for (const cc of cmds) {
+          ctx.parent = p;
+          runCommand(ctx, cc);
+          if (cc.verb === "group" && cc.children) exec(cc.children, (cc as Command & { _groupId?: number })._groupId!);
+        }
+      };
+      try { exec(parsed.commands, parent); } finally { ctx.parent = parent; }
+      ctx.info.push(`made ${kind} "${name}" at (${x},${y}) ${w}x${h}; parts: ${script.split("\n").filter((l) => /^\s+shape /.test(l)).map((l) => l.trim().split(/\s+/)[1]).join(", ")}`);
     },
   },
   {
