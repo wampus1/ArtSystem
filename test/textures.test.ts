@@ -123,7 +123,7 @@ test("critique flags one-shader-for-everything and untextured surfaces; a materi
   assert.match(c1, /same dome shading/);
   assert.match(c1, /no part has a material texture/);
   const good = new Session();
-  good.apply(`canvas pixel 96x80\nspec subject=test light=top_left\n${pal}shape sky rect size=96x80 at=(0,0) fill=w\ngradient sky from=bottom dither=graded ease=1.6\nshape wall rect size=40x30 at=(4,40) fill=a\ntexture wall kind=bricks\nshape tree blob size=30x30 at=(50,30) fill=g\ntexture tree kind=foliage\nshape tower rect size=10x40 at=(84,30) fill=a.3\nshade tower form=cylinder`);
+  good.apply(`canvas pixel 96x80\nspec subject=test light=top_left\n${pal}shape sky rect size=96x80 at=(0,0) fill=w\ngradient sky from=bottom dither=graded seam=8 ease=1.6\nshape wall rect size=40x30 at=(4,40) fill=a\ntexture wall kind=bricks\nshape tree blob size=30x30 at=(50,30) fill=g\ntexture tree kind=foliage\nshape tower rect size=10x40 at=(84,30) fill=a.3\nshade tower form=cylinder`);
   const c2 = critique(good.doc);
   assert.doesNotMatch(c2, /same dome shading/);
   assert.doesNotMatch(c2, /large flat single-color areas \(/);
@@ -131,7 +131,7 @@ test("critique flags one-shader-for-everything and untextured surfaces; a materi
 
 test("gradient dither=graded: transitions use 25/50/75% lattices, not a single checker row", () => {
   const s = new Session();
-  s.apply(`canvas pixel 32x96\n${pal}shape sky rect size=32x96 at=(0,0) fill=w\ngradient sky from=top dither=graded`);
+  s.apply(`canvas pixel 32x96\n${pal}shape sky rect size=32x96 at=(0,0) fill=w\ngradient sky from=top dither=graded seam=8`);
   const d = render(s.doc).canvas.data;
   const shares = new Set<number>();
   for (let y = 0; y + 1 < 96; y += 2) { // the 2x2 ordered pattern repeats every two rows

@@ -11,7 +11,7 @@ import { shapeMask, AREA_KINDS } from "./shapes.js";
 import { orderedChildren, scenePasses, cleanupObject, deliberateOwners } from "./scene.js";
 import { resolveLayout, LayoutResult } from "./layout.js";
 import { Raster, blobMask, ellipseMask, polygonMask, polylinePoints, curvePoints, innerBoundary, flipRaster, Pt } from "./raster.js";
-import { Layered, applyShade, applyCylinder, applyOutline, applyAA, applyGradient, cleanupToneOrphans } from "./effects.js";
+import { Layered, applyGlass, lightDir, applyShade, applyCylinder, applyOutline, applyAA, applyGradient, cleanupToneOrphans } from "./effects.js";
 import { applyTexture, applyReflect, applyGlow, nameSeed, TEXTURE_DEFAULT_SCALE } from "./texture.js";
 import { ArtError } from "./errors.js";
 
@@ -68,7 +68,7 @@ function renderUncached(doc: ArtDocument): Rendered {
   let gcm = groupCache.get(doc);
   if (!gcm) { gcm = new Map(); groupCache.set(doc, gcm); }
   // the palette and the scene style change every node's rendering
-  const palSig = JSON.stringify(doc.palette.toJSON().ramps.map((r) => r.colors)) + JSON.stringify(doc.palette.toJSON().colors.map((c) => c.color)) + JSON.stringify(doc.style);
+  const palSig = JSON.stringify(doc.palette.toJSON().ramps.map((r) => r.colors)) + JSON.stringify(doc.palette.toJSON().colors.map((c) => c.color)) + JSON.stringify(doc.style) + JSON.stringify(doc.lights);
   const st = doc.style;
   /** Nodes whose rendering a node reads besides its children (reflect/glow sources, carve, clip, the ground it is embedded in). */
   const depsOf = (n: ArtNode): number[] => {
@@ -172,7 +172,7 @@ function renderUncached(doc: ArtDocument): Rendered {
       default: l = renderShape(n, box.x, box.y, box.w, box.h);
     }
     for (const e of n.effects) if (e.type === "wrap") applyWrap(l, e.rows, doc.palette.resolve(e.color), e.curve ?? (st.projection === "three_quarter" ? Math.max(1, Math.round(l.raster.w / 10)) : 0));
-    for (const e of n.effects) if (e.type === "gradient") applyGradient(l, doc.palette, e.from, e.dither, e.range, e.ease ?? 1, !!e.graded);
+    for (const e of n.effects) if (e.type === "gradient") applyGradient(l, doc.palette, e.from, e.dither, e.range, e.ease ?? 1, !!e.graded, e.seam ?? 3);
     // effects: shading before outlines so outlines aren't shaded
     for (const e of n.effects) if (e.type === "shade" && !(n.kind === "group" && (e.scope ?? "parts") === "parts")) shadeWith(l, e);
     for (const e of n.effects) if (e.type === "glow") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyGlow(l, doc.palette, node(s), e.radius, e.strength, e.mode ?? "radial"); }
@@ -180,6 +180,7 @@ function renderUncached(doc: ArtDocument): Rendered {
       const scale = e.scaleAuto ? Math.max(1, Math.round(TEXTURE_DEFAULT_SCALE[e.kind] * st.detail)) : e.scale;
       l = applyTexture(l, doc.palette, { kind: e.kind, scale, density: e.density, seed: e.seed, light: e.light, color: e.color ? doc.palette.resolve(e.color) : null, tone: e.tone ?? -1, dir: e.dir ?? "horizontal", tones: e.tones ?? st.tones, leafTicks: st.leafTicks }, n.id);
     }
+    for (const e of n.effects) if (e.type === "glass" && n.props.fill) applyGlass(l, doc.palette, { level: e.level, glass: doc.palette.resolve(e.color), shine: doc.palette.resolve(e.shine), fillRamp: doc.palette.resolve(n.props.fill), light: lightDir(e.light), bubbles: e.bubbles, seed: e.seed });
     for (const e of n.effects) if (e.type === "reflect") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyReflect(l, doc.palette, node(s), e); }
     for (const e of n.effects) if (e.type === "outline") l = applyOutline(l, doc.palette, doc.palette.resolve(e.color), e.mode, e.corners, e.light, n.id);
     for (const e of n.effects) if (e.type === "aa") l = applyAA(l, doc.palette, e.edges, e.against ? doc.palette.resolve(e.against) : null, n.id);

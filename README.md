@@ -16,16 +16,55 @@ See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs
 
 ## Gallery
 
-Four more scenes made with the current tools. Each is a short ArtScript file in [examples/gallery](examples/gallery), and each uses a different style preset, palette and subject.
+Four scenes, each a short ArtScript file in [examples/gallery](examples/gallery), each with its own style preset, palette and subject. They were remade for v0.5 after a critical comparison against professional pixel art (see below).
 
 <img src="examples/gallery/canyon.png" width="384" alt="desert canyon at sunset"> <img src="examples/gallery/winter.png" width="384" alt="snowy village under an aurora">
 
 <img src="examples/gallery/meadow.png" width="384" alt="windmill on a summer meadow"> <img src="examples/gallery/potions.png" width="320" alt="potion bottles on a shelf by candlelight">
 
-- **Canyon** (`rendered`): the sun sets inside a stone arch, made as a slab with an ellipse `carve`d out. The mesa has flat `wrap` strata and a talus slope placed `in_front_of` it. Saguaros are `sweep` trunks and arms with cylinder shading.
-- **Winter** (`cel`): aurora ribbons are swept bands, and hidden "curtain" sweeps `glow` the sky beneath them. Two cabins are `embedded` in the snow, with each roof anchored to its own `wall` thanks to scoped names. Pines are generated `on=` the field, and the frozen lake reflects the scene.
-- **Meadow** (`flat`): the windmill is a brick `lathe` standing on the hill, with spar-and-cloth sails built from point expressions around the hub. Flowers are a `stars` texture in pink over grass. Sheep are 4-row `sketch`es.
-- **Potions** (`rendered`, a close-up rather than a landscape): five `lathe` bottles with different profiles (flask, vial, gourd, jar, wine bottle) stand `on=` the shelf, with labels as `wrap` bands. A candle's `glow` lights the brick wall in rings.
+- **Canyon** (`rendered`): the sun sets low on the right, inside a carved stone arch. `light sunset sun dir=right elevation=low backlit=1` puts every object facing us in shadow, with a hot rim on its right edge and a long shadow reaching left across the sand. The butte and far buttes come from `make … mesa`, the saguaros from `make … cactus`, and the cloud masses from `make … cloudbank`.
+- **Winter** (`cel`): aurora curtains with rays hanging from a bright hem, a moon, and `make … mountains` with lit and shadow faces under a snowline. The values step clearly: dark sky, pale far snow, darker foreground snow, near-black framing pines. Moonlight (`light moon sun elevation=high`) rims roofs and pines and drops short shadows.
+- **Meadow** (`flat`): branching oaks with separate leaf clumps from the new `make … tree`, big cloud masses, a clean three-band sky and 20 colors in total, shared across materials.
+- **Potions** (`rendered`, a close-up): every bottle is `glass`. It has an empty dark neck with a shine line, a liquid level with a meniscus, bubbles, a 2×2 specular toward the candle and reflected light on the far side. A `light … point source=candle.flame` rims each bottle on the candle side.
+
+Before (v0.4, left) and after (v0.5, right), at 2×:
+
+<img src="examples/gallery/before-after.png" width="640" alt="the four scenes before and after">
+
+## What's new in v0.5: one light per scene, glass, clean skies
+
+A critical comparison of the v0.4 gallery against professional pieces showed several problems:
+- **Noise.** About 80% of same-color clusters were 1–2 px specks, against 27–37% in the references.
+- **Color count.** 24–37 colors on screen, against 6–18.
+- **Lighting.** It didn't match the scene: noon-lit cacti at sunset, and bottles the candle didn't touch.
+- **Glass.** It read as opaque ceramic.
+- **Shapes.** Trees were lollipops and mountains were clip-art.
+
+v0.5 fixes these in the engine:
+
+- **`light`: one scene light.**
+  - `sun` lights rims on the edges facing the light. A low sun lights vertical faces, a high sun lights the tops.
+  - `backlit=` darkens the faces turned toward the viewer.
+  - With `ground=[…]`, it casts shadows whose length follows the elevation.
+  - `point source=NODE` lights rims toward a lamp or candle, with falloff.
+  - It runs on the composite after all objects are drawn, so every object belongs to the same lit place.
+- **`glass`.** The shape's fill is the liquid, and `level=` sets how full it is. Above the liquid: dark empty glass with a lighter edge and a shine line. At the level: a meniscus. In the liquid: bubbles. Plus a compact specular on the lit shoulder and reflected light on the far lower edge.
+- **Clean gradients by default.** `dither=` is now opt-in. When used, it is a short `seam=` (default 3 px) at each band boundary instead of half of every band, and glow rings use a 2 px checker seam.
+- **New generators.**
+  - `tree` now forks into branches, each carrying its own leaf clump, with back clumps behind the trunk and a flared root.
+  - New `cactus` (saguaro), `mountains` (peaks split into lit and shadow faces along a jagged ridge), `mesa` (cap, lit face with a gully edge, strata), and `cloudbank` (a big cumulus mass with a darker back row).
+- **Critique measures noise and color count.** It reports the share of 1–2 px clusters, names the objects producing them, and flags more than 26 colors on screen.
+
+Measured on the 1× renders (the noise figure is the same `small%` as in the critique):
+
+| scene | colors before → after | specks (`small%`) before → after |
+|---|---|---|
+| canyon | 24 → 17 | 80% → 52% |
+| winter | 29 → 21 | 78% → 40% |
+| meadow | 27 → 20 | 82% → 45% |
+| potions | 37 → 30 | 44% → 20% |
+
+These measurements also show what is still off. Large flat areas now cover 76–83% of the landscapes, against 39–58% in the references. Clean skies and few textures traded noise for emptiness. The potions still use 30 colors, because five liquids each need a ramp.
 
 ## What's new in v0.4: organic shapes, depth and one consistent style
 

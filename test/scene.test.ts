@@ -172,7 +172,7 @@ test("contact foam lies on the water under the object's foot in straight broken 
 test("make generators build editable groups; seeds vary the silhouette; on= stands them on the ground", () => {
   for (const kind of GENERATORS) {
     const s = new Session();
-    const r = ok(s, `canvas pixel 100x80\n${pal}shape ground rect size=100x20 at=(0,60) fill=g\nmake thing ${kind} size=30x24 ${kind === "cloud" ? "at=(10,5)" : "on=ground at=0.4"}`);
+    const r = ok(s, `canvas pixel 100x80\n${pal}shape ground rect size=100x20 at=(0,60) fill=g\nmake thing ${kind} size=30x24 ${kind.startsWith("cloud") ? "at=(10,5)" : "on=ground at=0.4"}`);
     assert.match(r.text, new RegExp(`made ${kind}`));
     const g = s.doc.get(s.doc.find("thing"));
     assert.equal(g.kind, "group");
@@ -180,9 +180,9 @@ test("make generators build editable groups; seeds vary the silhouette; on= stan
     const m1 = mask(s, "thing");
     assert.ok(m1.length > 100, `${kind} draws something (${m1.length})`);
     const t = new Session();
-    ok(t, `canvas pixel 100x80\n${pal}shape ground rect size=100x20 at=(0,60) fill=g\nmake thing ${kind} size=30x24 seed=777 ${kind === "cloud" ? "at=(10,5)" : "on=ground at=0.4"}`);
+    ok(t, `canvas pixel 100x80\n${pal}shape ground rect size=100x20 at=(0,60) fill=g\nmake thing ${kind} size=30x24 seed=777 ${kind.startsWith("cloud") ? "at=(10,5)" : "on=ground at=0.4"}`);
     assert.notDeepEqual(m1, mask(t, "thing"), `${kind}: seeds differ`);
-    if (kind !== "cloud") assert.ok(Math.max(...m1.map((p) => p[1])) >= 59, `${kind} stands on the ground`);
+    if (!kind.startsWith("cloud")) assert.ok(Math.max(...m1.map((p) => p[1])) >= 59, `${kind} stands on the ground`);
   }
   assert.ok(!new Session().apply(`canvas pixel 20x20\n${pal}make x dragon size=10x10 at=(0,0)`).ok);
 });
@@ -216,4 +216,60 @@ test("style cleanup removes stray pixels but never erodes drawn lines", () => {
   ok(s, `canvas pixel 40x40\n${pal}style preset=cel\nshape l line points=[(5,5),(5,30)] color=o\nshape d line points=[(10,5),(30,25)] color=o`);
   assert.equal(mask(s, "l").length, 26);
   assert.ok(mask(s, "d").length >= 20);
+});
+
+test("scene light: a low sun rims the lit edge, darkens backlit faces and casts a long shadow away from the sun", () => {
+  const base = `canvas pixel 120x60\n${pal}shape ground rect size=120x20 at=(0,40) fill=g.3\nshape post rect size=6x20 at=(80,21) fill=a.2\n`;
+  const s = new Session();
+  ok(s, base);
+  const d0 = render(s.doc).canvas.data;
+  ok(s, "light sunset sun dir=right elevation=low color=f ground=[ground] backlit=1 strength=0.8");
+  const d1 = render(s.doc).canvas.data, W = 120;
+  assert.notEqual(d1[30 * W + 85], d0[30 * W + 85], "right edge of the post is rimmed");
+  assert.equal(s.doc.palette.entry(d1[30 * W + 81])!.step, s.doc.palette.entry(d0[30 * W + 81])!.step - 1, "the face toward us is backlit, one step darker");
+  const shadowAt = (x: number) => d1[41 * W + x] !== d0[41 * W + x];
+  assert.ok(shadowAt(70) && shadowAt(60), "shadow stretches left, away from the sun");
+  assert.ok(!shadowAt(100), "nothing on the sun side");
+  ok(s, "light sunset off");
+  assert.deepEqual(Array.from(render(s.doc).canvas.data), Array.from(d0));
+  assert.ok(!new Session().apply(`${base}light x sun dir=sideways`).ok);
+});
+
+test("glass: dark empty neck above the level, meniscus, specular highlight; labels untouched", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 40x50\n${pal}shape b lathe profile=[(0,2),(10,2),(16,9),(40,9)] at=(10,4) fill=g.2\nshade b form=dome light=left\nglass b level=0.5 color=rock.0 shine=f light=left`);
+  const r = render(s.doc), d = r.canvas.data, W = 40, P = s.doc.palette;
+  assert.equal(d[8 * W + 19], P.resolve("rock.0"), "neck is empty dark glass");
+  let shine = 0, glassRows = 0;
+  for (let i = 0; i < d.length; i++) if (d[i] === P.resolve("f")) shine++;
+  for (let y = 0; y < 50; y++) if (d[y * W + 19] === P.resolve("rock.0")) glassRows++;
+  assert.ok(shine >= 4 && shine <= 30, `a small specular plus a shine line (${shine})`);
+  assert.ok(glassRows >= 14 && glassRows <= 26, `about half empty (${glassRows} rows)`);
+  assert.ok(!new Session().apply(`canvas pixel 10x10\n${pal}shape b rect size=4x4 at=(0,0) fill=g\nglass b level=2 color=o shine=f`).ok);
+});
+
+test("gradients are clean bands by default; dither seams stay short; critique counts specks and colors", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 64x96\nspec subject=test\n${pal}shape sky rect size=64x96 at=(0,0) fill=w\ngradient sky from=top`);
+  const d = render(s.doc).canvas.data;
+  for (let y = 0; y < 96; y++) assert.equal(new Set(d.subarray(y * 64, y * 64 + 64)).size, 1, `row ${y} is one color`);
+  ok(s, "gradient sky from=top dither=true seam=2");
+  const e = render(s.doc).canvas.data;
+  const mixed = Array.from({ length: 96 }, (_, y) => new Set(e.subarray(y * 64, y * 64 + 64)).size > 1).filter(Boolean).length;
+  assert.ok(mixed > 0 && mixed <= 6 * 2, `dither only at the seams (${mixed} rows)`);
+  const n = new Session();
+  ok(n, `canvas pixel 96x96\nspec subject=noise\n${pal}shape sky rect size=96x96 at=(0,0) fill=w\ngradient sky from=top dither=true seam=8\ntexture sky kind=grain density=1`);
+  assert.match(critique(n.doc), /specks/);
+});
+
+test("new generators: branching tree has clumps and branches; mountains split lit and shadow faces", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 160x100\nspec light=top_left\n${pal}make oak tree size=44x56 at=(4,40) leaf=leaf.2 wood=wood\nmake r mountains size=100x40 at=(56,20) stone=rock.2\nmake c cactus size=16x30 at=(140,60) leaf=g.2\nmake m mesa size=40x24 at=(100,70) stone=a.2\nmake cb cloudbank size=60x16 at=(4,2) fill=cloud.2`);
+  const kids = (n: string) => s.doc.get(s.doc.find(n)).children.map((c) => s.doc.get(c).name);
+  assert.ok(kids("oak").filter((k) => k.startsWith("leaves")).length >= 3, "several leaf clumps");
+  assert.ok(kids("oak").some((k) => k.startsWith("branch")), "branches");
+  const r = render(s.doc), P = s.doc.palette;
+  const steps = new Set<number>();
+  for (const [x, y] of mask(s, "r")) steps.add(P.entry(r.canvas.data[y * 160 + x])!.step);
+  assert.ok(steps.has(2) && steps.has(3), `mountains show a shadow face and a lit face (${[...steps]})`);
 });

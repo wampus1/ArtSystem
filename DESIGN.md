@@ -802,7 +802,26 @@ Whole-scene statistics for v0.4's harbor: detail density 53%, flat share 55%, bo
 - **Clouds.** A flat-bottomed blob with scallops read as a mountain range, and a sketch of overlapping disks blurred into one dome. Separate puff ellipses on a shared base, the tallest off-center, with dome shading over the whole cloud, finally read as cumulus. Per-puff shading drew dark crescents that read as scribbles.
 - **Trees.** The trunk was a sweep entering the crown at 60% of its height, with a canopy sketch made from a noisy-rim ellipse with lumps.
 
-## 38. Remaining gaps
+## 38. v0.5: lighting, glass and noise, from a comparison with professional work
+
+The v0.4 gallery was measured against professional pieces: crawl tiles and DawnLike potions, and ansimuz's Sunny Land forest. The comparison found tool-level causes, not only scene-level ones:
+
+- **Specks.** Most 1–2 px clusters came from the backdrop: graded dither covered half of every gradient band, gradients dithered by default, and glow rings used a full checker. `speckles(doc)` counts them per object.
+  - Dither is now opt-in and limited to a short seam at each boundary: `px = (f-k)/rate`, dithered while `px < seam`.
+  - Glow uses a 2 px checker seam.
+- **No light story.** Effects lit each object from `spec light`, but nothing tied objects to a light source in the scene. `doc.lights` is a list of scene lights applied on the root composite, before reflections, so reflections show the lit result.
+  - **Rim test.** A pixel is rimmed when the pixel one step toward the light belongs to another object. An outline pixel passes the light one pixel inward. The step is `[dx,0]` for a low sun, `[dx,-1]` for a high one, and the direction to the source for a point light, with falloff over `radius`.
+  - **Backlit.** Non-rim ramp pixels shift down `backlit` steps.
+  - **Cast shadows.** Each object's columns project to `X + away·round(height·len)`, with `len` 1.8 for a low sun, 0.8 for mid and 0.3 for high, onto two rows of ground-owned pixels.
+- **Glass as ceramic.** References draw glass as an empty dark neck, a liquid level, bubbles, a sharp highlight and a rim. The `glass` effect does this per row span of the node's own fill ramp, so `wrap` labels survive. It runs after shading and texture and before the outline.
+- **Shapes.** Trees, mountains, cacti and cloud masses were the weakest silhouettes. These are now generators that write ordinary editable parts: `clip=` faces for value planes, sweeps for branches and arms, and `line` strata.
+
+**What the remake still shows.**
+- With dither gone and skies clean, large flat areas rose to 76–83% (references: 39–58%). The next step is mid-size shapes (cloud masses, ridges, grass tufts) rather than more texture noise.
+- Rim lights on scalloped edges break into dots, so clouds are excluded from the scene light.
+- The speck share for meadow and canyon (45–52%) comes mostly from grass and rock textures on large objects.
+
+## 39. Remaining gaps
 
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.
 - Separation and outlines still run per object before stacking. Outlines recomputed on the composite, broken where objects overlap, would be closer to how pros draw.

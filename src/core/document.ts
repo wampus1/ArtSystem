@@ -39,7 +39,7 @@ export interface ShadeEffect { type: "shade"; light: string; style: "cel" | "sof
 /** Manual-style anti-aliasing: in-between tones in the notches of stepped color edges. */
 export interface AAEffect { type: "aa"; against?: string; edges: "inner" | "outer" | "both" }
 /** Linear ramp across the node's box (skies, water, backdrops): steps follow position, not form. */
-export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null; ease?: number; graded?: boolean }
+export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null; ease?: number; graded?: boolean; seam?: number }
 /** Material texture built from clusters (see core/texture.ts). Several kinds may stack on one node. */
 export interface TextureEffect { type: "texture"; kind: TextureKind; scale: number; scaleAuto?: boolean; tones?: number; density: number; seed: number; light: string; color?: string; tone?: number; dir?: "horizontal" | "vertical" }
 /** Reflection of another node in this node's pixels (water), below canvas row `line`. */
@@ -51,7 +51,27 @@ export interface GlowEffect { type: "glow"; source: string; radius: number; stre
 export interface WrapEffect { type: "wrap"; rows: [number, number]; color: string; curve?: number }
 /** Where this object meets another node (ground, water): foam or a contact shadow. */
 export interface ContactEffect { type: "contact"; on: string; style: "foam" | "shadow"; color?: string; size: number; seed: number }
-export type Effect = OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect | WrapEffect | ContactEffect;
+/** Glass with liquid: dark empty glass above `level`, meniscus, bubbles, specular, reflected light. */
+export interface GlassEffect { type: "glass"; level: number; color: string; shine: string; bubbles: number; light: string; seed: number }
+export type Effect = GlassEffect | OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect | WrapEffect | ContactEffect;
+
+/** A scene light: lights every object, not one. sun: a direction (low = sunset/sunrise light that
+ *  rims vertical faces and casts long shadows); point: a lamp/candle/fire node with a reach. */
+export interface SceneLight {
+  name: string;
+  kind: "sun" | "point";
+  dir?: string; // sun: where the light comes FROM (left, right, top_right, ...)
+  elevation?: "low" | "mid" | "high";
+  source?: string; // point: the light node
+  radius?: number; // point: reach in px
+  color?: string; // rim color (default: one ramp step lighter)
+  rim: number; // rim width in px
+  strength: number; // 0..1 share of the light color in rim pixels
+  shadow: number; // sun: cast shadow steps darker on the grounds (0 = none)
+  ground?: string[]; // sun: nodes that receive cast shadows
+  backlit: number; // steps darker for everything not in the rim (light behind the subject)
+  exclude?: string[];
+}
 
 /** Scene-wide rendering style. Effects take their defaults from it, so every material is drawn at
  *  the same level of rendering; critique measures each object against the scene. */
@@ -109,6 +129,7 @@ export class ArtDocument {
   nodes = new Map<number, ArtNode>();
   spec: Spec = {};
   style: StyleProfile = { ...DEFAULT_STYLE };
+  lights: SceneLight[] = [];
   nextId = 1;
   /** Bumped on every mutation; renders and lints are cached against it. */
   version = 0;
@@ -272,7 +293,7 @@ export class ArtDocument {
       overlay: n.overlay.toJSON(),
       hidden: n.hidden || undefined, note: n.note,
     }));
-    return { format: "artsystem", version: 1, canvas: this.canvas, palette: this.palette.toJSON(), spec: this.spec, style: this.style, nextId: this.nextId, nodes };
+    return { format: "artsystem", version: 1, canvas: this.canvas, palette: this.palette.toJSON(), spec: this.spec, style: this.style, ...(this.lights.length ? { lights: this.lights } : {}), nextId: this.nextId, nodes };
   }
 
   static fromJSON(j: any): ArtDocument {
@@ -282,6 +303,7 @@ export class ArtDocument {
     d.palette = Palette.fromJSON(j.palette);
     d.spec = j.spec ?? {};
     d.style = { ...DEFAULT_STYLE, ...(j.style ?? {}) };
+    d.lights = (j.lights ?? []).map((x: SceneLight) => ({ ...x }));
     d.nextId = j.nextId;
     d.nodes.clear();
     for (const n of j.nodes) {
@@ -298,6 +320,7 @@ export class ArtDocument {
     d.palette = this.palette.clone();
     d.spec = structuredClone(this.spec);
     d.style = { ...this.style };
+    d.lights = this.lights.map((x) => ({ ...x }));
     d.nextId = this.nextId;
     d.version = this.version;
     d.nodes = new Map([...this.nodes].map(([k, n]) => [k, { ...n, children: [...n.children], props: { ...n.props }, place: n.place ? { ...n.place } : null, effects: n.effects.map((e) => ({ ...e })), overlay: n.overlay.clone() }]));

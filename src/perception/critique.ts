@@ -2,7 +2,7 @@
 // to-do list. It deliberately judges objective things (missing parts, color budget, light
 // consistency, readability proxies), not taste.
 
-import { styleOutliers } from "./style.js";
+import { styleOutliers, speckles } from "./style.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { lint, Finding } from "./lint.js";
@@ -75,7 +75,7 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
   if (dome >= 4 && dome >= 0.6 * parts) todo.push({ pri: 1, text: `${dome} of ${parts} parts use the same dome shading: everything will look like soft plastic. Choose per material — shade form=cylinder (towers, trunks, masts), form=flat (walls, signs, sails, backdrops), texture kind=rock|foliage for rock and trees, and only dome for round soft forms` });
   if (w * h >= 64 * 64 && n) {
     const st = analyzeFlat(r.canvas.data, w, h);
-    if (st > 0.65) todo.push({ pri: 2, text: `${(st * 100).toFixed(0)}% of the picture is large flat single-color areas (professional scenes measured 44-60%): materials need texture — texture kind=bricks|planks|shingles|rock|foliage|waves|grain|grass, gradients with dither=graded on skies` });
+    if (st > 0.65) todo.push({ pri: 2, text: `${(st * 100).toFixed(0)}% of the picture is large flat single-color areas (professional scenes measured 44-60%): materials need texture — texture kind=bricks|planks|shingles|rock|foliage|waves|grain|grass on the ground and big objects, or break big areas with mid-size shapes (dunes, ridges, cloud masses). Keep skies as clean bands: dithered skies trade flatness for noise` });
     else ok.push(`texture coverage (${(st * 100).toFixed(0)}% large flat areas)`);
   }
   const outl = styleOutliers(doc);
@@ -83,6 +83,16 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
   else if (doc.get(0).children.length >= 4) ok.push("objects rendered at a consistent level (style)");
   if (!textured && parts >= 8 && w * h >= 64 * 64) todo.push({ pri: 2, text: "no part has a material texture: at this size, surfaces read as empty fills (try texture on the largest surfaces)" });
 
+  // noise: pros keep most same-color clusters large (27-37% of clusters are ≤2px in the
+  // references measured); dither seams, busy textures and glow rings push that to 70-85%
+  if (w * h >= 64 * 64 && n) {
+    const sp = speckles(doc);
+    if (sp.clusters >= 200 && sp.share > 0.55) todo.push({ pri: 2, text: `${(sp.share * 100).toFixed(0)}% of same-color clusters are 1-2 px specks (professional scenes measured 27-37%): the picture reads as noise. Biggest sources: ${sp.by.slice(0, 4).map((b) => `${b.name} (${b.tiny})`).join(", ")} — drop dither on gradients/shading, lower texture density, use fewer glow steps, prefer clean bands and big shapes` });
+    else if (sp.clusters >= 200) ok.push(`clean clusters (${(sp.share * 100).toFixed(0)}% specks)`);
+    const used = new Set<number>();
+    for (const v of r.canvas.data) if (v) used.add(v);
+    if (used.size > 26) todo.push({ pri: 2, text: `${used.size} colors on screen (professional scenes measured 6-18): share ramps between materials (e.g. one warm dark for wood shadow and rock shadow), cut ramps to 3-4 steps, and drop near-duplicates` });
+  }
   const findings = lint(doc, { waived });
   const by = new Map<string, Finding[]>();
   for (const f of findings) { if (f.severity === "info") continue; const l = by.get(f.rule) ?? []; l.push(f); by.set(f.rule, l); }

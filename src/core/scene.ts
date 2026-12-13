@@ -56,7 +56,7 @@ export function deliberateOwners(doc: ArtDocument): Set<number> {
     if (n.kind === "line" || n.kind === "curve" || n.kind === "pixels") { out.add(n.id); continue; }
     let a: ArtNode | undefined = n;
     while (a) {
-      if (a.effects.some((e) => (e.type === "texture" && (e.kind === "stars" || e.kind === "grass")) || e.type === "reflect" || e.type === "glow" || e.type === "contact" || (e.type === "shade" && e.dither) || (e.type === "gradient" && e.dither))) { out.add(n.id); break; }
+      if (a.effects.some((e) => (e.type === "texture" && (e.kind === "stars" || e.kind === "grass")) || e.type === "reflect" || e.type === "glow" || e.type === "glass" || e.type === "contact" || (e.type === "shade" && e.dither) || (e.type === "gradient" && e.dither))) { out.add(n.id); break; }
       a = doc.nodes.get(a.parent);
     }
   }
@@ -126,7 +126,7 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
     if (e.type === "contact") contacts.push({ n, e });
     if (e.type === "reflect" && e.source === "scene") reflects.push({ n, e });
   }
-  if (!contacts.length && !reflects.length && !doc.style.separation) return;
+  if (!contacts.length && !reflects.length && !doc.style.separation && !doc.lights.length) return;
   const pal = doc.palette;
   const R = root.raster, W = R.w, H = R.h;
   const owner0 = root.owner.slice(); // ownership before any pass (who is really there)
@@ -134,6 +134,9 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
   const zr = new Map<number, number>();
   order.forEach((id, i) => zr.set(id, i));
   const at = (X: number, Y: number) => { const x = X - R.x, y = Y - R.y; return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; };
+
+  // 0. scene lights, before reflections so the water reflects lit objects
+  for (const lt of doc.lights) applyLight(doc, lt, R, root.lock, owner0, top, order, node, at);
 
   // 1. scene reflections: each object, back to front, mirrored about its own waterline (the line
   //    it stands at in the water, or the line of the ground it stands on), into visible water only
@@ -245,4 +248,104 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
     for (const i of ch) R.data[i] = pal.shift(R.data[i], -1);
   }
   void layout;
+}
+
+const SUN_DIRS: Record<string, [number, number]> = {
+  left: [-1, 0], right: [1, 0], top: [0, -1], top_left: [-1, -1], top_right: [1, -1], bottom_left: [-1, 1], bottom_right: [1, 1], front: [0, 0],
+};
+
+/**
+ * A scene light over the composited picture. Every lit object (a child of the root that isn't a
+ * backdrop) gets a rim on the edges that face the light — on its outline too, the way pros swap the
+ * outline for a lit color on the light side — optionally everything else a step darker (backlit:
+ * a low sun behind the subject), and, for a sun, a cast shadow sheared across the named grounds,
+ * longer the lower the sun.
+ */
+function applyLight(doc: ArtDocument, lt: import("./document.js").SceneLight, R: import("./raster.js").Raster, lock: Uint8Array,
+  owner0: Uint16Array, top: Map<number, number>, order: number[], node: (id: number) => Layered, at: (X: number, Y: number) => number) {
+  const pal = doc.palette, W = R.w, H = R.h, Lt = pal.lightnessTable();
+  const color = lt.color ? pal.resolve(lt.color) : 0;
+  const excluded = new Set<number>();
+  for (const name of lt.exclude ?? []) { const id = doc.tryFind(name); if (id !== null) for (const k of subtree(doc, id)) excluded.add(k); }
+  const grounds = new Set<number>();
+  for (const name of lt.ground ?? []) { const id = doc.tryFind(name); if (id !== null) for (const k of subtree(doc, id)) grounds.add(k); }
+  // point light position
+  let px = 0, py = 0;
+  if (lt.kind === "point") {
+    const sid = lt.source ? doc.tryFind(lt.source) : null;
+    if (sid === null) return;
+    const s = node(sid).raster;
+    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) if (s.data[y * s.w + x]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    if (x1 < 0) return;
+    px = s.x + (x0 + x1 + 1) / 2; py = s.y + (y0 + y1 + 1) / 2;
+    for (const k of subtree(doc, sid)) excluded.add(k);
+  }
+  const [dx0, dy0] = SUN_DIRS[lt.dir ?? "top_left"] ?? [-1, -1];
+  const elev = lt.elevation ?? "mid";
+  // toward the light, as a pixel step: a low sun lights vertical faces, a high one the tops
+  const sunStep: [number, number] = [dx0, elev === "low" ? 0 : elev === "high" ? -1 : dy0 || -1];
+  const total = W * H;
+  const objPx = new Map<number, number>();
+  for (let i = 0; i < total; i++) { const t = top.get(owner0[i]); if (t !== undefined) objPx.set(t, (objPx.get(t) ?? 0) + 1); }
+  const shadowed = new Uint8Array(total);
+  for (const id of order) {
+    const n = doc.get(id);
+    if (n.hidden || excluded.has(id) || grounds.has(id) || (objPx.get(id) ?? 0) > total * 0.35) continue;
+    const mine = (i: number) => i >= 0 && top.get(owner0[i]) === id && !excluded.has(owner0[i]);
+    const pts: number[] = [];
+    for (let i = 0; i < total; i++) if (mine(i)) pts.push(i);
+    if (!pts.length) continue;
+    // object's own value range: outline pixels are the darkest few
+    const ls = pts.map((i) => Lt[R.data[i]]).sort((a, b) => a - b);
+    const darkCut = ls[Math.floor(ls.length * 0.08)] + 0.02, lightest = ls[ls.length - 1];
+    let bottom = 0;
+    for (const i of pts) bottom = Math.max(bottom, Math.floor(i / W) + R.y);
+    const rimSet = new Set<number>();
+    for (const i of pts) {
+      if (lock[i] || grounds.has(owner0[i])) continue;
+      const X = (i % W) + R.x, Y = Math.floor(i / W) + R.y;
+      let sx: number, sy: number, fade = 1;
+      if (lt.kind === "point") {
+        const ddx = px - (X + 0.5), ddy = py - (Y + 0.5), d = Math.hypot(ddx, ddy);
+        if (d > (lt.radius ?? 48)) continue;
+        fade = 1 - d / (lt.radius ?? 48);
+        sx = Math.abs(ddx) > d * 0.38 ? Math.sign(ddx) : 0;
+        sy = Math.abs(ddy) > d * 0.38 ? Math.sign(ddy) : 0;
+      } else { [sx, sy] = sunStep; }
+      if (!sx && !sy) continue;
+      // facing the light: the next pixel toward it (or straight sideways, for side light) is outside
+      let face = false;
+      for (let k = 1; k <= lt.rim && !face; k++) {
+        if (!mine(at(X + sx * k, Y + sy * k)) || (sx && !mine(at(X + sx * k, Y)))) face = true;
+      }
+      // an outline pixel on the lit side passes the light one pixel inward
+      if (!face && Lt[R.data[at(X + sx, Y + sy)]] <= darkCut && mine(at(X + sx, Y + sy)) && !mine(at(X + 2 * sx, Y + 2 * sy))) face = true;
+      if (!face) continue;
+      const t = lt.strength * fade;
+      if (t < 0.15) continue;
+      rimSet.add(i);
+      const c = R.data[i];
+      if (Lt[c] <= darkCut && lightest - Lt[c] > 0.15) {
+        // outline on the lit side becomes a lit, darker-than-body tone (selective outline)
+        R.data[i] = color ? mixNearest(pal, c, color, t * 0.6) : pal.shift(c, 1);
+      } else R.data[i] = color ? mixNearest(pal, c, color, t) : pal.shift(c, t > 0.5 ? 2 : 1);
+    }
+    if (lt.backlit > 0) for (const i of pts) if (!rimSet.has(i) && !lock[i] && pal.rampOf(R.data[i])) R.data[i] = pal.shift(R.data[i], -lt.backlit);
+    // cast shadow: the silhouette sheared away from the sun along the ground, flattened
+    if (lt.kind === "sun" && lt.shadow > 0 && grounds.size && dx0 !== 0) {
+      const away = -Math.sign(dx0), len = elev === "low" ? 1.8 : elev === "mid" ? 0.8 : 0.3;
+      for (const i of pts) {
+        const X = (i % W) + R.x, Y = Math.floor(i / W) + R.y;
+        const hgt = bottom - Y;
+        const TX = X + away * Math.round(hgt * len), TY = bottom + 1 - Math.round(hgt * 0.06);
+        for (const ty of [TY, TY + 1]) {
+          const j = at(TX, ty);
+          if (j < 0 || shadowed[j] || lock[j] || !grounds.has(owner0[j])) continue;
+          shadowed[j] = 1;
+          if (pal.rampOf(R.data[j])) R.data[j] = pal.shift(R.data[j], -lt.shadow);
+        }
+      }
+    }
+  }
 }

@@ -439,7 +439,7 @@ export function applyAA(l0: Layered, pal: Palette, edges: "inner" | "outer" | "b
  * straddles each step boundary: the classic pixel-art sky/water treatment.
  * range = [lo, hi] limits the ramp steps used (default: the whole ramp).
  */
-export function applyGradient(l: Layered, pal: Palette, from: string, dither: boolean, range: [number, number] | null, ease = 1, graded = false) {
+export function applyGradient(l: Layered, pal: Palette, from: string, dither: boolean, range: [number, number] | null, ease = 1, graded = false, seam = 3) {
   const { w, h, data } = l.raster;
   const [dx, dy] = lightDir(from);
   // projection of each pixel onto the direction pointing AWAY from `from`
@@ -458,6 +458,12 @@ export function applyGradient(l: Layered, pal: Palette, from: string, dither: bo
     const f = hi + 1 - t * (hi - lo + 1); // lightest at the from side; step = floor(f)
     let k = Math.floor(f);
     if (dither) {
+      // the transition is a short seam measured in PIXELS from the step boundary (pros dither a
+      // few rows at each seam, never half of every band: that is what fills skies with specks)
+      let t1 = (-((x + dx) * dx + (y + dy) * dy) - pmin) / span;
+      if (ease !== 1) t1 = Math.pow(Math.max(0, t1), ease);
+      const rate = Math.abs((t1 - t) * (hi - lo + 1)) || 1e-6; // steps per pixel
+      const px = (f - k) / rate; // pixels above the boundary into the lighter step
       // 50% checker band straddling each step boundary (a third of each step's span on each side
       // is solid): clean pattern dithering without isolated dots
       const fr = f - k;
@@ -465,10 +471,65 @@ export function applyGradient(l: Layered, pal: Palette, from: string, dither: bo
         // graded transition over half a band: 75% → 50% → 25% of the darker step, using the 2x2
         // ordered pattern (thresholds 0,2,3,1 /4) so each density is a clean regular lattice
         const b = [0, 2, 3, 1][((y & 1) << 1) | (x & 1)] / 4;
-        const cover = fr < 0.5 ? 0.75 - fr * 1.5 : 0; // share of pixels taking the darker step
+        void fr;
+        const cover = px < seam ? 0.75 * (1 - Math.floor(px) / seam) : 0; // 75% → 25% over `seam` px
         if (b < cover) k -= 1;
-      } else if (fr < 0.25 && ((x + y) & 1)) k -= 1;
+      } else if (px < Math.max(1, seam - 1) && ((x + y) & 1)) k -= 1;
     }
     data[i] = ramp.indices[Math.max(lo, Math.min(hi, k))];
+  }
+}
+
+/**
+ * Glass with liquid (bottles, potions, jars, lamps), as pros draw it: above the liquid level the
+ * empty glass is dark and see-through-ish (a dark tone with a lighter edge); the liquid's top is a
+ * lighter meniscus line; small lighter bubbles sit in the liquid; a sharp 2-3px specular highlight
+ * sits on the lit shoulder of the widest part, with a thin shine line up the empty neck; reflected
+ * light brightens the far lower edge. Only pixels of the node's own fill ramp change (labels stay).
+ */
+export function applyGlass(l: Layered, pal: Palette, o: { level: number; glass: number; shine: number; fillRamp: number; light: [number, number]; bubbles: number; seed: number }) {
+  const { w, h, data } = l.raster;
+  const rampOfIdx = (c: number) => pal.rampOf(c);
+  const fill = rampOfIdx(o.fillRamp);
+  const isLiquid = (c: number) => !!c && !!fill && rampOfIdx(c) === fill;
+  let y0 = -1, y1 = -1;
+  const spans: [number, number][] = [];
+  for (let y = 0; y < h; y++) {
+    let a = -1, b = -1;
+    for (let x = 0; x < w; x++) if (data[y * w + x]) { if (a < 0) a = x; b = x; }
+    spans.push([a, b]);
+    if (a >= 0) { if (y0 < 0) y0 = y; y1 = y; }
+  }
+  if (y0 < 0) return;
+  const top = y0 + Math.round((1 - o.level) * (y1 - y0 + 1));
+  const litLeft = o.light[0] <= 0;
+  const hash = (x: number, y: number) => { let k = Math.imul(x + 1, 374761393) ^ Math.imul(y + 7, 668265263) ^ Math.imul(o.seed, 1442695041); k = Math.imul(k ^ (k >>> 13), 1274126177); return ((k ^ (k >>> 16)) >>> 0) / 4294967296; };
+  // widest liquid row (the bulb) for the highlight
+  let wy = -1, ww = 0;
+  for (let y = Math.max(top, y0); y <= y1; y++) { const [a, b] = spans[y]; if (a >= 0 && b - a + 1 > ww) { ww = b - a + 1; wy = y; } }
+  for (let y = y0; y <= y1; y++) {
+    const [a, b] = spans[y];
+    if (a < 0) continue;
+    for (let x = a; x <= b; x++) {
+      const i = y * w + x, c = data[i];
+      if (!isLiquid(c) || l.lock[i]) continue;
+      const edge = x === a || x === b;
+      if (y < top) data[i] = edge || (litLeft ? x === a + 1 : x === b - 1) && b - a >= 4 ? pal.shift(o.glass, 1) : o.glass;
+      else if (y === top && !edge) data[i] = pal.shift(c, 1);
+      else if (y > top + 1 && !edge && hash(x, y) < o.bubbles * 0.05 && x > a + 1 && x < b - 1) data[i] = pal.shift(c, 1);
+      // reflected light: the far side's lower half, one pixel in
+      if (y >= top + (y1 - top) / 2 && (litLeft ? x === b - 1 : x === a + 1) && b - a >= 5) data[i] = pal.shift(data[i], 1);
+    }
+    // shine line up the empty neck, on the lit side
+    if (y < top && b - a >= 2) { const x = litLeft ? a + 1 : b - 1; const i = y * w + x; if (data[i] && !l.lock[i] && (y - y0) % 4 !== 3) data[i] = o.shine; }
+  }
+  if (wy >= 0 && ww >= 6) {
+    const [a, b] = spans[wy];
+    const x = litLeft ? a + Math.max(1, Math.round(ww * 0.2)) : b - Math.max(1, Math.round(ww * 0.2));
+    const r0 = Math.max(top + 1, wy - Math.round(ww * 0.35));
+    // a compact specular: 1x2 on small vessels, a 2x2 block with a 1px tail on bigger ones
+    const d = litLeft ? 1 : -1;
+    const pts: [number, number][] = ww >= 12 ? [[x, r0], [x + d, r0], [x, r0 + 1], [x + d, r0 + 1], [x, r0 + 2]] : [[x, r0], [x, r0 + 1]];
+    for (const [px, py] of pts) { if (px < 0 || py < 0 || px >= w || py >= h) continue; const i = py * w + px; if (data[i] && !l.lock[i]) data[i] = o.shine; }
   }
 }

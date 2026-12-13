@@ -293,10 +293,10 @@ end
 
 ### `make`
 
-Generate an organic object as a group of ordinary, editable parts: tree (lean-able sweep trunk + scalloped canopy with foliage texture), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (flat-bottomed scalloped blob). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.
+Generate an organic object as a group of ordinary, editable parts: tree (flared trunk forking into branches, each carrying its own scalloped leaf clump with foliage texture; gaps between clumps read as dark pockets), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (a row of puffs), cloudbank (a big cumulus mass: back row a step darker, front puffs, flat base), cactus (saguaro: ribbed column with bent arms; leaf= is its green), mountains (a range; each peak split into a lit face and a shadow face along a jagged ridge, crag edges; stone=), mesa (flat-topped butte with a lit cap, strata and a talus apron; stone=). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.
 
 ```
-make NAME tree|pine|bush|rock|cloud size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]
+make NAME tree|pine|bush|rock|cloud|cloudbank|cactus|mountains|mesa size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]
 ```
 
 | key | meaning |
@@ -307,8 +307,8 @@ make NAME tree|pine|bush|rock|cloud size=WxH (at=(x,y) | on=GROUND [at=fx] [sink
 | `sink=` | with on=: px sunk into the ground (default 1) |
 | `leaf=` | foliage ramp/color (tree, pine, bush) |
 | `wood=` | trunk ramp/color |
-| `stone=` | rock ramp/color |
-| `fill=` | cloud color |
+| `stone=` | rock ramp/color (rock, mountains, mesa; use a mid step so the lit face can be one step up) |
+| `fill=` | cloud color (cloudbank: a mid step; the back row uses one step down) |
 | `lean=` | -1..1 lean (tree) |
 | `seed=` | variation seed (default from the name) |
 | `light=` | light direction (default spec light) |
@@ -646,16 +646,17 @@ shade hero light=top_left style=cel
 
 ### `gradient`
 
-Attach a linear ramp across a node (skies, water, backdrops, light falloff): ramp colors become the ramp step for their position, lightest on the `from` side, with a 50% checker band across each step boundary. Use instead of shade on flat backdrops (shade inflates forms into domes).
+Attach a linear ramp across a node (skies, water, backdrops, light falloff): ramp colors become the ramp step for their position, lightest on the `from` side. Default: clean bands, like professional skies (measured: flat sky colors, interest carried by cloud masses). dither= adds a SHORT seam at each step boundary — a few pixels, never half a band (full-band dithering is what fills a picture with 1px specks; critique measures it). Use instead of shade on flat backdrops.
 
 ```
-gradient NAME [from=top] [dither=true|graded|false] [steps=LO..HI] [ease=1] | gradient NAME off
+gradient NAME [from=top] [dither=false|true|graded] [seam=3] [steps=LO..HI] [ease=1] | gradient NAME off
 ```
 
 | key | meaning |
 |---|---|
+| `seam=` | with dither: seam height in px at each boundary (default 3, 1..8) |
 | `from=` | side the light comes from: top\|bottom\|left\|right\|top_left\|... or degrees |
-| `dither=` | true (default): one 50% checker band at each step; graded: 75%/50%/25% ordered-dither transition over half a band (smooth skies on large areas); false: hard bands |
+| `dither=` | false (default): clean bands; true: a 50% checker seam; graded: a 75/50/25% ordered seam |
 | `steps=` | limit to ramp steps LO..HI, e.g. 1..3 |
 | `ease=` | band spacing: 1 = equal bands (mechanical on big areas); 1.5-2.5 = bands get narrower away from `from`, like real sky falloff |
 
@@ -801,6 +802,57 @@ Example:
 ```
 contact rock on=sea color=foam.2
 contact cottage on=beach style=shadow
+```
+
+### `light`
+
+A SCENE light: it lights every object at once, so the light tells one story. Objects get a rim of the light's color on the edges that face it (on the lit side the dark outline turns into a lit tone, like a selective outline). sun: elevation=low is sunset/sunrise light — it rims vertical faces and casts long shadows across the ground= nodes; backlit=1 darkens everything outside the rim (sun behind the subject, near-silhouettes). point: a candle, lamp or fire node lights the edges facing it, fading out at radius. Backdrops (over 35% of the canvas) and grounds aren't rimmed. Without a scene light, objects facing a sunset look lit at noon.
+
+```
+light NAME sun dir=right [elevation=low|mid|high] [color=C] [rim=1] [strength=0.6] [shadow=1 ground=[a,b]] [backlit=0] [exclude=[...]] | light NAME point source=NODE [radius=48] [color=C] [rim=1] [strength=0.7] | light NAME off
+```
+
+| key | meaning |
+|---|---|
+| `dir=` | sun: where the light comes FROM (left, right, top_left, top_right, top) |
+| `elevation=` | sun: low (long shadows, side rims) \| mid \| high |
+| `source=` | point: the light node |
+| `radius=` | point: reach in px (default 48) |
+| `color=` | rim color (default: a ramp step lighter) |
+| `rim=` | rim width in px (default 1) |
+| `strength=` | 0..1 share of the light color in the rim (default 0.6) |
+| `shadow=` | sun: steps darker in cast shadows (default 1 when ground= is given) |
+| `ground=` | [node, ...] that receive cast shadows |
+| `backlit=` | steps darker outside the rim (0..2) |
+| `exclude=` | [node, ...] not lit |
+
+Example:
+
+```
+light sunset sun dir=right elevation=low color=sun.1 ground=[desert] backlit=1
+light candle point source=candle.flame radius=70 color=flame.2
+```
+
+### `glass`
+
+Render a shape as a glass vessel holding liquid (potions, bottles, jars, lanterns). The shape's fill is the LIQUID: above `level` (share filled from the bottom) the empty glass turns dark (`color`) with a lighter edge and a shine line up the lit side of the neck; the liquid's surface gets a lighter meniscus; bubbles dot the liquid; a sharp 2-3 px highlight (`shine`) sits on the lit shoulder of the widest part; reflected light brightens the far lower edge. Labels (other ramps, e.g. wraps) are left alone. Shade the bottle with form=dome first for a round bulb.
+
+```
+glass NAME [level=0.6] [color=C] [shine=C] [bubbles=0.5] [light=DIR] | glass NAME off
+```
+
+| key | meaning |
+|---|---|
+| `level=` | 0..1 share of the vessel filled with liquid (default 0.6) |
+| `color=` | empty-glass color (a dark ramp step) |
+| `shine=` | specular color (the lightest color you have) |
+| `bubbles=` | 0..1 how many bubbles in the liquid (default 0.5) |
+| `light=` | light direction (default spec light) |
+
+Example:
+
+```
+glass bottles.flask level=0.55 color=glass.0 shine=white
 ```
 
 ## Lint rules

@@ -397,9 +397,9 @@ const defs: CommandDef[] = [
   },
   {
     verb: "make", topic: "Nodes",
-    syntax: "make NAME tree|pine|bush|rock|cloud size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]",
-    summary: "Generate an organic object as a group of ordinary, editable parts: tree (lean-able sweep trunk + scalloped canopy with foliage texture), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (flat-bottomed scalloped blob). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.",
-    keys: { size: "WxH of the whole object", at: "(x,y) top-left; with on=, a fraction 0..1 along the ground", on: "ground node to stand on (placed once at creation)", sink: "with on=: px sunk into the ground (default 1)", leaf: "foliage ramp/color (tree, pine, bush)", wood: "trunk ramp/color", stone: "rock ramp/color", fill: "cloud color", lean: "-1..1 lean (tree)", seed: "variation seed (default from the name)", light: "light direction (default spec light)" },
+    syntax: "make NAME tree|pine|bush|rock|cloud|cloudbank|cactus|mountains|mesa size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]",
+    summary: "Generate an organic object as a group of ordinary, editable parts: tree (flared trunk forking into branches, each carrying its own scalloped leaf clump with foliage texture; gaps between clumps read as dark pockets), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (a row of puffs), cloudbank (a big cumulus mass: back row a step darker, front puffs, flat base), cactus (saguaro: ribbed column with bent arms; leaf= is its green), mountains (a range; each peak split into a lit face and a shadow face along a jagged ridge, crag edges; stone=), mesa (flat-topped butte with a lit cap, strata and a talus apron; stone=). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.",
+    keys: { size: "WxH of the whole object", at: "(x,y) top-left; with on=, a fraction 0..1 along the ground", on: "ground node to stand on (placed once at creation)", sink: "with on=: px sunk into the ground (default 1)", leaf: "foliage ramp/color (tree, pine, bush)", wood: "trunk ramp/color", stone: "rock ramp/color (rock, mountains, mesa; use a mid step so the lit face can be one step up)", fill: "cloud color (cloudbank: a mid step; the back row uses one step down)", lean: "-1..1 lean (tree)", seed: "variation seed (default from the name)", light: "light direction (default spec light)" },
     example: "make oak tree size=28x34 on=hill at=0.3 leaf=leaf wood=wood\nmake boulder rock size=24x14 at=(90,80) stone=rock",
     run(ctx, c) {
       const name = need(c, 0, "name");
@@ -438,11 +438,11 @@ const defs: CommandDef[] = [
       const lean = Number(c.kv.get("lean") ?? 0);
       if (!(lean >= -1 && lean <= 1)) throw new ArtError("lean must be -1..1");
       const ramp = (k: string, d: string) => colorName(ctx.doc, c.kv.get(k) ?? (ctx.doc.palette.ramps.has(d) ? d : (() => { throw new ArtError(`make ${kind} needs ${k}= (no "${d}" ramp in the palette)`); })()));
-      const needs: Record<GeneratorKind, string[]> = { tree: ["leaf", "wood"], pine: ["leaf", "wood"], bush: ["leaf"], rock: ["stone"], cloud: ["fill"] };
+      const needs: Record<GeneratorKind, string[]> = { tree: ["leaf", "wood"], pine: ["leaf", "wood"], bush: ["leaf"], rock: ["stone"], cloud: ["fill"], cloudbank: ["fill"], cactus: ["leaf"], mountains: ["stone"], mesa: ["stone"] };
       const defaults: Record<string, string> = { leaf: "leaf", wood: "wood", stone: "rock", fill: "cloud" };
       const cols: Record<string, string> = { leaf: "", wood: "", stone: "", fill: "" };
       for (const k of needs[kind]) cols[k] = ramp(k, defaults[k]);
-      const script = generate({ name, kind, x, y, w, h, seed: Number(c.kv.get("seed") ?? nameSeed(name + kind)), lean, light: c.kv.get("light") ?? String(ctx.doc.spec.light ?? "top_left"), leaf: cols.leaf, wood: cols.wood, stone: cols.stone, fill: cols.fill });
+      const script = generate({ name, kind, x, y, w, h, seed: Number(c.kv.get("seed") ?? nameSeed(name + kind)), lean, light: c.kv.get("light") ?? String(ctx.doc.spec.light ?? "top_left"), leaf: cols.leaf, wood: cols.wood, stone: cols.stone, fill: cols.fill, step: (col, d) => { const pal = ctx.doc.palette; return pal.entry(pal.shift(pal.resolve(col), d))?.name ?? col; } });
       const parsed = parseScript(script);
       if (parsed.errors.length) throw new ArtError(`internal: generator script failed to parse: ${parsed.errors[0].format()}`);
       const parent = ctx.parent;
@@ -736,9 +736,9 @@ const defs: CommandDef[] = [
   },
   {
     verb: "gradient", topic: "Effects",
-    syntax: "gradient NAME [from=top] [dither=true|graded|false] [steps=LO..HI] [ease=1] | gradient NAME off",
-    summary: "Attach a linear ramp across a node (skies, water, backdrops, light falloff): ramp colors become the ramp step for their position, lightest on the `from` side, with a 50% checker band across each step boundary. Use instead of shade on flat backdrops (shade inflates forms into domes).",
-    keys: { from: "side the light comes from: top|bottom|left|right|top_left|... or degrees", dither: "true (default): one 50% checker band at each step; graded: 75%/50%/25% ordered-dither transition over half a band (smooth skies on large areas); false: hard bands", steps: "limit to ramp steps LO..HI, e.g. 1..3", ease: "band spacing: 1 = equal bands (mechanical on big areas); 1.5-2.5 = bands get narrower away from `from`, like real sky falloff" },
+    syntax: "gradient NAME [from=top] [dither=false|true|graded] [seam=3] [steps=LO..HI] [ease=1] | gradient NAME off",
+    summary: "Attach a linear ramp across a node (skies, water, backdrops, light falloff): ramp colors become the ramp step for their position, lightest on the `from` side. Default: clean bands, like professional skies (measured: flat sky colors, interest carried by cloud masses). dither= adds a SHORT seam at each step boundary — a few pixels, never half a band (full-band dithering is what fills a picture with 1px specks; critique measures it). Use instead of shade on flat backdrops.",
+    keys: { seam: "with dither: seam height in px at each boundary (default 3, 1..8)", from: "side the light comes from: top|bottom|left|right|top_left|... or degrees", dither: "false (default): clean bands; true: a 50% checker seam; graded: a 75/50/25% ordered seam", steps: "limit to ramp steps LO..HI, e.g. 1..3", ease: "band spacing: 1 = equal bands (mechanical on big areas); 1.5-2.5 = bands get narrower away from `from`, like real sky falloff" },
     example: "gradient sky from=bottom dither=true ease=1.8",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
@@ -749,9 +749,11 @@ const defs: CommandDef[] = [
       if (c.kv.has("steps")) { const m = /^(\d+)\.\.(\d+)$/.exec(c.kv.get("steps")!); if (!m) throw new ArtError("steps must look like 1..3"); range = [+m[1], +m[2]]; }
       const ease = Number(c.kv.get("ease") ?? 1);
       if (!(ease > 0.2 && ease < 5)) throw new ArtError("ease must be between 0.2 and 5");
-      const dv = c.kv.get("dither") ?? "true";
+      const dv = c.kv.get("dither") ?? "false";
+      const seam = Number(c.kv.get("seam") ?? 3);
+      if (!(seam >= 1 && seam <= 8)) throw new ArtError("seam must be 1..8 px");
       if (!["true", "false", "graded"].includes(dv)) throw new ArtError("dither must be true, graded or false");
-      const e: Effect = { type: "gradient", from, dither: dv !== "false", range, ...(ease !== 1 ? { ease } : {}), ...(dv === "graded" ? { graded: true } : {}) };
+      const e: Effect = { type: "gradient", from, dither: dv !== "false", range, ...(ease !== 1 ? { ease } : {}), ...(dv === "graded" ? { graded: true } : {}), ...(seam !== 3 ? { seam } : {}) };
       n.effects = [...n.effects.filter((x) => x.type !== "gradient"), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
@@ -944,6 +946,65 @@ const defs: CommandDef[] = [
       if (!(size >= 1 && size <= 16)) throw new ArtError("size must be 1..16");
       const e: Effect = { type: "contact", on: ctx.doc.path(gid), style, ...(c.kv.has("color") ? { color: colorName(ctx.doc, c.kv.get("color")!) } : {}), size, seed: Number(c.kv.get("seed") ?? nameSeed(n.name + "contact")) };
       n.effects = [...n.effects.filter((x) => x.type !== "contact" || x.on !== e.on), e];
+      ctx.doc.touch();
+      markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "light", topic: "Effects",
+    syntax: "light NAME sun dir=right [elevation=low|mid|high] [color=C] [rim=1] [strength=0.6] [shadow=1 ground=[a,b]] [backlit=0] [exclude=[...]] | light NAME point source=NODE [radius=48] [color=C] [rim=1] [strength=0.7] | light NAME off",
+    summary: "A SCENE light: it lights every object at once, so the light tells one story. Objects get a rim of the light's color on the edges that face it (on the lit side the dark outline turns into a lit tone, like a selective outline). sun: elevation=low is sunset/sunrise light — it rims vertical faces and casts long shadows across the ground= nodes; backlit=1 darkens everything outside the rim (sun behind the subject, near-silhouettes). point: a candle, lamp or fire node lights the edges facing it, fading out at radius. Backdrops (over 35% of the canvas) and grounds aren't rimmed. Without a scene light, objects facing a sunset look lit at noon.",
+    keys: { dir: "sun: where the light comes FROM (left, right, top_left, top_right, top)", elevation: "sun: low (long shadows, side rims) | mid | high", source: "point: the light node", radius: "point: reach in px (default 48)", color: "rim color (default: a ramp step lighter)", rim: "rim width in px (default 1)", strength: "0..1 share of the light color in the rim (default 0.6)", shadow: "sun: steps darker in cast shadows (default 1 when ground= is given)", ground: "[node, ...] that receive cast shadows", backlit: "steps darker outside the rim (0..2)", exclude: "[node, ...] not lit" },
+    example: "light sunset sun dir=right elevation=low color=sun.1 ground=[desert] backlit=1\nlight candle point source=candle.flame radius=70 color=flame.2",
+    run(ctx, c) {
+      const name = need(c, 0, "name");
+      const d = ctx.doc;
+      if (c.pos[1] === "off") { d.lights = d.lights.filter((l) => l.name !== name); d.touch(); return; }
+      const kind = c.pos[1] as "sun" | "point";
+      if (kind !== "sun" && kind !== "point") throw new ArtError("light NAME sun|point ...", { hint: "e.g. light sunset sun dir=right elevation=low" });
+      const num = (k: string, def: number, lo: number, hi: number) => { const v = Number(c.kv.get(k) ?? def); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be ${lo}..${hi}`); return v; };
+      const list = (k: string) => c.kv.has(k) ? splitList(c.kv.get(k)!).map((x) => d.path(d.find(x))) : undefined;
+      const lt: import("../core/document.js").SceneLight = { name, kind, rim: num("rim", 1, 1, 4), strength: num("strength", kind === "point" ? 0.7 : 0.6, 0, 1), shadow: 0, backlit: num("backlit", 0, 0, 2) };
+      if (c.kv.has("color")) lt.color = colorName(d, c.kv.get("color")!);
+      const ex = list("exclude"); if (ex) lt.exclude = ex;
+      if (kind === "sun") {
+        lt.dir = c.kv.get("dir") ?? String(d.spec.light ?? "top_left");
+        if (!["left", "right", "top", "top_left", "top_right"].includes(lt.dir)) throw new ArtError("sun dir must be left, right, top, top_left or top_right");
+        const el = c.kv.get("elevation") ?? "mid";
+        if (!["low", "mid", "high"].includes(el)) throw new ArtError("elevation must be low, mid or high");
+        lt.elevation = el as "low";
+        const g = list("ground"); if (g) { lt.ground = g; lt.shadow = num("shadow", 1, 0, 3); }
+      } else {
+        const src = c.kv.get("source");
+        if (!src) throw new ArtError("a point light needs source=NODE (the flame, lamp or fire)");
+        lt.source = d.path(d.find(src));
+        lt.radius = num("radius", 48, 2, 4096);
+      }
+      d.lights = [...d.lights.filter((l) => l.name !== name), lt];
+      d.touch();
+      ctx.info.push(`light ${name}: ${kind}`);
+    },
+  },
+  {
+    verb: "glass", topic: "Effects",
+    syntax: "glass NAME [level=0.6] [color=C] [shine=C] [bubbles=0.5] [light=DIR] | glass NAME off",
+    summary: "Render a shape as a glass vessel holding liquid (potions, bottles, jars, lanterns). The shape's fill is the LIQUID: above `level` (share filled from the bottom) the empty glass turns dark (`color`) with a lighter edge and a shine line up the lit side of the neck; the liquid's surface gets a lighter meniscus; bubbles dot the liquid; a sharp 2-3 px highlight (`shine`) sits on the lit shoulder of the widest part; reflected light brightens the far lower edge. Labels (other ramps, e.g. wraps) are left alone. Shade the bottle with form=dome first for a round bulb.",
+    keys: { level: "0..1 share of the vessel filled with liquid (default 0.6)", color: "empty-glass color (a dark ramp step)", shine: "specular color (the lightest color you have)", bubbles: "0..1 how many bubbles in the liquid (default 0.5)", light: "light direction (default spec light)" },
+    example: "glass bottles.flask level=0.55 color=glass.0 shine=white",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "glass"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
+      if (!n.props.fill) throw new ArtError(`${n.name} needs a fill (the liquid color) for glass`);
+      const level = Number(c.kv.get("level") ?? 0.6);
+      if (!(level >= 0 && level <= 1)) throw new ArtError("level must be 0..1");
+      const color = colorName(ctx.doc, c.kv.get("color") ?? (() => { throw new ArtError("glass needs color= (the dark empty-glass tone)"); })());
+      const shine = colorName(ctx.doc, c.kv.get("shine") ?? (() => { throw new ArtError("glass needs shine= (the highlight color)"); })());
+      const bubbles = Number(c.kv.get("bubbles") ?? 0.5);
+      if (!(bubbles >= 0 && bubbles <= 1)) throw new ArtError("bubbles must be 0..1");
+      const light = c.kv.get("light") ?? String(ctx.doc.spec.light ?? "top_left");
+      lightDir(light);
+      const e: Effect = { type: "glass", level, color, shine, bubbles, light, seed: nameSeed(n.name + "glass") };
+      n.effects = [...n.effects.filter((x) => x.type !== "glass"), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
     },

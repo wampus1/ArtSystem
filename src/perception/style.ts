@@ -137,3 +137,31 @@ export function silhouette(doc: ArtDocument, ref: string): string {
     `  reads as: ${words.join("; ")}`,
   ].join("\n");
 }
+
+/** Tiny clusters (≤2 px of one color, 4-connected) per root object: where the "speckle" comes
+ *  from. Professional scenes measured 27-37% of clusters ≤2 px; noisy renders 75%+. */
+export function speckles(doc: ArtDocument): { share: number; clusters: number; tiny: number; by: { name: string; tiny: number; px: number }[] } {
+  const r = render(doc), W = doc.canvas.w, H = doc.canvas.h, d = r.canvas.data;
+  const top = new Map<number, number>();
+  for (const id of doc.get(ROOT).children) for (const k of subtree(doc, id)) top.set(k, id);
+  const seen = new Uint8Array(W * H);
+  const stack: number[] = [];
+  let clusters = 0, tiny = 0;
+  const by = new Map<number, number>(), px = new Map<number, number>();
+  for (let i = 0; i < W * H; i++) { const t = top.get(r.owner[i]); if (t !== undefined && d[i]) px.set(t, (px.get(t) ?? 0) + 1); }
+  for (let i = 0; i < W * H; i++) {
+    if (seen[i] || !d[i]) continue;
+    const c = d[i];
+    let n = 0;
+    const members: number[] = [];
+    stack.push(i); seen[i] = 1;
+    while (stack.length) {
+      const j = stack.pop()!; n++; if (members.length < 3) members.push(j);
+      const x = j % W, y = (j / W) | 0;
+      for (const k of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, y > 0 ? j - W : -1, y < H - 1 ? j + W : -1]) if (k >= 0 && !seen[k] && d[k] === c) { seen[k] = 1; stack.push(k); }
+    }
+    clusters++;
+    if (n <= 2) { tiny++; for (const j of members) { const t = top.get(r.owner[j]); if (t !== undefined) by.set(t, (by.get(t) ?? 0) + 1 / members.length); } }
+  }
+  return { share: clusters ? tiny / clusters : 0, clusters, tiny, by: [...by].map(([id, n]) => ({ name: doc.get(id).name, tiny: Math.round(n), px: px.get(id) ?? 0 })).sort((a, b) => b.tiny - a.tiny) };
+}

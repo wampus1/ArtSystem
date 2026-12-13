@@ -624,7 +624,8 @@ export function applyGlow(l: Layered, pal: Palette, src: Layered, radius: number
     if (t <= 0) continue;
     const k = strength * t;
     let b = Math.floor(k);
-    if (k - b > 0.7 && ((X + Y) & 1)) b++;
+    // a 2px checker seam just inside each step boundary (not a wide dithered ring)
+    if ((b + 1 - k) * (radius / strength) < 2 && ((X + Y) & 1)) b++;
     if (b) data[i] = pal.shift(data[i], b);
   }
 }
