@@ -14,6 +14,19 @@ See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs
 
 <img src="examples/harbor-detail.png" width="512" alt="detail of the harbor at 5x">
 
+## Gallery
+
+Four more scenes made with the current tools. Each is a short ArtScript file in [examples/gallery](examples/gallery), and each uses a different style preset, palette and subject.
+
+<img src="examples/gallery/canyon.png" width="384" alt="desert canyon at sunset"> <img src="examples/gallery/winter.png" width="384" alt="snowy village under an aurora">
+
+<img src="examples/gallery/meadow.png" width="384" alt="windmill on a summer meadow"> <img src="examples/gallery/potions.png" width="320" alt="potion bottles on a shelf by candlelight">
+
+- **Canyon** (`rendered`): the sun sets inside a stone arch, made as a slab with an ellipse `carve`d out. The mesa has flat `wrap` strata and a talus slope placed `in_front_of` it. Saguaros are `sweep` trunks and arms with cylinder shading.
+- **Winter** (`cel`): aurora ribbons are swept bands, and hidden "curtain" sweeps `glow` the sky beneath them. Two cabins are `embedded` in the snow, with each roof anchored to its own `wall` thanks to scoped names. Pines are generated `on=` the field, and the frozen lake reflects the scene.
+- **Meadow** (`flat`): the windmill is a brick `lathe` standing on the hill, with spar-and-cloth sails built from point expressions around the hub. Flowers are a `stars` texture in pink over grass. Sheep are 4-row `sketch`es.
+- **Potions** (`rendered`, a close-up rather than a landscape): five `lathe` bottles with different profiles (flask, vial, gourd, jar, wine bottle) stand `on=` the shelf, with labels as `wrap` bands. A candle's `glow` lights the brick wall in rings.
+
 ## What's new in v0.4: organic shapes, depth and one consistent style
 
 v0.3's harbor (below) still had four problems. Organic shapes were hard to make. The lighthouse had rogue pixels and a curve effect that didn't work. Things overlapped in the wrong order. And objects were rendered at different levels: a flat lighthouse and bridge next to a 3D rock next to an even rounder tree. v0.4 fixes each of these in the engine, not in the example.
@@ -42,6 +55,8 @@ v0.3's harbor (below) still had four problems. Organic shapes were hard to make.
 - **Fixes.**
   - Blob `seed`, `lumps` and `flat` were silently dropped by the parser. They are now stored.
   - `critique` counted info-level lint findings as warnings.
+  - Names are scoped. Inside a group, `wall` means that group's own `wall`, so two cabins can each anchor their roof to their own wall without full paths.
+  - The automatic cleanup could erode a 1px line end to end in one pass. It now reads each pass from a snapshot, and drawn `line`, `curve` and `pixels` nodes are left as drawn.
 
 ## What's new in v0.3: materials, not one shader
 

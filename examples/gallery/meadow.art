@@ -1,0 +1,95 @@
+# A windmill on a summer meadow: flat style (2 tones, chunky texture, dark outline), midday sun
+canvas pixel 240x150
+spec subject="windmill on a summer meadow" light=top_left palette_max=40
+style preset=flat
+
+palette ramp sky base=#7ec4ec steps=4 hue_shift=-6 dl=0.06
+palette ramp cloud base=#f4f6fa steps=3 hue_shift=-8 dl=0.06
+palette ramp hill base=#7cb85a steps=5 hue_shift=16 dl=0.07
+palette ramp farhill base=#8cb8a8 steps=3 hue_shift=10 dl=0.05
+palette ramp stone base=#d8ccb4 steps=4 hue_shift=10 dl=0.08
+palette ramp roof base=#b8503c steps=3 hue_shift=14 dl=0.09
+palette ramp wood base=#8a5a3a steps=3 hue_shift=14 dl=0.09
+palette ramp path base=#e0c48a steps=3 hue_shift=10 dl=0.07
+palette ramp leaf base=#3f8a4a steps=4 hue_shift=18 dl=0.08
+palette ramp flower base=#f07ab0 steps=2 dl=0.1
+palette ramp sun base=#fff4b0 steps=2 dl=0.06
+palette ramp wool base=#f0eee6 steps=2 dl=0.08
+palette color outline #24303a
+
+shape sky rect size=240x150 at=(0,0) fill=sky layer=sky
+gradient sky from=top steps=0..3 ease=1.2 dither=graded
+shape sun ellipse size=18x18 at=(204,10) fill=sun.1 layer=sky
+glow sky source=sun radius=34 strength=1
+make c1 cloud size=54x16 at=(16,14) fill=cloud.1 seed=31
+make c2 cloud size=36x12 at=(96,36) fill=cloud.1 seed=17
+make c3 cloud size=24x8 at=(184,48) fill=cloud.0 seed=4
+group c1 layer=sky
+end
+group c2 layer=sky
+end
+group c3 layer=sky
+end
+
+# rolling hills in three bands, lighter and bluer with distance
+shape hill_far polygon layer=far points=[(0,84),(40,74),(90,80),(140,70),(190,78),(239,72),(239,100),(0,100)] fill=farhill.1 edge=smooth edge_amount=2 edge_scale=14
+shape hill_mid polygon points=[(0,96),(50,86),(110,92),(160,82),(210,90),(239,86),(239,120),(0,120)] fill=hill.3 edge=smooth edge_amount=2 edge_scale=16
+texture hill_mid kind=grass density=0.9
+shape hill_near polygon points=[(0,112),(60,104),(120,110),(180,102),(239,108),(239,149),(0,149)] fill=hill.2 edge=smooth edge_amount=2 edge_scale=18
+texture hill_near kind=grass density=0.7
+texture hill_near kind=stars color=flower.1 density=1
+
+# the windmill: a tapered stone lathe tower on the mid hill, a cap, four sails
+group mill
+  shape tower lathe profile=[(0,7),(40,11)] on=hill_mid at=0.62 sink=3 fill=stone.2
+  shape cap lathe profile=[(0,1),(3,6),(9,9)] anchor=tower.top_center+(0,1) pin=bottom_center fill=roof.1
+  shape door rect size=6x9 anchor=tower.bottom_center+(0,-3) pin=bottom_center fill=wood.0
+  shape window rect size=4x5 anchor=tower.top_center+(0,12) pin=top_center fill=outline
+  shape hub ellipse size=6x6 anchor=tower.top_center+(0,4) pin=center fill=wood.0
+  shape panel1 polygon points=[hub.center+(-6,-6),hub.center+(-22,-22),hub.center+(-18,-26),hub.center+(-2,-10)] fill=cloud.0
+  shape panel2 polygon points=[hub.center+(6,-6),hub.center+(22,-22),hub.center+(26,-18),hub.center+(10,-2)] fill=cloud.0
+  shape panel3 polygon points=[hub.center+(6,6),hub.center+(22,22),hub.center+(18,26),hub.center+(2,10)] fill=cloud.0
+  shape panel4 polygon points=[hub.center+(-6,6),hub.center+(-22,22),hub.center+(-26,18),hub.center+(-10,2)] fill=cloud.0
+  shape spar1 sweep points=[hub.center,hub.center+(-23,-23)] width=2 fill=wood.0
+  shape spar2 sweep points=[hub.center,hub.center+(23,-23)] width=2 fill=wood.0
+  shape spar3 sweep points=[hub.center,hub.center+(23,23)] width=2 fill=wood.0
+  shape spar4 sweep points=[hub.center,hub.center+(-23,23)] width=2 fill=wood.0
+end
+texture mill.tower kind=bricks scale=8 density=0.3
+texture mill.cap kind=shingles
+shade mill.tower form=cylinder light=top_left
+outline mill color=outline
+edit mill.hub in_front_of=spar4
+
+# a winding path from the mill door down to the viewer, widening as it comes closer
+shape path sweep points=[(160,104),(150,114),(170,128),(140,149)] width=[3,6,10,18] fill=path.1
+texture path kind=grain density=0.4
+
+# a fence along the near hill
+group fence layer=near
+  shape rail1 rect size=70x2 at=(10,116) fill=wood.1
+  shape rail2 rect size=70x2 at=(10,121) fill=wood.1
+  shape post1 rect size=3x12 at=(12,112) fill=wood.0
+  shape post2 rect size=3x12 at=(34,111) fill=wood.0
+  shape post3 rect size=3x12 at=(56,110) fill=wood.0
+  shape post4 rect size=3x12 at=(77,110) fill=wood.0
+end
+outline fence color=outline
+
+# trees and bushes
+make oak tree size=34x40 on=hill_mid at=0.08 leaf=leaf wood=wood.0 seed=8
+make oak2 tree size=24x28 on=hill_mid at=0.22 leaf=leaf wood=wood.0 seed=3 lean=0.4
+make bush1 bush size=20x9 on=hill_near at=0.62 leaf=leaf.1 seed=2
+make bush2 bush size=14x7 on=hill_near at=0.9 leaf=leaf.1 seed=5
+outline oak color=outline
+outline oak2 color=outline
+outline bush1 color=outline
+outline bush2 color=outline
+
+# sheep: little sketches grazing on the near hill
+shape sheep1 sketch rows=[".####..",'######.',"#######",".#..#.."] scale=2 on=hill_near at=0.45 fill=wool.1 layer=near
+shape head1 rect size=3x3 anchor=sheep1.top_right+(0,2) pin=top_left fill=outline layer=near
+shape sheep2 sketch rows=["..####.",'.######',"#######","..#..#."] scale=2 on=hill_near at=0.74 fill=wool.1 layer=near
+shape head2 rect size=3x3 anchor=sheep2.top_left+(-2,2) pin=top_left fill=outline layer=near
+outline sheep1 color=outline
+outline sheep2 color=outline

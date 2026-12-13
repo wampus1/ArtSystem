@@ -1,0 +1,77 @@
+# An alchemist's shelf by candlelight: a close-up still life, rendered style (4 tones)
+canvas pixel 160x120
+spec subject="potion bottles on a shelf by candlelight" light=left palette_max=48
+style preset=rendered
+
+palette ramp wall base=#3a2a34 steps=6 hue_shift=14 dl=0.065 base_step=1
+palette ramp wood base=#7a4a30 steps=5 hue_shift=14 dl=0.08
+palette ramp glass base=#7ab8c0 steps=4 hue_shift=10 dl=0.09
+palette ramp red base=#c0384a steps=4 hue_shift=16 dl=0.09
+palette ramp green base=#5aa848 steps=4 hue_shift=18 dl=0.09
+palette ramp violet base=#7a4ab0 steps=4 hue_shift=14 dl=0.09
+palette ramp amber base=#e0a040 steps=4 hue_shift=16 dl=0.09
+palette ramp flame base=#ffe08a steps=3 hue_shift=12 dl=0.08
+palette ramp wax base=#e8dcc4 steps=3 dl=0.07
+palette ramp cork base=#a07850 steps=3 dl=0.08
+palette color outline #140c14
+
+# stone wall behind, lit by the candle
+shape wall rect size=160x120 at=(0,0) fill=wall layer=sky
+texture wall kind=bricks density=0.5 tone=-1
+
+# the shelf: a plank on two brackets
+group shelf layer=far
+  shape board rect size=150x7 at=(5,92) fill=wood.2
+  shape bracket_l polygon points=[(16,99),(26,99),(16,112)] fill=wood.1
+  shape bracket_r polygon points=[(134,99),(144,99),(144,112)] fill=wood.1
+end
+texture shelf.board kind=planks density=0.4
+outline shelf color=outline
+
+# bottles: each a lathe with its own profile, standing on the shelf board
+group bottles
+  shape flask lathe profile=[(0,2),(8,2),(12,7),(22,11),(30,11),(34,8)] smooth=true on=shelf.board at=0.12 sink=1 fill=red.2
+  shape vial lathe profile=[(0,2),(4,3),(28,3),(30,2)] on=shelf.board at=0.3 sink=1 fill=green.2
+  shape gourd lathe profile=[(0,2),(6,2),(9,6),(14,7),(17,4),(21,8),(27,9),(31,6)] smooth=true on=shelf.board at=0.47 sink=1 fill=violet.2
+  shape jar lathe profile=[(0,7),(2,8),(4,7),(6,9),(20,9),(22,8)] on=shelf.board at=0.66 sink=1 fill=amber.2
+  shape tall lathe profile=[(0,2),(14,2),(18,5),(40,6),(42,5)] on=shelf.board at=0.8 sink=1 fill=glass.2
+end
+shade bottles form=cylinder light=left scope=parts
+outline bottles color=outline
+
+# corks and labels, anchored to each bottle
+group corks
+  shape c1 rect size=4x3 anchor=bottles.flask.top_center pin=bottom_center fill=cork.1
+  shape c2 rect size=4x3 anchor=bottles.vial.top_center pin=bottom_center fill=cork.1
+  shape c3 rect size=4x3 anchor=bottles.gourd.top_center pin=bottom_center fill=cork.1
+  shape c4 rect size=14x2 anchor=bottles.jar.top_center pin=bottom_center fill=cork.0
+  shape c5 rect size=4x3 anchor=bottles.tall.top_center pin=bottom_center fill=cork.1
+end
+outline corks color=outline
+wrap bottles.jar rows=10..15 color=wax.2
+wrap bottles.tall rows=24..30 color=wax.1
+wrap bottles.flask rows=22..25 color=wax.2
+
+# a candle with a sweep-shaped flame; its glow lights the wall and shelf
+group candle layer=near
+  shape stick rect size=6x14 on=shelf.board at=0.985 sink=1 fill=wax.1
+  shape flame sweep points=[stick.top_center+(0,-2),stick.top_center+(0,-6),stick.top_center+(-1,-10)] width=[4,3,1] fill=flame.1
+end
+shade candle.stick form=cylinder light=left
+outline candle.stick color=outline
+glow wall source=candle.flame radius=90 strength=3
+glow shelf.board source=candle.flame radius=60 strength=1
+
+# a skull and a scroll at the shelf end for storytelling
+shape scroll sweep points=[(20,90),(36,90)] width=4 on=shelf.board at=0.02 sink=1 fill=wax.2
+texture scroll kind=planks scale=2 density=0.4 dir=vertical
+outline scroll color=outline
+
+# glass highlights: short bright strokes on the lit side, following each bottle's curve
+group shine layer=near
+  shape h1 line points=[bottles.flask.center_left+(4,-2),bottles.flask.center_left+(4,6)] color=flame.2
+  shape h2 line points=[bottles.vial.top_left+(2,6),bottles.vial.top_left+(2,20)] color=green.3
+  shape h3 line points=[bottles.gourd.center_left+(3,4),bottles.gourd.center_left+(3,10)] color=violet.3
+  shape h4 line points=[bottles.tall.center_left+(3,-2),bottles.tall.center_left+(3,8)] color=flame.2
+  shape h5 line points=[bottles.jar.top_left+(3,6),bottles.jar.top_left+(3,9)] color=flame.2
+end

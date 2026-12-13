@@ -199,3 +199,21 @@ test("measure silhouette describes shape in words; style consistency flags an ov
   assert.match(measure(s.doc, "style", {}), /busy: .*(tones|detail)/);
   assert.match(critique(s.doc), /outside the scene's style/);
 });
+
+test("names are scoped: inside a group, a sibling's name wins over same-named parts elsewhere", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 100x40\n${pal}group a\n  shape wall rect size=10x10 at=(5,20) fill=a\n  shape roof rect size=10x3 above=wall fill=g\nend\ngroup b\n  shape wall rect size=10x10 at=(60,20) fill=a\n  shape roof rect size=10x3 above=wall fill=g behind=wall\nend`);
+  const r = render(s.doc);
+  assert.equal(r.errors.length, 0, JSON.stringify(r.errors));
+  assert.equal(r.layout.boxes.get(s.doc.find("a.roof"))!.x, 5);
+  assert.equal(r.layout.boxes.get(s.doc.find("b.roof"))!.x, 60);
+  assert.throws(() => s.doc.find("wall"), /ambiguous/, "from the top level it is still ambiguous");
+  ok(s, "edit b.roof in_front_of=wall");
+});
+
+test("style cleanup removes stray pixels but never erodes drawn lines", () => {
+  const s = new Session();
+  ok(s, `canvas pixel 40x40\n${pal}style preset=cel\nshape l line points=[(5,5),(5,30)] color=o\nshape d line points=[(10,5),(30,25)] color=o`);
+  assert.equal(mask(s, "l").length, 26);
+  assert.ok(mask(s, "d").length >= 20);
+});

@@ -85,7 +85,7 @@ export function resolveLayout(doc: ArtDocument): LayoutResult {
   const canvasBox: Box = { x: 0, y: 0, w: doc.canvas.w, h: doc.canvas.h };
 
   const refFn = (self: ArtNode, inclusive: boolean) => (name: string): Val => {
-    const { id, prop } = doc.splitRef(name);
+    const { id, prop } = doc.splitRef(name, self.id);
     if (!prop) throw new ArtError(`"${name}" is a node; add a property like ${name}.center or ${name}.w`);
     if (id === "canvas") return boxProp(canvasBox, prop, inclusive);
     if (id === self.id) throw new ArtError(`${doc.path(self.id)} refers to itself`);
@@ -214,7 +214,7 @@ export function resolveLayout(doc: ArtDocument): LayoutResult {
         return { x: half(tx - fx * w, "horizontal anchor"), y: half(ty - fy * h, "vertical anchor") };
       }
       case "rel": {
-        const rid = doc.splitRef(p.ref);
+        const rid = doc.splitRef(p.ref, n.id);
         if (rid.prop) throw new ArtError(`${p.dir}= takes a node name, got "${p.ref}"`);
         const rb = rid.id === "canvas" ? canvasBox : box(rid.id);
         const gap = evalNumber(p.gap, ref);
@@ -231,7 +231,7 @@ export function resolveLayout(doc: ArtDocument): LayoutResult {
       }
       case "on": {
         // stand on (or sit in) another node's top surface under this node's footprint
-        const rid = doc.splitRef(p.ref);
+        const rid = doc.splitRef(p.ref, n.id);
         if (rid.prop || rid.id === "canvas") throw new ArtError(`${p.embed ? "embedded" : "on"}= takes a node name, got "${p.ref}"`);
         const rb = box(rid.id);
         const sf = surface(rid.id);
@@ -246,7 +246,7 @@ export function resolveLayout(doc: ArtDocument): LayoutResult {
         return { x, y: base - h + 1 };
       }
       case "inside": {
-        const rid = doc.splitRef(p.ref);
+        const rid = doc.splitRef(p.ref, n.id);
         if (rid.prop) throw new ArtError(`inside= takes a node name, got "${p.ref}"`);
         const rb = rid.id === "canvas" ? canvasBox : box(rid.id);
         if (w > rb.w || h > rb.h) res.warnings.push({ node: n.id, msg: `${w}x${h} doesn't fit inside ${p.ref} (${rb.w}x${rb.h})` });

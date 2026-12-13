@@ -166,7 +166,7 @@ function parsePlacement(c: Command): Placement | null | undefined {
   return undefined; // no placement keys given
 }
 
-function nodeProps(ctx: ExecCtx, c: Command, kind: NodeKind): Record<string, string> {
+function nodeProps(ctx: ExecCtx, c: Command, kind: NodeKind, editing = false): Record<string, string> {
   const props: Record<string, string> = {};
   parseSize(c, props);
   for (const k of ["fill", "stroke", "color"]) { const v = c.kv.get(k); if (v !== undefined) props[k] = colorName(ctx.doc, v); }
@@ -183,11 +183,11 @@ function nodeProps(ctx: ExecCtx, c: Command, kind: NodeKind): Record<string, str
     if (k === "edge" && !(EDGE_STYLES as readonly string[]).includes(v)) throw new ArtError(`unknown edge "${v}"`, { suggestions: suggest(v, EDGE_STYLES), hint: `edges: ${EDGE_STYLES.join(", ")}` });
     if (k === "layer" && !(LAYERS as readonly string[]).includes(v)) throw new ArtError(`unknown layer "${v}"`, { suggestions: suggest(v, LAYERS), hint: `layers back to front: ${LAYERS.join(", ")}` });
     if (["seed", "lumps", "edge_amount", "edge_scale", "scale", "lip"].includes(k) && !Number.isFinite(Number(v))) throw new ArtError(`${k} must be a number`);
-    if (["clip", "behind", "in_front_of"].includes(k)) ctx.doc.find(v);
-    if (k === "carve") for (const x of splitList(v)) ctx.doc.find(x);
+    if (["clip", "behind", "in_front_of"].includes(k)) ctx.doc.findIn(v, ctx.parent);
+    if (k === "carve") for (const x of splitList(v)) ctx.doc.findIn(x, ctx.parent);
     props[k] = v;
   }
-  if ((kind === "rect" || kind === "ellipse") && !props.fill && !props.stroke) ctx.warnings.push(`line ${c.line}: ${kind} without fill= or stroke= is invisible`);
+  if (!editing && (kind === "rect" || kind === "ellipse") && !props.fill && !props.stroke) ctx.warnings.push(`line ${c.line}: ${kind} without fill= or stroke= is invisible`);
   return props;
 }
 
@@ -483,7 +483,11 @@ const defs: CommandDef[] = [
     example: "edit head size=11x9 fill=skin.3\nedit hat above=head gap=0 align=start",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
-      const props = nodeProps(ctx, c, n.kind);
+      // names in the new values are resolved from where the node lives
+      const outer = ctx.parent;
+      ctx.parent = n.parent;
+      let props: Record<string, string>;
+      try { props = nodeProps(ctx, c, n.kind, true); } finally { ctx.parent = outer; }
       for (const k of ["source", "across", "axis"]) if (c.kv.has(k)) props[k] = c.kv.get(k)!;
       if (c.kv.has("note")) n.note = unquote(c.kv.get("note")!);
       Object.assign(n.props, props);

@@ -23,7 +23,7 @@ export function orderedChildren(doc: ArtDocument, g: ArtNode): number[] {
   const order = ids.map((id, i) => ({ id, i })).sort((a, b) => rank(a.id) - rank(b.id) || a.i - b.i).map((x) => x.id);
   const sib = (name: string | undefined) => {
     if (!name) return null;
-    const id = doc.tryFind(name);
+    const id = doc.tryFind(name, ids[0]);
     return id !== null && order.includes(id) ? id : null;
   };
   // a few relaxation rounds settle chains of relations (cycles just stop moving)
@@ -52,6 +52,8 @@ export function orderedChildren(doc: ArtDocument, g: ArtNode): number[] {
 export function deliberateOwners(doc: ArtDocument): Set<number> {
   const out = new Set<number>();
   for (const n of doc.nodes.values()) {
+    // drawn strokes and hand-placed pixels are meant exactly as drawn
+    if (n.kind === "line" || n.kind === "curve" || n.kind === "pixels") { out.add(n.id); continue; }
     let a: ArtNode | undefined = n;
     while (a) {
       if (a.effects.some((e) => (e.type === "texture" && (e.kind === "stars" || e.kind === "grass")) || e.type === "reflect" || e.type === "glow" || e.type === "contact" || (e.type === "shade" && e.dither) || (e.type === "gradient" && e.dither))) { out.add(n.id); break; }
@@ -70,8 +72,11 @@ export function deliberateOwners(doc: ArtDocument): Set<number> {
 export function cleanupObject(l: Layered, pal: Palette, deliberate: Set<number>) {
   const { w, h, data } = l.raster;
   void pal;
-  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : data[y * w + x]);
+  let snap = data.slice();
+  // read neighbors from the start of the pass, so removing one pixel can't cascade along a line
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : snap[y * w + x]);
   for (let pass = 0; pass < 2; pass++) {
+    if (pass) snap = data.slice();
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x, c = data[i];
       if (!c || l.lock[i] || deliberate.has(l.owner[i])) continue;

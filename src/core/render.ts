@@ -73,7 +73,7 @@ function renderUncached(doc: ArtDocument): Rendered {
   /** Nodes whose rendering a node reads besides its children (reflect/glow sources, carve, clip, the ground it is embedded in). */
   const depsOf = (n: ArtNode): number[] => {
     const out: number[] = [];
-    const add = (name: string | undefined) => { if (!name || name === "scene") return; const id = doc.tryFind(name); if (id !== null && id !== n.id) out.push(id); };
+    const add = (name: string | undefined) => { if (!name || name === "scene") return; const id = doc.tryFind(name, n.id); if (id !== null && id !== n.id) out.push(id); };
     for (const e of n.effects) if (e.type === "reflect" || e.type === "glow") add(e.source);
     if (n.props.carve) for (const c of n.props.carve.replace(/^\[|\]$/g, "").split(",")) add(c.trim());
     add(n.props.clip);
@@ -183,8 +183,8 @@ function renderUncached(doc: ArtDocument): Rendered {
     for (const e of n.effects) if (e.type === "reflect") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyReflect(l, doc.palette, node(s), e); }
     for (const e of n.effects) if (e.type === "outline") l = applyOutline(l, doc.palette, doc.palette.resolve(e.color), e.mode, e.corners, e.light, n.id);
     for (const e of n.effects) if (e.type === "aa") l = applyAA(l, doc.palette, e.edges, e.against ? doc.palette.resolve(e.against) : null, n.id);
-    if (n.props.clip) { const c = doc.tryFind(n.props.clip); if (c !== null && c !== n.id) clipTo(l, node(c)); }
-    if (n.place?.mode === "on" && n.place.embed) { const g = doc.tryFind(n.place.ref); if (g !== null) embedIn(l, node(g), Number(n.props.lip ?? 1)); }
+    if (n.props.clip) { const c = doc.tryFind(n.props.clip, n.id); if (c !== null && c !== n.id) clipTo(l, node(c)); }
+    if (n.place?.mode === "on" && n.place.embed) { const g = doc.tryFind(n.place.ref, n.id); if (g !== null) embedIn(l, node(g), Number(n.props.lip ?? 1)); }
     if (st.cleanup && n.parent === ROOT) cleanupObject(l, doc.palette, deliberateOwners(doc));
     if (n.id === ROOT) scenePasses(doc, l, layout, (id) => node(id), orderedChildren(doc, doc.root()));
     return l;
@@ -246,7 +246,7 @@ function renderUncached(doc: ArtDocument): Rendered {
     if (AREA_KINDS.has(n.kind)) {
       mask = shapeMask(n, x, y, w, h, layout.points.get(n.id), nameSeed(n.name));
       if (n.props.carve) for (const c of n.props.carve.replace(/^\[|\]$/g, "").split(",")) {
-        const id = doc.tryFind(c.trim());
+        const id = doc.tryFind(c.trim(), n.id);
         if (id === null || id === n.id) continue;
         const cr = node(id).raster;
         for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {

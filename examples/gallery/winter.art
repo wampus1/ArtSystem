@@ -1,0 +1,98 @@
+# Winter village under an aurora: cel style (3 tones), cold palette with warm windows
+canvas pixel 240x150
+spec subject="snowy village at night with aurora" light=top_left palette_max=48
+style preset=cel
+
+palette ramp night base=#1e2448 steps=6 hue_shift=10 dl=0.05 base_step=2
+palette ramp aurora base=#5fd0a0 steps=4 hue_shift=-14 dl=0.08
+palette ramp snow base=#b8c4e0 steps=5 hue_shift=8 dl=0.07 base_step=3
+palette ramp pine base=#24483e steps=4 hue_shift=16 dl=0.07
+palette ramp log base=#6a4434 steps=4 hue_shift=14 dl=0.08
+palette ramp roof base=#8a96b8 steps=4 hue_shift=10 dl=0.08
+palette ramp lamp base=#f6b860 steps=3 hue_shift=18 dl=0.1
+palette ramp ice base=#5a7aa8 steps=4 hue_shift=8 dl=0.07
+palette color outline #0e1024
+
+shape sky rect size=240x150 at=(0,0) fill=night layer=sky
+gradient sky from=bottom ease=1.3 steps=0..4 dither=graded
+texture sky kind=stars color=snow.4 density=0.6
+
+# aurora: thin ribbons with a soft curtain of light hanging below them
+group aurora layer=sky
+  shape band1 sweep points=[(-10,40),(40,24),(100,34),(160,16),(250,30)] width=[1,4,3,5,2] fill=aurora.2
+  shape band2 sweep points=[(30,50),(90,40),(150,46),(220,32)] width=[1,3,3,1] fill=aurora.0
+end
+shape curtain1 sweep points=[(-10,48),(40,32),(100,42),(160,24),(250,38)] width=[4,14,10,16,6] fill=aurora.0
+hide curtain1
+shape curtain2 sweep points=[(30,56),(90,46),(150,52),(220,38)] width=[2,8,8,2] fill=aurora.0
+hide curtain2
+glow sky source=curtain1 mode=area strength=1
+glow sky source=curtain2 mode=area strength=1
+
+# mountains: far and pale, crag edges, snow caps
+shape mtn_far polygon layer=far points=[(0,84),(30,58),(52,70),(84,44),(118,72),(150,50),(186,66),(214,46),(239,60),(239,96),(0,96)] fill=night.3 edge=crag edge_amount=2 edge_scale=8
+shape caps polygon layer=far points=[(22,66),(30,58),(38,64),(34,62),(30,66),(26,64)] fill=snow.1
+shape cap2 polygon layer=far points=[(74,54),(84,44),(96,56),(90,52),(84,56),(78,53)] fill=snow.1
+shape cap3 polygon layer=far points=[(140,58),(150,50),(160,57),(155,55),(150,58),(145,56)] fill=snow.1
+shape cap4 polygon layer=far points=[(204,54),(214,46),(224,53),(219,51),(214,55),(209,52)] fill=snow.1
+
+# snowfield: rolling drifts
+shape field polygon points=[(0,102),(18,97),(44,95),(70,99),(100,94),(128,99),(160,96),(186,92),(214,97),(239,93),(239,149),(0,149)] fill=snow edge=smooth edge_amount=2 edge_scale=12
+gradient field from=top steps=1..3 dither=graded
+texture field kind=grain density=0.25 tone=-1
+
+# frozen lake in the middle distance, reflecting the scene
+shape lake ellipse size=110x14 at=(70,104) fill=ice.1 layer=mid
+texture lake kind=waves density=0.3
+
+# pine forest behind the village
+make p1 pine size=16x34 on=field at=0.05 leaf=pine wood=log.0 seed=1
+make p2 pine size=12x26 on=field at=0.07 leaf=pine wood=log.0 seed=2
+make p3 pine size=18x40 on=field at=0.12 leaf=pine wood=log.0 seed=3
+make p4 pine size=14x28 on=field at=0.79 leaf=pine wood=log.0 seed=4
+make p5 pine size=18x38 on=field at=0.84 leaf=pine wood=log.0 seed=5
+make p6 pine size=12x24 on=field at=0.9 leaf=pine wood=log.0 seed=6
+
+# cabin 1: log walls sunk into the snow, a snow-laden roof, a lit window and chimney smoke
+group cabin
+  shape wall rect size=30x16 embedded=field at=0.2 sink=3 lip=2 fill=log
+  shape roof polygon points=[wall.top_left+(-5,1),wall.top_center+(0,-14),wall.top_right+(5,1)] fill=roof.1
+  shape snowcap polygon points=[wall.top_left+(-6,0),wall.top_center+(0,-15),wall.top_right+(6,0),wall.top_right+(3,-2),wall.top_center+(0,-11),wall.top_left+(-3,-2)] fill=snow.4
+  shape window rect size=6x5 anchor=wall.top_left+(5,5) pin=top_left fill=lamp.2
+  shape door rect size=5x9 anchor=wall.bottom_right+(-8,0) pin=bottom_right fill=log.0
+  shape chimney rect size=4x8 anchor=wall.top_right+(-8,-13) pin=top_left fill=log.0 behind=roof
+end
+texture cabin.wall kind=planks scale=3 density=0.3
+texture cabin.roof kind=shingles
+shade cabin form=flat
+outline cabin color=outline
+glow field source=cabin.window radius=14 strength=1
+make smoke cloud size=12x6 at=(60,62) fill=night.5 seed=2
+make smoke2 cloud size=8x4 at=(67,55) fill=night.4 seed=7
+
+# cabin 2, smaller, on the right
+group hut
+  shape wall rect size=22x12 embedded=field at=0.72 sink=3 lip=2 fill=log.1
+  shape roof polygon points=[wall.top_left+(-4,1),wall.top_center+(0,-10),wall.top_right+(4,1)] fill=roof.1
+  shape snowcap polygon points=[wall.top_left+(-5,0),wall.top_center+(0,-11),wall.top_right+(5,0),wall.top_right+(2,-2),wall.top_center+(0,-8),wall.top_left+(-2,-2)] fill=snow.4
+  shape window rect size=5x4 anchor=wall.top_left+(4,4) pin=top_left fill=lamp.2
+  shape window2 rect size=5x4 anchor=wall.top_right+(-9,4) pin=top_left fill=lamp.1
+end
+texture hut.wall kind=planks scale=3 density=0.3
+texture hut.roof kind=shingles
+shade hut form=flat
+outline hut color=outline
+glow field source=hut.window radius=12 strength=1
+
+reflect lake source=scene gaps=0.4 wobble=0 mix=0.6
+
+# a lamp post on the path and foreground drifts
+group lamp layer=near
+  shape post rect size=2x22 at=(150,112) fill=outline
+  shape light rect size=4x4 anchor=post.top_center pin=bottom_center fill=lamp.2
+end
+glow field source=lamp.light radius=20 strength=1
+make pf pine size=22x48 at=(12,96) leaf=pine wood=log.0 seed=9
+group pf layer=fore
+end
+outline pf color=outline

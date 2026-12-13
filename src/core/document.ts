@@ -148,19 +148,47 @@ export class ArtDocument {
   }
 
   /** Find a node by full path, unique leaf name, or unique path suffix. Returns null if absent. */
-  tryFind(ref: string): number | null {
+  /** Find a name as seen from inside group `scope` (nearest enclosing match wins). */
+  findIn(ref: string, scope: number): number {
+    const id = this.lookup(ref, scope);
+    if (id === null) throw new ArtError(`no node named "${ref}"`, { suggestions: suggest(ref, this.allNames()) });
+    return id;
+  }
+
+  /** Find by path, unique leaf or suffix; `from` (a node) scopes ambiguous names to it. */
+  tryFind(ref: string, from?: number): number | null {
+    return this.lookup(ref, from !== undefined ? this.nodes.get(from)?.parent : undefined);
+  }
+
+  private lookup(ref: string, scope?: number): number | null {
     const ix = this.index();
     const exact = ix.byPath.get(ref);
     if (exact !== undefined) return exact;
-    if (!ref.includes(".")) {
-      const l = ix.byLeaf.get(ref);
-      if (!l) return null;
-      if (l.length > 1) throw new ArtError(`"${ref}" is ambiguous`, { suggestions: l.map((i) => this.path(i)), hint: "use the full dotted path" });
-      return l[0];
+    const hits = !ref.includes(".") ? ix.byLeaf.get(ref) ?? [] : [...ix.byPath.entries()].filter(([p]) => p.endsWith("." + ref)).map(([, id]) => id);
+    if (hits.length > 1) {
+      // names are scoped: from inside a group, "wall" means the nearest "wall" (a sibling first,
+      // then one in an enclosing group) — two cabins can each have their own wall
+      const near = scope !== undefined && scope >= 0 ? this.nearest(hits, scope) : null;
+      if (near !== null) return near;
+      throw new ArtError(`"${ref}" is ambiguous`, { suggestions: hits.map((i) => this.path(i)), hint: "use the full dotted path" });
     }
-    const hits = [...ix.byPath.entries()].filter(([p]) => p.endsWith("." + ref)).map(([, id]) => id);
-    if (hits.length > 1) throw new ArtError(`"${ref}" is ambiguous`, { suggestions: hits.map((i) => this.path(i)) });
     return hits.length ? hits[0] : null;
+  }
+
+  /** The candidate whose parent is the closest enclosing scope (null on a tie or none). */
+  private nearest(cands: number[], scope: number): number | null {
+    const depthOf = new Map<number, number>();
+    let d = 0;
+    for (let a: number = scope; a >= 0; a = this.nodes.get(a)?.parent ?? -1) depthOf.set(a, d++);
+    let best: number | null = null, bd = Infinity, tie = false;
+    for (const c of cands) {
+      let x = this.get(c).parent, extra = 0, hit: number | undefined;
+      // walk up from the candidate until we meet an ancestor of `from`
+      while (x >= 0 && (hit = depthOf.get(x)) === undefined) { x = this.nodes.get(x)?.parent ?? -1; extra++; }
+      if (hit === undefined || extra > 0) continue; // only names directly in an enclosing scope
+      if (hit < bd) { bd = hit; best = c; tie = false; } else if (hit === bd) tie = true;
+    }
+    return tie ? null : best;
   }
 
   find(ref: string): number {
@@ -178,11 +206,11 @@ export class ArtDocument {
    * Split "hero.head.top" into a node and a trailing property, preferring the longest node path.
    * Returns prop = "" when the whole string is a node.
    */
-  splitRef(ref: string): { id: number | "canvas"; prop: string } {
+  splitRef(ref: string, from?: number): { id: number | "canvas"; prop: string } {
     const segs = ref.split(".");
     if (segs[0] === "canvas") return { id: "canvas", prop: segs.slice(1).join(".") };
     for (let k = segs.length; k >= 1; k--) {
-      const id = this.tryFind(segs.slice(0, k).join("."));
+      const id = this.tryFind(segs.slice(0, k).join("."), from);
       if (id !== null) {
         const rest = segs.slice(k);
         if (rest.length > 1) throw new ArtError(`"${ref}": "${rest.join(".")}" is not a property of ${this.path(id)}`);
