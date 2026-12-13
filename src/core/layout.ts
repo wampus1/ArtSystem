@@ -12,6 +12,8 @@ import { ArtDocument, ArtNode, Placement, PointName, POINT_NAMES, NUMBER_PROPS, 
 import { ArtError } from "./errors.js";
 import { Val, evalNumber, evalPoint, parseExpr, evalExpr } from "./expr.js";
 import { Pt } from "./raster.js";
+import { intrinsicSize, maxSweepWidth, shapeMask, AREA_KINDS } from "./shapes.js";
+import { nameSeed } from "./texture.js";
 
 export interface Box { x: number; y: number; w: number; h: number }
 
@@ -23,6 +25,8 @@ export interface LayoutResult {
   mirrorAxis: Map<number, { axis: "vertical" | "horizontal"; a2: number }>;
   warnings: { node: number; msg: string }[];
   errors: { node: number; msg: string }[];
+  /** Top surface (first filled row per canvas column) of nodes used as on=/embedded= grounds. */
+  surfaces: Map<number, { x0: number; tops: Int32Array }>;
 }
 
 const PIN_FRAC: Record<PointName, [number, number]> = {
@@ -75,7 +79,7 @@ export function splitList(src: string): string[] {
 }
 
 export function resolveLayout(doc: ArtDocument): LayoutResult {
-  const res: LayoutResult = { boxes: new Map(), points: new Map(), mirrorAxis: new Map(), warnings: [], errors: [] };
+  const res: LayoutResult = { boxes: new Map(), points: new Map(), mirrorAxis: new Map(), warnings: [], errors: [], surfaces: new Map() };
   const visiting = new Set<number>();
   const failed = new Set<number>();
   const canvasBox: Box = { x: 0, y: 0, w: doc.canvas.w, h: doc.canvas.h };
@@ -157,13 +161,14 @@ export function resolveLayout(doc: ArtDocument): LayoutResult {
       res.mirrorAxis.set(n.id, { axis, a2 });
       return axis === "vertical" ? { x: a2 - (sb.x + sb.w), y: sb.y, w: sb.w, h: sb.h } : { x: sb.x, y: a2 - (sb.y + sb.h), w: sb.w, h: sb.h };
     }
-    if (n.kind === "line" || n.kind === "polygon" || n.kind === "curve") {
+    if (n.kind === "line" || n.kind === "polygon" || n.kind === "curve" || n.kind === "sweep") {
       const list = n.props.points ?? (n.props.from && n.props.to ? `[${n.props.from}, ${n.props.to}]` : undefined);
       if (!list) throw new ArtError(`${doc.path(n.id)} needs points=[(x,y), ...]` + (n.kind === "line" ? " or from=(x,y) to=(x,y)" : ""));
       const raw = splitList(list).map((s) => evalPoint(s, refFn(n, true)).map(Math.round) as Pt);
-      if (raw.length < 2) throw new ArtError(`${doc.path(n.id)} needs at least 2 points`);
+      if (raw.length < 2 && n.kind !== "sweep") throw new ArtError(`${doc.path(n.id)} needs at least 2 points`);
       let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
       for (const [x, y] of raw) { minx = Math.min(minx, x); miny = Math.min(miny, y); maxx = Math.max(maxx, x); maxy = Math.max(maxy, y); }
+      if (n.kind === "sweep") { const pad = Math.ceil(maxSweepWidth(n) / 2) + 1; minx -= pad; miny -= pad; maxx += pad; maxy += pad; }
       const w = maxx - minx + 1, h = maxy - miny + 1;
       if (n.place) {
         // points are local to the node; placement positions the bounding box
@@ -175,8 +180,9 @@ export function resolveLayout(doc: ArtDocument): LayoutResult {
       res.points.set(n.id, raw);
       return { x: minx, y: miny, w, h };
     }
-    // rect / ellipse / pixels
-    const w = Math.round(num(n, "w")), h = Math.round(num(n, "h"));
+    // rect / ellipse / blob / lathe / sketch / pixels
+    const own = intrinsicSize(n);
+    const w = own ? own[0] : Math.round(num(n, "w")), h = own ? own[1] : Math.round(num(n, "h"));
     if (w <= 0 || h <= 0) throw new ArtError(`${doc.path(n.id)} has size ${w}x${h}; sizes must be at least 1`);
     if (!n.place) {
       res.warnings.push({ node: n.id, msg: "no placement given; placed at (0,0)" });
@@ -223,6 +229,22 @@ export function resolveLayout(doc: ArtDocument): LayoutResult {
         }
         break;
       }
+      case "on": {
+        // stand on (or sit in) another node's top surface under this node's footprint
+        const rid = doc.splitRef(p.ref);
+        if (rid.prop || rid.id === "canvas") throw new ArtError(`${p.embed ? "embedded" : "on"}= takes a node name, got "${p.ref}"`);
+        const rb = box(rid.id);
+        const sf = surface(rid.id);
+        const x = rb.x + half(p.fx * (rb.w - w), "on x");
+        const tops: number[] = [];
+        for (let c = x; c < x + w; c++) { const k = c - sf.x0; if (k >= 0 && k < sf.tops.length && sf.tops[k] >= 0) tops.push(sf.tops[k]); }
+        if (!tops.length) throw new ArtError(`${doc.path(n.id)} is not over ${p.ref}: nothing to stand on`, { hint: `move it with at=(fx) along ${p.ref} (0..1)` });
+        tops.sort((a, b) => a - b);
+        // on: rest on the median height (1px sunk in, so it reads as touching); embedded: sink to
+        // the lowest point under it, the ground's front edge hides the base
+        const base = p.embed ? tops[tops.length - 1] + p.sink : tops[Math.floor(tops.length / 2)] + p.sink;
+        return { x, y: base - h + 1 };
+      }
       case "inside": {
         const rid = doc.splitRef(p.ref);
         if (rid.prop) throw new ArtError(`inside= takes a node name, got "${p.ref}"`);
@@ -233,6 +255,33 @@ export function resolveLayout(doc: ArtDocument): LayoutResult {
       }
     }
     throw new ArtError("unknown placement");
+  }
+
+  function nodeMask(id: number): { b: Box; m: Uint8Array } {
+    const n = doc.get(id), b = box(id);
+    const m = new Uint8Array(Math.max(0, b.w * b.h));
+    if (n.kind === "group") {
+      for (const c of n.children) {
+        if (doc.get(c).hidden) continue;
+        let cm: { b: Box; m: Uint8Array };
+        try { cm = nodeMask(c); } catch { continue; }
+        for (let y = 0; y < cm.b.h; y++) for (let x = 0; x < cm.b.w; x++) if (cm.m[y * cm.b.w + x]) { const X = cm.b.x + x - b.x, Y = cm.b.y + y - b.y; if (X >= 0 && Y >= 0 && X < b.w && Y < b.h) m[Y * b.w + X] = 1; }
+      }
+    } else if (AREA_KINDS.has(n.kind)) {
+      return { b, m: shapeMask(n, b.x, b.y, b.w, b.h, res.points.get(id), nameSeed(n.name)) };
+    } else m.fill(1);
+    return { b, m };
+  }
+
+  function surface(id: number): { x0: number; tops: Int32Array } {
+    const hit = res.surfaces.get(id);
+    if (hit) return hit;
+    const { b, m } = nodeMask(id);
+    const tops = new Int32Array(b.w).fill(-1);
+    for (let x = 0; x < b.w; x++) for (let y = 0; y < b.h; y++) if (m[y * b.w + x]) { tops[x] = b.y + y; break; }
+    const sf = { x0: b.x, tops };
+    res.surfaces.set(id, sf);
+    return sf;
   }
 
   function recordError(id: number, e: unknown) {

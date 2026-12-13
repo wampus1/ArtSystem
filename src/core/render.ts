@@ -7,10 +7,12 @@
 //                     -> shade effects -> outline effects -> overlay (manual edits, final)
 
 import { ArtDocument, ArtNode, ROOT, ShadeEffect } from "./document.js";
+import { shapeMask, AREA_KINDS } from "./shapes.js";
+import { orderedChildren, scenePasses, cleanupObject, deliberateOwners } from "./scene.js";
 import { resolveLayout, LayoutResult } from "./layout.js";
 import { Raster, blobMask, ellipseMask, polygonMask, polylinePoints, curvePoints, innerBoundary, flipRaster, Pt } from "./raster.js";
 import { Layered, applyShade, applyCylinder, applyOutline, applyAA, applyGradient, cleanupToneOrphans } from "./effects.js";
-import { applyTexture, applyReflect, applyGlow, nameSeed } from "./texture.js";
+import { applyTexture, applyReflect, applyGlow, nameSeed, TEXTURE_DEFAULT_SCALE } from "./texture.js";
 import { ArtError } from "./errors.js";
 
 export interface Rendered {
@@ -65,7 +67,19 @@ function renderUncached(doc: ArtDocument): Rendered {
   if (!psc) { psc = new Map(); partShadeCache.set(doc, psc); }
   let gcm = groupCache.get(doc);
   if (!gcm) { gcm = new Map(); groupCache.set(doc, gcm); }
-  const palSig = JSON.stringify(doc.palette.toJSON().ramps.map((r) => r.colors)) + JSON.stringify(doc.palette.toJSON().colors.map((c) => c.color));
+  // the palette and the scene style change every node's rendering
+  const palSig = JSON.stringify(doc.palette.toJSON().ramps.map((r) => r.colors)) + JSON.stringify(doc.palette.toJSON().colors.map((c) => c.color)) + JSON.stringify(doc.style);
+  const st = doc.style;
+  /** Nodes whose rendering a node reads besides its children (reflect/glow sources, carve, clip, the ground it is embedded in). */
+  const depsOf = (n: ArtNode): number[] => {
+    const out: number[] = [];
+    const add = (name: string | undefined) => { if (!name || name === "scene") return; const id = doc.tryFind(name); if (id !== null && id !== n.id) out.push(id); };
+    for (const e of n.effects) if (e.type === "reflect" || e.type === "glow") add(e.source);
+    if (n.props.carve) for (const c of n.props.carve.replace(/^\[|\]$/g, "").split(",")) add(c.trim());
+    add(n.props.clip);
+    if (n.place?.mode === "on" && n.place.embed) add(n.place.ref);
+    return out;
+  };
   const keys = new Map<number, string>();
   const keyOf = (id: number): string => {
     const k = keys.get(id);
@@ -76,7 +90,8 @@ function renderUncached(doc: ArtDocument): Rendered {
     const pts = layout.points.get(id);
     if (pts) key += `|${pts.join(";")}`;
     if (n.kind === "group") key += `|[${n.children.map(keyOf).join("][")}]`;
-    for (const e of n.effects) if ((e.type === "reflect" || e.type === "glow")) { const src = doc.tryFind(e.source); key += `|fx:${src !== null ? keyOf(src) : "?"}`; }
+    for (const d of depsOf(n)) key += `|dep:${keyOf(d)}`;
+    key += `|${n.place ? JSON.stringify(n.place) : ""}`;
     if (n.kind === "mirror") { const src = doc.tryFind(n.props.source); const ax = layout.mirrorAxis.get(id); key += `|${src !== null ? keyOf(src) : "?"}|${ax?.axis}${ax?.a2}`; }
     keys.set(id, key);
     return key;
@@ -119,7 +134,8 @@ function renderUncached(doc: ArtDocument): Rendered {
     if (n.kind !== "group" && n.kind !== "mirror") {
       // everything but the overlay; sources of reflect/glow effects are covered by their keys
       let pk = `${palSig}|${n.kind}|${box.x},${box.y},${box.w},${box.h}|${JSON.stringify(n.props)}|${JSON.stringify(n.effects)}|${layout.points.get(n.id)?.join(";") ?? ""}`;
-      for (const e of n.effects) if (e.type === "reflect" || e.type === "glow") { const src = doc.tryFind(e.source); pk += `|${src !== null ? keyOf(src) : "?"}`; }
+      for (const d of depsOf(n)) pk += `|${keyOf(d)}`;
+      pk += `|${n.place ? JSON.stringify(n.place) : ""}|${n.parent === ROOT}`;
       const hit = poc!.get(n.id);
       let base: Layered;
       if (hit && hit.key === pk) base = hit.l;
@@ -155,22 +171,70 @@ function renderUncached(doc: ArtDocument): Rendered {
       }
       default: l = renderShape(n, box.x, box.y, box.w, box.h);
     }
+    for (const e of n.effects) if (e.type === "wrap") applyWrap(l, e.rows, doc.palette.resolve(e.color), e.curve ?? (st.projection === "three_quarter" ? Math.max(1, Math.round(l.raster.w / 10)) : 0));
     for (const e of n.effects) if (e.type === "gradient") applyGradient(l, doc.palette, e.from, e.dither, e.range, e.ease ?? 1, !!e.graded);
     // effects: shading before outlines so outlines aren't shaded
     for (const e of n.effects) if (e.type === "shade" && !(n.kind === "group" && (e.scope ?? "parts") === "parts")) shadeWith(l, e);
     for (const e of n.effects) if (e.type === "glow") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyGlow(l, doc.palette, node(s), e.radius, e.strength, e.mode ?? "radial"); }
-    for (const e of n.effects) if (e.type === "texture") l = applyTexture(l, doc.palette, { kind: e.kind, scale: e.scale, density: e.density, seed: e.seed, light: e.light, color: e.color ? doc.palette.resolve(e.color) : null, tone: e.tone ?? -1, dir: e.dir ?? "horizontal" }, n.id);
+    for (const e of n.effects) if (e.type === "texture") {
+      const scale = e.scaleAuto ? Math.max(1, Math.round(TEXTURE_DEFAULT_SCALE[e.kind] * st.detail)) : e.scale;
+      l = applyTexture(l, doc.palette, { kind: e.kind, scale, density: e.density, seed: e.seed, light: e.light, color: e.color ? doc.palette.resolve(e.color) : null, tone: e.tone ?? -1, dir: e.dir ?? "horizontal", tones: e.tones ?? st.tones, leafTicks: st.leafTicks }, n.id);
+    }
     for (const e of n.effects) if (e.type === "reflect") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyReflect(l, doc.palette, node(s), e); }
     for (const e of n.effects) if (e.type === "outline") l = applyOutline(l, doc.palette, doc.palette.resolve(e.color), e.mode, e.corners, e.light, n.id);
     for (const e of n.effects) if (e.type === "aa") l = applyAA(l, doc.palette, e.edges, e.against ? doc.palette.resolve(e.against) : null, n.id);
+    if (n.props.clip) { const c = doc.tryFind(n.props.clip); if (c !== null && c !== n.id) clipTo(l, node(c)); }
+    if (n.place?.mode === "on" && n.place.embed) { const g = doc.tryFind(n.place.ref); if (g !== null) embedIn(l, node(g), Number(n.props.lip ?? 1)); }
+    if (st.cleanup && n.parent === ROOT) cleanupObject(l, doc.palette, deliberateOwners(doc));
+    if (n.id === ROOT) scenePasses(doc, l, layout, (id) => node(id), orderedChildren(doc, doc.root()));
     return l;
+  }
+
+  /** Recolor rows a..b (node-local, optionally sagging into an arc of `curve` px at the center, as
+   *  a band around a cylinder seen from slightly above) before shading, so the band is shaded like the form. */
+  function applyWrap(l: Layered, rows: [number, number], color: number, curve: number) {
+    const { w, h, data } = l.raster;
+    for (let y = 0; y < h; y++) {
+      let x0 = -1, x1 = -1;
+      for (let x = 0; x < w; x++) if (data[y * w + x]) { if (x0 < 0) x0 = x; x1 = x; }
+      if (x0 < 0) continue;
+      for (let x = x0; x <= x1; x++) {
+        const u = x1 > x0 ? (2 * (x - x0 + 0.5)) / (x1 - x0 + 1) - 1 : 0;
+        const sag = Math.round(curve * Math.sqrt(Math.max(0, 1 - u * u)));
+        const i = y * w + x;
+        if (data[i] && !l.lock[i] && y - sag >= rows[0] && y - sag <= rows[1]) data[i] = color;
+      }
+    }
+  }
+
+  function clipTo(l: Layered, c: Layered) {
+    const { x: ox, y: oy, w, h, data } = l.raster, cr = c.raster;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!data[i]) continue;
+      const cx = ox + x - cr.x, cy = oy + y - cr.y;
+      if (cx < 0 || cy < 0 || cx >= cr.w || cy >= cr.h || !cr.data[cy * cr.w + cx]) { data[i] = 0; l.owner[i] = 0; l.lock[i] = 0; }
+    }
+  }
+
+  /** Hide the part of this node below the ground's top surface (+lip rows): it sits IN the ground. */
+  function embedIn(l: Layered, g: Layered, lip: number) {
+    const gr = g.raster, { x: ox, y: oy, w, h, data } = l.raster;
+    for (let x = 0; x < w; x++) {
+      const gx = ox + x - gr.x;
+      if (gx < 0 || gx >= gr.w) continue;
+      let top = -1;
+      for (let y = 0; y < gr.h; y++) if (gr.data[y * gr.w + gx]) { top = gr.y + y; break; }
+      if (top < 0) continue;
+      for (let y = 0; y < h; y++) if (oy + y >= top + lip) { const i = y * w + x; data[i] = 0; l.owner[i] = 0; l.lock[i] = 0; }
+    }
   }
 
   function shadeWith(l: Layered, e: ShadeEffect) {
     const form = e.form ?? "dome";
     if (form === "flat") return;
-    if (form === "cylinder") applyCylinder(l, doc.palette, e.light, e.highlight, e.axis ?? "vertical");
-    else applyShade(l, doc.palette, e.light, e.strength, e.highlight, e.style, e.dither);
+    if (form === "cylinder") applyCylinder(l, doc.palette, e.light, e.highlight, e.axis ?? "vertical", e.tones ?? st.tones);
+    else applyShade(l, doc.palette, e.light, e.strength, e.highlight, e.style, e.dither, e.tones ?? st.tones);
   }
 
   function renderShape(n: ArtNode, x: number, y: number, w: number, h: number): Layered {
@@ -179,15 +243,19 @@ function renderUncached(doc: ArtDocument): Rendered {
     const fill = color(n, "fill");
     const stroke = color(n, "stroke");
     let mask: Uint8Array | null = null;
-    switch (n.kind) {
-      case "rect": mask = new Uint8Array(w * h).fill(1); break;
-      case "ellipse": mask = ellipseMask(w, h); break;
-      case "blob": mask = blobMask(w, h, Number(n.props.seed ?? nameSeed(n.name)), Number(n.props.lumps ?? 5), n.props.flat === "true"); break;
-      case "polygon": {
-        const pts = layout.points.get(n.id)!.map(([px, py]) => [px - x + 0.5, py - y + 0.5] as Pt);
-        mask = polygonMask(pts, w, h);
-        break;
+    if (AREA_KINDS.has(n.kind)) {
+      mask = shapeMask(n, x, y, w, h, layout.points.get(n.id), nameSeed(n.name));
+      if (n.props.carve) for (const c of n.props.carve.replace(/^\[|\]$/g, "").split(",")) {
+        const id = doc.tryFind(c.trim());
+        if (id === null || id === n.id) continue;
+        const cr = node(id).raster;
+        for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
+          const cx = x + xx - cr.x, cy = y + yy - cr.y;
+          if (cx >= 0 && cy >= 0 && cx < cr.w && cy < cr.h && cr.data[cy * cr.w + cx]) mask[yy * w + xx] = 0;
+        }
       }
+    }
+    switch (n.kind) {
       case "line": case "curve": {
         const c = color(n, "color") ?? stroke ?? fill;
         if (c === null) throw new ArtError(`${doc.path(n.id)} needs color=`);
@@ -209,7 +277,7 @@ function renderUncached(doc: ArtDocument): Rendered {
 
   function renderGroup(n: ArtNode): Layered {
     const partShade = n.effects.find((e) => e.type === "shade" && (e.scope ?? "parts") === "parts");
-    const ids = n.children.filter((c) => !doc.get(c).hidden);
+    const ids = orderedChildren(doc, n);
     let kids = ids.map((c) => node(c));
     // per-part shading: each child is its own form, lit by the same light (cached per child, so
     // editing one part of a 400-part group reshades one part, not 400)

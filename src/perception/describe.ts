@@ -14,6 +14,7 @@ function placementText(p: Placement | null, n: ArtNode): string {
     case "anchor": return `${p.pin} at ${p.target}`;
     case "rel": return `${p.dir.replace("_", " ")} ${p.ref}${p.gap === "0" ? " (touching)" : ` gap ${p.gap}`}${p.align !== "center" ? ` align ${p.align}` : ""}`;
     case "inside": return `inside ${p.ref}${p.fx === 0.5 && p.fy === 0.5 ? " centered" : ` at (${p.fx},${p.fy})`}`;
+    case "on": return `${p.embed ? "embedded in" : "standing on"} ${p.ref}${p.fx !== 0.5 ? ` at ${p.fx}` : ""}`;
   }
 }
 
@@ -44,7 +45,7 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
     const pt = placementText(n.place, n);
     if (pt) parts.push(pt);
     if (n.props.offset) parts.push(`offset ${n.props.offset}`);
-    const fx = n.effects.map((e) => (e.type === "outline" ? `outline ${e.mode} ${e.color}` : e.type === "aa" ? `aa ${e.edges}${e.against ? ` against ${e.against}` : ""}` : e.type === "gradient" ? `gradient from ${e.from}${e.dither ? " dithered" : ""}${e.ease ? ` ease ${e.ease}` : ""}` : e.type === "texture" ? `texture ${e.kind} scale ${e.scale}` : e.type === "reflect" ? `reflects ${e.source} (${e.style})` : e.type === "glow" ? `glow from ${e.source} r${e.radius}` : `shade ${e.form ?? "dome"} ${e.light}${e.form === "flat" ? "" : ` ${e.style}`}${e.dither ? " dither" : ""}`));
+    const fx = n.effects.map((e) => (e.type === "outline" ? `outline ${e.mode} ${e.color}` : e.type === "aa" ? `aa ${e.edges}${e.against ? ` against ${e.against}` : ""}` : e.type === "gradient" ? `gradient from ${e.from}${e.dither ? " dithered" : ""}${e.ease ? ` ease ${e.ease}` : ""}` : e.type === "texture" ? `texture ${e.kind} scale ${e.scale}` : e.type === "reflect" ? `reflects ${e.source} (${e.style})` : e.type === "glow" ? `glow from ${e.source} r${e.radius}` : e.type === "wrap" ? `wrap ${e.color} rows ${e.rows[0]}..${e.rows[1]}` : e.type === "contact" ? `${e.style} where it meets ${e.on}` : `shade ${e.form ?? "dome"} ${e.light}${e.form === "flat" ? "" : ` ${e.style}`}${e.dither ? " dither" : ""}`));
     if (fx.length) parts.push(`[${fx.join("; ")}]`);
     if (n.overlay.size) parts.push(`${n.overlay.size} manual px`);
     if (n.hidden) parts.push("HIDDEN");

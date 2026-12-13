@@ -14,8 +14,8 @@ import { Overlay } from "./overlay.js";
 import type { TextureKind } from "./texture.js";
 export { Overlay } from "./overlay.js";
 
-export type NodeKind = "group" | "rect" | "ellipse" | "blob" | "line" | "polygon" | "curve" | "pixels" | "mirror";
-export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "blob", "line", "polygon", "curve", "pixels"];
+export type NodeKind = "group" | "rect" | "ellipse" | "blob" | "lathe" | "sweep" | "sketch" | "line" | "polygon" | "curve" | "pixels" | "mirror";
+export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "blob", "lathe", "sweep", "sketch", "line", "polygon", "curve", "pixels"];
 
 export type PointName =
   | "top_left" | "top_center" | "top_right"
@@ -29,23 +29,48 @@ export type Placement =
   | { mode: "at"; at: string } // point expr: top-left
   | { mode: "anchor"; target: string; pin: PointName } // own `pin` point goes to target point
   | { mode: "rel"; dir: "above" | "below" | "left_of" | "right_of"; ref: string; gap: string; align: "start" | "center" | "end"; offset: string }
-  | { mode: "inside"; ref: string; fx: number; fy: number };
+  | { mode: "inside"; ref: string; fx: number; fy: number }
+  | { mode: "on"; ref: string; fx: number; sink: number; embed: boolean };
 
 export interface OutlineEffect { type: "outline"; color: string; mode: "outer" | "inner" | "selective"; corners: boolean; light: string }
 export interface ShadeEffect { type: "shade"; light: string; style: "cel" | "soft"; strength: number; highlight: boolean; scope?: "parts" | "whole"; dither?: boolean;
   /** dome (default): inflated silhouette; cylinder: bands along an axis; flat: deliberately unshaded (also exempts the node from a parent group's per-part shading). */
-  form?: "dome" | "cylinder" | "flat"; axis?: "vertical" | "horizontal" }
+  form?: "dome" | "cylinder" | "flat"; axis?: "vertical" | "horizontal"; tones?: number }
 /** Manual-style anti-aliasing: in-between tones in the notches of stepped color edges. */
 export interface AAEffect { type: "aa"; against?: string; edges: "inner" | "outer" | "both" }
 /** Linear ramp across the node's box (skies, water, backdrops): steps follow position, not form. */
 export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null; ease?: number; graded?: boolean }
 /** Material texture built from clusters (see core/texture.ts). Several kinds may stack on one node. */
-export interface TextureEffect { type: "texture"; kind: TextureKind; scale: number; density: number; seed: number; light: string; color?: string; tone?: number; dir?: "horizontal" | "vertical" }
+export interface TextureEffect { type: "texture"; kind: TextureKind; scale: number; scaleAuto?: boolean; tones?: number; density: number; seed: number; light: string; color?: string; tone?: number; dir?: "horizontal" | "vertical" }
 /** Reflection of another node in this node's pixels (water), below canvas row `line`. */
-export interface ReflectEffect { type: "reflect"; source: string; line: number; style: "mirror" | "column"; mix: number; wobble: number; gaps: number; seed: number }
+export interface ReflectEffect { type: "reflect"; source: string; line: number; style: "mirror" | "column"; mix: number; wobble: number; gaps: number; seed: number; /** source="scene": nodes left out of the reflection */ exclude?: string[] }
 /** Brightens this node's tones around another node (moonlight on sky, lamp halo, light spill). */
 export interface GlowEffect { type: "glow"; source: string; radius: number; strength: number; mode?: "radial" | "area" }
-export type Effect = OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect;
+/** A band painted around a form (stripes on a lighthouse, a belt, a ring on a vase): clipped to the
+ *  node's silhouette and applied BEFORE shading, so it is shaded exactly like the form under it. */
+export interface WrapEffect { type: "wrap"; rows: [number, number]; color: string; curve?: number }
+/** Where this object meets another node (ground, water): foam or a contact shadow. */
+export interface ContactEffect { type: "contact"; on: string; style: "foam" | "shadow"; color?: string; size: number; seed: number }
+export type Effect = OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect | WrapEffect | ContactEffect;
+
+/** Scene-wide rendering style. Effects take their defaults from it, so every material is drawn at
+ *  the same level of rendering; critique measures each object against the scene. */
+export interface StyleProfile {
+  preset: string;
+  tones: number; // max shading tones per material (2..4)
+  detail: number; // texture feature-size multiplier (bigger = chunkier, less detail)
+  leafTicks: boolean;
+  projection: "front" | "three_quarter";
+  outline: "none" | "dark" | "selective";
+  cleanup: boolean; // automatic per-object cleanup of stray pixels
+  separation: boolean; // darken edges where overlapping objects have similar values
+}
+export const STYLE_PRESETS: Record<string, StyleProfile> = {
+  flat: { preset: "flat", tones: 2, detail: 1.6, leafTicks: false, projection: "front", outline: "dark", cleanup: true, separation: true },
+  cel: { preset: "cel", tones: 3, detail: 1.25, leafTicks: false, projection: "front", outline: "selective", cleanup: true, separation: true },
+  rendered: { preset: "rendered", tones: 4, detail: 1, leafTicks: true, projection: "three_quarter", outline: "selective", cleanup: true, separation: true },
+};
+export const DEFAULT_STYLE: StyleProfile = { preset: "default", tones: 4, detail: 1, leafTicks: true, projection: "front", outline: "selective", cleanup: false, separation: false };
 
 export interface ArtNode {
   id: number;
@@ -83,6 +108,7 @@ export class ArtDocument {
   palette = new Palette();
   nodes = new Map<number, ArtNode>();
   spec: Spec = {};
+  style: StyleProfile = { ...DEFAULT_STYLE };
   nextId = 1;
   /** Bumped on every mutation; renders and lints are cached against it. */
   version = 0;
@@ -218,7 +244,7 @@ export class ArtDocument {
       overlay: n.overlay.toJSON(),
       hidden: n.hidden || undefined, note: n.note,
     }));
-    return { format: "artsystem", version: 1, canvas: this.canvas, palette: this.palette.toJSON(), spec: this.spec, nextId: this.nextId, nodes };
+    return { format: "artsystem", version: 1, canvas: this.canvas, palette: this.palette.toJSON(), spec: this.spec, style: this.style, nextId: this.nextId, nodes };
   }
 
   static fromJSON(j: any): ArtDocument {
@@ -227,6 +253,7 @@ export class ArtDocument {
     d.canvas = j.canvas;
     d.palette = Palette.fromJSON(j.palette);
     d.spec = j.spec ?? {};
+    d.style = { ...DEFAULT_STYLE, ...(j.style ?? {}) };
     d.nextId = j.nextId;
     d.nodes.clear();
     for (const n of j.nodes) {
@@ -242,6 +269,7 @@ export class ArtDocument {
     d.canvas = { ...this.canvas };
     d.palette = this.palette.clone();
     d.spec = structuredClone(this.spec);
+    d.style = { ...this.style };
     d.nextId = this.nextId;
     d.version = this.version;
     d.nodes = new Map([...this.nodes].map(([k, n]) => [k, { ...n, children: [...n.children], props: { ...n.props }, place: n.place ? { ...n.place } : null, effects: n.effects.map((e) => ({ ...e })), overlay: n.overlay.clone() }]));

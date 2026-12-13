@@ -9,7 +9,7 @@
 // A single "dome" shader applied to everything reads as plastic.
 
 import { Palette } from "./palette.js";
-import { Layered, lightDir, pad } from "./effects.js";
+import { Layered, lightDir, pad, clampTone } from "./effects.js";
 import { distanceInside } from "./raster.js";
 import { rgbToOklab, oklabToRgb } from "./color.js";
 
@@ -25,6 +25,8 @@ export interface TextureParams {
   color: number | null; // stars
   tone: number; // grain: step offset of the clusters
   dir: "horizontal" | "vertical"; // planks
+  tones?: number; // style tone budget (2..4)
+  leafTicks?: boolean;
 }
 
 /** Default feature size per kind (px). */
@@ -104,9 +106,9 @@ function editable(l: Layered, pal: Palette): Uint8Array {
   return m;
 }
 
-function applySteps(l: Layered, pal: Palette, steps: Int8Array, active: Uint8Array) {
+function applySteps(l: Layered, pal: Palette, steps: Int8Array, active: Uint8Array, tones = 4) {
   const d = l.raster.data;
-  for (let i = 0; i < d.length; i++) if (active[i] && steps[i]) d[i] = pal.shift(d[i], steps[i]);
+  for (let i = 0; i < d.length; i++) if (active[i] && steps[i]) { const s = clampTone(steps[i], tones); if (s) d[i] = pal.shift(d[i], s); }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -195,7 +197,7 @@ function foliage(l0: Layered, pal: Palette, p: TextureParams, ownerId: number): 
   }
   cleanSteps(steps, active, w, h);
   // leaf ticks: 2px marks one step lighter, sparse, never on the lightest band
-  const n = Math.round((p.density * clumps.length * s * s) / 12);
+  const n = p.leafTicks === false ? 0 : Math.round((p.density * clumps.length * s * s) / 12);
   const R2 = rng(p.seed + 17);
   const dirs = [[1, 0], [1, 0], [1, 1]];
   for (let t = 0; t < n; t++) {
@@ -214,7 +216,7 @@ function foliage(l0: Layered, pal: Palette, p: TextureParams, ownerId: number): 
   for (let i = 0; i < data.length; i++) {
     if (!active[i] && !(cid[i] >= 0 && !l.lock[i])) continue;
     if (!active[i]) continue;
-    data[i] = pal.shift(base, steps[i]);
+    data[i] = pal.shift(base, clampTone(steps[i], p.tones ?? 4));
     l.owner[i] = l.owner[i] || ownerId;
   }
   void ref;
@@ -312,7 +314,7 @@ function rock(l: Layered, pal: Palette, p: TextureParams) {
   const active = new Uint8Array(w * h);
   for (let i = 0; i < active.length; i++) active[i] = fid[i] >= 0 ? 1 : 0;
   cleanSteps(out, active, w, h);
-  applySteps(l, pal, out, active);
+  applySteps(l, pal, out, active, p.tones);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -450,7 +452,7 @@ function pattern(l: Layered, pal: Palette, p: TextureParams) {
     }
   }
   cleanSteps(steps, act, w, h, keep);
-  applySteps(l, pal, steps, act);
+  applySteps(l, pal, steps, act, p.tones);
 }
 
 // ---------------------------------------------------------------------------------------------

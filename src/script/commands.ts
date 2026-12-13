@@ -12,6 +12,9 @@ import { boxProp, splitList } from "../core/layout.js";
 import { polylinePoints, curvePoints, floodRegion, Pt } from "../core/raster.js";
 import { lightDir } from "../core/effects.js";
 import { TEXTURE_KINDS, TEXTURE_DEFAULT_SCALE, TextureKind, nameSeed } from "../core/texture.js";
+import { EDGE_STYLES } from "../core/shapes.js";
+import { LAYERS } from "../core/scene.js";
+import { STYLE_PRESETS, DEFAULT_STYLE } from "../core/document.js";
 import { Command, unquote } from "./parse.js";
 import { importImage } from "../core/importer.js";
 import { decodePNG } from "../render/png.js";
@@ -51,6 +54,9 @@ const PLACEMENT_KEYS: Record<string, string> = {
   align: "start|center|end along the other axis for above/below/left_of/right_of (default center)",
   inside: "node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered)",
   center: "node name: shorthand for inside=NODE at=(0.5,0.5)",
+  on: "node name: stand on its top surface (the engine finds the surface under this node's footprint); at=fx (0..1) slides along it; sink=px",
+  embedded: "node name: sit IN it — sunk to the lowest surface point under the footprint, the part below the surface hidden (houses on rock, posts in sand)",
+  sink: "with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1)",
   offset: "(dx,dy) extra shift applied after placement",
 };
 
@@ -64,7 +70,21 @@ const SHAPE_KEYS: Record<string, string> = {
   points: "[(x,y), ...] for line/polygon/curve; node points allowed (hand.center)",
   from: "line start point", to: "line end point",
   tension: "curve tension 0..1 (0 = round, 1 = straight)", closed: "true to close a line into a loop",
-  seed: "blob: random seed for the lumps (default from the name)", lumps: "blob: number of lumps on the upper rim (default 5)", flat: "blob: true cuts the bottom flat (clouds, mounds)",
+  seed: "blob/edge: random seed (default from the name)", lumps: "blob: number of lumps on the upper rim (default 5)", flat: "blob: true cuts the bottom flat (clouds, mounds)",
+  profile: "lathe: [(y,halfwidth), ...] from the top (y=0) down; symmetric with a regular taper, e.g. [(0,4),(36,7)]",
+  odd: "lathe: true for an odd width (1px center column); default even",
+  smooth: "lathe: true eases between profile points (bulges, bells) instead of straight tapers",
+  width: "sweep: stroke width at each spine point, one value or [w1,w2,...] (tapers: [6,4,1])",
+  rows: 'sketch: ["..##..", ".####.", ...] small ASCII silhouette (# filled, . empty), upscaled smoothly',
+  scale: "sketch: pixels per sketch cell (default 4)",
+  edge: "carve an edge character: crag (angular rock), scallop (clouds, foliage), rough (worn, organic), smooth (rounded)",
+  edge_amount: "edge: depth of the carving in px (default 2)", edge_scale: "edge: feature spacing in px (default 6)",
+  clean: "contour cleanup: true (default for organic kinds), spurs (polygons: remove stray tip pixels), false",
+  carve: "[node, ...] cut these nodes' silhouettes out of this shape (doorways, coves, bites)",
+  clip: "node name: keep only the part of this shape inside that node's silhouette (windows, decals, stripes)",
+  layer: "depth layer: sky | far | mid (default) | near | fore — drawing order across the scene",
+  behind: "node name: always draw just behind it", in_front_of: "node name: always draw just in front of it",
+  lip: "embedded: rows of overlap kept below the ground surface (default 1)",
   note: "free-text note stored on the node",
 };
 
@@ -101,8 +121,17 @@ function parsePlacement(c: Command): Placement | null | undefined {
   const kv = c.kv;
   const rel = (["above", "below", "left_of", "right_of"] as const).find((d) => kv.has(d));
   const touching = c.pos.includes("touching");
-  const modes = [kv.has("anchor"), !!rel, kv.has("inside") || kv.has("center"), kv.has("at") && !kv.has("inside")].filter(Boolean).length;
-  if (modes > 1) throw new ArtError("give only one placement: at=, anchor=, above=/below=/left_of=/right_of=, or inside=/center=");
+  const onRef = kv.get("on") ?? kv.get("embedded");
+  const modes = [kv.has("anchor"), !!rel, kv.has("inside") || kv.has("center"), kv.has("at") && !kv.has("inside") && !onRef, !!onRef].filter(Boolean).length;
+  if (modes > 1) throw new ArtError("give only one placement: at=, anchor=, above=/below=/left_of=/right_of=, inside=/center=, or on=/embedded=");
+  if (kv.has("on") && kv.has("embedded")) throw new ArtError("use on= or embedded=, not both");
+  if (onRef) {
+    let fx = 0.5;
+    if (kv.has("at")) { fx = Number(kv.get("at")); if (!(fx >= 0 && fx <= 1)) throw new ArtError("with on=/embedded=, at= is a fraction 0..1 along the ground"); }
+    const sink = Number(kv.get("sink") ?? 1);
+    if (!Number.isFinite(sink)) throw new ArtError("sink must be a number of pixels");
+    return { mode: "on", ref: onRef, fx, sink, embed: kv.has("embedded") };
+  }
   if (rel) {
     const align = kv.get("align") ?? "center";
     if (!["start", "center", "end"].includes(align)) throw new ArtError(`align must be start, center or end; got "${align}"`);
@@ -147,6 +176,16 @@ function nodeProps(ctx: ExecCtx, c: Command, kind: NodeKind): Record<string, str
   if (c.kv.has("tension")) props.tension = String(Number(c.kv.get("tension")));
   if (c.kv.has("closed")) props.closed = c.kv.get("closed") === "true" ? "true" : "false";
   if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
+  for (const k of ["profile", "odd", "smooth", "width", "rows", "scale", "seed", "lumps", "flat", "edge", "edge_amount", "edge_scale", "clean", "carve", "clip", "layer", "behind", "in_front_of", "lip"]) {
+    const v = c.kv.get(k);
+    if (v === undefined) continue;
+    if (k === "edge" && !(EDGE_STYLES as readonly string[]).includes(v)) throw new ArtError(`unknown edge "${v}"`, { suggestions: suggest(v, EDGE_STYLES), hint: `edges: ${EDGE_STYLES.join(", ")}` });
+    if (k === "layer" && !(LAYERS as readonly string[]).includes(v)) throw new ArtError(`unknown layer "${v}"`, { suggestions: suggest(v, LAYERS), hint: `layers back to front: ${LAYERS.join(", ")}` });
+    if (["seed", "lumps", "edge_amount", "edge_scale", "scale", "lip"].includes(k) && !Number.isFinite(Number(v))) throw new ArtError(`${k} must be a number`);
+    if (["clip", "behind", "in_front_of"].includes(k)) ctx.doc.find(v);
+    if (k === "carve") for (const x of splitList(v)) ctx.doc.find(x);
+    props[k] = v;
+  }
   if ((kind === "rect" || kind === "ellipse") && !props.fill && !props.stroke) ctx.warnings.push(`line ${c.line}: ${kind} without fill= or stroke= is invisible`);
   return props;
 }
@@ -330,7 +369,7 @@ const defs: CommandDef[] = [
     verb: "group", topic: "Nodes",
     syntax: "group NAME\n  ...commands...\nend",
     summary: "Create a group (or re-open an existing one) and run the enclosed commands inside it. A group's box is the union of its children; effects on a group (outline, shade) treat the parts as one form.",
-    keys: { note: "free-text note" },
+    keys: { note: "free-text note", layer: "depth layer: sky | far | mid (default) | near | fore", behind: "node name: always draw just behind it", in_front_of: "node name: always draw just in front of it" },
     example: "group hero\n  shape body rect size=10x12 anchor=canvas.bottom_center+(0,-2) fill=cloth.2\nend",
     run(ctx, c) {
       const name = need(c, 0, "name");
@@ -344,6 +383,12 @@ const defs: CommandDef[] = [
         ctx.created.push(ctx.doc.path(g.id));
       }
       if (c.kv.has("note")) g.note = unquote(c.kv.get("note")!);
+      for (const k of ["layer", "behind", "in_front_of"]) {
+        const v = c.kv.get(k);
+        if (v === undefined) continue;
+        if (k === "layer" && !(LAYERS as readonly string[]).includes(v)) throw new ArtError(`unknown layer "${v}"`, { suggestions: suggest(v, LAYERS) });
+        g.props[k] = v;
+      }
       markChanged(ctx, g.id);
       // children are executed by the executor with parent = g.id
       (c as Command & { _groupId?: number })._groupId = g.id;
@@ -581,13 +626,13 @@ const defs: CommandDef[] = [
     verb: "outline", topic: "Effects",
     syntax: "outline NAME color=C [mode=outer|inner|selective] [corners=false] [light=top_left] | outline NAME off",
     summary: "Attach a live outline effect. outer: 1px ring outside the form; inner: recolor the form's edge; selective: outer ring that uses a darker shade of the adjacent color on the lit side (sel-out). corners=true includes diagonal corner pixels (blockier).",
-    keys: { color: "outline color", mode: "outer|inner|selective", corners: "true to include diagonal corners", light: "light direction for selective mode" },
+    keys: { color: "outline color", mode: "outer|inner|selective (default from style: selective, else outer)", corners: "true to include diagonal corners", light: "light direction for selective mode" },
     example: "outline hero color=outline mode=selective light=top_left",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
       if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "outline"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
       const color = colorName(ctx.doc, c.kv.get("color") ?? (() => { throw new ArtError("outline needs color="); })());
-      const mode = (c.kv.get("mode") ?? "outer") as "outer";
+      const mode = (c.kv.get("mode") ?? (ctx.doc.style.outline === "selective" ? "selective" : "outer")) as "outer";
       if (!["outer", "inner", "selective"].includes(mode)) throw new ArtError(`unknown outline mode "${mode}"`, { suggestions: suggest(mode, ["outer", "inner", "selective"]) });
       const light = c.kv.get("light") ?? (ctx.doc.spec.light as string) ?? "top_left";
       lightDir(light);
@@ -601,7 +646,7 @@ const defs: CommandDef[] = [
     verb: "shade", topic: "Effects",
     syntax: "shade NAME [form=dome|cylinder|flat] [axis=vertical|horizontal] [light=top_left] [style=cel|soft] [scope=parts|whole] [strength=1] [highlight=true] [dither=false] | shade NAME off",
     summary: "Attach a live first-pass shading effect that shifts ramp colors up/down their ramp by a form under a directional light. Pick the form per material — do NOT dome everything: dome for round soft forms (heads, fruit, cushions), cylinder for towers/trunks/masts/limbs, flat for planes, signs, buildings faces, backdrops (flat also exempts a part from its group's shading). Foliage and rock get their form from `texture` instead. Refine by hand afterwards; manual edits are never overwritten.",
-    keys: { form: "dome (default) | cylinder | flat", axis: "cylinder axis: vertical (default) or horizontal", light: "top_left|top|top_right|left|right|bottom_*|front or angle in degrees", style: "cel (crisper bands) or soft", scope: "on a group: parts (default; each child is its own form) or whole (the group is one form)", strength: "0.1..3 (how strongly edges turn away)", highlight: "false to skip the highlight band", dither: "true: 50% checker bands at tone transitions; only on forms ≥12px thick (dither suits large, gradual areas)" },
+    keys: { tones: "max tones (2..4; default: the style's)", form: "dome (default) | cylinder | flat", axis: "cylinder axis: vertical (default) or horizontal", light: "top_left|top|top_right|left|right|bottom_*|front or angle in degrees", style: "cel (crisper bands) or soft", scope: "on a group: parts (default; each child is its own form) or whole (the group is one form)", strength: "0.1..3 (how strongly edges turn away)", highlight: "false to skip the highlight band", dither: "true: 50% checker bands at tone transitions; only on forms ≥12px thick (dither suits large, gradual areas)" },
     example: "shade hero light=top_left style=cel",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
@@ -616,7 +661,7 @@ const defs: CommandDef[] = [
       if (!["dome", "cylinder", "flat"].includes(form)) throw new ArtError(`unknown shade form "${form}"`, { suggestions: suggest(form, ["dome", "cylinder", "flat"]) });
       const axis = (c.kv.get("axis") ?? "vertical") as "vertical";
       if (axis !== "vertical" && axis !== "horizontal") throw new ArtError("axis must be vertical or horizontal");
-      const e: Effect = { type: "shade", light, style, strength: Number(c.kv.get("strength") ?? 1), highlight: c.kv.get("highlight") !== "false", scope, ...(c.kv.get("dither") === "true" ? { dither: true } : {}), ...(form !== "dome" ? { form } : {}), ...((form as string) === "cylinder" && axis !== "vertical" ? { axis } : {}) };
+      const e: Effect = { type: "shade", light, style, strength: Number(c.kv.get("strength") ?? 1), highlight: c.kv.get("highlight") !== "false", scope, ...(c.kv.get("dither") === "true" ? { dither: true } : {}), ...(form !== "dome" ? { form } : {}), ...((form as string) === "cylinder" && axis !== "vertical" ? { axis } : {}), ...(c.kv.has("tones") ? { tones: Math.max(2, Math.min(4, Number(c.kv.get("tones")))) } : {}) };
       n.effects = [...n.effects.filter((x) => x.type !== "shade"), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
@@ -668,7 +713,7 @@ const defs: CommandDef[] = [
     verb: "texture", topic: "Effects",
     syntax: `texture NAME kind=${TEXTURE_KINDS.join("|")} [scale=N] [density=0.5] [seed=N] [light=…] [color=C] [tone=-1] [dir=horizontal|vertical] | texture NAME off [kind=K]`,
     summary: "Attach a material texture built from deliberate clusters (never per-pixel noise), the way pixel artists render materials. foliage: rebuilds a canopy from overlapping lit leaf clumps with a scalloped silhouette and leaf ticks (replaces shading). rock: chiseled flat planes with cracks and pits (replaces shading). bricks/planks/shingles: courses, joints and grain on walls, boards, roofs. waves: crest and trough dashes with perspective (long in front, short at the horizon). craters: maria and lit-rim craters (moons, asteroids). grain: sparse 2-3px clusters (sand, dirt, plaster). grass: tufted blades growing out of the top edge. stars: varied stars over a sky (needs color=). Patterns shift tones relative to the current color, so they sit on top of a gradient or shade. Several kinds can stack on one node.",
-    keys: { kind: TEXTURE_KINDS.join(" | "), scale: "feature size in px (clump radius, facet size, course height, dash length, blade height)", density: "0..1 how much detail (default 0.5)", seed: "random seed (default from the node name)", light: "light direction (default spec light)", color: "stars: star color (a ramp color: dim stars use one step darker)", tone: "grain: step offset of the clusters (-1 darker, 1 lighter)", dir: "planks: horizontal (default) or vertical boards" },
+    keys: { tones: "max tones for this texture (default: the style's)", kind: TEXTURE_KINDS.join(" | "), scale: "feature size in px (default scales with style detail) (clump radius, facet size, course height, dash length, blade height)", density: "0..1 how much detail (default 0.5)", seed: "random seed (default from the node name)", light: "light direction (default spec light)", color: "stars: star color (a ramp color: dim stars use one step darker)", tone: "grain: step offset of the clusters (-1 darker, 1 lighter)", dir: "planks: horizontal (default) or vertical boards" },
     example: "texture canopy kind=foliage scale=5\ntexture wall kind=bricks scale=4\ntexture sea kind=waves density=0.6",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
@@ -689,7 +734,9 @@ const defs: CommandDef[] = [
       if (kind === "stars" && !color) throw new ArtError("stars need color=", { hint: "a light ramp color, e.g. color=moon.3" });
       const dir = (c.kv.get("dir") ?? "horizontal") as "horizontal";
       if (dir !== "horizontal" && dir !== "vertical") throw new ArtError("dir must be horizontal or vertical");
-      const e: Effect = { type: "texture", kind, scale, density, seed: Number(c.kv.get("seed") ?? nameSeed(n.name + kind)), light, ...(color ? { color: colorName(ctx.doc, color) } : {}), ...(c.kv.has("tone") ? { tone: Math.max(-2, Math.min(2, Number(c.kv.get("tone")))) } : {}), ...(dir !== "horizontal" ? { dir } : {}) };
+      const tones = c.kv.has("tones") ? Number(c.kv.get("tones")) : undefined;
+      if (tones !== undefined && !(tones >= 2 && tones <= 4)) throw new ArtError("tones must be 2..4");
+      const e: Effect = { type: "texture", kind, scale, ...(c.kv.has("scale") ? {} : { scaleAuto: true }), ...(tones ? { tones } : {}), density, seed: Number(c.kv.get("seed") ?? nameSeed(n.name + kind)), light, ...(color ? { color: colorName(ctx.doc, color) } : {}), ...(c.kv.has("tone") ? { tone: Math.max(-2, Math.min(2, Number(c.kv.get("tone")))) } : {}), ...(dir !== "horizontal" ? { dir } : {}) };
       n.effects = [...n.effects.filter((x) => x.type !== "texture" || x.kind !== kind), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
@@ -697,9 +744,9 @@ const defs: CommandDef[] = [
   },
   {
     verb: "reflect", topic: "Effects",
-    syntax: "reflect NAME source=NODE [line=Y] [style=mirror|column] [mix=0.5] [wobble=2] [gaps=0.3] [seed=N] | reflect NAME off [source=NODE]",
-    summary: "Reflect another node in this node (water). mirror: a flipped copy about canvas row `line` (default: this node's top), rippled sideways and broken into lines; column: a broken column of horizontal dashes under the source, widening toward the viewer (moon, sun, lamps). Colors are the palette color nearest the mix of source and water, so reflections take the water's hue. Live: moving the source moves its reflection.",
-    keys: { source: "node to reflect", line: "waterline canvas row (default: top of this node)", style: "mirror (default) or column", mix: "0..1 share of the water color (default 0.5; more = fainter)", wobble: "max sideways ripple in px (default 2)", gaps: "0..1 share of rows that drop out (default 0.3)", seed: "random seed" },
+    syntax: "reflect NAME source=NODE|scene [exclude=[a,b]] [line=Y] [style=mirror|column] [mix=0.5] [wobble=2] [gaps=0.3] [seed=N] | reflect NAME off [source=NODE]",
+    summary: "Reflect another node in this node (water). mirror: a flipped copy about canvas row `line` (default: this node's top), rippled sideways and broken into lines; column: a broken column of horizontal dashes under the source, widening toward the viewer (moon, sun, lamps). Colors are the palette color nearest the mix of source and water, so reflections take the water's hue. Live: moving the source moves its reflection. source=scene reflects EVERY object in front of the water (except layer=sky and exclude=), each about its own waterline — where it stands in the water or on the ground it stands on — and only what is visible of it, so occlusion and layering carry into the reflection.",
+    keys: { exclude: "with source=scene: [node, ...] to leave out (e.g. objects behind a sandbar)", source: "node to reflect, or scene for everything in front of the water", line: "waterline canvas row (default: top of this node)", style: "mirror (default) or column", mix: "0..1 share of the water color (default 0.5; more = fainter)", wobble: "max sideways ripple in px (default 2)", gaps: "0..1 share of rows that drop out (default 0.3)", seed: "random seed" },
     example: "reflect sea source=lighthouse\nreflect sea source=moon style=column mix=0.35",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
@@ -710,15 +757,17 @@ const defs: CommandDef[] = [
       }
       const source = c.kv.get("source");
       if (!source) throw new ArtError("reflect needs source=NODE");
-      const sid = ctx.doc.find(source);
+      const sid = source === "scene" ? -1 : ctx.doc.find(source);
       if (sid === n.id) throw new ArtError("a node can't reflect itself");
+      const exclude = c.kv.has("exclude") ? splitList(c.kv.get("exclude")!).map((x) => ctx.doc.path(ctx.doc.find(x))) : undefined;
+      if (exclude && sid !== -1) throw new ArtError("exclude= only goes with source=scene");
       const box = render(ctx.doc).layout.boxes.get(n.id);
       const line = c.kv.has("line") ? Math.round(Number(c.kv.get("line"))) : box ? box.y : 0;
       if (!Number.isFinite(line)) throw new ArtError("line must be a canvas row number");
       const style = (c.kv.get("style") ?? "mirror") as "mirror";
       if (style !== "mirror" && style !== "column") throw new ArtError("style must be mirror or column");
       const num = (k: string, d: number, lo: number, hi: number) => { const v = Number(c.kv.get(k) ?? d); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be ${lo}..${hi}`); return v; };
-      const e: Effect = { type: "reflect", source: ctx.doc.path(sid), line, style, mix: num("mix", 0.5, 0, 1), wobble: num("wobble", 2, 0, 16), gaps: num("gaps", 0.3, 0, 0.9), seed: Number(c.kv.get("seed") ?? nameSeed(source)) };
+      const e: Effect = { type: "reflect", source: sid === -1 ? "scene" : ctx.doc.path(sid), ...(exclude ? { exclude } : {}), line, style, mix: num("mix", 0.5, 0, 1), wobble: num("wobble", 2, 0, 16), gaps: num("gaps", 0.3, 0, 0.9), seed: Number(c.kv.get("seed") ?? nameSeed(source)) };
       n.effects = [...n.effects.filter((x) => x.type !== "reflect" || x.source !== e.source), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
@@ -750,6 +799,84 @@ const defs: CommandDef[] = [
       if (mode !== "radial" && mode !== "area") throw new ArtError("mode must be radial or area");
       const e: Effect = { type: "glow", source: ctx.doc.path(sid), radius, strength, ...(mode !== "radial" ? { mode } : {}) };
       n.effects = [...n.effects.filter((x) => x.type !== "glow" || x.source !== e.source), e];
+      ctx.doc.touch();
+      markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "style", topic: "Document",
+    syntax: "style [preset=flat|cel|rendered] [tones=2..4] [detail=N] [projection=front|three_quarter] [outline=none|dark|selective] [leaf_ticks=true] [cleanup=true] [separation=true]",
+    summary: "Set the scene's rendering style so every object is drawn at the same level of rendering — the fix for a 2D bridge next to a 3D rock next to an even rounder tree. Effects take their defaults from it: shade and texture never use more than `tones` tones, texture feature sizes scale with `detail`, wraps curve only in three_quarter, outline's default mode follows `outline`. cleanup removes stray single pixels per object; separation darkens an object's edge where it overlaps something of nearly the same value. Pick the preset FIRST; `critique` then flags objects rendered outside it. With no keys, reports the current style.",
+    keys: { preset: "flat (2 tones, chunky, outlined) | cel (3 tones) | rendered (4 tones, 3/4 view)", tones: "max tones per material 2..4", detail: "texture feature-size multiplier (1 = default; bigger = chunkier)", projection: "front (flat-on faces) or three_quarter (bands curve around round forms)", outline: "none | dark | selective (default outline mode)", leaf_ticks: "true/false: single-pixel leaf highlights in foliage", cleanup: "true/false: automatic stray-pixel cleanup per object", separation: "true/false: edge darkening between overlapping same-value objects" },
+    example: "style preset=cel\nstyle preset=flat detail=2",
+    run(ctx, c) {
+      const d = ctx.doc;
+      if (c.kv.size === 0) { ctx.info.push("style " + JSON.stringify(d.style)); return; }
+      let st = { ...d.style };
+      const p = c.kv.get("preset");
+      if (p !== undefined) {
+        if (!(p in STYLE_PRESETS) && p !== "default") throw new ArtError(`unknown style preset "${p}"`, { suggestions: suggest(p, Object.keys(STYLE_PRESETS)), hint: `presets: ${Object.keys(STYLE_PRESETS).join(", ")}` });
+        st = { ...(p === "default" ? DEFAULT_STYLE : STYLE_PRESETS[p]) };
+      }
+      const bool = (k: string) => { const v = c.kv.get(k)!; if (v !== "true" && v !== "false") throw new ArtError(`${k} must be true or false`); return v === "true"; };
+      if (c.kv.has("tones")) { const t = Number(c.kv.get("tones")); if (![2, 3, 4].includes(t)) throw new ArtError("tones must be 2, 3 or 4"); st.tones = t; }
+      if (c.kv.has("detail")) { const v = Number(c.kv.get("detail")); if (!(v >= 0.5 && v <= 4)) throw new ArtError("detail must be 0.5..4"); st.detail = v; }
+      if (c.kv.has("projection")) { const v = c.kv.get("projection")!; if (v !== "front" && v !== "three_quarter") throw new ArtError("projection must be front or three_quarter"); st.projection = v; }
+      if (c.kv.has("outline")) { const v = c.kv.get("outline")!; if (!["none", "dark", "selective"].includes(v)) throw new ArtError("outline must be none, dark or selective"); st.outline = v as "none"; }
+      if (c.kv.has("leaf_ticks")) st.leafTicks = bool("leaf_ticks");
+      if (c.kv.has("cleanup")) st.cleanup = bool("cleanup");
+      if (c.kv.has("separation")) st.separation = bool("separation");
+      const overrides = [...c.kv.keys()].some((k) => k !== "preset");
+      st.preset = (p ?? st.preset.replace(/\+$/, "")) + (overrides ? "+" : "");
+      d.style = st;
+      d.touch();
+      ctx.info.push("style " + JSON.stringify(st));
+    },
+  },
+  {
+    verb: "wrap", topic: "Effects",
+    syntax: "wrap NAME rows=A..B color=C [curve=N] | wrap NAME off [rows=A..B]",
+    summary: "Paint a band around a shape — stripes on a lighthouse, a belt, a gallery rail, the rings of a barrel — clipped to its silhouette, rows counted from the shape's top. The band follows the outline exactly (no stray pixels at tapered edges); curve=N sags it N px at the middle for a 3/4 view (default from style projection: front 0). Shading and texture run on top, so the band is shaded with the form.",
+    keys: { rows: "A..B rows from the top of the shape (inclusive)", color: "band color (a ramp color; shading shifts it)", curve: "sag in px at the middle (0 = straight)" },
+    example: "wrap tower rows=8..13 color=red.2\nwrap barrel rows=2..3 color=iron.1 curve=1",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      const rr = (v: string) => { const m = /^(-?\d+)\.\.(-?\d+)$/.exec(v); if (!m) throw new ArtError("rows must be A..B, e.g. rows=8..13"); const a = Number(m[1]), b = Number(m[2]); if (b < a) throw new ArtError("rows A..B needs A <= B"); return [a, b] as [number, number]; };
+      if (c.pos[1] === "off") {
+        const r = c.kv.has("rows") ? rr(c.kv.get("rows")!) : null;
+        n.effects = n.effects.filter((e) => e.type !== "wrap" || (r !== null && (e.rows[0] !== r[0] || e.rows[1] !== r[1])));
+        ctx.doc.touch(); markChanged(ctx, n.id); return;
+      }
+      const rows = rr(c.kv.get("rows") ?? (() => { throw new ArtError("wrap needs rows=A..B"); })());
+      const color = colorName(ctx.doc, c.kv.get("color") ?? (() => { throw new ArtError("wrap needs color="); })());
+      const curve = c.kv.has("curve") ? Number(c.kv.get("curve")) : undefined;
+      if (curve !== undefined && !(curve >= 0 && curve <= 64)) throw new ArtError("curve must be 0..64");
+      const e: Effect = { type: "wrap", rows, color, ...(curve !== undefined ? { curve } : {}) };
+      n.effects = [...n.effects.filter((x) => x.type !== "wrap" || x.rows[0] !== rows[0] || x.rows[1] !== rows[1]), e];
+      ctx.doc.touch();
+      markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "contact", topic: "Effects",
+    syntax: "contact NAME on=GROUND [style=foam|shadow] [color=C] [size=2] [seed=N] | contact NAME off",
+    summary: "Mark where this object meets the ground or water, under its actual visible foot: style=foam draws a broken foam line on the water (needs color=), shadow darkens the ground one step. Computed from the rendered scene, so it follows the object when it moves and never floats.",
+    keys: { on: "the ground or water node", style: "foam (default when color= is given) or shadow", color: "foam color", size: "rows below the foot (default 2 for foam, 1 for shadow)", seed: "random seed for the breaks" },
+    example: "contact rock on=sea color=foam.2\ncontact cottage on=beach style=shadow",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "contact"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
+      const on = c.kv.get("on");
+      if (!on) throw new ArtError("contact needs on=GROUND");
+      const gid = ctx.doc.find(on);
+      if (gid === n.id) throw new ArtError("an object can't stand on itself");
+      const style = (c.kv.get("style") ?? (c.kv.has("color") ? "foam" : "shadow")) as "foam";
+      if (style !== "foam" && style !== "shadow") throw new ArtError("style must be foam or shadow");
+      if (style === "foam" && !c.kv.has("color")) throw new ArtError("foam needs color=");
+      const size = Number(c.kv.get("size") ?? (style === "foam" ? 2 : 1));
+      if (!(size >= 1 && size <= 16)) throw new ArtError("size must be 1..16");
+      const e: Effect = { type: "contact", on: ctx.doc.path(gid), style, ...(c.kv.has("color") ? { color: colorName(ctx.doc, c.kv.get("color")!) } : {}), size, seed: Number(c.kv.get("seed") ?? nameSeed(n.name + "contact")) };
+      n.effects = [...n.effects.filter((x) => x.type !== "contact" || x.on !== e.on), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
     },

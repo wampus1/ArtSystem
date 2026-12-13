@@ -29,6 +29,13 @@ export function lightDir(spec: string): [number, number] {
   throw new ArtError(`unknown light direction "${spec}"`, { hint: `use one of ${Object.keys(DIRS).join(", ")} or an angle in degrees (90 = from above)` });
 }
 
+/** Limit a shading step to the style's tone budget: 2 tones = shadow+base, 3 = +highlight, 4 = +core shadow. */
+export function clampTone(s: number, tones: number): number {
+  if (tones >= 4) return Math.max(-2, Math.min(1, s));
+  if (tones === 3) return Math.max(-1, Math.min(1, s));
+  return Math.max(-1, Math.min(0, s));
+}
+
 export function pad(l: Layered, p: number): Layered {
   const { raster: r } = l;
   const w = r.w + 2 * p, h = r.h + 2 * p;
@@ -48,7 +55,7 @@ export function pad(l: Layered, p: number): Layered {
  * axis: core shadow on the far side with a 1-step reflected-light rim at its very edge, base tone,
  * and a highlight stripe toward the light — the classic pixel-art cylinder.
  */
-export function applyCylinder(l: Layered, pal: Palette, light: string, highlight: boolean, axis: "vertical" | "horizontal") {
+export function applyCylinder(l: Layered, pal: Palette, light: string, highlight: boolean, axis: "vertical" | "horizontal", tones = 4) {
   const { w, h, data } = l.raster;
   const [lx, ly] = lightDir(light);
   const lat = axis === "vertical" ? lx : ly; // light component across the cylinder
@@ -75,6 +82,7 @@ export function applyCylinder(l: Layered, pal: Palette, light: string, highlight
           const t = (lam - lmin) / (lmax - lmin || 1);
           let st = t > 0.86 && highlight ? 1 : t > 0.5 ? 0 : t > 0.22 ? -1 : -2;
           if (st === -2 && n >= 8 && (q === k || q === e - 1) && Math.abs(nx) > 0.8) st = -1; // reflected light
+          st = clampTone(st, tones);
           if (st) data[i] = pal.shift(data[i], st);
         }
       }
@@ -83,7 +91,7 @@ export function applyCylinder(l: Layered, pal: Palette, light: string, highlight
   }
 }
 
-export function applyShade(l: Layered, pal: Palette, light: string, strength: number, highlight: boolean, style: "cel" | "soft", dither = false) {
+export function applyShade(l: Layered, pal: Palette, light: string, strength: number, highlight: boolean, style: "cel" | "soft", dither = false, tones = 4) {
   const { w, h, data } = l.raster;
   const mask = new Uint8Array(w * h);
   for (let i = 0; i < mask.length; i++) mask[i] = data[i] ? 1 : 0;
@@ -212,7 +220,7 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
       }
     }
   }
-  for (let i = 0; i < steps.length; i++) if (active[i] && steps[i]) data[i] = pal.shift(data[i], steps[i]);
+  for (let i = 0; i < steps.length; i++) if (active[i] && steps[i]) { const st = clampTone(steps[i], tones); if (st) data[i] = pal.shift(data[i], st); }
 }
 
 /** Returns the (possibly padded) layered raster with the outline applied. */
