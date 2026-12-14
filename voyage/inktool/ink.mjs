@@ -135,8 +135,17 @@ export class Ink {
     this.layers.push(this.lay); this.parts = this.lay.parts;
   }
   rig(pad = 6) {
-    const defs = this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '';
+    // each layer carries only the definitions it uses (and what those use): a forest has hundreds of joins,
+    // each with a mask of its own, and every layer carrying all of them made the pictures huge to decode
+    const owner = new Map();                       // id -> the def string that defines it
+    this.defs.forEach((d) => { for (const m of d.matchAll(/\bid='([^']+)'/g)) owner.set(m[1], d); });
+    const defsFor = (text) => {
+      const use = new Set(), todo = [text];
+      while (todo.length) for (const m of todo.pop().matchAll(/url\(#([^)]+)\)/g)) { const d = owner.get(m[1]); if (d && !use.has(d)) { use.add(d); todo.push(d); } }
+      return use.size ? '<defs>' + this.defs.filter((d) => use.has(d)).join('') + '</defs>' : '';
+    };
     const layers = this.layers.filter((l) => l.parts.length).map((l) => {
+      const defs = defsFor(l.parts.join(''));
       let [x0, y0, x1, y1] = l.box;
       if (l.bone === null || !isFinite(x0)) { x0 = 0; y0 = 0; x1 = this.w; y1 = this.h; }   // still layers fill the picture
       else { x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad); }
@@ -208,11 +217,12 @@ export function ribbon(pts, widths, prec = 1) {
 //   hatching on the shadow side, and a heavy brush outline that is thicker in shadow.
 // light: direction the light comes from, -1 = from the left, 1 = from the right.
 export function drawLimb(ink, r, limb, o) {
-  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, hatch = '{{k}}', outline = 3, grooves = 4, twist = 0.012, light = 1, hatchOn = true, grain = true, from = 0, bodyFrom = 0 } = o;
+  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, hatch = '{{k}}', outline = 3, grooves = 4, twist = 0.012, light = 1, hatchOn = true, grain = true, from = 0, bodyFrom = 0, fade = null } = o;
   const { pts, widths } = limb;
   const { left, right, N } = ribbon(pts, widths, ink.prec);
-  // the body, with a round tip
-  ink.poly(left.slice(bodyFrom).concat(right.slice(bodyFrom).reverse()), fill);
+  // the body, with a round tip; a grafted limb's body starts inside its parent, faded in (see joinFade)
+  const body = () => ink.poly(left.slice(bodyFrom).concat(right.slice(bodyFrom).reverse()), fill);
+  if (fade) faded(ink, fade, body); else body();
   const L = lengths(pts);
   // grooves: each is a line at a phase around the trunk; it shows while it faces us (cos > 0)
   if (grain) {
@@ -263,32 +273,52 @@ export function exitIndex(child, parent) {
   }
   return pts.length - 1;
 }
-// where a graft's collar starts: a little inside the parent's edge, so it covers the seam and not the parent's grain
+// where a graft's collar used to start (kept for callers): a little inside the parent's edge
 export function graftStart(child, parent) {
   const L = lengths(child.pts), ex = exitIndex(child, parent), back = L[ex] - child.widths[0] * 0.55;
   let s = 0; while (s < ex && L[s] < back) s++;
   return s;
 }
-// A graft: where a limb grows out of its parent, a collar of wood that flares into the parent and covers the
-// seam, with the limb's outline flowing out of the parent's edge and a little grain crossing the join.
+// A join with no seam: a limb grows from its parent's centre line, so its body and collar are drawn from there,
+// under a mask that is opaque everywhere except over the parent's body, where it fades from clear (round the
+// limb's root) to opaque (at the parent's edge). The parent's grain shows through and fades away under the limb;
+// nowhere is there a cut edge, and outside the parent the limb is simply itself.
+export function joinFade(ink, child, parent) {
+  const L = lengths(child.pts), ex = exitIndex(child, parent), w0 = child.widths[0], [cx, cy] = child.pts[0];
+  const d = L[ex], r0 = Math.max(w0 * 0.45, d * 0.25), r1 = Math.max(d * 1.02, r0 + w0 * 0.4);
+  const g = ink.id('jg'), m = ink.id('jm'), f = (v) => v.toFixed(1), B = "x='-9999' y='-9999' width='29999' height='29999'";
+  const pr = ribbon(parent.pts, parent.widths);
+  const body = 'M' + pr.left.concat(pr.right.slice().reverse()).map((q) => f(q[0]) + ' ' + f(q[1])).join('L') + 'Z';
+  ink.def("<radialGradient id='" + g + "' gradientUnits='userSpaceOnUse' cx='" + f(cx) + "' cy='" + f(cy) + "' r='" + f(r1) + "'>" +
+    "<stop offset='" + (r0 / r1).toFixed(3) + "' stop-color='#000' stop-opacity='1'/><stop offset='" + (r0 / r1 + (1 - r0 / r1) * 0.5).toFixed(3) + "' stop-color='#000' stop-opacity='.3'/>" +
+    "<stop offset='1' stop-color='#000' stop-opacity='0'/></radialGradient>" +
+    "<mask id='" + m + "' maskUnits='userSpaceOnUse' " + B + "><rect " + B + " fill='#fff'/><path d='" + body + "' fill='url(#" + g + ")'/></mask>");
+  return "mask='url(#" + m + ")'";
+}
+// draw fn under a join's fade
+export function faded(ink, fade, fn) { ink.group(fn, fade); }
+// A graft: where a limb grows out of its parent, a collar of wood that swells at the parent's edge, with a little
+// grain crossing the join, all faded in (joinFade), and the limb's outline flowing out of the parent's edge.
 // Drawn after (over) the parent.
 export function graft(ink, r, child, parent, o) {
   const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, outline = 3, light = 1 } = o;
+  const fade = o.fade || joinFade(ink, child, parent);
   const { pts, widths } = child, L = lengths(pts);
-  const ex = exitIndex(child, parent), s = graftStart(child, parent);
-  const L0 = L[s], Lc = Math.min(L[L.length - 1] * 0.45, L[ex] + widths[0] * 1.3) - L0;   // the collar runs from just inside the parent's edge
-  let m = L.findIndex((v) => v >= L0 + Lc); if (m < s + 3) m = Math.min(pts.length - 1, s + 3);
-  const cp = pts.slice(s, m + 1), cw = cp.map((_, j) => widths[s + j] * (1 + 0.85 * (1 - Math.min(1, (L[s + j] - L0) / Lc)) ** 2));
+  const ex = exitIndex(child, parent), Le = L[ex], sw = widths[0] * 0.65;
+  let m = L.findIndex((v) => v >= Math.min(L[L.length - 1] * 0.45, Le + widths[0] * 1.4)); if (m < 4) m = Math.min(pts.length - 1, 4);
+  const cp = pts.slice(0, m + 1), cw = cp.map((_, j) => widths[j] * (1 + 0.6 * Math.exp(-(((L[j] - Le - sw * 0.35) / sw) ** 2))));
   const { left, right } = ribbon(cp, cw);
-  ink.poly(left.concat(right.slice().reverse()), fill);
-  // grain carried across the join, fading in from inside the parent
-  for (const v of [-0.22, 0.18]) {
-    const g = cp.map((p, j) => { const N = normals(cp)[j]; return [p[0] + N[0] * v * cw[j], p[1] + N[1] * v * cw[j]]; });
-    if (g.length > 3) ink.line(g, groove, { w: Math.max(1, outline * 0.45), taperIn: 0.6, taperOut: 0.2, press: 0.4, seed: Math.floor(r() * 1e5), op: grooveOp });
-  }
+  faded(ink, fade, () => {
+    ink.poly(left.concat(right.slice().reverse()), fill);
+    const N = normals(cp);
+    for (const v of [-0.22, 0.18]) {                   // grain carried across the join
+      const gl = cp.map((p, j) => [p[0] + N[j][0] * v * cw[j], p[1] + N[j][1] * v * cw[j]]);
+      if (gl.length > 3) ink.line(gl, groove, { w: Math.max(1, outline * 0.45), taperIn: 0.5, taperOut: 0.25, press: 0.4, seed: Math.floor(r() * 1e5), op: grooveOp });
+    }
+  });
   // the outline from where it leaves the parent's edge, swelling in from nothing so it joins the parent's line
   const wl = light > 0 ? outline * 0.65 : outline * 1.35, wr = light > 0 ? outline * 1.35 : outline * 0.65;
-  const s0 = Math.max(0, ex - s - 1);
+  const s0 = Math.max(0, ex - 1);
   for (const [edge, w] of [[left, wl], [right, wr]]) {
     const seg = edge.slice(s0);
     if (seg.length > 1) ink.line(seg, line, { w, taperIn: 0.55, taperOut: 0, press: 0.3, rough: 0.2, seed: Math.floor(r() * 1e5) });
@@ -346,7 +376,10 @@ export function tree(ink, r, o) {
   twiglets.forEach((t) => on(t.bone, () => ink.line(t.pts, style.line || '{{k}}', { w: Math.max(1.1, t.widths[0]), taperIn: 0, taperOut: 0.9, press: 0.3, seed: Math.floor(r() * 1e5) })));
   // back to front: branches (deepest first, and those on one bone together), roots, trunk
   limbs.sort((a, b) => a.lvl - b.lvl || (a.limb.bone ?? -1) - (b.limb.bone ?? -1))
-    .forEach(({ limb }) => on(limb.bone, () => drawLimb(ink, r, limb, { ...style, grooves: Math.max(1, Math.round(style.grooves / 2)), outline: style.outline * 0.8 })));
+    .forEach(({ limb }) => on(limb.bone, () => {
+      limb.fade = joinFade(ink, limb, limb.parent);
+      drawLimb(ink, r, limb, { ...style, grooves: Math.max(1, Math.round(style.grooves / 2)), outline: style.outline * 0.8, from: exitIndex(limb, limb.parent), fade: limb.fade });
+    }));
   on(trunk.bone, () => {
   rootLimbs.forEach((l) => drawLimb(ink, r, l, { ...style, grooves: 2 }));
   drawLimb(ink, r, trunk, style);
@@ -359,7 +392,7 @@ export function tree(ink, r, o) {
   // grafts, outermost first: each branch's collar over its parent, on the branch's own bone
   limbs.slice().sort((a, b) => b.lvl - a.lvl).forEach(({ limb }) => {
     const w = limb.parent === trunk ? style.outline : style.outline * 0.8;
-    on(limb.bone, () => graft(ink, r, limb, limb.parent, { ...style, outline: w }));
+    on(limb.bone, () => graft(ink, r, limb, limb.parent, { ...style, outline: w, fade: limb.fade }));
   });
   return { trunk, limbs, rootLimbs };
 }

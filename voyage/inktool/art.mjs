@@ -2,7 +2,7 @@
 // Each function returns an SVG string with colour tokens ({{k}}, {{v0}}..{{v4}}, {{acc}}).
 // Value plan (from the study of the style): far things light and flat, near things dark with heavy
 // lines and light grooves; fog between layers; the light comes from behind, high in the middle.
-import { Ink, rng, noise1, spline, graft, graftStart, exitIndex, spiralPts, normals, lengths, brush, mark, growLimb, drawLimb, tree, bramble, lerp , ribbon, shadeHatch, shadeContour, stipple, outline, gouge, handLine, centroid, radius, toneAt, runs, extent, priority, pathOf } from './ink.mjs';
+import { Ink, rng, noise1, spline, graft, graftStart, exitIndex, joinFade, spiralPts, normals, lengths, brush, mark, growLimb, drawLimb, tree, bramble, lerp , ribbon, shadeHatch, shadeContour, stipple, outline, gouge, handLine, centroid, radius, toneAt, runs, extent, priority, pathOf } from './ink.mjs';
 
 const STYLE = {
   far: { fill: '{{v3}}', line: '{{v2}}', groove: '{{v4}}', grooveOp: 0.35, outline: 1.6, grooves: 3, twist: 0.010, hatchOn: false, knots: 0 },
@@ -226,8 +226,9 @@ export function forest(seed = 3, W = 1920, H = 1080) {
       hangMoss(ink, r, limb, 12 + Math.floor(r() * 8), '{{v3}}', bone);
       ink.on(bone, () => {
         // the arch lies over its trunk: no outline inside the trunk, and a graft where it leaves it
-        drawLimb(ink, r, limb, { ...STYLE.near, outline: 4.5, grooves: 4, from: exitIndex(limb, T.trunk), bodyFrom: graftStart(limb, T.trunk) });
-        graft(ink, r, limb, T.trunk, { ...STYLE.near, outline: 4.5 });
+        const fade = joinFade(ink, limb, T.trunk);
+        drawLimb(ink, r, limb, { ...STYLE.near, outline: 4.5, grooves: 4, from: exitIndex(limb, T.trunk), fade });
+        graft(ink, r, limb, T.trunk, { ...STYLE.near, outline: 4.5, fade });
         for (let j = 0; j < 5; j++) {               // twigs off the arch
           const q = limb.pts[Math.floor(limb.pts.length * r.range(0.35, 0.95))];
           const t = growLimb(r, { x: q[0], y: q[1], ang: r.range(-2.6, -0.5), len: r.range(30, 90), w: r.range(4, 9), curl: r.range(0.4, 1.4), wander: 1.2, step: 4, tipW: 0.08, taperPow: 1.3 });

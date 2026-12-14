@@ -435,8 +435,8 @@ html[data-ftf-theme] [data-ftf-segitem][data-ftf-sel] {
   box-shadow: inset 0 -2px 0 var(--ftf-acc), inset 0 0 0 40px color-mix(in srgb, var(--ftf-v2) 40%, transparent) !important;
 }
 /* what Voyage greys under the pointer: the scene's own tint instead, and nothing when the pointer leaves */
-html[data-ftf-theme] [data-ftf-hov] { background-color: transparent !important; }
-html[data-ftf-theme] [data-ftf-hov]:hover {
+html[data-ftf-theme] [data-ftf-hov]:not([data-ftf-accent]) { background-color: transparent !important; }
+html[data-ftf-theme] [data-ftf-hov]:not([data-ftf-accent]):hover {
   background-color: color-mix(in srgb, var(--ftf-v2) 32%, transparent) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 45%, transparent);
 }

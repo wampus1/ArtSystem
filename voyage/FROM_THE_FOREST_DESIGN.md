@@ -878,3 +878,29 @@ This rests on Voyage's button labels, which may change, and it does not reach so
 ### 14.8 v0.7.8: the first modifier, boxed for real
 
 0.7.6's `evenSiblings` only looked beside tags the module itself had marked `slate` or `line`, and never beside buttons. In the live page the first modifier stayed plain. `evenTags` replaces it and goes by what is drawn. For every row in a panel that holds two or more boxed tags (any background, border or image, whoever painted it), each plain short tag on the same line is given the boxed tag's computed look inline: background, borders, corners, padding and shadow. That covers a plain tag beside them, a tag in a wrapper, and a plain tag just before the boxes' own group. The same-line rule keeps headings above rows of boxed buttons plain, and filter rows are found first so they are never taken for tags.
+
+### 14.9 v0.7.9: the side panels stay solid
+
+The map and chat panels went see-through. The 0.7.6 hover fix (`hoverGrey`) walked up from whatever was under the pointer and took any grey box it met for a card that greys on hover, including the grey lining that *is* a panel's background, which it then kept clear. Now it only tints a box the module saw clear at rest (`firstBg`, kept when each element is first seen) and that turns grey under the pointer, and a marked box always wins over the hover rule. Also:
+
+- a floating box first marked while it was still opening (too small to read as a panel) is looked at again until it has grown (`promotePanels`);
+- a dialog that paints nothing itself has its full-size grey lining made the panel, rather than cleared.
+
+### 14.10 v0.8.0: seamless joins; the wood made cheap
+
+**Joins** (`joinFade` in ink.mjs). A branch's body and collar used to start at a cut across its parent, and the parent's grain stopped dead along that line. Now they start at the parent's centre line, under a mask that is opaque everywhere except over the parent's body. There it fades from clear (round the branch's root) to opaque (at the parent's edge), so the parent's grain fades away under the branch. Outside the parent the branch is simply itself, so nothing ghostly pokes out beside it. The collar's swell now sits just past the edge. This is used for the trees' own limbs and for the great arches.
+
+**Speed.** Measured in headless Chrome (software canvas) on the preview, against 0.7.8:
+
+| | 0.7.8 | 0.8.0 |
+|---|---|---|
+| main thread busy, at rest (wood swaying) | 59% | 21–25% |
+| long tasks while a new wood comes in | 29, up to 111 ms | 9, about 55 ms |
+| SVG text decoded per new wood | 85 MB (with the joins' masks) | 1.7 MB |
+| short-lived DOM nodes per new wood | ~414,000 | ~16,000 |
+
+- `Ink.rig()` gives each layer only the definitions it uses. Every layer used to carry all of them, which grew to 40,000 masks once each join had one.
+- The layers are drawn into a few depth groups (`woodGroups`): the sky, far, middle and near trees, each taking the still layers (fog, light) that follow it. Each group picture is redrawn only when its time is up (near every 90 ms, middle 180, far 270) at its own sharpness (1, 0.75, 0.55), and darkened once as it is drawn (`source-atop`, the same as a wash over the whole). Each frame then lays four pictures down, slid by the pointer. That is 4 blits instead of 157 turned layers covering about 11 screens.
+- Frames: 11 a second when only the sway moves, 25 while the pointer slides the wood or a new wood fades in. The outgoing wood holds still while it fades. The wood is drawn at 1× (it was 1.5×); it is dimmed and behind everything.
+- A new wood is rasterised one layer per task, each at its group's size, yielding between them.
+- Page side: status-tag hit tests run once a frame at most and only when there are tags; the hover check runs once per element entered, twice.

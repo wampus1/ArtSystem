@@ -283,6 +283,9 @@
   const FADE = 2.2;                                       // seconds a new wood takes to come in
   const DARK = 0.34;                                      // how much the wood is darkened under the screen
   const PAR = 16;                                         // how far (px) the nearest trees move with the pointer
+  const WOOD_DPR = 1;                                     // the wood sits dimmed under the screen: no sharper than 1x
+  const MG = 24;                                          // the margin (px) each group picture has, for the parallax to slide into
+  const REDUCED = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   WOOD.px = WOOD.py = WOOD.tx = WOOD.ty = 0;
   // the pointer, as -1..1 from the middle of the window; the wood leans the other way, as if seen from there
   const woodPointer = (e) => { WOOD.tx = -(e.clientX / innerWidth - 0.5) * 2; WOOD.ty = -(e.clientY / innerHeight - 0.5) * 2; };
@@ -308,26 +311,52 @@
       WOOD.worker.postMessage({ id, seed });
     });
   }
-  // paint and rasterise a rig's layers; scale s is the size it will be shown at
+  // paint and rasterise a rig's layers; scale s is the size it will be shown at. Each layer is drawn at its
+  // group's own sharpness (the far trees smaller), one at a time, giving the page its turn between them, so a
+  // new wood never holds the page up.
+  const breathe = () => new Promise((ok) => setTimeout(ok, 0));
   async function woodRaster(rig, pal, s) {
-    const one = async (l) => {
+    const one = async (l, k) => {
       const url = URL.createObjectURL(new Blob([paint(l.svg, pal)], { type: 'image/svg+xml' }));
       try {
         const im = new Image(); im.src = url; await im.decode();
         const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.ceil(l.box[2] * s)); c.height = Math.max(1, Math.ceil(l.box[3] * s));
+        c.width = Math.max(1, Math.ceil(l.box[2] * k)); c.height = Math.max(1, Math.ceil(l.box[3] * k));
         c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
         return { bone: l.bone, box: l.box, img: c };
       } finally { URL.revokeObjectURL(url); }
     };
-    const out = [];
-    for (let i = 0; i < rig.layers.length; i += 8) out.push(...await Promise.all(rig.layers.slice(i, i + 8).map(one)));
-    return { W: rig.w, H: rig.h, bones: rig.bones, layers: out };
+    const groups = woodGroups(rig.bones, rig.layers);
+    for (const g of groups) {
+      for (let i = 0; i < g.layers.length; i++) { g.layers[i] = await one(g.layers[i], s * g.res); await breathe(); }
+    }
+    return { W: rig.w, H: rig.h, bones: rig.bones, groups };
+  }
+  // The layers, back to front, in a few depth groups (the sky; the far, middle and near trees). Each group is
+  // drawn into a picture of its own only now and then (the sway is slow), and the screen is made by laying
+  // those few pictures on each other, slid by the pointer (parallax). A still layer between groups (fog, a
+  // wash of light) is drawn into the group before it. The far groups are drawn smaller and less often.
+  function woodGroups(bones, layers) {
+    const root = (b) => { while (bones[b].parent != null) b = bones[b].parent; return b; };
+    const groups = [];
+    for (const l of layers) {
+      const r = l.bone == null ? null : root(l.bone), par = r == null ? 0 : bones[r].par || 0;
+      const last = groups[groups.length - 1];
+      if (last && (r == null || last.root === r)) { last.layers.push(l); continue; }
+      groups.push({ root: r, par, layers: [l], cv: null, at: -1e9 });
+    }
+    for (const g of groups) {
+      g.still = g.layers.every((l) => l.bone == null);
+      // the nearer, the sharper and the more often redrawn (ms)
+      g.res = g.still ? 1 : g.par >= 0.9 ? 1 : g.par >= 0.4 ? 0.75 : 0.55;
+      g.every = g.par >= 0.9 || g.still ? 90 : g.par >= 0.4 ? 180 : 270;
+    }
+    return groups;
   }
   function woodScale() {
     const sc = document.querySelector('[data-voyage-scene]');
     const vw = (sc && sc.clientWidth) || innerWidth, vh = (sc && sc.clientHeight) || innerHeight;
-    return Math.min(1, Math.max(vw / 1920, vh / 1080) * Math.min(1.5, window.devicePixelRatio || 1));
+    return Math.min(1, Math.max(vw / 1920, vh / 1080) * Math.min(WOOD_DPR, window.devicePixelRatio || 1));
   }
   // a new wood (seed) or the same one in new colours (no seed)
   async function woodRefresh(seed) {
@@ -361,17 +390,21 @@
     if (WOOD.worker) WOOD.worker.terminate(); WOOD.worker = null;
     WOOD.jobs.clear(); WOOD.cur = WOOD.prev = WOOD.rig = WOOD.gen = null; WOOD.busy++;
   }
+  // Frames: 25 a second while the pointer slides the wood or a new wood fades in; else 11 (the sway is slow,
+  // a pixel or so in that time). Each frame lays the group pictures down; a group is redrawn when its time is up.
   function woodLoop() {
     if (WOOD.raf || !WOOD.cv) return;
     const step = (now) => {
       WOOD.raf = 0;
       if (!WOOD.cv || !WOOD.cv.isConnected) return;
       const fading = WOOD.prev && now - WOOD.fadeAt < FADE * 1000;
-      const moving = WOOD.motion && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-      if (moving || fading) WOOD.raf = requestAnimationFrame(step);
-      if (document.hidden || (now - WOOD.last < 40 && WOOD.raf)) return;       // about 25 a second is plenty for a sway
+      const moving = WOOD.motion && !REDUCED.matches;
+      const sliding = Math.abs(WOOD.tx - WOOD.px) + Math.abs(WOOD.ty - WOOD.py) > 0.004;
+      if (moving || fading || sliding) WOOD.raf = requestAnimationFrame(step);
+      if (document.hidden || (now - WOOD.last < (fading || sliding ? 40 : 90) && WOOD.raf)) return;
+      const dt = Math.min(200, now - (WOOD.last || now));
       WOOD.last = now;
-      try { woodDraw(moving ? now / 1000 : 0, now); } catch (e) { T.log('wood draw: ' + e.message); }
+      try { woodDraw(moving ? now / 1000 : 0, now, dt); } catch (e) { T.log('wood draw: ' + e.message); }
     };
     WOOD.raf = requestAnimationFrame(step);
   }
@@ -389,31 +422,56 @@
   }
   const mul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3],
     A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
-  function woodDraw(t, now) {
-    const cv = WOOD.cv, dpr = Math.min(1.5, window.devicePixelRatio || 1);
+  // a group's picture: its layers at their sway (no parallax: that is where the picture is laid), dimmed
+  function woodGroupDraw(pic, gr, t, W0, H0, k, ox, oy) {
+    const r = gr.res * Math.min(WOOD_DPR, window.devicePixelRatio || 1);
+    const w = Math.ceil((W0 + 2 * MG) * r), h = Math.ceil((H0 + 2 * MG) * r);
+    if (!gr.cv) gr.cv = document.createElement('canvas');
+    if (gr.cv.width !== w || gr.cv.height !== h) { gr.cv.width = w; gr.cv.height = h; }
+    const g = gr.cv.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    g.clearRect(0, 0, w, h);
+    if (gr === pic.groups[0] && pic.pal) { g.fillStyle = pic.pal.v0; g.fillRect(0, 0, w, h); }   // the sky's own colour under all
+    const view = [k * r, 0, 0, k * r, (ox + MG) * r, (oy + MG) * r];
+    const M = gr.still ? null : boneMats(pic.bones, t);
+    for (const l of gr.layers) {
+      const m = l.bone == null ? view : mul(view, M[l.bone]);
+      g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+      g.drawImage(l.img, l.box[0], l.box[1], l.box[2], l.box[3]);
+    }
+    // the wood is kept back so the screen reads first: dimmed here, once, where it has paint (exactly as a
+    // dark wash laid over the whole finished wood would be)
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = 'rgba(0,0,0,' + DARK + ')'; g.fillRect(0, 0, w, h);
+    g.globalCompositeOperation = 'source-over';
+    gr.w0 = W0; gr.h0 = H0;
+  }
+  function woodDraw(t, now, dt = 40) {
+    const cv = WOOD.cv, dpr = Math.min(WOOD_DPR, window.devicePixelRatio || 1);
     const W0 = cv.clientWidth, H0 = cv.clientHeight;
     if (!W0 || !H0) return;
-    if (cv.width !== Math.round(W0 * dpr) || cv.height !== Math.round(H0 * dpr)) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
+    const resized = cv.width !== Math.round(W0 * dpr) || cv.height !== Math.round(H0 * dpr);
+    if (resized) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
     const g = cv.getContext('2d'), pal = palOf(S.palette);
-    WOOD.px += (WOOD.tx - WOOD.px) * 0.07; WOOD.py += (WOOD.ty - WOOD.py) * 0.07;   // ease toward the pointer
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1; g.fillStyle = (WOOD.cur && WOOD.cur.pal ? WOOD.cur.pal : pal).v0; g.fillRect(0, 0, cv.width, cv.height);
+    const ease = 1 - Math.exp(-dt / 550);                                          // ease toward the pointer
+    WOOD.px += (WOOD.tx - WOOD.px) * ease; WOOD.py += (WOOD.ty - WOOD.py) * ease;
     const fade = WOOD.prev ? Math.min(1, (now - WOOD.fadeAt) / (FADE * 1000)) : 1;
     if (fade >= 1) WOOD.prev = null;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
+    if (!WOOD.cur) { g.fillStyle = pal.v0; g.fillRect(0, 0, W0, H0); }
     for (const [pic, alpha] of [[WOOD.prev, 1], [WOOD.cur, fade]]) {
       if (!pic || alpha <= 0) continue;
-      const k = Math.max(W0 / pic.W, H0 / pic.H) * dpr, ox = (W0 * dpr - pic.W * k) / 2, oy = H0 * dpr - pic.H * k;   // cover, kept to the ground
-      // parallax: the nearest depth moves up to PAR px (in picture units, so divide by the scale), the far ones less
-      const view = [k, 0, 0, k, ox, oy], M = boneMats(pic.bones, t, WOOD.px * PAR * dpr / k, WOOD.py * PAR * 0.45 * dpr / k);
+      const k = Math.max(W0 / pic.W, H0 / pic.H), ox = (W0 - pic.W * k) / 2, oy = H0 - pic.H * k;   // cover, kept to the ground
       g.globalAlpha = alpha * alpha * (3 - 2 * alpha);
-      for (const l of pic.layers) {
-        const m = l.bone == null ? view : mul(view, M[l.bone]);
-        g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
-        g.drawImage(l.img, l.box[0], l.box[1], l.box[2], l.box[3]);
+      for (const gr of pic.groups) {
+        const due = !gr.cv || gr.w0 !== W0 || gr.h0 !== H0 || (!gr.still && t && pic !== WOOD.prev && now - gr.at >= gr.every);
+        if (due) { gr.at = now; woodGroupDraw(pic, gr, t, W0, H0, k, ox, oy); }
+        // laid down where the pointer has slid it: the nearest depth up to PAR px, the far ones less
+        const dx = gr.par * WOOD.px * PAR, dy = gr.par * WOOD.py * PAR * 0.45;
+        g.drawImage(gr.cv, -MG + dx, -MG + dy, W0 + 2 * MG, H0 + 2 * MG);
       }
     }
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
-    g.fillStyle = 'rgba(0,0,0,' + DARK + ')'; g.fillRect(0, 0, W0, H0);       // kept back, so the screen reads first
+    g.globalAlpha = 1;
     woodWeather(g, t, W0, H0, pal);
   }
   // what the strip used to carry, now in the wood: fireflies, dust or spores, eyes when hunted, rain,
@@ -615,8 +673,17 @@ class Ink {
     this.layers.push(this.lay); this.parts = this.lay.parts;
   }
   rig(pad = 6) {
-    const defs = this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '';
+    // each layer carries only the definitions it uses (and what those use): a forest has hundreds of joins,
+    // each with a mask of its own, and every layer carrying all of them made the pictures huge to decode
+    const owner = new Map();                       // id -> the def string that defines it
+    this.defs.forEach((d) => { for (const m of d.matchAll(/\bid='([^']+)'/g)) owner.set(m[1], d); });
+    const defsFor = (text) => {
+      const use = new Set(), todo = [text];
+      while (todo.length) for (const m of todo.pop().matchAll(/url\(#([^)]+)\)/g)) { const d = owner.get(m[1]); if (d && !use.has(d)) { use.add(d); todo.push(d); } }
+      return use.size ? '<defs>' + this.defs.filter((d) => use.has(d)).join('') + '</defs>' : '';
+    };
     const layers = this.layers.filter((l) => l.parts.length).map((l) => {
+      const defs = defsFor(l.parts.join(''));
       let [x0, y0, x1, y1] = l.box;
       if (l.bone === null || !isFinite(x0)) { x0 = 0; y0 = 0; x1 = this.w; y1 = this.h; }   // still layers fill the picture
       else { x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad); }
@@ -688,11 +755,12 @@ function ribbon(pts, widths, prec = 1) {
 //   hatching on the shadow side, and a heavy brush outline that is thicker in shadow.
 // light: direction the light comes from, -1 = from the left, 1 = from the right.
 function drawLimb(ink, r, limb, o) {
-  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, hatch = '{{k}}', outline = 3, grooves = 4, twist = 0.012, light = 1, hatchOn = true, grain = true, from = 0, bodyFrom = 0 } = o;
+  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, hatch = '{{k}}', outline = 3, grooves = 4, twist = 0.012, light = 1, hatchOn = true, grain = true, from = 0, bodyFrom = 0, fade = null } = o;
   const { pts, widths } = limb;
   const { left, right, N } = ribbon(pts, widths, ink.prec);
-  // the body, with a round tip
-  ink.poly(left.slice(bodyFrom).concat(right.slice(bodyFrom).reverse()), fill);
+  // the body, with a round tip; a grafted limb's body starts inside its parent, faded in (see joinFade)
+  const body = () => ink.poly(left.slice(bodyFrom).concat(right.slice(bodyFrom).reverse()), fill);
+  if (fade) faded(ink, fade, body); else body();
   const L = lengths(pts);
   // grooves: each is a line at a phase around the trunk; it shows while it faces us (cos > 0)
   if (grain) {
@@ -743,32 +811,52 @@ function exitIndex(child, parent) {
   }
   return pts.length - 1;
 }
-// where a graft's collar starts: a little inside the parent's edge, so it covers the seam and not the parent's grain
+// where a graft's collar used to start (kept for callers): a little inside the parent's edge
 function graftStart(child, parent) {
   const L = lengths(child.pts), ex = exitIndex(child, parent), back = L[ex] - child.widths[0] * 0.55;
   let s = 0; while (s < ex && L[s] < back) s++;
   return s;
 }
-// A graft: where a limb grows out of its parent, a collar of wood that flares into the parent and covers the
-// seam, with the limb's outline flowing out of the parent's edge and a little grain crossing the join.
+// A join with no seam: a limb grows from its parent's centre line, so its body and collar are drawn from there,
+// under a mask that is opaque everywhere except over the parent's body, where it fades from clear (round the
+// limb's root) to opaque (at the parent's edge). The parent's grain shows through and fades away under the limb;
+// nowhere is there a cut edge, and outside the parent the limb is simply itself.
+function joinFade(ink, child, parent) {
+  const L = lengths(child.pts), ex = exitIndex(child, parent), w0 = child.widths[0], [cx, cy] = child.pts[0];
+  const d = L[ex], r0 = Math.max(w0 * 0.45, d * 0.25), r1 = Math.max(d * 1.02, r0 + w0 * 0.4);
+  const g = ink.id('jg'), m = ink.id('jm'), f = (v) => v.toFixed(1), B = "x='-9999' y='-9999' width='29999' height='29999'";
+  const pr = ribbon(parent.pts, parent.widths);
+  const body = 'M' + pr.left.concat(pr.right.slice().reverse()).map((q) => f(q[0]) + ' ' + f(q[1])).join('L') + 'Z';
+  ink.def("<radialGradient id='" + g + "' gradientUnits='userSpaceOnUse' cx='" + f(cx) + "' cy='" + f(cy) + "' r='" + f(r1) + "'>" +
+    "<stop offset='" + (r0 / r1).toFixed(3) + "' stop-color='#000' stop-opacity='1'/><stop offset='" + (r0 / r1 + (1 - r0 / r1) * 0.5).toFixed(3) + "' stop-color='#000' stop-opacity='.3'/>" +
+    "<stop offset='1' stop-color='#000' stop-opacity='0'/></radialGradient>" +
+    "<mask id='" + m + "' maskUnits='userSpaceOnUse' " + B + "><rect " + B + " fill='#fff'/><path d='" + body + "' fill='url(#" + g + ")'/></mask>");
+  return "mask='url(#" + m + ")'";
+}
+// draw fn under a join's fade
+function faded(ink, fade, fn) { ink.group(fn, fade); }
+// A graft: where a limb grows out of its parent, a collar of wood that swells at the parent's edge, with a little
+// grain crossing the join, all faded in (joinFade), and the limb's outline flowing out of the parent's edge.
 // Drawn after (over) the parent.
 function graft(ink, r, child, parent, o) {
   const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, outline = 3, light = 1 } = o;
+  const fade = o.fade || joinFade(ink, child, parent);
   const { pts, widths } = child, L = lengths(pts);
-  const ex = exitIndex(child, parent), s = graftStart(child, parent);
-  const L0 = L[s], Lc = Math.min(L[L.length - 1] * 0.45, L[ex] + widths[0] * 1.3) - L0;   // the collar runs from just inside the parent's edge
-  let m = L.findIndex((v) => v >= L0 + Lc); if (m < s + 3) m = Math.min(pts.length - 1, s + 3);
-  const cp = pts.slice(s, m + 1), cw = cp.map((_, j) => widths[s + j] * (1 + 0.85 * (1 - Math.min(1, (L[s + j] - L0) / Lc)) ** 2));
+  const ex = exitIndex(child, parent), Le = L[ex], sw = widths[0] * 0.65;
+  let m = L.findIndex((v) => v >= Math.min(L[L.length - 1] * 0.45, Le + widths[0] * 1.4)); if (m < 4) m = Math.min(pts.length - 1, 4);
+  const cp = pts.slice(0, m + 1), cw = cp.map((_, j) => widths[j] * (1 + 0.6 * Math.exp(-(((L[j] - Le - sw * 0.35) / sw) ** 2))));
   const { left, right } = ribbon(cp, cw);
-  ink.poly(left.concat(right.slice().reverse()), fill);
-  // grain carried across the join, fading in from inside the parent
-  for (const v of [-0.22, 0.18]) {
-    const g = cp.map((p, j) => { const N = normals(cp)[j]; return [p[0] + N[0] * v * cw[j], p[1] + N[1] * v * cw[j]]; });
-    if (g.length > 3) ink.line(g, groove, { w: Math.max(1, outline * 0.45), taperIn: 0.6, taperOut: 0.2, press: 0.4, seed: Math.floor(r() * 1e5), op: grooveOp });
-  }
+  faded(ink, fade, () => {
+    ink.poly(left.concat(right.slice().reverse()), fill);
+    const N = normals(cp);
+    for (const v of [-0.22, 0.18]) {                   // grain carried across the join
+      const gl = cp.map((p, j) => [p[0] + N[j][0] * v * cw[j], p[1] + N[j][1] * v * cw[j]]);
+      if (gl.length > 3) ink.line(gl, groove, { w: Math.max(1, outline * 0.45), taperIn: 0.5, taperOut: 0.25, press: 0.4, seed: Math.floor(r() * 1e5), op: grooveOp });
+    }
+  });
   // the outline from where it leaves the parent's edge, swelling in from nothing so it joins the parent's line
   const wl = light > 0 ? outline * 0.65 : outline * 1.35, wr = light > 0 ? outline * 1.35 : outline * 0.65;
-  const s0 = Math.max(0, ex - s - 1);
+  const s0 = Math.max(0, ex - 1);
   for (const [edge, w] of [[left, wl], [right, wr]]) {
     const seg = edge.slice(s0);
     if (seg.length > 1) ink.line(seg, line, { w, taperIn: 0.55, taperOut: 0, press: 0.3, rough: 0.2, seed: Math.floor(r() * 1e5) });
@@ -826,7 +914,10 @@ function tree(ink, r, o) {
   twiglets.forEach((t) => on(t.bone, () => ink.line(t.pts, style.line || '{{k}}', { w: Math.max(1.1, t.widths[0]), taperIn: 0, taperOut: 0.9, press: 0.3, seed: Math.floor(r() * 1e5) })));
   // back to front: branches (deepest first, and those on one bone together), roots, trunk
   limbs.sort((a, b) => a.lvl - b.lvl || (a.limb.bone ?? -1) - (b.limb.bone ?? -1))
-    .forEach(({ limb }) => on(limb.bone, () => drawLimb(ink, r, limb, { ...style, grooves: Math.max(1, Math.round(style.grooves / 2)), outline: style.outline * 0.8 })));
+    .forEach(({ limb }) => on(limb.bone, () => {
+      limb.fade = joinFade(ink, limb, limb.parent);
+      drawLimb(ink, r, limb, { ...style, grooves: Math.max(1, Math.round(style.grooves / 2)), outline: style.outline * 0.8, from: exitIndex(limb, limb.parent), fade: limb.fade });
+    }));
   on(trunk.bone, () => {
   rootLimbs.forEach((l) => drawLimb(ink, r, l, { ...style, grooves: 2 }));
   drawLimb(ink, r, trunk, style);
@@ -839,7 +930,7 @@ function tree(ink, r, o) {
   // grafts, outermost first: each branch's collar over its parent, on the branch's own bone
   limbs.slice().sort((a, b) => b.lvl - a.lvl).forEach(({ limb }) => {
     const w = limb.parent === trunk ? style.outline : style.outline * 0.8;
-    on(limb.bone, () => graft(ink, r, limb, limb.parent, { ...style, outline: w }));
+    on(limb.bone, () => graft(ink, r, limb, limb.parent, { ...style, outline: w, fade: limb.fade }));
   });
   return { trunk, limbs, rootLimbs };
 }
@@ -1240,8 +1331,9 @@ function forest(seed = 3, W = 1920, H = 1080) {
       hangMoss(ink, r, limb, 12 + Math.floor(r() * 8), '{{v3}}', bone);
       ink.on(bone, () => {
         // the arch lies over its trunk: no outline inside the trunk, and a graft where it leaves it
-        drawLimb(ink, r, limb, { ...STYLE.near, outline: 4.5, grooves: 4, from: exitIndex(limb, T.trunk), bodyFrom: graftStart(limb, T.trunk) });
-        graft(ink, r, limb, T.trunk, { ...STYLE.near, outline: 4.5 });
+        const fade = joinFade(ink, limb, T.trunk);
+        drawLimb(ink, r, limb, { ...STYLE.near, outline: 4.5, grooves: 4, from: exitIndex(limb, T.trunk), fade });
+        graft(ink, r, limb, T.trunk, { ...STYLE.near, outline: 4.5, fade });
         for (let j = 0; j < 5; j++) {               // twigs off the arch
           const q = limb.pts[Math.floor(limb.pts.length * r.range(0.35, 0.95))];
           const t = growLimb(r, { x: q[0], y: q[1], ang: r.range(-2.6, -0.5), len: r.range(30, 90), w: r.range(4, 9), curl: r.range(0.4, 1.4), wander: 1.2, step: 4, tipW: 0.08, taperPow: 1.3 });
@@ -2083,7 +2175,10 @@ return { forestRig, wounds };
     const host = el.parentElement && el.parentElement.closest('[data-ftf-accent="panel"],#voyage-left-panel,[role="dialog"]');
     if (host) {
       if (button) return 'wood';
-      return w >= host.offsetWidth * 0.9 && h >= host.offsetHeight * 0.8 ? 'clear' : 'slate';
+      const fills = w >= host.offsetWidth * 0.9 && h >= host.offsetHeight * 0.8;
+      // a dialog that paints nothing itself (the chat): its grey lining is the panel, so it gets the wood
+      if (fills && host.matches('[role="dialog"]') && !host.hasAttribute('data-ftf-accent') && w >= 220 && h >= 140) return 'panel';
+      return fills ? 'clear' : 'slate';
     }
     const floating = el.closest('[data-voyage-input-area-panel-anchor]') || !el.closest('[data-voyage-center-column],[data-voyage-nearby-portraits],[data-voyage-navigation]');
     const v = rgb(cs.backgroundColor);
@@ -2102,7 +2197,7 @@ return { forestRig, wounds };
     const sc = document.querySelector('[data-voyage-scene]');
     return !!sc && !top.contains(sc);       // a layer at the end of the page, beside the game: a popup's
   }
-  let unseenHidden = new WeakSet();
+  let unseenHidden = new WeakSet(), firstBg = new WeakMap(), floaters = new Set();
   function markAccents(root, retry = false) {
     if (!root || root.nodeType !== 1 || root.closest(OURS) || !inGame(root)) return;
     const list = root.querySelectorAll('*'), els = [root];
@@ -2117,6 +2212,7 @@ return { forestRig, wounds };
       const cs = getComputedStyle(el), h = el.offsetHeight;
       if (h < 48) fresh.push(el);               // every small thing newly seen: its row is checked for tags
       const bg = rgb(cs.backgroundColor);
+      if (!el.matches(':hover')) firstBg.set(el, cs.backgroundColor);   // its colour at rest, for hoverGrey
       // a scrolling box: its scrollbar is kept faint, and it never scrolls sideways
       if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.tagName !== 'TEXTAREA') { el.setAttribute('data-ftf-scroll', ''); TH.marked.push(el); }
       // a thin coloured bar inside a track: health, mana, XP, a portrait's health
@@ -2134,6 +2230,7 @@ return { forestRig, wounds };
         const role = greyRole(el, cs);
         if (!role) continue;
         el.setAttribute('data-ftf-accent', role);
+        if ((role === 'clear' || role === 'slate') && !el.matches('button,[role="button"]') && !el.closest('[data-voyage-center-column],[data-voyage-nearby-portraits],[data-voyage-navigation],#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"]')) floaters.add(el);
       }
       else if (isAccent(cs.borderTopColor) && parseFloat(cs.borderTopWidth) > 0) el.setAttribute('data-ftf-accent', 'line');
       else if (isAccent(cs.color) && el.childElementCount < 3) el.setAttribute('data-ftf-accent', 'ink');
@@ -2144,6 +2241,19 @@ return { forestRig, wounds };
     for (const e of fresh) if (e.parentElement && e.closest('#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"]')) { pars.add(e.parentElement); if (e.parentElement.parentElement) pars.add(e.parentElement.parentElement); }
     findRows(root);                             // first: a row of filters is no row of tags
     evenTags(pars);
+  }
+  // A floating box first seen while it was still opening (small, or not yet its size) was marked as a plain
+  // box; when it has grown to a panel's size, it becomes one (wood and the frame).
+  function promotePanels() {
+    for (const el of floaters) {
+      if (!el.isConnected) { floaters.delete(el); continue; }
+      if (el.getAttribute('data-ftf-accent') === 'panel' || !el.getClientRects().length) continue;
+      const was = el.getAttribute('data-ftf-accent');
+      el.removeAttribute('data-ftf-accent');                   // Voyage's own colour again, to read it (no paint between)
+      const role = greyRole(el, getComputedStyle(el));
+      el.setAttribute('data-ftf-accent', role === 'panel' ? 'panel' : was);
+      if (role === 'panel') { floaters.delete(el); markAccents(el, true); }
+    }
   }
   // A row of small tags (a trait's or item's modifiers): Voyage draws the first one plain, beside boxed ones.
   // Whatever the boxes are (marked by the module or Voyage's own), when a row has two or more, each plain short
@@ -2240,16 +2350,22 @@ return { forestRig, wounds };
     for (let el = start; el && el !== document.body && n < 8; el = el.parentElement, n++) {
       if (el.matches('#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"],[data-voyage-scene]')) break;
       if (el.hasAttribute('data-ftf-accent') || el.hasAttribute('data-ftf-hov') || el.closest('[data-ftf-segitem]') || el.closest(OURS)) continue;
+      // only a box that was clear at rest (as first seen) and is grey now; never a panel's own lining
+      const rest = rgba4(firstBg.get(el));
+      if (!firstBg.has(el) || (rest && rest[3] >= 0.02)) continue;
       const v = rgba4(getComputedStyle(el).backgroundColor);
       if (!v || v[3] < 0.02 || Math.max(v[0], v[1], v[2]) - Math.min(v[0], v[1], v[2]) > 24) continue;
       el.setAttribute('data-ftf-hov', ''); TH.marked.push(el);
     }
   }
+  let lastOver = null;
   function onOver(e) {
     const t = e.target;
     if (!TH.on || !t || t.nodeType !== 1 || !t.closest('#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"]')) return;
     hoverGrey(t);
-    for (const ms of [40, 160, 420]) setTimeout(() => { if (TH.on && t.isConnected && t.matches(':hover')) hoverGrey(t); }, ms);
+    if (t === lastOver) return;                       // the same thing again: already looked at
+    lastOver = t;
+    for (const ms of [60, 300]) setTimeout(() => { if (TH.on && t.isConnected && t.matches(':hover')) hoverGrey(t); }, ms);
   }
 
   function prepare() {
@@ -2328,7 +2444,14 @@ return { forestRig, wounds };
     tip.style.top = (above > 8 ? above : r.bottom + 10) + 'px';
   }
   // Hover: by where the pointer is, not by what Voyage says is under it (it may lay a clear layer over the story)
+  // the pointer is looked at once a frame at most, and only when there are tags to find
+  let pointerAt = null, pointerRaf = 0;
   function onPointer(e) {
+    pointerAt = e;
+    if (pointerRaf || (!TH.tagged.size && !TH.noteFor)) return;
+    pointerRaf = requestAnimationFrame(() => { pointerRaf = 0; if (TH.on && pointerAt) pointerHit(pointerAt); });
+  }
+  function pointerHit(e) {
     let hit = null;
     for (const rec of TH.tagged.values()) for (const ch of rec.chips) {
       const r = ch.getBoundingClientRect();
@@ -2409,7 +2532,10 @@ return { forestRig, wounds };
       for (const el of opened) if (el.isConnected && !el.closest(OURS)) markAccents(el, true);
       if (story) tagPass();
       markOpen();
-      if (opened.size || Array.from(roots).some((n) => !inStory(n))) markRows();   // not for each streamed word
+      if (opened.size || Array.from(roots).some((n) => !inStory(n))) {   // not for each streamed word
+        if (floaters.size) promotePanels();
+        markRows();
+      }
     } catch (e) { T.log('look now: ' + e.message); }
     schedule();
   }
@@ -2417,7 +2543,7 @@ return { forestRig, wounds };
     if (!TH.on || TH.timer) return;
     TH.timer = setTimeout(() => {
       TH.timer = 0;
-      try { prepare(); tagPass(); markRows(); } catch (e) { T.log('look pass: ' + e.message); }
+      try { prepare(); promotePanels(); tagPass(); markRows(); } catch (e) { T.log('look pass: ' + e.message); }
     }, 450);
   }
 
@@ -2452,7 +2578,7 @@ return { forestRig, wounds };
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
     for (const el of TH.marked) for (const a of ['data-ftf-accent', 'data-ftf-bar', 'data-ftf-scroll', 'data-ftf-open', 'data-ftf-seg', 'data-ftf-segitem', 'data-ftf-sel', 'data-ftf-hov', 'data-ftf-tag']) el.removeAttribute(a);
     for (const el of TH.inl) for (const k of TAGLOOK) el.style.removeProperty(k);
-    TH.marked = []; TH.inl = []; seen = new WeakSet(); unseenHidden = new WeakSet(); rowsSeen = new WeakSet();
+    TH.marked = []; TH.inl = []; seen = new WeakSet(); unseenHidden = new WeakSet(); firstBg = new WeakMap(); floaters = new Set(); rowsSeen = new WeakSet();
     TH.pos = [];
     if (TH.style) TH.style.remove(); TH.style = null;
     woodUnmount();
