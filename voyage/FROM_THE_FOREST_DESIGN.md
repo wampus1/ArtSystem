@@ -1,7 +1,10 @@
 # From The Forest: UI, mechanics and ambience design
 
-Draft 1, December 14 2026. For the Voyage world **From The Forest** and its Voyage+ module
-`wampus1.forestAmbience` (v0.1.0, in `wampus1.forestAmbience/`).
+Draft 2, December 14 2026. For the Voyage world **From The Forest** and its Voyage+ module
+`wampus1.forestAmbience` (v0.2.0, in `wampus1.forestAmbience/`).
+
+**Changed in v0.2.0:** sound is taken out. Enhanced Combat tags show as chips in the strip, with a hover card for each.
+The card designs are in `preview/cards.html` (section 2.1). Section 7 is about rebuilding Voyage's UI.
 
 Sources: the Voyage+ module guides (agent guide and reference r5), the Voyage+ 1.0.2 extension itself,
 the unofficial wiki (wiki.unofficial.voyage, read via api.unofficial.voyage/wiki.md), help.voyage.io.
@@ -14,10 +17,10 @@ this session cannot reach.
 
 | Fact | Where it comes from | What it means for From The Forest |
 | :- | :- | :- |
-| A module reaches the game only through **the player's line** and **the save**. It cannot call the AI or rewrite told story. | Voyage+ guide §1 | Visuals and sound are the module's job. Rules that change *what happens* are split: the module puts a tag in the line, and the **world's instructions** tell the narrator how to honour it. |
-| A module may draw only in **two places**: a one-line **bar** above the action box, and a **window** over the game. No full-page overlay, no restyling Voyage's page. | guide §2 rule 8, §11 | There can be no fog over the whole screen. The "forest feel" lives in a living strip (the bar), a scene window (campfire, dream, village), the side panel card, and **sound**. |
+| A module reaches the game only through **the player's line** and **the save**. It cannot call the AI or rewrite told story. | Voyage+ guide §1 | Visuals are the module's job. Rules that change *what happens* are split: the module puts a tag in the line, and the **world's instructions** tell the narrator how to honour it. |
+| A module may draw only in **two places**: a one-line **bar** above the action box, and a **window** over the game. No full-page overlay, no restyling Voyage's page. | guide §2 rule 8, §11 | There can be no fog over the whole screen. The "forest feel" lives in a living strip (the bar), a scene window (campfire, dream, village), and the side panel card. |
 | The bar hides while Voyage plays a turn's story and while Voyage's own windows are open. | guide §11 | Nothing essential is shown only in the bar. Health and morale also go on the card. |
-| Voyage has its own **music system**: track families picked by `cues` (`combat`, `travel`, `near-death`, `dying`, `dead`, `recovery`) or `matchTags`, and pinned by the `music-track-set` trigger effect. | wiki: Music | Music belongs to the world. The module adds **ambience under it** (wind, leaves, crickets, owls, fire, heartbeat), not a second soundtrack. |
+| Voyage has its own **music system**: track families picked by `cues` (`combat`, `travel`, `near-death`, `dying`, `dead`, `recovery`) or `matchTags`, and pinned by the `music-track-set` trigger effect. | wiki: Music | Music belongs to the world. Since v0.2 the module plays no sound: forest ambience goes into the world's own tracks. |
 | `partyState` holds `currentLocation`, `currentLocationArea`, `currentRegion`, `timeOfDay` (`dawn` … `midnight`), and `musicMood`. | wiki: Story Starts, initialization | The module reads these to choose the hour, the place and the mood without asking the AI. Triggers can set `time-of-day`, so the world controls the clock. |
 | Status effects, morale and bleeding are not native. They are built from **resources + traits + triggers** (recurring triggers, `player-resource`, `player-traits`, `storage`). | wiki: Resources, Scripting Patterns, Triggers | Bleed and morale are world-side data. The module only *shows* them, and makes them felt. |
 | Mods are partial worlds merged in (records added, the later mod wins a shared key). | wiki: Modding | Keep your own keys distinct from your mods' keys. |
@@ -28,8 +31,8 @@ this session cannot reach.
 ## 1. Module v0.1.0: what it does today
 
 A first, working build: read-only, five tools (`save.read`, `panel`, `action`, `slots.bar`, `slots.window`).
-It never writes the save and never touches the player's line. The package is 43 KB, all drawn and synthesised
-in code, with no image or sound files.
+It never writes the save and never touches the player's line. The package is about 15 KB zipped, all drawn in code, with
+no image files.
 
 ### 1.1 The canopy strip (bar)
 
@@ -58,7 +61,7 @@ A 36 px canvas, redrawn about 30 times a second while the tab is visible:
 - **Low morale** (under 40%) drains the strip's colour.
 - **Camp and dream.** At camp a warm firelight glows from the left. In a dream it is violet.
 - Label: a glyph for the scene (🍃 woods, 🏡 village, 🔥 camp, 🌸 dream, ⚔️ fight), then the place and the hour.
-  Buttons: **Sound / Mute** and **Camp**.
+  Button: **Camp**.
 
 ### 1.2 The campfire window
 
@@ -79,8 +82,7 @@ A 36 px canvas, redrawn about 30 times a second while the tab is visible:
 - **The buttons** only *fill* the action box (`fillAction`): the player still sends the action. They seed the
   camp loop: rest, share a memory, keep watch, and sleep near the bloom.
 - **The Dreambloom.** When the scene is a dream (camp plus dream words in the turn), the window becomes
-  *The Dreambloom*. The palette turns violet, a strange flower opens and breathes, spores rise and a soft pad
-  plays.
+  *The Dreambloom*. The palette turns violet, a strange flower opens and breathes, and spores rise.
 
 ### 1.3 The side panel card
 
@@ -96,28 +98,29 @@ Conditions in the scene:
 • Thistle: Pinned (until she is pulled free). cannot move from under the root
 Health ........... 6 / 20
 Morale ........... 3 / 10
-Sound ............ on (50%)
-[Sound off] [Quieter] [Louder] [Campfire] [Hide strip] [Look around]
+[Campfire] [Hide strip] [Look around]
 ```
 
-### 1.4 The soundscape (WebAudio, made in code)
+### 1.4 The conditions rack (Enhanced Combat tags)
 
-| Layer | Made from | Follows |
-| :- | :- | :- |
-| Wind | looping pinkish noise through a band-pass | always; stronger and higher with danger, lower at night, softer at camp |
-| Leaves rustling | short filtered noise bursts, panned at random | more often and louder as danger rises: *something is moving* |
-| Birds | short frequency-swept sine chirps | daytime, only when danger < 2 |
-| Crickets | 4.7 kHz triangle triplets | dusk and night. **They stop when something hunts** (danger ≥ 2). |
-| Owl | two falling low sines | night, now and then: the predator of every small creature |
-| Drone | three detuned saws, low-passed | rises from danger 1.5; strongest in a fight |
-| Heartbeat | a low sine "lub-dub" | below 40% health, faster as health drops |
-| Fire | low-passed noise plus random crackles | camp and dream |
-| Rain | high-passed noise | when the turn mentions rain |
-| Dream pad | four slow-vibrato sines | dream only |
+Enhanced Combat writes tags into the story: `(Bramble — Bleeding | loses 1 health each turn | 3 turns left)`.
+The strip shows each live one as a chip between the place and the buttons:
 
-Layers fade over 2 to 4 seconds, so nothing snaps. Browsers allow sound only after a click on the page, so the
-first **Sound** click must be on the strip (a side panel click does not count). The choice and the volume are
-kept in the player's Voyage+ settings for every save. In later games sound resumes after the first typed action.
+```
+ 🍃 Owl Hollow · midnight          ( 🩸 Bramble · Bleeding ••• ) ( ⛓️ Thistle · Pinned )   [Camp]
+                                    ┌──────────────────────┐
+                                    │ 🩸 Bleeding          │   ← hover card
+                                    │ Bramble              │
+                                    │ loses 1 health each  │
+                                    │ turn                 │
+                                    │ ⌛ 3 turns left      │
+                                    └──────────────────────┘
+```
+
+The icon and colour come from words in the tag: bleed, poison, frozen, burning, pinned, stunned, afraid,
+blind, prone, hidden, inspired, collapsing, drunk. Anything else gets a ◆. There is one pip for each turn left,
+up to five. The same list goes on the card. The tags stay in Voyage's story text: a module may not change that
+text (section 7).
 
 ### 1.5 How the mood is decided (no AI needed)
 
@@ -155,7 +158,7 @@ can be fitted to the live save. **Please send me those lines after your first te
 3. Voyage+ **Options** → *Modules from other creators* → **Install from a folder** → pick
    `voyage/wampus1.forestAmbience` (or install `voyage/wampus1.forestAmbience.zip`).
 4. Reload the Voyage tab (F5). Start a game in the test world and play one turn.
-5. Click **Sound** on the strip. Open **Camp**.
+5. Open **Camp**. Hover a condition chip when Enhanced Combat writes one.
 6. Send back: the line the options page showed after install; Voyage+'s **Log** (Developer view on the options
    page → the side panel shows a **Log**) with the `wampus1.forestAmbience` lines; a screenshot of the strip.
 
@@ -168,14 +171,13 @@ can be fitted to the live save. **Please send me those lines after your first te
 | `safe` | `["village"]` | words in a place name that mean the safe hub |
 | `danger` | `{}` | place-name word → base danger 0 to 3 |
 | `camp`, `dream`, `threat`, `rain`, `fog` | built-in word lists | words that switch the scene or raise danger |
-| `volume` | `0.5` | the starting volume for players who never set one |
 
 A setting of the wrong type falls back to its default, and the log says so in one line.
 
 ### 1.8 Preview without Voyage
 
 `voyage/preview/index.html` runs the **real** `main.js` against a mock of Voyage+ and a mock game screen. Open it
-in Chrome, pick a scene on the right, click **Sound** and **Camp**. Rebuild it after you change the module:
+in Chrome, pick a scene on the right, open **Camp** and hover the chips. `voyage/preview/cards.html` is the card design board. Rebuild it after you change the module:
 `node voyage/preview/build.mjs`.
 
 ---
@@ -184,7 +186,11 @@ in Chrome, pick a scene on the right, click **Sound** and **Camp**. Rebuild it a
 
 All of these fit the two places and the card. **★** marks what I would build next.
 
-### 2.1 ★ The card hand (v0.2): cards as action modifiers
+### 2.1 ★ The card hand (v0.3): cards as action modifiers
+
+**See `preview/cards.html`**: the interactive design board. It has the card anatomy, five suits and a card back,
+three ways to play (A. the hand in the window, B. the satchel in the strip, C. inline in the story), and the morale tiers
+that set hand size. The sketch below is the first draft.
 
 The player types an action. Before it goes, a hand of cards fans out in the window, and the player may lay one
 down. This needs `line` (hold the typed action) and `files` (the deck for this save).
@@ -252,7 +258,7 @@ Shown as a row now. In v0.3 it becomes a fern frond in the strip that curls shut
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The scene is warm and lantern-lit, with a calm soundscape: kettle, distant chatter, wind chimes. It is the
+The scene is warm and lantern-lit, with a calm look. It is the
 counterweight to the woods. The buttons fill the action box. The window opens itself when `scene` becomes
 `village` after an expedition (once per return, never mid-scene).
 
@@ -356,7 +362,7 @@ and pad.
 
 | Stage | World side | Module side |
 | :- | :- | :- |
-| Village (Hearthroot) | the safe region; recruitable NPCs as `npcTypes`; a quest per expedition | the village window, calm sound, the Memorial |
+| Village (Hearthroot) | the safe region; recruitable NPCs as `npcTypes`; a quest per expedition | the village window, the Memorial |
 | Setting out | a `quest-init` per expedition; `storage` `expedition` +1 | the strip goes from village colours to the woods |
 | The woods | region danger by `regions`; random encounters; supplies run down | danger from the place settings; eyes, drone, the crickets fall silent |
 | **Light** (optional, a strong ambience hook) | a resource `light` (glowmoss/firefly lantern) that drops 1 each turn through a recurring trigger; low light = harder checks and more danger | the strip darkens with `light`; fewer fireflies; the eyes come closer |
@@ -373,15 +379,14 @@ cards). Let each save be one expedition company.
 
 - **Music** (`gameplayMusicSettings`). Families with `matchTags` such as `ominous`, `hunted`, `quiet`, `wonder`,
   and `cues` for `combat`, `near-death`, `dying`, `recovery`. Two pinned families: `Campfire` and `Dreambloom`.
-  Keep them mostly instrumental and sparse, so the module's wind and crickets sit under them. Audio is
-  self-hosted at HTTPS addresses.
+  Since the module has no sound now, put the forest's ambience (wind, crickets, owls) into these tracks.
+  Audio is self-hosted at HTTPS addresses.
 - **Image prompts** (`imagePromptConfiguration`). Locations: *"macro photography scale, the world seen from 3
   cm above the forest floor, towering grass and mushrooms, shallow depth of field, dim green light, moss,
   dew drops the size of boulders, ominous"*. NPCs, with labelled sections `Creature:` and `Predator:`:
   predators always framed from below, enormous, half in shadow.
 - **Narrator style.** Write *scale* into every scene: a raindrop is a hammer, an owl is the sky falling. Sound
-  before sight. Silence is a warning ("the crickets stop"). This matches the module: the crickets really do
-  stop.
+  before sight. Silence is a warning ("the crickets stop"). 
 - **Time.** Use `time-of-day` triggers on travel, so the strip's hour, and with it the crickets and owls, stay
   true.
 - **Tips** (`tipSettings`). Teach the loop: *"Camp before your morale breaks."*
@@ -392,10 +397,10 @@ cards). Let each save be one expedition company.
 
 | Version | Adds | New tools (the player is asked again) |
 | :- | :- | :- |
-| 0.1 (this build) | strip, campfire and dream window, card, procedural soundscape, mood from the save | `save.read`, `panel`, `action`, `slots.bar`, `slots.window` |
-| 0.2 | the card hand (holds lines), bleed drip, wound row | `line`, `files` |
-| 0.3 | the morale fern, the dream stage, the light meter | none |
-| 0.4 | the village window, the Memorial | none |
+| 0.1 | strip, campfire and dream window, card, procedural sound | `save.read`, `panel`, `action`, `slots.bar`, `slots.window` |
+| 0.2 (this build) | sound removed; Enhanced Combat condition chips with hover cards | none |
+| 0.3 | the card hand (holds lines), the satchel in the strip, deck kept per save | `line`, `files` |
+| 0.4 | the morale fern, the dream stage, the light meter, the village window, the Memorial | none |
 | 0.5 | an update address (`update` block, `module_update.js`), so players update with one click | none |
 
 ## 6. Questions for you before v0.2
@@ -408,5 +413,28 @@ cards). Let each save be one expedition company.
 4. **The resource keys** for health and morale in your world. Is **Enhanced Combat** (Purplejump) the combat
    effects mod you use? If not, which one is it?
 5. **Cards.** Fixed per creature kind (mouse, beetle, moth …) or drawn from one deck? Do cards cost anything to play?
-6. **Sound.** Is procedural sound enough, or do you want recorded loops? Those would be base64 inside the package,
-   about 0.5 to 2 MB each as Ogg Opus.
+
+## 7. Rebuilding Voyage's UI on top of itself: what it would take
+
+You asked whether to recreate Voyage's whole UI and then change it freely. This is what I found.
+
+**How Voyage+ really does it.** Voyage+ does not rebuild Voyage's UI. Its `hook.js` runs inside Voyage's page at
+start-up and listens to Voyage's own network traffic (its WebSocket and fetch calls). That is how it reads turns,
+holds lines and knows the save. What it draws (the side panel, its windows, the battle map page) sits *beside*
+Voyage's screen. It never replaces it.
+
+**What a module can do.** A module has none of that access. It gets two places (bar and window), the
+tool list, and the page's DOM. It cannot see Voyage's network traffic, so it cannot run the game. The
+Voyage+ rules for a shared module also say it must not change, hide or cover Voyage's own page, or pass itself
+off as Voyage.
+
+**The three ways to go:**
+
+| | What it is | Gets you | Costs you |
+| :- | :- | :- | :- |
+| 1. Stay a module (now) | strip, window, card, chips | shareable with any Voyage+ player; survives Voyage's page changes | tags stay in the story text; cards live in the window and the strip |
+| 2. Module plus a small story decorator | 1, plus a watcher that wraps tags (and played cards) in the story text as chips (design C in `cards.html`) | the inline look you want | breaks the Voyage+ rule on Voyage's elements, so not shareable as is; breaks whenever Voyage changes its story markup. Best route: ask the Voyage+ team for a "decorate the story text" tool and use it when it exists. |
+| 3. Full rebuild as a separate extension | its own extension reimplementing Voyage's client: story, input, character sheet, journal, map, chat, multiplayer turns, combat, undo, character creation | total control | a very large and fragile job: Voyage's protocol is undocumented and changes often (it is in beta). It is no longer a Voyage+ module, so players install a second extension. It is unlikely to work "exactly like the old UI" for long. |
+
+My recommendation is **1 now, and 2 through the Voyage+ team**. A rebuild (3) would cost far more than everything in
+this document put together.

@@ -1,7 +1,7 @@
 // From The Forest: Ambience (wampus1.forestAmbience)
 // A Voyage+ module (tools version 1). One classic script: no import/export, no top-level await.
 // Reads the save only (never writes it). Draws only in the bar and window places Voyage+ hands out.
-// All pictures are drawn in code on canvases, and all sound is made in code with WebAudio: no files.
+// All pictures are drawn in code on canvases: no image files. (Sound was taken out in 0.2.0.)
 (function () {
   'use strict';
   const T = VP.tools;
@@ -24,7 +24,6 @@
     rain: ['rain', 'storm', 'downpour', 'drizzle', 'thunder'],
     fog: ['fog', 'mist', 'haze'],
     danger: {},                   // place-name word -> base danger 0..3, e.g. {"Thornwood": 2}
-    volume: 0.5,                  // the default volume for players who never set one
   };
   let CFG = Object.assign({}, DEFAULTS);
   function readConfig(config) {
@@ -53,7 +52,7 @@
     probed: false,
     me: null,
   };
-  const P = { sound: false, volume: DEFAULTS.volume, bar: true }; // player settings, every save
+  const P = { bar: true }; // player settings, every save
   let bar = null, win = null;   // the DOM we drew in our places
   let raf = 0, last = 0, tick = 0;
 
@@ -202,7 +201,6 @@
     S.danger = clamp(Math.round(danger * 2) / 2, 0, 3);
     S.rain = has(text, CFG.rain);
     S.fog = has(text, CFG.fog) || S.time === 'dawn';
-    try { Sound.mood(); } catch (e) { T.log('sound: ' + e.message); }
   }
 
   // ---------------------------------------------------------------- colours
@@ -245,15 +243,22 @@
     const label = document.createElement('div');
     label.style.cssText = 'position:absolute;left:12px;top:0;bottom:0;display:flex;align-items:center;gap:8px;' +
       'font:600 13px/1 Georgia,serif;color:#eef3df;text-shadow:0 1px 3px #000,0 0 8px #000;white-space:nowrap;' +
-      'overflow:hidden;text-overflow:ellipsis;max-width:calc(100% - 170px);pointer-events:none;letter-spacing:.02em';
+      'overflow:hidden;text-overflow:ellipsis;max-width:36%;pointer-events:none;letter-spacing:.02em';
     const right = document.createElement('div');
     right.style.cssText = 'position:absolute;right:6px;top:0;bottom:0;display:flex;align-items:center';
-    const soundBtn = makeButton('', () => { Sound.toggle(); drawBarText(); draw(); });
+    // the conditions rack: Enhanced Combat tags as chips, between the place and the buttons
+    const rack = document.createElement('div');
+    rack.style.cssText = 'position:absolute;left:38%;right:80px;top:0;bottom:0;display:flex;align-items:center;' +
+      'gap:5px;overflow:hidden;justify-content:flex-end';
+    const tip = document.createElement('div');
+    tip.style.cssText = 'position:fixed;z-index:2147483001;display:none;max-width:280px;padding:10px 12px;' +
+      'background:linear-gradient(#1d1a14,#14120d);color:#ece4cf;border:1px solid #6b5a3a;border-radius:8px;' +
+      'box-shadow:0 8px 28px #000a;font:13px/1.4 Georgia,serif;pointer-events:none'
     const campBtn = makeButton(w('barCamp', 'Camp'), () => openWindow());
-    right.appendChild(soundBtn); right.appendChild(campBtn);
-    box.appendChild(cv); box.appendChild(label); box.appendChild(right);
-    root.appendChild(box);
-    bar = { root, cv, label, soundBtn, campBtn, seeds: null };
+    right.appendChild(campBtn);
+    box.appendChild(cv); box.appendChild(label); box.appendChild(rack); box.appendChild(right);
+    root.appendChild(box); root.appendChild(tip);
+    bar = { root, cv, label, campBtn, rack, tip };
     drawBarText();
     loop();
   }
@@ -265,7 +270,66 @@
     const time = S.time || (S.known ? w('unknownTime', 'the hour is unclear') : '');
     const glyph = { wild: '\u{1F343}', village: '\u{1F3E1}', camp: '\u{1F525}', dream: '\u{1F338}', combat: '⚔️' }[S.scene] || '\u{1F343}';
     bar.label.textContent = glyph + '  ' + place + (time ? '  ·  ' + time : '');
-    bar.soundBtn.textContent = (Sound.on() ? '\u{1F50A} ' + w('barMute', 'Mute') : '\u{1F508} ' + w('barSound', 'Sound'));
+    drawRack();
+  }
+
+  // What a condition looks like: an icon and a colour from words in its name and effect.
+  const KINDS = [
+    [/bleed|blood|wound|gash|cut/, '\u{1FA78}', '#c0392b'], [/poison|venom|sick|toxin/, '\u2620\uFE0F', '#6aa84f'],
+    [/frozen|freez|ice|cold|chill/, '\u2744\uFE0F', '#6fb7d9'], [/burn|fire|flame|scorch/, '\u{1F525}', '#e07b24'],
+    [/pinned|trapped|stuck|grappl|caught|web|bound|restrain/, '\u26D3\uFE0F', '#9b8f7a'],
+    [/stun|daze|dizzy|concuss/, '\u{1F4AB}', '#d4b84a'], [/fear|afraid|fright|shaken|panic|terror/, '\u{1F628}', '#8e7cc3'],
+    [/blind|dark|smoke/, '\u{1F441}\uFE0F', '#777'], [/prone|knocked|fallen|down/, '\u2B07\uFE0F', '#a67c52'],
+    [/hidden|stealth|unseen|camouflag/, '\u{1F343}', '#4f8a5b'], [/inspired|steady|brave|blessed|guard|shield|protect/, '\u2728', '#c9a25a'],
+    [/collaps|crumbl|flood|storm|rumbl/, '\u26A0\uFE0F', '#e0a34a'], [/drunk|ale|wine/, '\u{1F37A}', '#d9a441'],
+  ];
+  function kindOf(c) {
+    const t = lc(c.what + ' ' + c.effect);
+    for (const [re, icon, col] of KINDS) if (re.test(t)) return { icon, col };
+    return { icon: '\u25C6', col: '#a9a39a' };
+  }
+  const turnsLeft = (c) => { const m = /(\d+)\s*turns?/i.exec(c.left); return m ? Number(m[1]) : null; };
+
+  function drawRack() {
+    if (!bar || !bar.rack) return;
+    bar.rack.textContent = '';
+    for (const c of S.conds) {
+      const k = kindOf(c), n = turnsLeft(c);
+      const chip = document.createElement('div');
+      chip.style.cssText = 'display:flex;align-items:center;gap:4px;flex:none;height:24px;padding:0 8px 0 5px;' +
+        'border-radius:12px;background:rgba(12,14,10,.72);border:1px solid ' + k.col + ';color:#eee;' +
+        'font:600 11px/1 system-ui,sans-serif;box-shadow:0 0 8px ' + k.col + '55;cursor:help;white-space:nowrap';
+      const ic = document.createElement('span'); ic.textContent = k.icon; ic.style.fontSize = '13px';
+      const tx = document.createElement('span'); tx.textContent = c.who.split(' ')[0] + ' \u00B7 ' + c.what;
+      chip.appendChild(ic); chip.appendChild(tx);
+      if (n != null) {                                     // one pip a turn left, up to five
+        const pips = document.createElement('span'); pips.style.cssText = 'display:flex;gap:2px;margin-left:2px';
+        for (let i = 0; i < Math.min(n, 5); i++) {
+          const d = document.createElement('i'); d.style.cssText = 'width:4px;height:4px;border-radius:50%;background:' + k.col; pips.appendChild(d);
+        }
+        chip.appendChild(pips);
+      }
+      chip.addEventListener('mouseenter', () => showTip(chip, c, k));
+      chip.addEventListener('mouseleave', () => { bar.tip.style.display = 'none'; });
+      bar.rack.appendChild(chip);
+    }
+  }
+  function showTip(chip, c, k) {
+    const tip = bar.tip;
+    tip.textContent = '';
+    const h = document.createElement('div');
+    h.style.cssText = 'font-weight:700;font-size:14px;margin-bottom:4px;color:' + k.col;
+    h.textContent = k.icon + ' ' + c.what;
+    const who = document.createElement('div'); who.style.cssText = 'color:#b9ad8f;font-size:12px;margin-bottom:6px';
+    who.textContent = c.who;
+    const eff = document.createElement('div'); eff.textContent = c.effect;
+    const left = document.createElement('div'); left.style.cssText = 'margin-top:6px;color:#d8c9a0;font-style:italic';
+    left.textContent = '\u231B ' + c.left;
+    tip.append(h, who, eff, left);
+    tip.style.display = 'block';
+    const r = chip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - 290, r.left)) + 'px';
+    tip.style.top = Math.max(8, r.top - tip.offsetHeight - 8) + 'px';
   }
 
   function paintBar(t) {
@@ -417,7 +481,6 @@
     for (const a of w('campActions', [])) {
       if (!a || !a.text) continue;
       const b = makeButton(a.text, async () => {
-        Sound.start();
         try { const ok = await T.fillAction(String(a.action || a.text)); if (ok === false) T.log('the action box is closed now'); }
         catch (e) { T.log('fill: ' + e.message); }
       });
@@ -575,160 +638,7 @@
     raf = requestAnimationFrame(step);
   }
 
-  // ---------------------------------------------------------------- sound, made in code
-  const Sound = (function () {
-    let ac = null, master = null, noise = null, timer = 0;
-    const bus = {};          // continuous layers: wind, rain, drone, fire, pad
-    let lastHeart = 0, nextOwl = 0, nextBird = 0, nextCricket = 0;
-
-    function build() {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) throw new Error('no WebAudio in this browser');
-      ac = new AC();
-      const comp = ac.createDynamicsCompressor();
-      master = ac.createGain(); master.gain.value = 0;
-      master.connect(comp); comp.connect(ac.destination);
-      const len = ac.sampleRate * 3;
-      noise = ac.createBuffer(1, len, ac.sampleRate);
-      const d = noise.getChannelData(0);
-      let b0 = 0, b1 = 0, b2 = 0;                     // pinkish noise
-      for (let i = 0; i < len; i++) {
-        const wn = Math.random() * 2 - 1;
-        b0 = 0.997 * b0 + wn * 0.029591; b1 = 0.985 * b1 + wn * 0.032534; b2 = 0.95 * b2 + wn * 0.048056;
-        d[i] = (b0 + b1 + b2 + wn * 0.05) * 1.6;
-      }
-      const loopNoise = (type, freq, q) => {
-        const src = ac.createBufferSource(); src.buffer = noise; src.loop = true;
-        src.playbackRate.value = 0.7 + Math.random() * 0.6;
-        const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
-        const gn = ac.createGain(); gn.gain.value = 0;
-        src.connect(f); f.connect(gn); gn.connect(master); src.start();
-        return { gain: gn, filter: f };
-      };
-      bus.wind = loopNoise('bandpass', 420, 0.6);
-      bus.rain = loopNoise('highpass', 1400, 0.3);
-      bus.fire = loopNoise('lowpass', 260, 0.7);
-      // a low drone that rises with danger: two detuned saws, filtered dark
-      const dg = ac.createGain(); dg.gain.value = 0;
-      const df = ac.createBiquadFilter(); df.type = 'lowpass'; df.frequency.value = 180;
-      for (const hz of [55, 55.7, 82.4]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz; o.connect(df); o.start(); }
-      df.connect(dg); dg.connect(master);
-      bus.drone = { gain: dg, filter: df };
-      // a soft pad for dreams
-      const pg = ac.createGain(); pg.gain.value = 0;
-      for (const hz of [220, 277.2, 329.6, 440]) {
-        const o = ac.createOscillator(); o.type = 'sine'; o.frequency.value = hz;
-        const v = ac.createOscillator(); v.frequency.value = 0.2 + Math.random() * 0.3;
-        const vg = ac.createGain(); vg.gain.value = 1.5; v.connect(vg); vg.connect(o.frequency); v.start();
-        o.connect(pg); o.start();
-      }
-      bus.pad = { gain: pg };
-    }
-
-    function set(layer, v, sec) {          // layer: a GainNode, or one of the bus objects that holds one
-      const gn = layer && (layer.gain instanceof AudioParam ? layer : layer.gain);
-      if (gn) gn.gain.setTargetAtTime(v, ac.currentTime, sec || 2.5);
-    }
-
-    // the layers follow the mood; called after each look at the save and by the tick
-    function mood() {
-      if (!ac) return;
-      const night = ['night', 'midnight', 'evening'].includes(S.time);
-      const camp = S.scene === 'camp', dream = S.scene === 'dream';
-      set(master, P.sound ? P.volume : 0, 1.5);
-      set(bus.wind, (dream ? 0.05 : 0.16 + S.danger * 0.05) * (camp ? 0.6 : 1));
-      set(bus.rain, S.rain ? 0.22 : 0);
-      set(bus.fire, camp || dream ? 0.32 : 0);
-      set(bus.drone, S.scene === 'combat' ? 0.05 : Math.max(0, S.danger - 1) * 0.022, 4);
-      set(bus.pad, dream ? 0.025 : 0, 4);
-      if (bus.drone) bus.drone.filter.frequency.setTargetAtTime(140 + S.danger * 60, ac.currentTime, 3);
-      if (bus.wind) bus.wind.filter.frequency.setTargetAtTime(night ? 320 : 460, ac.currentTime, 3);
-    }
-
-    function env(dur, peak, attack) {
-      const gn = ac.createGain(); const t0 = ac.currentTime;
-      gn.gain.setValueAtTime(0.0001, t0);
-      gn.gain.exponentialRampToValueAtTime(peak, t0 + (attack || 0.01));
-      gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      return gn;
-    }
-    function pan(node) {
-      if (!ac.createStereoPanner) { node.connect(master); return; }
-      const p = ac.createStereoPanner(); p.pan.value = Math.random() * 1.6 - 0.8; node.connect(p); p.connect(master);
-    }
-    function rustle(loud) {                    // something moves in the leaves
-      const src = ac.createBufferSource(); src.buffer = noise; src.playbackRate.value = 1.5 + Math.random();
-      const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2200 + Math.random() * 2500; f.Q.value = 0.8;
-      const dur = 0.15 + Math.random() * 0.5, gn = env(dur, loud, 0.05);
-      src.connect(f); f.connect(gn); pan(gn); src.start(ac.currentTime, Math.random() * 2, dur + 0.05);
-    }
-    function crackle() {                       // a pop in the fire
-      const src = ac.createBufferSource(); src.buffer = noise; src.playbackRate.value = 3;
-      const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1500 + Math.random() * 3000; f.Q.value = 2;
-      const gn = env(0.04 + Math.random() * 0.05, 0.25 + Math.random() * 0.3, 0.002);
-      src.connect(f); f.connect(gn); gn.connect(master); src.start(ac.currentTime, Math.random() * 2, 0.1);
-    }
-    function tone(freq, dur, peak, type, glideTo, attack) {
-      const o = ac.createOscillator(); o.type = type || 'sine';
-      o.frequency.setValueAtTime(freq, ac.currentTime);
-      if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, ac.currentTime + dur);
-      const gn = env(dur, peak, attack); o.connect(gn); pan(gn); o.start(); o.stop(ac.currentTime + dur + 0.05);
-    }
-    function bird() { let d = 0; const n = 2 + Math.floor(Math.random() * 4), base = 2600 + Math.random() * 1800;
-      for (let i = 0; i < n; i++) { setTimeout(() => ac && tone(base * (0.9 + Math.random() * 0.3), 0.09, 0.05, 'sine', base * 1.3), d); d += 90 + Math.random() * 80; } }
-    function cricket() { for (let i = 0; i < 3; i++) setTimeout(() => ac && tone(4700, 0.035, 0.018, 'triangle'), i * 55); }
-    function owl() { tone(390, 0.45, 0.07, 'sine', 360, 0.12); setTimeout(() => ac && tone(370, 0.8, 0.06, 'sine', 330, 0.15), 650); }
-    function heart(h) {                        // lub-dub, faster and louder as health drops
-      const beat = (delay, peak) => setTimeout(() => { if (ac) tone(70, 0.16, peak, 'sine', 38, 0.008); }, delay);
-      const peak = 0.25 + (0.4 - h) * 0.9; beat(0, peak); beat(170, peak * 0.7);
-    }
-
-    function tickSound() {
-      if (!ac || !P.sound || ac.state !== 'running') return;
-      const now = ac.currentTime;
-      const night = ['night', 'midnight', 'evening', ''].includes(S.time);
-      const camp = S.scene === 'camp' || S.scene === 'dream';
-      if (Math.random() < 0.04 + S.danger * 0.05) rustle(0.03 + S.danger * 0.03);
-      if (camp && Math.random() < 0.35) crackle();
-      if (!night && S.danger < 2 && now > nextBird) { bird(); nextBird = now + 4 + Math.random() * 10; }
-      // the crickets go quiet when something hunts
-      if (night && S.danger < 2 && now > nextCricket) { cricket(); nextCricket = now + 0.6 + Math.random() * 0.8; }
-      if (night && now > nextOwl) { if (Math.random() < 0.5) owl(); nextOwl = now + 20 + Math.random() * 40; }
-      const h = hpFrac();
-      if (h != null && h < 0.4 && now - lastHeart > 1.6 - (0.4 - h) * 2) { heart(h); lastHeart = now; }
-    }
-
-    return {
-      on: () => !!(ac && P.sound && ac.state === 'running'),
-      blocked: () => !!(P.sound && (!ac || ac.state !== 'running')),
-      mood,
-      // Call only from a click on our own buttons (the browser lets sound start after a click).
-      start() {
-        try {
-          if (!ac) build();
-          if (ac.state !== 'running') ac.resume().then(() => { mood(); drawBarText(); draw(); }).catch(() => {});
-          if (!timer) timer = setInterval(() => { try { tickSound(); } catch (e) { /* one lost sound */ } }, 250);
-          mood();
-        } catch (e) { T.log('sound: ' + e.message); }
-      },
-      // Try to start without a click (works once the player has typed on the page).
-      wake() { if (P.sound && (!ac || ac.state !== 'running')) this.start(); },
-      toggle() {
-        P.sound = !(P.sound && ac && ac.state === 'running');
-        if (P.sound) this.start(); else mood();
-        saveSettings();
-      },
-      volume(d) { P.volume = clamp(Math.round((P.volume + d) * 10) / 10, 0.1, 1); mood(); saveSettings(); },
-      stop() {
-        if (timer) clearInterval(timer); timer = 0;
-        if (ac) { try { ac.close(); } catch (e) { /* closed */ } }
-        ac = null; master = null;
-        for (const k of Object.keys(bus)) delete bus[k];
-      },
-    };
-  })();
-
-  function saveSettings() { T.settings.save({ sound: P.sound, volume: P.volume, bar: P.bar }).catch((e) => T.log('settings: ' + e.message)); }
+  function saveSettings() { T.settings.save({ bar: P.bar }).catch((e) => T.log('settings: ' + e.message)); }
 
   // ---------------------------------------------------------------- the side panel card
   function card() {
@@ -743,23 +653,17 @@
       if (S.hp != null) rows.push({ label: w('rowHealth', 'Health'), value: S.hp + (S.hpMax ? ' / ' + S.hpMax : '') });
       if (S.morale != null) rows.push({ label: w('rowMorale', 'Morale'), value: S.morale + (S.moraleMax ? ' / ' + S.moraleMax : '') });
     }
-    const snd = Sound.on() ? w('soundOn', 'on') + ' (' + Math.round(P.volume * 100) + '%)' : Sound.blocked() ? w('soundBlocked', 'waiting for a click') : w('soundOff', 'off');
-    rows.push({ label: w('rowSound', 'Sound'), value: snd });
     const text = [];
     if (!S.known) text.push(w('cardWaiting', ''));
     if (S.conds.length) {
       text.push(w('conditionsTitle', 'Conditions in the scene:'));
       for (const c of S.conds) text.push(('\u2022 ' + c.who + ': ' + c.what + ' (' + c.left + '). ' + c.effect).slice(0, 400));
     }
-    if (Sound.blocked() || !P.sound) text.push(w('cardSoundHint', ''));
     return {
       title: w('cardTitle', 'From The Forest'),
       text: text.filter(Boolean),
       rows,
       buttons: [
-        { id: 'sound', text: P.sound ? w('btnSoundOff', 'Sound off') : w('btnSoundOn', 'Sound on') },
-        { id: 'quieter', text: w('btnQuieter', 'Quieter') },
-        { id: 'louder', text: w('btnLouder', 'Louder') },
         { id: 'camp', text: w('btnCamp', 'Campfire') },
         { id: 'bar', text: P.bar ? w('btnBarHide', 'Hide strip') : w('btnBarShow', 'Show strip') },
         { id: 'look', text: w('btnRefresh', 'Look around') },
@@ -777,8 +681,6 @@
         S.started = true;
         try {
           const st = (await T.settings.load()) || {};
-          if (typeof st.sound === 'boolean') P.sound = st.sound;
-          P.volume = typeof st.volume === 'number' ? clamp(st.volume, 0.1, 1) : clamp(Number(CFG.volume) || 0.5, 0.1, 1);
           if (typeof st.bar === 'boolean') P.bar = st.bar;
         } catch (e) { T.log('settings: ' + e.message); }
         draw();
@@ -789,7 +691,6 @@
     async turnEnd(ctx, body) {
       try {
         await look(body);
-        Sound.wake();
         if (P.bar && !bar) await openBar();
         if (win) win.line.textContent = S.scene === 'dream' ? w('dreamLine', '') : w('campLine', '');
         redrawAll();
@@ -799,10 +700,7 @@
     async panel(ctx, msg) {
       try {
         const b = msg && msg.button;
-        if (b === 'sound') { P.sound = !P.sound; if (P.sound) Sound.start(); else Sound.mood(); saveSettings(); }
-        else if (b === 'quieter') Sound.volume(-0.1);
-        else if (b === 'louder') Sound.volume(0.1);
-        else if (b === 'camp') await openWindow();
+        if (b === 'camp') await openWindow();
         else if (b === 'bar') { P.bar = !P.bar; saveSettings(); if (P.bar) await openBar(); else closeBar(); }
         else if (b === 'look') await look(null);
         drawBarText();
@@ -820,7 +718,6 @@
     stop() {
       try {
         if (raf) cancelAnimationFrame(raf); raf = 0;
-        Sound.stop();
         bar = null; win = null;
         S.known = false; S.probed = false;
       } catch (e) { /* closing anyway */ }

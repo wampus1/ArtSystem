@@ -135,7 +135,7 @@ const PRESETS = [
   { name: 'Deep woods, afternoon', loc: 'Bramblemoss Thicket', time: 'afternoon', mood: 'calm', hp: [18, 20], mo: [7, 10],
     story: 'Sunlight falls in coins through the fern canopy. Thistle hums as she sorts seeds.' },
   { name: 'Night, something hunting', loc: 'Thornwood Edge', time: 'night', mood: 'apprehensive', hp: [14, 20], mo: [5, 10],
-    story: 'The crickets stop. Somewhere above, a shadow shifts. Two eyes, watching. A talon scrapes bark. Something is on the hunt.' },
+    story: 'The crickets stop. Somewhere above, a shadow shifts. Two eyes, watching. A talon scrapes bark. Something is on the hunt. (Bramble \u2014 Shaken | disadvantage on careful tasks | 2 turns left) (Thistle \u2014 Hidden | cannot be seen while she stays still | until she moves)' },
   { name: 'Wounded and bleeding', loc: 'Owl Hollow', time: 'midnight', mood: 'dread', hp: [4, 20], mo: [2, 10],
     story: 'Blood mats your fur. The wound will not close, and the owl is circling back. (Bramble \u2014 Bleeding | loses 1 health each turn | 3 turns left) (Thistle \u2014 Pinned | cannot move from under the root | until she is pulled free)' },
   { name: 'Campfire', loc: 'Under the Old Root', time: 'evening', mood: 'peaceful', hp: [12, 20], mo: [6, 10],
@@ -163,7 +163,7 @@ PRESETS.forEach((pr, i) => { const b = document.createElement('button'); b.textC
 (async () => {
   if (!MOMENTS) { logLine('its code did not load'); return; }
   await MOMENTS.gameStart(ctx());
-  $('feed').innerHTML = '<p>Pick a scene on the right. Click <b>Sound</b> on the strip to hear the forest, and <b>Camp</b> to open the fire.</p>';
+  $('feed').innerHTML = '<p>Pick a scene on the right. Click <b>Camp</b> on the strip to open the fire, and hover the condition chips.</p>';
 })();
 </script>
 </body>
