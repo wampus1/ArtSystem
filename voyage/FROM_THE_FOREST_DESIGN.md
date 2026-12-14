@@ -856,3 +856,9 @@ This rests on Voyage's button labels, which may change, and it does not reach so
 - **Colours glide.** The colour names are registered (`@property … syntax "<color>"`), so the browser can blend them; they change over the same FADE (2.2 s) as the wood.
   - When the wood is being redrawn, the screen waits for it (at most 4 s) and starts its change in the same moment the new wood starts to come in, so both glide together. Measured: they start together and finish together.
   - The framed pictures (frame, twig, divider) cannot blend, so they swap halfway, when the old and new colours are closest.
+
+### 14.5 v0.7.4: moss that belongs to its branch, quieter wounds, honest nav underline
+
+- **Moss** (`hangMoss`): no more clump. It finds a near-level stretch of the limb (30–110 px), and hangs a thin curtain of strands from the limb's real lower edge, tucked just inside it so they grow out of the wood. Strand length follows a sine envelope across the stretch, with a few forks. One sway bone per clump pivots at the middle of the stretch.
+- **Wounds** (`wounds()`): soft, not scratched. Small spline-blob blots in layered washes (.22 / .4 / .85 and a .6 heart), a broken thin rim, a wet glint, one or two curving drips ending in a bead, and loose flecks. Blots are spread down the screen edge instead of banked together. In game the strongest level is capped at 0.6 alpha.
+- **Panel buttons** (Character, Journal, Settings, Map): Voyage marks the open panel by painting that button's background white. Our theme hid that background, so the old underline stuck to whichever button was marked first. Now the button background is clipped to the text, and `markOpen()` reads Voyage's real background on every mutation and click (at 0, 120 and 450 ms). It sets `data-ftf-open` only on the open button, so the underline follows the open panel and goes away when all panels are closed.

@@ -92,7 +92,7 @@ html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="
 }
 
 /* ------------------------------------------------------------ inked tags: Voyage's small buttons */
-html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-button"], [data-slot="voyage-icon-button"], [data-ftf-accent="wood"]):not([data-voyage-input-area] [aria-label="Submit"]) {
+html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-button"], [data-slot="voyage-icon-button"], [data-ftf-accent="wood"]):not([data-voyage-input-area] [aria-label="Submit"]):not([id$="-panel-trigger"]):not(#voyage-settings-trigger) {
   background-color: color-mix(in srgb, var(--ftf-v1) 88%, transparent);
   border: 1.5px solid #050505;
   border-radius: 3px 6px 2px 5px;
@@ -100,29 +100,41 @@ html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-button"], [data-
   color: var(--ftf-text);
 }
 html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-button"], [data-slot="voyage-icon-button"]) :is(span, svg) { color: inherit; }
-html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-button"], [data-slot="voyage-icon-button"]):hover {
+html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-button"], [data-slot="voyage-icon-button"]):not([id$="-panel-trigger"]):not(#voyage-settings-trigger):hover {
   background-color: color-mix(in srgb, var(--ftf-v2) 92%, transparent);
   box-shadow: inset 0 0 0 1px var(--ftf-v4), 0 2px 0 rgba(0, 0, 0, .6);
 }
 html[data-ftf-theme] [data-voyage-scene] [data-slot="voyage-button"][data-size="sm"] { font-size: 14px; }
-html[data-ftf-theme] [data-voyage-center-column] > [class] [data-slot="voyage-button"][data-size="sm"]:not([data-ftf-accent="white"]),
-html[data-ftf-theme] [id$="-panel-trigger"]:not([data-ftf-accent="white"]), html[data-ftf-theme] #voyage-settings-trigger {
+html[data-ftf-theme] [data-voyage-center-column] > [class] [data-slot="voyage-button"][data-size="sm"]:not([data-ftf-accent="white"]):not([id$="-panel-trigger"]):not(#voyage-settings-trigger) {
   background-color: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
   color: color-mix(in srgb, var(--ftf-v4) 85%, transparent) !important;
   text-shadow: 0 1px 2px #000;
 }
+/* The panel buttons (Character, Journal, Settings, Map). Voyage paints the open one white. Its colour is kept
+   (main.js reads it to know which panel is open) but hidden, clipped to the letters, which cover it; the
+   open one gets the accent underline (data-ftf-open), and none has it when no panel is open. */
+html[data-ftf-theme] :is([id$="-panel-trigger"], #voyage-settings-trigger) {
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: color-mix(in srgb, var(--ftf-v4) 85%, transparent) !important;
+  text-shadow: 0 1px 2px #000;
+}
+html[data-ftf-theme] :is([id$="-panel-trigger"], #voyage-settings-trigger) * { color: inherit !important; }
 html[data-ftf-theme] :is([id$="-panel-trigger"], #voyage-settings-trigger):hover { color: #fff !important; box-shadow: inset 0 -1.5px 0 var(--ftf-v4) !important; }
+html[data-ftf-theme] :is([id$="-panel-trigger"], #voyage-settings-trigger)[data-ftf-open] { color: #fff !important; box-shadow: inset 0 -2px 0 var(--ftf-acc) !important; }
 /* the open panel's button, white in Voyage: a pale tag, inked */
-html[data-ftf-theme] [data-voyage-scene] [data-ftf-accent="white"]:not([aria-label="Submit"]) {
+html[data-ftf-theme] [data-voyage-scene] [data-ftf-accent="white"]:not([aria-label="Submit"]):not([id$="-panel-trigger"]):not(#voyage-settings-trigger) {
   background-color: transparent !important;
   border-color: transparent !important;
   color: #fff !important;
   box-shadow: inset 0 -2px 0 var(--ftf-acc) !important;
   text-shadow: 0 1px 2px #000;
 }
-html[data-ftf-theme] [data-voyage-scene] [data-ftf-accent="white"]:not([aria-label="Submit"]) * { color: #fff !important; }
+html[data-ftf-theme] [data-voyage-scene] [data-ftf-accent="white"]:not([aria-label="Submit"]):not([id$="-panel-trigger"]):not(#voyage-settings-trigger) * { color: #fff !important; }
 /* Voyage's cyan buttons (Accept and the like): the scene's accent, inked */
 html[data-ftf-theme] [data-voyage-scene] [data-ftf-accent="bg"] {
   background-color: var(--ftf-acc) !important;

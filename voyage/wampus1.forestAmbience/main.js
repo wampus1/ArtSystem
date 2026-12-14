@@ -463,7 +463,7 @@
     if (hurt > 0.02) {
       const wd = woundArt(H0);
       if (wd) for (let lv = 0; lv < 4; lv++) {
-        const a = clamp((hurt - lv * 0.22) / 0.2, 0, 1) * 0.85;
+        const a = clamp((hurt - lv * 0.22) / 0.2, 0, 1) * 0.6;              // faint: it should be felt more than seen
         if (a <= 0) continue;
         const sw = wd.w * H0 / wd.h;
         g.globalAlpha = a;
@@ -1145,21 +1145,45 @@ function mushrooms(ink, r, x, y, n, scale = 1) {
 }
 // moss hanging from a limb; with a bone (the limb's), each clump gets its own, swinging from where it hangs
 function hangMoss(ink, r, limb, n, fill = '{{v2}}', bone = null) {
-  // clumps of strands: a few thick ones and hairlines, swaying together, darker where they bunch
+  // Moss draped along its limb: each clump takes a stretch where the limb runs near level, and hangs a curtain
+  // of strands from the limb's real lower edge, longest in the middle of the stretch and shorter to its ends.
+  // The strands start a little inside the limb, which is drawn over them, so they come out from under its edge.
+  const { pts, widths } = limb, N = normals(pts), L = lengths(pts), total = L[L.length - 1];
+  const under = (i) => {                        // the lower edge at point i, and how level the limb is there
+    const a = [pts[i][0] + N[i][0] * widths[i] / 2, pts[i][1] + N[i][1] * widths[i] / 2];
+    const b = [pts[i][0] - N[i][0] * widths[i] / 2, pts[i][1] - N[i][1] * widths[i] / 2];
+    const j = Math.min(pts.length - 1, i + 1), k = Math.max(0, i - 1);
+    const tx = pts[j][0] - pts[k][0], ty = pts[j][1] - pts[k][1], tl = Math.hypot(tx, ty) || 1;
+    return { e: a[1] > b[1] ? a : b, level: Math.abs(tx / tl) };
+  };
   for (let c = 0; c < Math.ceil(n / 4); c++) {
-    // the strands start inside the limb and the limb is drawn over them, so they come out from under its edge
-    const at = Math.floor(r.range(0.15, 0.9) * limb.pts.length), p = limb.pts[at], lw = limb.widths[at] || 10;
-    const sway = r.range(-16, 16), len0 = r.range(70, 160) + lw * 0.5;
-    const k = 3 + Math.floor(r() * 4);
+    // a stretch of the limb, 30 to 110 long, where it is fairly level and not too thin
+    let i0 = -1;
+    for (let tries = 0; tries < 12 && i0 < 0; tries++) {
+      const i = Math.floor(r.range(0.12, 0.85) * pts.length);
+      if (under(i).level > 0.6 && widths[i] > 5) i0 = i;
+    }
+    if (i0 < 0) continue;
+    const span = r.range(30, 110), i1 = Math.max(i0 + 2, L.findIndex((v) => v >= Math.min(total, L[i0] + span)));
+    const mid = pts[Math.floor((i0 + i1) / 2)], len0 = r.range(50, 130) + widths[i0] * 0.4, sway = r.range(-10, 10);
+    const k = 5 + Math.floor(r() * 6);
     const draw = () => {
-      for (let i = 0; i < k; i++) {
-        const dx = r.range(-lw * 0.45, lw * 0.45), len = len0 * r.range(0.5, 1.05), thick = i < 2;
-        const pts = [[p[0] + dx, p[1]], [p[0] + dx + sway * 0.25, p[1] + len * 0.35], [p[0] + dx + sway * 0.7 + r.range(-4, 4), p[1] + len * 0.7], [p[0] + dx + sway, p[1] + len]];
-        ink.stroke(pts, thick ? '{{k}}' : fill, { w: thick ? r.range(3.5, 5.5) : r.range(1.4, 2.4), taperIn: 0, taperOut: 0.85, press: 0.5, rough: 0.3, seed: c * 10 + i });
+      for (let s2 = 0; s2 < k; s2++) {
+        const u = (s2 + r.range(0.1, 0.9)) / k, i = Math.min(pts.length - 1, Math.round(i0 + (i1 - i0) * u)), { e, level } = under(i);
+        if (level < 0.45) continue;
+        const env = 0.35 + 0.65 * Math.sin(Math.PI * u), len = len0 * env * r.range(0.75, 1.1), thick = r() < 0.35;
+        const sx = e[0], sy = e[1] - Math.min(4, widths[i] * 0.25);           // tucked just under the edge
+        const curl = r.range(-6, 6);
+        const strand = [[sx, sy], [sx + sway * 0.2, sy + len * 0.35], [sx + sway * 0.6 + curl * 0.4, sy + len * 0.72], [sx + sway + curl, sy + len]];
+        ink.stroke(strand, thick ? '{{k}}' : fill, { w: thick ? r.range(2.6, 4) : r.range(1.2, 2.2), taperIn: 0, taperOut: 0.9, press: 0.5, rough: 0.3, seed: c * 17 + s2 });
+        if (!thick && r() < 0.4) {                                             // a short fork partway down
+          const t = r.range(0.35, 0.6), fx = sx + sway * t * 0.6, fy = sy + len * t;
+          ink.stroke([[fx, fy], [fx + r.range(-6, 6), fy + len * 0.18], [fx + r.range(-8, 8), fy + len * 0.32]], fill, { w: 1.1, taperIn: 0.1, taperOut: 0.9, press: 0.4, seed: c * 31 + s2 });
+        }
       }
     };
     if (bone === null) draw();
-    else ink.on(ink.bone({ pivot: p, parent: bone, amp: r.range(0.025, 0.045), freq: r.range(0.18, 0.3), phase: r() * 6.28, gust: 1.4 }), draw);
+    else ink.on(ink.bone({ pivot: [mid[0], mid[1]], parent: bone, amp: r.range(0.02, 0.035), freq: r.range(0.18, 0.3), phase: r() * 6.28, gust: 1.4 }), draw);
   }
 }
 
@@ -1240,55 +1264,47 @@ function forest(seed = 3, W = 1920, H = 1080) {
 // scratches. One strip a side (480 by 1080, the screen edge at x 0), in four levels that appear in turn as
 // the creature is hurt more. Colours are fixed (blood is blood in every scene).
 function wounds(seed = 13) {
-  const Wd = 480, Hd = 1080, BLOOD = '#6e0b12', DEEP = '#3a0207', WET = '#b3242c', K = '#120104';
+  // Soft, not rigid: round blots built of feathered layers (a faint halo, the body, a darker heart), a thin rim
+  // inked only in places, drips that curve as they run and end in a bead, and a few flecks. Small, and kept
+  // close to the edge; the module shows it faintly.
+  const Wd = 480, Hd = 1080, BLOOD = '#6e0b12', DEEP = '#3d0308', WET = '#a51e27', K = '#1a0205';
+  const blob = (r, cx, cy, R, squash = 0.85) => {
+    const ctrl = [], n = 9, ph = r() * 6;
+    for (let j = 0; j < n; j++) {
+      const a = j / n * Math.PI * 2, wob = 1 + 0.16 * Math.sin(a * 2 + ph) + 0.07 * Math.sin(a * 3 + ph * 1.7) + r.range(-0.05, 0.05);
+      ctrl.push([cx + Math.cos(a) * R * wob * squash, cy + Math.sin(a) * R * wob]);
+    }
+    const sm = spline(ctrl.concat([ctrl[0], ctrl[1]]), 2); return sm.slice(0, sm.length - 6);
+  };
+  const scale = (pts, cx, cy, k, dx = 0, dy = 0) => pts.map(([x, y]) => [cx + (x - cx) * k + dx, cy + (y - cy) * k + dy]);
   const side = (sd) => {
     const r = rng(seed * 10 + sd), levels = [];
     for (let lv = 0; lv < 4; lv++) {
-      const ink = new Ink(Wd, Hd, 1);
-      const reach = 70 + lv * 55;                                            // more hurt, further in
-      // blots: a lumpy body pressed against the edge, a darker heart, a wet glint, a broken inked rim
-      const nb = 2 + lv;
+      const ink = new Ink(Wd, Hd, 1), reach = 34 + lv * 16;
+      const nb = 1 + Math.ceil(lv * 0.7);
       for (let i = 0; i < nb; i++) {
-        const cy = r.range(40, Hd - 40), cx = r.range(-30, reach * 0.55), R = r.range(28, 60) * (1 + lv * 0.18);
-        const pts = [], n = 22, ph = r() * 6;
-        for (let j = 0; j < n; j++) {
-          const a = j / n * Math.PI * 2, wob = 1 + 0.22 * Math.sin(a * 3 + ph) + 0.12 * Math.sin(a * 7 + ph * 2) + r.range(-0.08, 0.08);
-          pts.push([cx + Math.cos(a) * R * wob * 0.8, cy + Math.sin(a) * R * wob]);
-        }
-        ink.poly(pts, BLOOD);
-        ink.poly(pts.map(([x, y]) => [cx + (x - cx) * 0.55 + R * 0.08, cy + (y - cy) * 0.55 + R * 0.1]), DEEP, " fill-opacity='0.8'");
-        const rim = runs(pts.concat([pts[0]]), (k) => (k + i) % 9 > 2);
-        rim.forEach((seg, k) => ink.line(seg, K, { w: r.range(2, 3.6), taperIn: 0.3, taperOut: 0.3, press: 0.4, rough: 0.35, seed: i * 10 + k }));
-        ink.stroke([[cx - R * 0.35, cy - R * 0.45], [cx - R * 0.1, cy - R * 0.6]], WET, { w: 3.2, taperIn: 0.4, taperOut: 0.7, press: 0.2, op: 0.8 });
-        // drips: run down from the blot's lower edge and end in a bead
-        for (let d = 0; d < 1 + Math.floor(r() * 3); d++) {
-          const x = cx + r.range(-R * 0.5, R * 0.5), y0 = cy + R * 0.6, len = r.range(40, 160) * (1 + lv * 0.25), wd = r.range(5, 9);
-          const run = [[x, y0], [x + r.range(-4, 4), y0 + len * 0.4], [x + r.range(-6, 6), y0 + len * 0.8], [x + r.range(-5, 5), y0 + len]];
-          ink.stroke(run, K, { w: wd + 3, taperIn: 0.05, taperOut: 0.25, press: 0.2, seed: d + i });
-          ink.stroke(run, BLOOD, { w: wd, taperIn: 0.05, taperOut: 0.3, press: 0.2, seed: d + i + 5 });
-          const [bx, by] = run[3]; const bead = []; for (let j = 0; j < 14; j++) { const a = j / 14 * Math.PI * 2; bead.push([bx + Math.cos(a) * wd * 0.85, by + 2 + Math.sin(a) * wd * (a > 0 && a < Math.PI ? 1.15 : 0.8)]); }
-          ink.poly(bead, BLOOD); ink.line(bead.concat([bead[0]]).slice(2, 12), K, { w: 1.8, taperIn: 0.3, taperOut: 0.3, press: 0.3 });
+        const cy = lerp(90, Hd - 170, ((i + r.range(0.15, 0.85)) / nb + lv * 0.27) % 1), cx = r.range(-22, reach * 0.45), R = r.range(14, 30) * (1 + lv * 0.1);
+        const body = blob(r, cx, cy, R);
+        ink.poly(scale(body, cx, cy, 1.35), BLOOD, " fill-opacity='0.22'");                 // the feathered edge
+        ink.poly(scale(body, cx, cy, 1.15), BLOOD, " fill-opacity='0.4'");
+        ink.poly(body, BLOOD, " fill-opacity='0.85'");
+        ink.poly(scale(body, cx, cy, 0.55, R * 0.06, R * 0.1), DEEP, " fill-opacity='0.6'");
+        const from = Math.floor(body.length * r.range(0.05, 0.4)), arc = body.slice(from, from + Math.floor(body.length * 0.35));
+        if (arc.length > 3) ink.line(arc, K, { w: r.range(1.1, 1.8), taperIn: 0.5, taperOut: 0.5, press: 0.3, rough: 0.15, seed: i, op: 0.55 });
+        ink.stroke([[cx - R * 0.35, cy - R * 0.4], [cx - R * 0.18, cy - R * 0.55]], WET, { w: 2.2, taperIn: 0.5, taperOut: 0.7, press: 0.2, op: 0.5 });
+        for (let d = 0; d < (r() < 0.6 ? 1 : 2); d++) {                                   // a drip that wanders as it runs
+          const x = cx + r.range(-R * 0.4, R * 0.3), y0 = cy + R * 0.55, len = r.range(30, 90) * (1 + lv * 0.2), wd = r.range(2.6, 4.2);
+          const run = [[x, y0], [x + r.range(-3, 3), y0 + len * 0.35], [x + r.range(-5, 5), y0 + len * 0.7], [x + r.range(-4, 4), y0 + len]];
+          ink.stroke(run, BLOOD, { w: wd, taperIn: 0.1, taperOut: 0.15, press: 0.3, seed: d + i * 3, op: 0.85 });
+          ink.poly(blob(r, run[3][0], run[3][1] + wd * 0.5, wd * 1.05, 0.9), BLOOD, " fill-opacity='0.85'");
         }
       }
-      // flecks flung inward
-      for (let i = 0; i < 14 + lv * 8; i++) {
-        const x = r.range(0, reach * 1.25), y = r.range(0, Hd), R = r.range(1.6, 5.5) * (1 - x / (reach * 1.6));
-        if (R < 1.2) continue;
-        const f = []; for (let j = 0; j < 9; j++) { const a = j / 9 * Math.PI * 2; f.push([x + Math.cos(a) * R * r.range(0.8, 1.2), y + Math.sin(a) * R * r.range(0.8, 1.2)]); }
-        ink.poly(f, i % 3 ? BLOOD : DEEP);
+      for (let i = 0; i < 5 + lv * 4; i++) {                                                 // a few flecks
+        const x = r.range(0, reach * 1.1), y = r.range(0, Hd), R = r.range(1.2, 3.2) * (1 - x / (reach * 1.5));
+        if (R < 1) continue;
+        ink.poly(blob(r, x, y, R, 1), i % 3 ? BLOOD : DEEP, " fill-opacity='0.7'");
       }
-      // from the second level: claw scratches, three tapered gashes with a dark edge
-      if (lv >= 1) for (let s2 = 0; s2 < lv; s2++) {
-        const y = r.range(120, Hd - 160), x = r.range(10, reach * 0.6), a = r.range(0.9, 1.35), l = r.range(90, 170);
-        for (let k = 0; k < 3; k++) {
-          const ox = x + k * 15, oy = y + k * 6;
-          const g = [[ox, oy], [ox + Math.cos(a) * l * 0.5 + 6, oy + Math.sin(a) * l * 0.5], [ox + Math.cos(a) * l, oy + Math.sin(a) * l]];
-          ink.stroke(g, K, { w: 9, taperIn: 0.2, taperOut: 0.6, press: 0.3, rough: 0.3, seed: k + s2 * 3 });
-          ink.stroke(g, WET, { w: 4.5, taperIn: 0.3, taperOut: 0.7, press: 0.3, seed: k + s2 * 3 + 1 });
-        }
-      }
-      const svg = ink.svg();
-      levels.push(svg);                                                  // the right strip is mirrored when drawn
+      levels.push(ink.svg());                                                                // the right strip is mirrored when drawn
     }
     return levels;
   };
@@ -2251,6 +2267,17 @@ return { forestRig, wounds };
   }
   // A MutationObserver's callback runs after Voyage changes the page and before the browser paints it,
   // so whatever is marked here never shows in Voyage's own colours, not even for one frame.
+  // Which panel is open: Voyage paints its button white. The theme hides that colour without changing it, so
+  // it can be read here, after every change to the page and every click.
+  const TRIGGERS = '[id$="-panel-trigger"],#voyage-settings-trigger';
+  function markOpen() {
+    for (const b of document.querySelectorAll(TRIGGERS)) {
+      const v = rgb(getComputedStyle(b).backgroundColor), open = !!v && Math.min(...v) > 200;
+      if (open === b.hasAttribute('data-ftf-open')) continue;
+      if (open) { b.setAttribute('data-ftf-open', ''); TH.marked.push(b); } else b.removeAttribute('data-ftf-open');
+    }
+  }
+  function onClick() { for (const ms of [0, 120, 450]) setTimeout(() => { if (TH.on) markOpen(); }, ms); }
   function onMutations(recs) {
     if (!TH.on) return;
     try {
@@ -2266,6 +2293,7 @@ return { forestRig, wounds };
       for (const el of roots) if (el.isConnected && !el.closest(OURS)) markAccents(el);
       for (const el of opened) if (el.isConnected && !el.closest(OURS)) markAccents(el, true);
       if (story) tagPass();
+      markOpen();
     } catch (e) { T.log('look now: ' + e.message); }
     schedule();
   }
@@ -2291,18 +2319,20 @@ return { forestRig, wounds };
     TH.obs.observe(document.body, { childList: true, subtree: true, characterData: true,
       attributes: true, attributeFilter: ['data-state', 'hidden', 'open', 'aria-hidden', 'aria-expanded', 'data-expanded'] });
     document.addEventListener('pointermove', onPointer, { capture: true, passive: true });
-    prepare(); tagPass();
+    document.addEventListener('click', onClick, true);
+    prepare(); tagPass(); markOpen();
     woodRefresh();
     probePage();
   }
   function removeTheme(stopping) {
     if (TH.obs) TH.obs.disconnect(); TH.obs = null;
     document.removeEventListener('pointermove', onPointer, { capture: true });
+    document.removeEventListener('click', onClick, true);
     TH.noteFor = null;
     if (TH.timer) clearTimeout(TH.timer); TH.timer = 0;
     for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
-    for (const el of TH.marked) { el.removeAttribute('data-ftf-accent'); el.removeAttribute('data-ftf-bar'); el.removeAttribute('data-ftf-scroll'); }
+    for (const el of TH.marked) { el.removeAttribute('data-ftf-accent'); el.removeAttribute('data-ftf-bar'); el.removeAttribute('data-ftf-scroll'); el.removeAttribute('data-ftf-open'); }
     TH.marked = []; seen = new WeakSet(); unseenHidden = new WeakSet();
     TH.pos = [];
     if (TH.style) TH.style.remove(); TH.style = null;
