@@ -1862,11 +1862,45 @@ return { forestRig };
     const mx = Math.max(...v);
     return mx < 40 && Math.max(...v) - Math.min(...v) < 14 && el.offsetWidth > 120 && el.offsetHeight > 30;
   }
+  const OURS = '.ftf-chip,.ftf-note,.ftf-wood,[data-vpx-slot]';
+  // What one of Voyage's grey boxes becomes:
+  //   panel  a big box that floats over the game (the assistant, the map, the abilities list): wood and the frame
+  //   slate  a card inside a panel or the left panel (an item, a quest): a tint of the scene's colour
+  //   clear  a layout box in the centre, or a panel's own full-size lining: see-through
+  //   wood   a grey button
+  function greyRole(el, cs) {
+    const w = el.offsetWidth, h = el.offsetHeight, button = el.matches('button,[role="button"]');
+    const host = el.parentElement && el.parentElement.closest('[data-ftf-accent="panel"],#voyage-left-panel,[role="dialog"]');
+    if (host) {
+      if (button) return 'wood';
+      return w >= host.offsetWidth * 0.9 && h >= host.offsetHeight * 0.8 ? 'clear' : 'slate';
+    }
+    const floating = el.closest('[data-voyage-input-area-panel-anchor]') || !el.closest('[data-voyage-center-column],[data-voyage-nearby-portraits],[data-voyage-navigation]');
+    const v = rgb(cs.backgroundColor);
+    // a backdrop that dims the whole page (black, or nearly the whole screen) is left as it is
+    if (v && Math.max(...v) < 9) return null;
+    if (w > window.innerWidth * 0.9 && h > window.innerHeight * 0.9) return isLayoutGrey(cs.backgroundColor, el) ? 'clear' : null;
+    if (floating && !button && w >= 220 && h >= 140 && v &&
+        !el.querySelector('[data-voyage-center-column],[data-voyage-story-narrative],#voyage-left-panel,[data-voyage-input-area],[data-voyage-nearby-portraits]')) return 'panel';
+    if (isLayoutGrey(cs.backgroundColor, el) && !button) return 'clear';
+    return button ? 'wood' : 'slate';
+  }
+  // The game, and what it puts over itself: never the website round it (its header, its menus)
+  function inGame(el) {
+    if (el.closest('[data-voyage-scene],.t_voyage,[class*="t_voyage"],[role="dialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]')) return true;
+    let top = el; while (top.parentElement && top.parentElement !== document.body) top = top.parentElement;
+    const sc = document.querySelector('[data-voyage-scene]');
+    return !!sc && !top.contains(sc);       // a layer at the end of the page, beside the game: a popup's
+  }
   function markAccents(root) {
-    const els = root.querySelectorAll('*');
-    for (let i = 0, n = 0; i < els.length && n < 900; i++) {
+    if (!root || root.nodeType !== 1 || root.closest(OURS) || !inGame(root)) return;
+    const list = root.querySelectorAll('*'), els = [root];
+    for (let i = 0; i < list.length; i++) els.push(list[i]);
+    for (let i = 0, n = 0; i < els.length && n < 6000; i++) {
       const el = els[i];
-      if (seen.has(el) || el.closest('.ftf-chip,[data-vpx-slot]')) continue;
+      if (seen.has(el) || el.closest(OURS)) continue;
+      // not drawn yet (a closed tab, a folded list): look again when it shows, or its size reads as 0
+      if (!el.getClientRects().length) continue;
       seen.add(el); n++;
       const cs = getComputedStyle(el), h = el.offsetHeight;
       const bg = rgb(cs.backgroundColor);
@@ -1881,9 +1915,11 @@ return { forestRig };
         if (!el.parentElement.hasAttribute('data-ftf-accent')) { el.parentElement.setAttribute('data-ftf-accent', 'track'); TH.marked.push(el.parentElement); }
       } else if (isAccent(cs.backgroundColor)) el.setAttribute('data-ftf-accent', 'bg');
       else if (bg && Math.min(...bg) > 240 && el.matches('button')) el.setAttribute('data-ftf-accent', 'white');
-      else if (isLayoutGrey(cs.backgroundColor, el) && !el.matches('[data-voyage-input-area],[data-voyage-dialogue-box],textarea,input,button')) el.setAttribute('data-ftf-accent', 'clear');
-      else if (isSlate(cs.backgroundColor) && !el.matches('[data-voyage-input-area],[data-voyage-dialogue-box],textarea,input'))
-        el.setAttribute('data-ftf-accent', el.matches('button,[role="button"]') ? 'wood' : 'slate');
+      else if ((isLayoutGrey(cs.backgroundColor, el) || isSlate(cs.backgroundColor)) && !el.matches('[data-voyage-scene],[data-voyage-foreground],[data-voyage-input-area],[data-voyage-dialogue-box],textarea,input')) {
+        const role = greyRole(el, cs);
+        if (!role) continue;
+        el.setAttribute('data-ftf-accent', role);
+      }
       else if (isAccent(cs.borderTopColor) && parseFloat(cs.borderTopWidth) > 0) el.setAttribute('data-ftf-accent', 'line');
       else if (isAccent(cs.color) && el.childElementCount < 3) el.setAttribute('data-ftf-accent', 'ink');
       else continue;
@@ -1891,7 +1927,8 @@ return { forestRig };
     }
   }
   function prepare() {
-    document.querySelectorAll('[data-voyage-scene],[role="dialog"][data-state="open"]').forEach(markAccents);
+    document.querySelectorAll('[data-voyage-scene],[role="dialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]').forEach(markAccents);
+    for (const el of document.body.children) if (!el.contains(document.querySelector('[data-voyage-scene]'))) markAccents(el);
     document.querySelectorAll('[data-voyage-scene]').forEach((sc) => {
       makePositioned(sc);
       for (const ch of sc.children) if (ch !== WOOD.cv) makePositioned(ch);
@@ -1944,10 +1981,9 @@ return { forestRig };
     if (n != null && !ended) {
       const no = document.createElement('span'); no.className = 'ftf-left'; no.textContent = '\u00D7' + n; chip.appendChild(no);
     }
-    const show = () => { const t = noteEl(); showNote(chip, c, k, t); };
-    const hide = () => { if (TH.note) TH.note.style.display = 'none'; };
-    chip.addEventListener('mouseenter', show); chip.addEventListener('focus', show);
-    chip.addEventListener('mouseleave', hide); chip.addEventListener('blur', hide);
+    chip._ftf = { c, k };
+    chip.addEventListener('focus', () => showNote(chip, c, k, noteEl()));
+    chip.addEventListener('blur', hideNote);
     return chip;
   }
   function showNote(chip, c, k, tip) {
@@ -1965,6 +2001,21 @@ return { forestRig };
     const above = r.top - tip.offsetHeight - 10;
     tip.style.top = (above > 8 ? above : r.bottom + 10) + 'px';
   }
+  // Hover: by where the pointer is, not by what Voyage says is under it (it may lay a clear layer over the story)
+  function onPointer(e) {
+    let hit = null;
+    for (const rec of TH.tagged.values()) for (const ch of rec.chips) {
+      const r = ch.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { hit = ch; break; }
+    }
+    if (hit && hit._ftf) {
+      if (TH.noteFor !== hit || !TH.note || TH.note.style.display === 'none') showNote(hit, hit._ftf.c, hit._ftf.k, noteEl());
+      TH.noteFor = hit; hit.classList.add('ftf-hover');
+    } else if (TH.noteFor) {
+      TH.noteFor.classList.remove('ftf-hover'); TH.noteFor = null;
+      if (!document.querySelector('.ftf-chip:focus')) hideNote();
+    }
+  }
   function untag(node, rec) {
     hideNote();
     rec.chips.forEach((ch) => ch.remove());
@@ -1972,7 +2023,7 @@ return { forestRig };
     TH.tagged.delete(node);
   }
   function tagPass() {
-    if (TH.note && TH.note.style.display !== 'none' && !document.querySelector('.ftf-chip:hover,.ftf-chip:focus')) hideNote();
+    if (TH.note && TH.note.style.display !== 'none' && !TH.noteFor && !document.querySelector('.ftf-chip:focus')) hideNote();
     // Voyage rewrote a line we changed (the story streams in): start that line again.
     for (const [node, rec] of Array.from(TH.tagged)) {
       if (!node.isConnected) { rec.chips.forEach((ch) => ch.remove()); TH.tagged.delete(node); }
@@ -2003,6 +2054,22 @@ return { forestRig };
       TH.tagged.set(node, { original, stripped, chips });
     }
   }
+  // A MutationObserver's callback runs after Voyage changes the page and before the browser paints it,
+  // so whatever is marked here never shows in Voyage's own colours, not even for one frame.
+  function onMutations(recs) {
+    if (!TH.on) return;
+    try {
+      const roots = new Set(); let text = false;
+      for (const r of recs) {
+        if (r.type === 'childList') { for (const n of r.addedNodes) { if (n.nodeType === 1) roots.add(n); else if (n.nodeType === 3) text = true; } }
+        else if (r.type === 'characterData') text = true;
+        else if (r.type === 'attributes' && r.target.nodeType === 1) roots.add(r.target);   // something opened or showed
+      }
+      for (const el of roots) if (el.isConnected && !el.closest(OURS)) markAccents(el);
+      if (text || roots.size) tagPass();
+    } catch (e) { T.log('look now: ' + e.message); }
+    schedule();
+  }
   function schedule() {
     if (!TH.on || TH.timer) return;
     TH.timer = setTimeout(() => {
@@ -2021,14 +2088,18 @@ return { forestRig };
     TH.style.textContent = css;
     document.head.append(TH.style);
     document.documentElement.setAttribute('data-ftf-theme', '');
-    TH.obs = new MutationObserver(schedule);
-    TH.obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    TH.obs = new MutationObserver(onMutations);
+    TH.obs.observe(document.body, { childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ['data-state', 'hidden', 'open', 'aria-hidden', 'aria-expanded', 'data-expanded'] });
+    document.addEventListener('pointermove', onPointer, { capture: true, passive: true });
     prepare(); tagPass();
     woodRefresh();
     probePage();
   }
   function removeTheme(stopping) {
     if (TH.obs) TH.obs.disconnect(); TH.obs = null;
+    document.removeEventListener('pointermove', onPointer, { capture: true });
+    TH.noteFor = null;
     if (TH.timer) clearTimeout(TH.timer); TH.timer = 0;
     for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');

@@ -814,3 +814,15 @@ This rests on Voyage's button labels, which may change, and it does not reach so
 **The first narration.** It still arrives while the intro plays; it waits on the screen, readable, when the intro ends.
 
 **A world-side alternative.** The world's `character-creation` music cue and the `music-track-set` trigger can set the mood with no module at all.
+
+### 14.2 v0.7.1: fixes from the first test in a live game
+
+- **No flash of Voyage's look.** The module restyled new parts of the page 450 ms after Voyage drew them, so popups and speakers' names showed in Voyage's colours for a moment. It now restyles them in the MutationObserver's own callback. That runs after Voyage changes the page and before the browser paints it, so nothing new is ever painted in Voyage's look. The old slower pass stays as a safety net. The observer also watches for things that open (`data-state`, `hidden`, `aria-expanded`). A box that is not drawn yet (a closed tab or a folded list) is looked at again when it shows, because before that its size reads as 0. Before, such boxes were passed over for good, which is how an item card stayed grey.
+- **Panels that float over the game** (the assistant, the map, the abilities list) are found by what they are: a big grey box outside the story column, or in the input area's panel anchor. They get the left panel's wood and frame (`data-ftf-accent="panel"`). Grey cards inside any panel get a tint of the scene's colour (`slate`); a panel's own full-size lining goes clear. These stay as they are:
+  - a dark backdrop, or a box that fills nearly the whole screen;
+  - anything outside the game, i.e. not inside the scene, Voyage's `t_voyage` theme, a dialog or menu, or a layer at the end of the page.
+- **Letters in popups.** The font rules now also reach popups, dialogs, menus and panels, which Voyage may put outside the scene.
+- **The left panel's frame** was cut to half its width: its holder clips, so the frame's outset was lost. It now draws with no outset, inside a 16px border.
+- **Portraits** are arched windows, since Voyage's pictures are taller than wide. Before, they were ovals stretched by the pictures.
+- **The incoming text** has the same lashed frame as the input. Before, it was a box with a ring and a twig inside a second box.
+- **Hover notes on status tags** are found by where the pointer is, not by what the page says is under it, since something laid over the story text took the hover. Keyboard focus still shows them.

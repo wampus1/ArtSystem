@@ -37,7 +37,7 @@ html[data-ftf-palette][data-ftf-plain] {
   user-select: none;
   transition: transform .12s, box-shadow .12s;
 }
-.ftf-chip:hover, .ftf-chip:focus-visible { box-shadow: inset 0 0 0 1px var(--ftf-acc, #fff), 0 1px 0 #000; transform: translateY(-1px); outline: none; }
+.ftf-chip:hover, .ftf-chip.ftf-hover, .ftf-chip:focus-visible { box-shadow: inset 0 0 0 1px var(--ftf-acc, #fff), 0 1px 0 #000; transform: translateY(-1px); outline: none; }
 .ftf-chip img { width: 1.45em; height: 1.45em; margin: -.2em 0; }
 .ftf-chip .ftf-left {                                                                  /* turns left, in a little box */
   margin-left: .1em;

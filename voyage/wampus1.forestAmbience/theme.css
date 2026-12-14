@@ -74,17 +74,17 @@ html[data-ftf-theme] [data-voyage-center-column] {
 }
 
 /* ------------------------------------------------------------ the letters: no sans-serif on the game screen */
-html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-text"], [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], span, p, h2, h3, h4, h5, button, kbd):not(.ftf-chip):not(.ftf-chip *):not([class*="font-icons"]) {
+html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="dialog"], [role="menu"], [role="listbox"]) :is([data-slot="voyage-text"], [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], span, p, h2, h3, h4, h5, button, kbd, div):not(.ftf-chip):not(.ftf-chip *):not([class*="font-icons"]) {
   font-family: var(--ftf-story);
 }
-html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="line-header-menu-text"], [data-slot="voyage-button"], [data-slot="voyage-button"] span, .voyage-gameplay-glass-turn-tab span, kbd):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) {
+html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="dialog"], [role="menu"], [role="listbox"]) :is([data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="line-header-menu-text"], [data-slot="voyage-button"], [data-slot="voyage-button"] span, .voyage-gameplay-glass-turn-tab span, kbd):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) {
   font-family: var(--ftf-letters) !important;
   letter-spacing: .03em;
 }
 
 /* Voyage's icons are words in its icon font (w_close, w_wand, w_arrow_down...): whatever the rules above
    do to letters, an icon keeps its own font, or it would show as the word. */
-html[data-ftf-theme] [data-voyage-scene] :is(.font-icons, [class*="font-icons"], [data-slot$="icon-glyph"]) {
+html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="dialog"], [role="menu"], [role="listbox"]) :is(.font-icons, [class*="font-icons"], [data-slot$="icon-glyph"]) {
   font-family: VoyageIcons !important;
   letter-spacing: normal !important;
   text-transform: none !important;
@@ -167,9 +167,9 @@ html[data-ftf-theme] [data-voyage-input-area] {
 }
 /* the panel scrolls: a real (clear) border of 13px, so its content is clipped just inside the branches */
 html[data-ftf-theme] #voyage-left-panel > div {
-  border: 13px solid transparent !important;
-  border-image: var(--ftf-frame-img) 32 / 22px / 8px round !important;
-  padding: 6px 6px 4px !important;
+  border: 16px solid transparent !important;
+  border-image: var(--ftf-frame-img) 32 / 22px / 0 round !important;
+  padding: 4px 4px 2px !important;
 }
 html[data-ftf-theme] #voyage-left-panel [data-slot="voyage-heading"] { font-size: 22px; color: var(--ftf-v4); }
 html[data-ftf-theme] #voyage-left-panel [data-slot="voyage-section-heading"] {
@@ -201,7 +201,8 @@ html[data-ftf-theme] [data-voyage-center-column] button:not([data-slot]) [data-s
   text-shadow: 0 1px 2px #000;
 }
 html[data-ftf-theme] [data-fs-element="Voyage nearby character"] > div:first-child {
-  border-radius: 50%;
+  border-radius: 50% 50% 7px 7px / 34% 34% 7px 7px;
+  overflow: hidden;
   box-shadow: 0 0 0 2px #050505, 0 0 0 3.5px var(--ftf-v3), 0 0 0 5.5px #050505, 0 6px 14px rgba(0, 0, 0, .6);
 }
 html[data-ftf-theme] [data-voyage-nearby-portraits] [data-slot="voyage-text"] { font-size: 13px; color: var(--ftf-text); text-shadow: 0 1px 2px #000; }
@@ -325,18 +326,16 @@ html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:disabled { o
 /* ------------------------------------------------------------ someone speaking: a framed slate with a twig across the top */
 html[data-ftf-theme] [data-voyage-dialogue-box] {
   background-color: color-mix(in srgb, var(--ftf-v1) 88%, transparent) !important;
-  background-image: var(--ftf-divider-img), linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 28%, transparent), transparent 75%) !important;
-  background-repeat: no-repeat !important;
-  background-size: 100% 12px, auto !important;
-  background-position: top center, center !important;
-  border: 0 !important;
-  border-radius: 3px !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 24%, transparent), transparent 70%) !important;
+  border-style: none !important;
+  border-image: var(--ftf-frame-img) 32 / 22px / 7px round !important;
+  border-radius: 0 !important;
   color: var(--ftf-text);
   box-shadow: 0 10px 26px rgba(0, 0, 0, .55);
   margin-top: 8px;
 }
 html[data-ftf-theme] [data-voyage-dialogue-box] [data-slot="voyage-text"] { font-size: 17px; color: var(--ftf-text); }
-html[data-ftf-theme] [data-voyage-dialogue-box] > div > div:first-child { border-radius: 2px; box-shadow: 0 0 0 2px #050505, 0 0 0 3.5px var(--ftf-v3), 0 0 0 5px #050505; background-color: var(--ftf-v0) !important; }
+html[data-ftf-theme] [data-voyage-dialogue-box] :is(div, textarea) { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; }
 html[data-ftf-theme] [data-voyage-scene] kbd {
   font-size: 13px;
   color: var(--ftf-v4);
@@ -344,6 +343,21 @@ html[data-ftf-theme] [data-voyage-scene] kbd {
   border-color: color-mix(in srgb, var(--ftf-v3) 80%, transparent) !important;
   border-radius: 2px;
 }
+
+/* ------------------------------------------------------------ what floats over the game: the assistant, the map, the
+   abilities list. main.js marks Voyage's big grey floating boxes "panel"; they get the left panel's wood and frame. */
+html[data-ftf-theme] [data-ftf-accent="panel"] {
+  background-color: color-mix(in srgb, var(--ftf-v0) 95%, transparent) !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 22%, transparent), transparent 40%) !important;
+  border: 16px solid transparent !important;
+  border-image: var(--ftf-frame-img) 32 / 22px / 0 round !important;
+  border-radius: 4px !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, .6) !important;
+  color: var(--ftf-text);
+}
+html[data-ftf-theme] [data-ftf-accent="panel"] :is(span, p, div):not([class*="font-icons"]) { color: var(--ftf-text); }
+html[data-ftf-theme] [data-ftf-accent="panel"] :is(h1, h2, h3, h4, [data-slot="voyage-heading"], [data-slot="voyage-section-heading"]) { color: var(--ftf-v4); }
+html[data-ftf-theme] [data-ftf-accent="panel"] [class*="border"] { border-color: color-mix(in srgb, var(--ftf-v3) 28%, transparent) !important; }
 
 /* ------------------------------------------------------------ windows Voyage opens (sheets, menus) */
 html[data-ftf-theme] [role="dialog"][data-state="open"]:not([data-ftf-skip]) {
