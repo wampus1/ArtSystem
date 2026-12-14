@@ -1,0 +1,91 @@
+/* From The Forest: the module's own pieces (condition tags, their notes, the strip's letters).
+   On whenever the module runs, with the forest look on Voyage's screen or without it.
+   The scene colours (--ftf-ink, --ftf-mid, --ftf-light, --ftf-text, --ftf-acc) are written by the module
+   for each palette, under html[data-ftf-palette="night|day|dusk|dream|camp"]. */
+
+html[data-ftf-palette] {
+  --ftf-story: 'FTF Fell', 'IM Fell English', Georgia, 'Times New Roman', serif;
+  --ftf-letters: 'FTF Letters', 'Amatic SC', 'FTF Hand', 'Segoe Print', cursive;
+  --ftf-plain: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
+}
+html[data-ftf-palette][data-ftf-plain] {
+  --ftf-story: var(--ftf-plain);
+}
+
+/* ------------------------------------------------------------ a condition: an inked tag */
+.ftf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: .3em;
+  margin: 0 .2em;
+  padding: .08em .45em .1em .35em;
+  vertical-align: .05em;
+  font: 700 1.08em/1.05 var(--ftf-letters);
+  letter-spacing: .05em;
+  color: var(--ftf-text, #e8e4ea);
+  text-shadow: none;
+  background: color-mix(in srgb, var(--ftf-ink, #111) 88%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--ftf-light, #ccc) 70%, transparent);
+  border-radius: 3px 5px 2px 4px;
+  box-shadow: inset 0 0 0 2px #000, 0 1px 0 #000;
+  cursor: help;
+  white-space: nowrap;
+  user-select: none;
+  transition: transform .12s, border-color .12s;
+}
+.ftf-chip:hover, .ftf-chip:focus-visible { border-color: var(--ftf-acc, #fff); transform: translateY(-1px); outline: none; }
+.ftf-chip svg { width: 1em; height: 1em; flex: none; }
+.ftf-chip svg path { stroke: var(--ftf-acc, #e44); fill: color-mix(in srgb, var(--ftf-acc, #e44) 75%, transparent); }
+.ftf-chip svg path[fill="none"] { fill: none; }
+.ftf-chip[data-kind="drop"] svg path { stroke: #4a0606; fill: #d3202a; }            /* blood stays red */
+.ftf-chip .ftf-left {                                                                  /* turns left, in a little box */
+  margin-left: .15em;
+  padding: 0 .3em;
+  font-size: .9em;
+  border: 1px solid color-mix(in srgb, var(--ftf-light, #ccc) 60%, transparent);
+  border-radius: 2px;
+  color: var(--ftf-light, #ccc);
+}
+.ftf-chip.ftf-ended { opacity: .5; }
+.ftf-chip.ftf-ended > span:not(.ftf-left) { text-decoration: line-through; }
+
+/* ------------------------------------------------------------ the note on hover: a framed slate */
+.ftf-note {
+  position: fixed;
+  z-index: 2147483001;
+  width: 280px;
+  padding: 14px 18px 14px;
+  background: color-mix(in srgb, var(--ftf-ink, #111) 96%, transparent);
+  background-image: var(--ftf-grain-img, none);
+  color: var(--ftf-text, #e8e4ea);
+  font: 16px/1.4 var(--ftf-story, Georgia, serif);
+  border: 16px solid transparent;
+  border-image: var(--ftf-frame-img, none) 16 / 16px / 0 round;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .85);
+  pointer-events: none;
+}
+.ftf-note .ftf-h { display: flex; align-items: center; gap: 7px; margin: -6px 0 2px; font: 700 28px/1 var(--ftf-letters); letter-spacing: .05em; color: var(--ftf-light, #ddd); }
+.ftf-note .ftf-h svg { width: 20px; height: 20px; }
+.ftf-note .ftf-h svg path { stroke: var(--ftf-acc, #e44); fill: color-mix(in srgb, var(--ftf-acc, #e44) 75%, transparent); }
+.ftf-note .ftf-h svg path[fill="none"] { fill: none; }
+.ftf-note[data-kind="drop"] .ftf-h svg path { stroke: #4a0606; fill: #d3202a; }
+.ftf-note .ftf-who { font: italic 14px var(--ftf-story); color: color-mix(in srgb, var(--ftf-light, #ccc) 85%, transparent); margin-bottom: 6px; }
+.ftf-note .ftf-for { margin-top: 8px; font: 700 20px/1 var(--ftf-letters); letter-spacing: .05em; color: var(--ftf-acc, #e44); }
+
+/* ------------------------------------------------------------ the strip's own letters and button */
+.ftf-bar-label { font: 700 22px/1 var(--ftf-letters); letter-spacing: .06em; color: var(--ftf-text, #eee); }
+.ftf-btn {
+  font: 700 19px/1 var(--ftf-letters);
+  letter-spacing: .06em;
+  color: var(--ftf-text, #eee);
+  background: color-mix(in srgb, var(--ftf-ink, #111) 85%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--ftf-light, #ccc) 70%, transparent);
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 2px #000;
+  padding: 4px 11px 3px;
+  margin-left: 6px;
+  cursor: pointer;
+}
+.ftf-btn:hover { border-color: var(--ftf-acc, #fff); color: #fff; }
+
+@media (prefers-reduced-motion: reduce) { .ftf-chip { transition: none; } }

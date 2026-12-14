@@ -1,9 +1,9 @@
 {
   "id": "wampus1.forestAmbience",
   "title": "From The Forest: Ambience",
-  "about": "Gives Voyage's game screen a forest look (bark, leather, old letters) and turns Enhanced Combat tags into paper scraps. Adds a living forest strip above the action box and a campfire window.",
+  "about": "Gives Voyage's game screen an inked forest look: each scene washed in one colour, wobbly ink trunks and branches, carved pewter frames, hand-lettered capitals. Enhanced Combat tags become inked tags. Adds a living forest strip above the action box and a campfire window.",
   "author": "wampus1",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": 1,
   "uses": [
     "save.read",
@@ -16,6 +16,7 @@
   "files": [
     "main.js",
     "words.json",
+    "ink.css",
     "theme.css",
     "fonts.json",
     "OFL.txt"

@@ -223,9 +223,7 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = text;
-    b.style.cssText = 'font:16px/1 ' + "'FTF Hand','Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive" + ';color:#f0dcb5;' +
-      'background:linear-gradient(#6b5033,#4b3622);border:0;border-radius:4px 7px 5px 8px;padding:4px 12px 5px;margin-left:6px;' +
-      'cursor:pointer;box-shadow:inset 0 1px 0 #8a6a45,inset 0 -2px 0 #2c1e12,0 2px 4px #000a;text-shadow:0 1px 0 #2c1e12';
+    b.className = 'ftf-btn';
     b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); try { onClick(); } catch (e) { T.log('click: ' + e.message); } });
     return b;
   }
@@ -243,25 +241,20 @@
     const cv = document.createElement('canvas');
     cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
     const label = document.createElement('div');
+    label.className = 'ftf-bar-label';
     label.style.cssText = 'position:absolute;left:12px;top:0;bottom:0;display:flex;align-items:center;gap:8px;' +
-      'font:15px/1 Georgia,serif;font-variant:small-caps;color:#eadfc2;text-shadow:0 1px 3px #000,0 0 8px #000;white-space:nowrap;' +
-      'overflow:hidden;text-overflow:ellipsis;max-width:36%;pointer-events:none;letter-spacing:.02em';
+      'text-shadow:0 1px 2px #000,0 0 8px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:36%;pointer-events:none';
     const right = document.createElement('div');
     right.style.cssText = 'position:absolute;right:6px;top:0;bottom:0;display:flex;align-items:center';
     // the conditions rack: Enhanced Combat tags as chips, between the place and the buttons
     const rack = document.createElement('div');
     rack.style.cssText = 'position:absolute;left:38%;right:80px;top:0;bottom:0;display:flex;align-items:center;' +
       'gap:5px;overflow:hidden;justify-content:flex-end';
-    const tip = document.createElement('div');
-    tip.style.cssText = 'position:fixed;z-index:2147483001;display:none;width:260px;padding:14px 16px 12px;' +
-      'background:#e2d5b4;color:#2a1f14;font:19px/1.15 ' + "'FTF Hand','Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive" + ';' +
-      'box-shadow:0 10px 24px #000c;transform:rotate(-1deg);pointer-events:none;' +
-      'clip-path:polygon(0 3%,12% 0,40% 2%,70% 0,100% 3%,98% 40%,100% 97%,75% 100%,45% 97%,18% 100%,0 97%,2% 50%)';
     const campBtn = makeButton(w('barCamp', 'Camp'), () => openWindow());
     right.appendChild(campBtn);
     box.appendChild(cv); box.appendChild(label); box.appendChild(rack); box.appendChild(right);
-    root.appendChild(box); root.appendChild(tip);
-    bar = { root, cv, label, campBtn, rack, tip };
+    root.appendChild(box);
+    bar = { root, cv, label, campBtn, rack };
     drawBarText();
     loop();
   }
@@ -322,45 +315,12 @@
   const SCRAP = 'polygon(0 12%,7% 0,30% 6%,55% 0,80% 5%,100% 0,97% 45%,100% 100%,70% 94%,40% 100%,15% 93%,0 100%,3% 55%)';
   const turnsLeft = (c) => { const m = /(\d+)\s*turns?/i.exec(c.left); return m ? Number(m[1]) : null; };
 
+  const hideNote = () => { if (TH.note) TH.note.style.display = 'none'; };
   function drawRack() {
+    hideNote();
     if (!bar || !bar.rack) return;
     bar.rack.textContent = '';
-    S.conds.forEach((c, i) => {
-      const k = kindOf(c), n = turnsLeft(c);
-      const chip = document.createElement('div');
-      chip.style.cssText = 'display:flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 9px 0 5px;' +
-        'background:' + k.paper + ';clip-path:' + SCRAP + ';color:#2a1f14;cursor:help;white-space:nowrap;' +
-        'font:600 15px/1 ' + HAND + ';transform:rotate(' + (i % 2 ? 1.5 : -1.5) + 'deg)';
-      const tx = document.createElement('span'); tx.textContent = c.who.split(' ')[0] + ', ' + lc(c.what);
-      chip.appendChild(glyphEl(k.g, 14)); chip.appendChild(tx);
-      if (n != null) {                                     // one scratch a turn left, up to five
-        const no = document.createElement('span');
-        no.style.cssText = 'font:700 14px/1 ' + HAND + ';color:#5a1e14;letter-spacing:-1px;margin-left:2px';
-        no.textContent = '|'.repeat(Math.min(n, 5));
-        chip.appendChild(no);
-      }
-      chip.addEventListener('mouseenter', () => showTip(chip, c, k, bar.tip));
-      chip.addEventListener('mouseleave', () => { bar.tip.style.display = 'none'; });
-      bar.rack.appendChild(chip);
-    });
-  }
-  function showTip(chip, c, k, tip) {
-    tip.textContent = '';
-    const thorn = document.createElement('div');
-    thorn.style.cssText = 'position:absolute;left:50%;top:4px;width:4px;height:15px;border-radius:2px;background:linear-gradient(#5b3b1f,#2a1a0c);transform:rotate(18deg)';
-    const h = document.createElement('div');
-    h.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:8px;font:700 21px/1.1 Georgia,serif;font-variant:small-caps;color:#5a1e14';
-    h.appendChild(glyphEl(k.g, 18)); h.appendChild(document.createTextNode(lc(c.what)));
-    const who = document.createElement('div'); who.style.cssText = 'font:italic 14px Georgia,serif;color:#6b5a3a;margin:2px 0 6px';
-    who.textContent = c.who;
-    const eff = document.createElement('div'); eff.textContent = c.effect;
-    const left = document.createElement('div'); left.style.cssText = 'margin-top:7px;color:#5a3d22';
-    left.textContent = c.left;
-    tip.append(thorn, h, who, eff, left);
-    tip.style.display = 'block';
-    const r = chip.getBoundingClientRect();
-    tip.style.left = Math.max(8, Math.min(window.innerWidth - 290, r.left - 10)) + 'px';
-    tip.style.top = Math.max(8, r.top - tip.offsetHeight - 10) + 'px';
+    S.conds.forEach((c, i) => bar.rack.appendChild(chipFor(c, i)));
   }
 
   function paintBar(t) {
@@ -406,6 +366,12 @@
       g.fillStyle = eg; g.fillRect(x - 120, 0, 240, H0);
     }
 
+    // one colour for the whole scene, like ink washed in a single hue: what follows keeps its own colour
+    const pal = PALS[S.palette] || PALS.night;
+    g.globalCompositeOperation = 'color'; g.globalAlpha = 0.9;
+    g.fillStyle = pal.mid; g.fillRect(0, 0, W0, H0);
+    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+
     // eyes in the dark when the woods feel hunted
     if (S.danger >= 2 && dark()) {
       const pairs = S.danger >= 3 ? 3 : 1;
@@ -429,10 +395,11 @@
       const y = S.scene === 'dream' ? (H0 - ((t * (4 + sy * 6) + sy * H0) % H0)) : sy * H0 + Math.sin(t * 0.9 + i * 2) * 4;
       if (dark() && S.scene !== 'dream') {
         const glow = Math.max(0, Math.sin(t * (1 + sx) + i * 5));
-        g.fillStyle = 'rgba(220,250,140,' + glow * 0.9 + ')';
+        g.globalAlpha = glow * 0.9; g.fillStyle = pal.acc;
         g.beginPath(); g.arc(x, y, 1.2 + glow, 0, 7); g.fill();
-        g.fillStyle = 'rgba(220,250,140,' + glow * 0.15 + ')';
+        g.globalAlpha = glow * 0.15;
         g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill();
+        g.globalAlpha = 1;
       } else {
         g.fillStyle = S.scene === 'dream' ? 'rgba(230,200,255,.7)' : 'rgba(255,245,200,.35)';
         g.fillRect(x, y, 1.2, 1.2);
@@ -455,7 +422,7 @@
       const x = i * 4 + hash(i) * 3;
       const hgt = 8 + hash(i + 7) * 18;
       const sway = Math.sin(t * 1.3 + i * 0.25) * (2 + S.danger) + Math.sin(t * 0.37 + i) * 1.5;
-      g.strokeStyle = hash(i + 2) > 0.5 ? '#07100b' : '#0d1b12';
+      g.strokeStyle = hash(i + 2) > 0.5 ? '#000' : pal.ink;
       g.lineWidth = 1.6;
       g.beginPath(); g.moveTo(x, H0); g.quadraticCurveTo(x + sway * 0.3, H0 - hgt * 0.6, x + sway, H0 - hgt); g.stroke();
     }
@@ -676,79 +643,157 @@
   // Nothing is moved, hidden or resized; every change hangs on html[data-ftf-theme] and goes at stop.
   // The only text change: Enhanced Combat tags in the story become paper scraps (the tag's words go
   // into the scrap and its note, and come back when the look is turned off).
-  const TH = { marked: [], on: false, style: null, vars: null, fonts: [], obs: null, timer: 0, tagged: new Map(), note: null, pos: [], told: false };
+  const TH = { marked: [], on: false, style: null, vars: null, base: null, palette: '', fonts: [], obs: null, timer: 0, tagged: new Map(), note: null, pos: [], told: false };
   const HOOKS = ['[data-voyage-scene]', '[data-voyage-foreground]', '[data-voyage-navigation]', '[data-voyage-center-column]',
     '[data-voyage-story-narrative]', '[data-voyage-dialogue-box]', '[data-voyage-input-area]', '[data-voyage-input-area] textarea'];
 
+  // ---- the scene colours. Each scene is washed in nearly one hue, with one bright accent.
+  // ink: darkest, mid: the wash, light: far fog and frame lines, text: story letters, acc: health, conditions.
+  const PALS = {
+    night: { ink: '#08131a', mid: '#2c5560', light: '#a6c8c2', text: '#dbe9e5', acc: '#a6e22e' },
+    day:   { ink: '#16111e', mid: '#6c6577', light: '#e2dee6', text: '#eeebf0', acc: '#ff4f8b' },
+    dusk:  { ink: '#1b0e12', mid: '#6b3e46', light: '#d9b1a6', text: '#f0dcd4', acc: '#ff5a3c' },
+    dream: { ink: '#120920', mid: '#503479', light: '#d0bdf0', text: '#e9e0f8', acc: '#e7c2ff' },
+    camp:  { ink: '#190f08', mid: '#6b4626', light: '#e6c9a0', text: '#f2e4cc', acc: '#ffb347' },
+  };
+  function paletteOf() {
+    if (S.scene === 'dream') return 'dream';
+    if (S.scene === 'camp' || S.scene === 'village') return 'camp';
+    if (S.time === 'evening' || S.time === 'dawn') return 'dusk';
+    if (['morning', 'noon', 'afternoon'].includes(S.time)) return 'day';
+    return 'night';
+  }
+  function paletteCss() {
+    return Object.keys(PALS).map((k) => {
+      const p = PALS[k];
+      return 'html[data-ftf-palette="' + k + '"]{--ftf-ink:' + p.ink + ';--ftf-mid:' + p.mid + ';--ftf-light:' + p.light +
+        ';--ftf-text:' + p.text + ';--ftf-acc:' + p.acc + '}';
+    }).join('\n');
+  }
+
+  // ---- pictures, drawn as ink: thick black lines made to wobble, spiral grain, cross-hatching.
   const svgUrl = (wd, ht, body, extra) => 'url("data:image/svg+xml,' + encodeURIComponent(
     "<svg xmlns='http://www.w3.org/2000/svg' width='" + wd + "' height='" + ht + "' viewBox='0 0 " + wd + ' ' + ht + "'" + (extra || '') + '>' + body + '</svg>') + '")';
-  function leafPath(x, y, len, ang, col) {
-    const r = ang * Math.PI / 180, ex = x + Math.cos(r) * len, ey = y + Math.sin(r) * len;
-    const nx = -Math.sin(r) * len * 0.32, ny = Math.cos(r) * len * 0.32;
-    const mx = (x + ex) / 2, my = (y + ey) / 2;
-    const f = (n) => n.toFixed(1);
-    return "<path d='M" + f(x) + ' ' + f(y) + ' Q' + f(mx + nx) + ' ' + f(my + ny) + ' ' + f(ex) + ' ' + f(ey) + ' Q' + f(mx - nx) + ' ' + f(my - ny) + ' ' + f(x) + ' ' + f(y) +
-      "Z' fill='" + col + "'/><path d='M" + f(x) + ' ' + f(y) + ' L' + f(ex) + ' ' + f(ey) + "' stroke='rgba(0,0,0,.35)' stroke-width='.7'/>";
+  const f1 = (n) => n.toFixed(1);
+  // the hand's wobble: every line drawn through this filter shakes a little, like a dip pen
+  const WOBBLE = (id, scale, seed) => "<filter id='" + id + "' x='-5%' y='-5%' width='110%' height='110%'><feTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='2' seed='" +
+    seed + "'/><feDisplacementMap in='SourceGraphic' scale='" + scale + "' xChannelSelector='R' yChannelSelector='G'/></filter>";
+  function spiral(cx, cy, r, turns, flat) {
+    let d = '';
+    const steps = Math.round(turns * 18);
+    for (let i = 0; i <= steps; i++) {
+      const a = i / 18 * Math.PI * 2, rr = r * i / steps;
+      d += (i ? ' L' : 'M') + f1(cx + Math.cos(a) * rr) + ' ' + f1(cy + Math.sin(a) * rr * flat);
+    }
+    return d;
   }
-  const LEAF = ['#3f5a2c', '#4d6b33', '#5b7a3a', '#35502a', '#6b7f3c', '#7a5f2e'];
-  function trunk(wd, ht, flip, seed) {
-    const g = "<linearGradient id='g' x1='0' x2='1'><stop offset='0' stop-color='#0b0705'/><stop offset='.4' stop-color='#33241a'/>" +
-      "<stop offset='.78' stop-color='#52402b'/><stop offset='.9' stop-color='#2a1c10'/><stop offset='1' stop-color='#120b06' stop-opacity='0'/></linearGradient>";
-    const f = "<filter id='b' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.22 .011' numOctaves='3' seed='" + seed +
-      "' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .05  0 0 0 0 .03  0 0 0 0 .01  0 0 0 -2.4 1.35'/></filter>";
-    const moss = "<filter id='m'><feTurbulence type='fractalNoise' baseFrequency='.08' numOctaves='2' seed='" + (seed + 3) +
-      "' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .3  0 0 0 0 .42  0 0 0 0 .18  0 0 0 -3 1.2'/></filter>";
-    const knotY = Math.round(ht * (0.3 + hash(seed) * 0.4));
-    const body = '<defs>' + g + f + moss + "<clipPath id='c'><rect width='" + wd * 0.95 + "' height='" + ht + "'/></clipPath></defs>" +
-      "<g clip-path='url(#c)'" + (flip ? " transform='translate(" + wd + ",0) scale(-1,1)'" : '') + '>' +
-      "<rect width='" + wd + "' height='" + ht + "' fill='url(#g)'/>" +
-      "<rect width='" + wd + "' height='" + ht + "' filter='url(#b)' opacity='.8'/>" +
-      "<rect x='" + wd * 0.5 + "' width='" + wd * 0.4 + "' height='" + ht + "' filter='url(#m)' opacity='.55'/>" +
-      "<ellipse cx='" + wd * 0.62 + "' cy='" + knotY + "' rx='" + wd * 0.16 + "' ry='" + wd * 0.3 + "' fill='#140c07' stroke='#5b452c' stroke-width='1.5'/>" +
-      "<ellipse cx='" + wd * 0.62 + "' cy='" + knotY + "' rx='" + wd * 0.06 + "' ry='" + wd * 0.14 + "' fill='#050302'/></g>";
+  function trunk(p, wd, ht, flip, seed) {
+    // grain: long lines that swell around two spiral knots; ends meet so the tile repeats
+    const k1 = ht * (0.25 + hash(seed) * 0.15), k2 = ht * (0.62 + hash(seed + 1) * 0.15);
+    let grain = '';
+    for (let i = 0; i < 6; i++) {
+      const x0 = wd * (0.12 + i * 0.13);
+      let d = 'M' + f1(x0) + ' -4';
+      for (let y = 0; y <= ht + 4; y += 8) {
+        const push = 7 * Math.exp(-Math.pow((y - k1) / 30, 2)) * (x0 < wd * 0.5 ? -1 : 1) + 6 * Math.exp(-Math.pow((y - k2) / 26, 2)) * (x0 < wd * 0.6 ? -1 : 1);
+        d += ' L' + f1(x0 + push + Math.sin(y / 33 + i) * 1.6) + ' ' + y;
+      }
+      grain += "<path d='" + d + "' stroke='" + (i % 2 ? '#000' : p.light) + "' stroke-opacity='" + (i % 2 ? 0.75 : 0.35) + "' stroke-width='" + (i % 2 ? 1.8 : 1) + "' fill='none'/>";
+    }
+    const knots = "<path d='" + spiral(wd * 0.42, k1, wd * 0.2, 2.6, 1.5) + "' stroke='#000' stroke-width='2' fill='none'/>" +
+      "<path d='" + spiral(wd * 0.6, k2, wd * 0.16, 2.2, 1.6) + "' stroke='" + p.light + "' stroke-opacity='.45' stroke-width='1.2' fill='none'/>";
+    // the trunk's own body: dark at the outer edge, the wash on the inside, an inked edge line
+    const body = '<defs>' + WOBBLE('w', 5, seed) + "<linearGradient id='g' x1='0' x2='1'><stop offset='0' stop-color='#000'/><stop offset='.55' stop-color='" + p.ink +
+      "'/><stop offset='.88' stop-color='" + p.mid + "'/><stop offset='1' stop-color='" + p.mid + "' stop-opacity='0'/></linearGradient></defs>" +
+      "<g" + (flip ? " transform='translate(" + wd + ",0) scale(-1,1)'" : '') + "><g filter='url(#w)'>" +
+      "<rect x='-6' y='-6' width='" + wd * 0.9 + "' height='" + (ht + 12) + "' fill='url(#g)'/>" + grain + knots +
+      "<path d='M" + f1(wd * 0.9) + " -6 L" + f1(wd * 0.9) + ' ' + (ht + 6) + "' stroke='#000' stroke-width='3.5'/></g></g>";
     return svgUrl(wd, ht, body, " preserveAspectRatio='none'");
   }
-  function branch() {
-    const W2 = 1100, H2 = 74;
-    let leaves = '';
-    for (let i = 0; i < 46; i++) {
-      const x = 30 + hash(i + 1) * (W2 - 60);
-      const y = 16 + Math.sin(x / 170) * 6 + hash(i + 9) * 4;
-      const len = 13 + hash(i + 4) * 12;
-      const ang = 60 + hash(i + 7) * 70;
-      leaves += leafPath(x, y, len, ang, LEAF[Math.floor(hash(i + 2) * LEAF.length)]);
+  function branch(p) {
+    const W2 = 1200, H2 = 96;
+    const main = 'M-20 20 C 160 40 300 6 470 24 S 760 44 930 20 S 1130 12 1220 26';
+    let twigs = '', pods = '';
+    for (let i = 0; i < 13; i++) {
+      const x = 40 + i * 92 + hash(i + 30) * 40, y = 24 + Math.sin(x / 140) * 8;
+      const dx = (hash(i) - 0.5) * 60, dy = 22 + hash(i + 5) * 40;
+      twigs += "<path d='M" + f1(x) + ' ' + f1(y) + ' q' + f1(dx * 0.3) + ' ' + f1(dy * 0.6) + ' ' + f1(dx) + ' ' + f1(dy) + "' stroke='#000' stroke-width='" + f1(2 + hash(i + 2) * 2.5) + "' fill='none' stroke-linecap='round'/>";
+      if (i % 3 === 1) twigs += "<path d='" + spiral(x + dx, y + dy, 5, 1.6, 1) + "' stroke='#000' stroke-width='1.6' fill='none'/>";
+      if (i % 4 === 2) pods += "<ellipse cx='" + f1(x + dx * 0.6) + "' cy='" + f1(y + dy * 0.75) + "' rx='3.6' ry='5' fill='" + p.light + "' fill-opacity='.85' stroke='#000' stroke-width='1.4'/>";
     }
-    let twigs = '';
-    for (let i = 0; i < 9; i++) {
-      const x = 80 + i * 118 + hash(i + 30) * 40, y = 18 + Math.sin(x / 170) * 6;
-      twigs += "<path d='M" + x.toFixed(0) + ' ' + y.toFixed(0) + ' q' + (14 + hash(i) * 10).toFixed(0) + ' ' + (10 + hash(i + 5) * 14).toFixed(0) + ' ' +
-        (26 + hash(i + 3) * 20).toFixed(0) + ' ' + (18 + hash(i + 6) * 18).toFixed(0) + "' stroke='#24170d' stroke-width='2.4' fill='none' stroke-linecap='round'/>";
+    let moss = '';                                     // strands of moss hanging from the branch
+    for (let i = 0; i < 18; i++) {
+      const x = 30 + hash(i + 60) * (W2 - 60), y = 22 + Math.sin(x / 140) * 8, len = 10 + hash(i + 70) * 26;
+      moss += "<path d='M" + f1(x) + ' ' + f1(y) + ' q2 ' + f1(len / 2) + ' -1 ' + f1(len) + "' stroke='" + p.mid + "' stroke-width='1.2' fill='none' stroke-opacity='.9'/>";
     }
-    const main = "<path d='M-10 14 C 180 30 330 4 550 20 S 900 32 1110 12' stroke='#1d130b' stroke-width='11' fill='none' stroke-linecap='round'/>" +
-      "<path d='M-10 11 C 180 27 330 1 550 17 S 900 29 1110 9' stroke='#4a3622' stroke-width='3' fill='none' opacity='.8'/>";
-    return svgUrl(W2, H2, main + twigs + leaves, " preserveAspectRatio='none'");
+    const body = '<defs>' + WOBBLE('w', 4, 9) + "</defs><g filter='url(#w)'>" + moss +
+      "<path d='" + main + "' stroke='#000' stroke-width='15' fill='none' stroke-linecap='round'/>" +
+      "<path d='" + main + "' stroke='" + p.ink + "' stroke-width='9' fill='none'/>" +
+      "<path d='" + main + "' stroke='" + p.light + "' stroke-opacity='.45' stroke-width='1.2' fill='none' transform='translate(0,-2)'/>" +
+      twigs + pods + '</g>';
+    return svgUrl(W2, H2, body, " preserveAspectRatio='none'");
   }
-  function twig() {
-    const body = "<path d='M2 15 C 30 8 60 16 96 9 S 124 6 130 8' stroke='#24170d' stroke-width='3.2' fill='none' stroke-linecap='round'/>" +
-      "<path d='M2 14 C 30 7 60 15 96 8' stroke='#5a4129' stroke-width='1' fill='none'/>" +
-      "<path d='M60 13 l7 7' stroke='#24170d' stroke-width='1.6'/>" +
-      leafPath(96, 9, 17, 25, '#4d6b33') + leafPath(112, 7, 14, -20, '#5b7a3a') + leafPath(40, 11, 12, 120, '#3f5a2c');
-    return svgUrl(132, 22, body);
+  function twig(p) {
+    const body = '<defs>' + WOBBLE('w', 2.5, 4) + "</defs><g filter='url(#w)'>" +
+      "<path d='M2 17 C 30 9 62 19 98 10 S 128 6 138 9' stroke='#000' stroke-width='4' fill='none' stroke-linecap='round'/>" +
+      "<path d='M2 16 C 30 8 62 18 98 9' stroke='" + p.light + "' stroke-opacity='.5' stroke-width='1' fill='none'/>" +
+      "<path d='M44 14 l-3 -9 M70 15 l5 -8 M104 9 l2 9' stroke='#000' stroke-width='1.8' stroke-linecap='round'/>" +
+      "<path d='" + spiral(128, 9, 5, 1.6, 1) + "' stroke='#000' stroke-width='1.6' fill='none'/></g>";
+    return svgUrl(140, 26, body);
   }
-  function noise(size, freq, rgba, alpha) {
-    const body = "<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='" + freq + "' numOctaves='2' stitchTiles='stitch'/>" +
-      "<feColorMatrix values='0 0 0 0 " + rgba[0] + '  0 0 0 0 ' + rgba[1] + '  0 0 0 0 ' + rgba[2] + '  0 0 0 ' + alpha + " 0'/></filter>" +
-      "<rect width='100%' height='100%' filter='url(#n)'/>";
+  // the frame of a carved panel: two inked lines, a spiral in each corner (cut into a 48 square, 16 a side)
+  function frame(p) {
+    const c = (x, y) => "<path d='" + spiral(x, y, 5.5, 1.8, 1) + "' stroke='" + p.light + "' stroke-width='1.6' fill='" + p.ink + "'/>";
+    const body = '<defs>' + WOBBLE('w', 2.2, 2) + "</defs><g filter='url(#w)' fill='none'>" +
+      "<rect x='4' y='4' width='40' height='40' stroke='#000' stroke-width='4'/>" +
+      "<rect x='4' y='4' width='40' height='40' stroke='" + p.light + "' stroke-width='1.8'/>" +
+      "<rect x='9.5' y='9.5' width='29' height='29' stroke='" + p.light + "' stroke-opacity='.45' stroke-width='1'/>" +
+      c(7, 7) + c(41, 7) + c(7, 41) + c(41, 41) + '</g>';
+    return svgUrl(48, 48, body);
+  }
+  function grain(size) {                               // charcoal grit and smudges, over any colour
+    const body = "<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/>" +
+      "<feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.05'/></filter>" +
+      "<filter id='s'><feTurbulence type='fractalNoise' baseFrequency='.018' numOctaves='2' stitchTiles='stitch' seed='5'/>" +
+      "<feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.1'/></filter>" +
+      "<rect width='100%' height='100%' filter='url(#s)' opacity='.35'/><rect width='100%' height='100%' filter='url(#n)' opacity='.5'/>";
     return svgUrl(size, size, body);
   }
-  function themeVars() {
-    return 'html[data-ftf-theme]{' +
-      '--ftf-floor-img:' + noise(260, '.85', [0.36, 0.27, 0.15], 0.11) + ';' +
-      '--ftf-leather-img:' + noise(180, '.6 .9', [0.08, 0.04, 0.02], 0.28) + ';' +
-      '--ftf-trunk-l-img:' + trunk(46, 420, false, 7) + ';' +
-      '--ftf-trunk-r-img:' + trunk(40, 380, true, 11) + ';' +
-      '--ftf-branch-img:' + branch() + ';' +
-      '--ftf-twig-img:' + twig() + ';}';
+  function artCss(name) {
+    const p = PALS[name] || PALS.night;
+    return 'html[data-ftf-palette]{' +
+      '--ftf-grain-img:' + grain(240) + ';' +
+      '--ftf-trunk-l-img:' + trunk(p, 64, 400, false, 7) + ';' +
+      '--ftf-trunk-r-img:' + trunk(p, 56, 400, true, 11) + ';' +
+      '--ftf-branch-img:' + branch(p) + ';' +
+      '--ftf-twig-img:' + twig(p) + ';' +
+      '--ftf-frame-img:' + frame(p) + ';}';
+  }
+  // The module's own pieces (tags, notes, the strip) are inked whether the forest look is on or not.
+  function applyBase() {
+    if (TH.base) return;
+    TH.base = document.createElement('style');
+    TH.base.id = 'ftf-ink';
+    TH.base.textContent = (VP.file('ink.css') || '') + '\n' + paletteCss();
+    TH.vars = document.createElement('style');
+    TH.vars.id = 'ftf-ink-pictures';
+    document.head.append(TH.base, TH.vars);
+    setPalette();
+    if (P.plain) document.documentElement.setAttribute('data-ftf-plain', '');
+  }
+  function setPalette() {
+    const name = paletteOf();
+    S.palette = name;
+    if (!TH.vars || TH.palette === name) return;
+    TH.palette = name;
+    TH.vars.textContent = artCss(name);
+    document.documentElement.setAttribute('data-ftf-palette', name);
+  }
+  function removeBase() {
+    if (TH.base) TH.base.remove(); if (TH.vars) TH.vars.remove();
+    TH.base = TH.vars = null; TH.palette = '';
+    document.documentElement.removeAttribute('data-ftf-palette');
+    document.documentElement.removeAttribute('data-ftf-plain');
   }
 
   function loadFonts() {
@@ -756,7 +801,7 @@
     let F = null;
     try { F = JSON.parse(VP.file('fonts.json') || 'null'); } catch (e) { F = null; }
     if (!F) return;
-    const list = [['FTF Fell', F.fell, {}], ['FTF Fell', F.fellItalic, { style: 'italic' }], ['FTF Fell SC', F.fellSC, {}], ['FTF Hand', F.hand, { weight: '400 700' }]];
+    const list = [['FTF Fell', F.fell, {}], ['FTF Fell', F.fellItalic, { style: 'italic' }], ['FTF Fell SC', F.fellSC, {}], ['FTF Hand', F.hand, { weight: '400 700' }], ['FTF Letters', F.letters, { weight: '700' }]];
     for (const [name, b64, desc] of list) {
       if (!b64) continue;
       try {
@@ -815,7 +860,7 @@
       makePositioned(sc);
       for (const ch of sc.children) makePositioned(ch);
     });
-    document.querySelectorAll('[data-voyage-dialogue-box]').forEach(makePositioned);
+    document.querySelectorAll('[data-voyage-dialogue-box],[data-voyage-input-area]').forEach(makePositioned);
   }
 
   function probePage() {
@@ -853,16 +898,14 @@
     chip.tabIndex = 0;
     chip.setAttribute('role', 'note');
     chip.setAttribute('aria-label', c.who + ', ' + c.what + ': ' + c.effect + ' (' + c.left + ')');
-    chip.style.setProperty('--ftf-paper', k.paper);
-    chip.style.setProperty('--ftf-tilt', (i % 2 ? 1.3 : -1.3) + 'deg');
-    if (ended) chip.style.opacity = '.55';
+    chip.setAttribute('data-kind', k.g);
+    if (ended) chip.classList.add('ftf-ended');
     chip.appendChild(glyphEl(k.g, 14));
     const tx = document.createElement('span');
     tx.textContent = c.who.split(' ')[0] + ', ' + lc(c.what);
-    if (ended) tx.style.textDecoration = 'line-through';
     chip.appendChild(tx);
     if (n != null && !ended) {
-      const no = document.createElement('span'); no.className = 'ftf-left'; no.textContent = '|'.repeat(Math.min(n, 5)); chip.appendChild(no);
+      const no = document.createElement('span'); no.className = 'ftf-left'; no.textContent = '\u00D7' + n; chip.appendChild(no);
     }
     const show = () => { const t = noteEl(); showNote(chip, c, k, t); };
     const hide = () => { if (TH.note) TH.note.style.display = 'none'; };
@@ -872,13 +915,13 @@
   }
   function showNote(chip, c, k, tip) {
     tip.textContent = '';
-    const thorn = document.createElement('div'); thorn.className = 'ftf-thorn';
+    tip.setAttribute('data-kind', k.g);
     const h = document.createElement('div'); h.className = 'ftf-h';
     h.appendChild(glyphEl(k.g, 18)); h.appendChild(document.createTextNode(lc(c.what)));
     const who = document.createElement('div'); who.className = 'ftf-who'; who.textContent = c.who;
     const eff = document.createElement('div'); eff.textContent = c.effect;
     const left = document.createElement('div'); left.className = 'ftf-for'; left.textContent = c.left;
-    tip.append(thorn, h, who, eff, left);
+    tip.append(h, who, eff, left);
     tip.style.display = 'block';
     const r = chip.getBoundingClientRect();
     tip.style.left = Math.max(8, Math.min(window.innerWidth - 300, r.left - 10)) + 'px';
@@ -886,11 +929,13 @@
     tip.style.top = (above > 8 ? above : r.bottom + 10) + 'px';
   }
   function untag(node, rec) {
+    hideNote();
     rec.chips.forEach((ch) => ch.remove());
     if (node.isConnected && node.nodeValue === rec.stripped) node.nodeValue = rec.original;
     TH.tagged.delete(node);
   }
   function tagPass() {
+    if (TH.note && TH.note.style.display !== 'none' && !document.querySelector('.ftf-chip:hover,.ftf-chip:focus')) hideNote();
     // Voyage rewrote a line we changed (the story streams in): start that line again.
     for (const [node, rec] of Array.from(TH.tagged)) {
       if (!node.isConnected) { rec.chips.forEach((ch) => ch.remove()); TH.tagged.delete(node); }
@@ -937,12 +982,8 @@
     TH.style = document.createElement('style');
     TH.style.id = 'ftf-theme';
     TH.style.textContent = css;
-    TH.vars = document.createElement('style');
-    TH.vars.id = 'ftf-theme-pictures';
-    TH.vars.textContent = themeVars();
-    document.head.append(TH.style, TH.vars);
+    document.head.append(TH.style);
     document.documentElement.setAttribute('data-ftf-theme', '');
-    if (P.plain) document.documentElement.setAttribute('data-ftf-plain', '');
     TH.obs = new MutationObserver(schedule);
     TH.obs.observe(document.body, { childList: true, subtree: true, characterData: true });
     prepare(); tagPass();
@@ -956,14 +997,14 @@
     for (const el of TH.marked) el.removeAttribute('data-ftf-accent');
     TH.marked = []; seen = new WeakSet();
     TH.pos = [];
-    if (TH.note) TH.note.remove(); TH.note = null;
-    if (TH.style) TH.style.remove(); if (TH.vars) TH.vars.remove(); TH.style = TH.vars = null;
-    if (stopping) {                     // the strip and window use the letters too: they go only at stop
+    if (TH.style) TH.style.remove(); TH.style = null;
+    if (stopping) {                     // the strip, tags and window use the letters too: they go only at stop
       for (const ff of TH.fonts) { try { document.fonts.delete(ff); } catch (e) { /* gone */ } }
       TH.fonts = [];
+      if (TH.note) TH.note.remove(); TH.note = null;
+      removeBase();
     }
     document.documentElement.removeAttribute('data-ftf-theme');
-    document.documentElement.removeAttribute('data-ftf-plain');
     TH.on = false;
   }
   function setPlain(on) {
@@ -1020,7 +1061,7 @@
           if (typeof st.plain === 'boolean') P.plain = st.plain;
         } catch (e) { T.log('settings: ' + e.message); }
         loadFonts();
-        try { applyTheme(); } catch (e) { T.log('look: ' + e.message); }
+        try { applyBase(); applyTheme(); } catch (e) { T.log('look: ' + e.message); }
         draw();
         await openBar();
       } catch (e) { T.log('gameStart: ' + e.message); }
@@ -1029,6 +1070,7 @@
     async turnEnd(ctx, body) {
       try {
         await look(body);
+        setPalette();
         if (P.bar && !bar) await openBar();
         if (win) win.line.textContent = S.scene === 'dream' ? w('dreamLine', '') : w('campLine', '');
         redrawAll();
@@ -1041,7 +1083,7 @@
         const b = msg && msg.button;
         if (b === 'camp') await openWindow();
         else if (b === 'bar') { P.bar = !P.bar; saveSettings(); if (P.bar) await openBar(); else closeBar(); }
-        else if (b === 'look') await look(null);
+        else if (b === 'look') { await look(null); setPalette(); }
         else if (b === 'theme') { P.theme = !P.theme; saveSettings(); if (P.theme) applyTheme(); else removeTheme(); }
         else if (b === 'letters') { setPlain(!P.plain); saveSettings(); }
         drawBarText();

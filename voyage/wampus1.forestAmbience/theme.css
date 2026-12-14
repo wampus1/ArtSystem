@@ -1,53 +1,31 @@
-/* From The Forest: the forest look for Voyage's own game screen.
+/* From The Forest: the inked look for Voyage's own game screen.
    Everything sits under html[data-ftf-theme], which the module sets at game start and takes away at stop.
-   It changes colours, letters, edges and textures only: no element is moved, hidden or resized,
-   so Voyage works and reads as it always does. The pictures (--ftf-*-img) are SVG the module draws in code.
+   It changes colours, letters, edges and textures only: no element is moved, hidden or resized.
 
-   Rules this follows (from game-UI and accessibility guides):
-   - story text keeps at least 7:1 contrast on its panel, labels at least 4.5:1;
-   - one light, warm accent (ember) instead of Voyage's cyan, used only for focus and what can be pressed;
-   - texture goes on the frame, never under the letters: text sits on calm, dark panels;
-   - a plain-letters switch (data-ftf-plain) for players who find old type hard to read. */
+   The style: a picture-book in ink. Each scene is nearly one colour (teal night, grey-violet day,
+   rose dusk, violet dream, umber camp), drawn in thick wobbly ink lines with spiral wood grain.
+   Panels are carved pewter frames. One bright accent (--ftf-acc) is kept for what matters: health,
+   conditions, what can be pressed. Blood is the only true red.
+   The colours (--ftf-ink, --ftf-mid, --ftf-light, --ftf-text, --ftf-acc) are set per scene by the
+   module; the pictures (--ftf-*-img) are SVG the module draws in code in those colours.
 
-html[data-ftf-theme] {
-  --ftf-ink: #ece2c8;          /* story text: parchment */
-  --ftf-ink-dim: #bfb08e;      /* labels, placeholders */
-  --ftf-ink-faint: #8f8164;
-  --ftf-night: #100c08;        /* the deepest shade */
-  --ftf-panel: rgba(29, 22, 15, .94);
-  --ftf-panel-2: rgba(40, 30, 20, .96);
-  --ftf-line: #5b432b;         /* borders: dark wood */
-  --ftf-line-soft: rgba(150, 115, 72, .35);
-  --ftf-leather: #4e3320;
-  --ftf-leather-2: #3a2516;
-  --ftf-moss: #6f8a4b;
-  --ftf-ember: #e0954a;        /* the one accent */
-  --ftf-blood: #a8322a;
-  --ftf-story: 'FTF Fell', 'IM Fell English', Georgia, 'Times New Roman', serif;
-  --ftf-caps: 'FTF Fell SC', 'IM Fell English SC', Georgia, serif;
-  --ftf-hand: 'FTF Hand', 'Caveat', 'Segoe Print', 'Bradley Hand', cursive;
-  --ftf-plain: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
-}
-html[data-ftf-theme][data-ftf-plain] {
-  --ftf-story: var(--ftf-plain);
-  --ftf-caps: var(--ftf-plain);
-}
+   Readability rules kept from v0.3.0: story text at 10:1 contrast or more on calm panels, texture only
+   on frames, a plain-letters switch (data-ftf-plain), and reduced motion respected. */
 
-html[data-ftf-theme] ::selection { background: rgba(224, 149, 74, .38); color: #fff8ea; }
-html[data-ftf-theme] * { scrollbar-color: #5b432b transparent; scrollbar-width: thin; }
-html[data-ftf-theme] :focus-visible { outline: 2px solid var(--ftf-ember); outline-offset: 2px; }
+html[data-ftf-theme] ::selection { background: color-mix(in srgb, var(--ftf-acc) 40%, transparent); color: #fff; }
+html[data-ftf-theme] * { scrollbar-color: var(--ftf-mid) transparent; scrollbar-width: thin; }
+html[data-ftf-theme] :focus-visible { outline: 2px solid var(--ftf-light); outline-offset: 2px; }
 
-/* ------------------------------------------------------------ the scene: forest floor, trunks, a branch */
+/* ------------------------------------------------------------ the scene: fog in layers, inked trunks, a branch */
 html[data-ftf-theme] [data-voyage-scene] {
-  background-color: var(--ftf-night);
+  background-color: var(--ftf-ink);
   background-image:
-    radial-gradient(120% 70% at 50% -10%, rgba(120, 150, 90, .16), transparent 60%),
-    radial-gradient(90% 60% at 50% 115%, rgba(70, 45, 20, .45), transparent 70%),
-    var(--ftf-floor-img);
-  background-size: auto, auto, 260px 260px;
+    radial-gradient(70% 55% at 50% 18%, color-mix(in srgb, var(--ftf-light) 22%, transparent), transparent 70%),
+    radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--ftf-mid) 55%, transparent), transparent 75%),
+    var(--ftf-grain-img);
+  background-size: auto, auto, 240px 240px;
+  transition: background-color .9s;
 }
-/* The trunks and the branch are one picture behind everything Voyage draws (the module gives Voyage's
-   unpositioned layers position: relative, so they paint above it). It never takes a click. */
 html[data-ftf-theme] [data-voyage-scene]::before {
   content: '';
   position: absolute;
@@ -58,176 +36,133 @@ html[data-ftf-theme] [data-voyage-scene]::before {
     var(--ftf-branch-img),
     var(--ftf-trunk-l-img),
     var(--ftf-trunk-r-img),
-    linear-gradient(90deg, rgba(0, 0, 0, .55), transparent 9%, transparent 91%, rgba(0, 0, 0, .55));
+    radial-gradient(130% 100% at 50% 40%, transparent 55%, rgba(0, 0, 0, .7));
   background-repeat: no-repeat, repeat-y, repeat-y, no-repeat;
   background-position: 50% 0, 0 0, 100% 0, 0 0;
-  background-size: min(1100px, 92%) 74px, clamp(26px, 3vw, 46px) 420px, clamp(22px, 2.6vw, 40px) 380px, 100% 100%;
+  background-size: min(1200px, 100%) 96px, clamp(34px, 4vw, 64px) 400px, clamp(30px, 3.4vw, 56px) 400px, 100% 100%;
 }
 html[data-ftf-theme] [data-ftf-pos] { position: relative; }
 
-/* ------------------------------------------------------------ Voyage's cyan, painted ember (the module marks it) */
-html[data-ftf-theme] [data-ftf-accent="bg"] {
-  background-color: #b8732f;
-  background-image: linear-gradient(180deg, rgba(255, 220, 160, .28), transparent 45%, rgba(0, 0, 0, .18));
-  color: #1c1007;
-  box-shadow: inset 0 1px 0 rgba(255, 230, 180, .35), inset 0 -2px 0 rgba(0, 0, 0, .3);
+/* ------------------------------------------------------------ Voyage's cyan and slate, repainted (the module marks them) */
+html[data-ftf-theme] [data-ftf-accent="slate"] {
+  background-color: color-mix(in srgb, var(--ftf-ink) 82%, var(--ftf-mid));
+  border-color: color-mix(in srgb, var(--ftf-light) 35%, transparent);
 }
-html[data-ftf-theme] [data-ftf-accent="slate"] { background-color: #1f1710; border-color: #47352a; }
 html[data-ftf-theme] [data-ftf-accent="wood"] {
-  background-color: #3b2a1b;
-  background-image: linear-gradient(180deg, rgba(255, 220, 170, .10), transparent 50%, rgba(0, 0, 0, .2));
-  border-color: #23160c;
-  color: var(--ftf-ink);
+  background-color: color-mix(in srgb, var(--ftf-ink) 65%, var(--ftf-mid));
+  border-color: color-mix(in srgb, var(--ftf-light) 55%, transparent);
+  color: var(--ftf-text);
+  font-family: var(--ftf-letters);
+  font-size: 1.18em;
+  line-height: 1;
+  letter-spacing: .05em;
 }
-html[data-ftf-theme] [data-ftf-accent="wood"]:hover { background-color: #4a3522; }
-html[data-ftf-theme] [data-ftf-accent="line"] { border-color: #b8732f; }
-html[data-ftf-theme] [data-ftf-accent="ink"] { color: var(--ftf-ember); }
+html[data-ftf-theme] [data-ftf-accent="wood"]:hover { background-color: color-mix(in srgb, var(--ftf-ink) 40%, var(--ftf-mid)); }
+html[data-ftf-theme] [data-ftf-accent="bg"] {
+  background-color: color-mix(in srgb, var(--ftf-ink) 30%, var(--ftf-mid));
+  background-image: var(--ftf-grain-img);
+  color: var(--ftf-text);
+  box-shadow: inset 0 0 0 1.5px var(--ftf-light), inset 0 0 0 4px var(--ftf-ink), 0 2px 0 #000;
+}
+html[data-ftf-theme] [data-ftf-accent="line"] { border-color: var(--ftf-light); }
+html[data-ftf-theme] [data-ftf-accent="ink"] { color: var(--ftf-acc); }
 
 /* ------------------------------------------------------------ the story */
 html[data-ftf-theme] [data-voyage-story-narrative] {
   font-family: var(--ftf-story);
-  color: var(--ftf-ink);
+  color: var(--ftf-text);
   font-size: 1.12em;
   line-height: 1.62;
   letter-spacing: .004em;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, .55);
+  text-shadow: 0 1px 2px #000, 0 0 12px var(--ftf-ink);
   font-kerning: normal;
-  hyphens: manual;
 }
 html[data-ftf-theme] [data-voyage-story-narrative] :is(p, span, div, em, strong, li):not(.ftf-chip):not(.ftf-chip *) {
   font-family: inherit;
 }
-html[data-ftf-theme] [data-voyage-story-narrative] :is(em, i) { color: #f3e6c2; }
-html[data-ftf-theme] [data-voyage-story-narrative] :is(strong, b) { color: #fff1cf; font-weight: 700; }
+html[data-ftf-theme] [data-voyage-story-narrative] :is(strong, b) { color: #fff; }
 
-/* ------------------------------------------------------------ the voice of someone near: a bark panel */
-html[data-ftf-theme] [data-voyage-dialogue-box] {
-  font-family: var(--ftf-story);
-  color: var(--ftf-ink);
-  background-color: var(--ftf-panel);
-  background-image: linear-gradient(180deg, rgba(255, 230, 180, .05), transparent 40%);
-  border: 1px solid var(--ftf-line);
-  border-radius: 16px 7px 18px 9px / 9px 16px 8px 15px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 220, 160, .08), 0 8px 22px rgba(0, 0, 0, .45);
+/* ------------------------------------------------------------ carved pewter panels: someone speaking, the action tray */
+html[data-ftf-theme] :is([data-voyage-dialogue-box], [data-voyage-input-area]) {
+  color: var(--ftf-text);
+  background-color: color-mix(in srgb, var(--ftf-ink) 88%, transparent);
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-mid) 28%, transparent), transparent 70%), var(--ftf-grain-img);
+  background-size: auto, 240px 240px;
+  border-color: transparent;
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .6);
 }
-html[data-ftf-theme] [data-voyage-dialogue-box]::before {          /* a small twig across the top edge */
+html[data-ftf-theme] :is([data-voyage-dialogue-box], [data-voyage-input-area])::after {   /* the inked double frame */
   content: '';
   position: absolute;
-  left: 18px; top: -11px;
-  width: 132px; height: 22px;
+  inset: -5px;
+  pointer-events: none;
+  border: 16px solid transparent;
+  border-image: var(--ftf-frame-img) 16 / 16px / 0 round;
+}
+html[data-ftf-theme] [data-voyage-dialogue-box] { font-family: var(--ftf-story); }
+html[data-ftf-theme] [data-voyage-dialogue-box]::before {          /* a thorny twig over the top edge */
+  content: '';
+  position: absolute;
+  left: 22px; top: -14px;
+  width: 140px; height: 26px;
   background: var(--ftf-twig-img) no-repeat 0 0 / 100% 100%;
   pointer-events: none;
-}
-
-/* ------------------------------------------------------------ the action box: the satchel */
-html[data-ftf-theme] [data-voyage-input-area] {
-  background-color: var(--ftf-leather);
-  background-image:
-    linear-gradient(180deg, rgba(255, 210, 150, .09), transparent 30%, rgba(0, 0, 0, .25)),
-    var(--ftf-leather-img);
-  background-size: auto, 180px 180px;
-  border: 1px solid #241509;
-  border-radius: 18px 18px 14px 14px;
-  outline: 1.5px dashed rgba(236, 205, 150, .34);      /* the stitching */
-  outline-offset: -6px;
-  box-shadow: inset 0 2px 0 rgba(255, 220, 170, .12), inset 0 -3px 0 rgba(0, 0, 0, .35), 0 10px 26px rgba(0, 0, 0, .5);
+  z-index: 1;
 }
 html[data-ftf-theme] [data-voyage-input-area] textarea {
   font-family: var(--ftf-story);
   font-size: 1.06em;
-  color: var(--ftf-ink);
-  caret-color: var(--ftf-ember);
-  background-color: rgba(18, 11, 6, .55);
-  border-color: rgba(20, 10, 4, .8);
-  border-radius: 10px;
-  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55);
+  color: var(--ftf-text);
+  caret-color: var(--ftf-acc);
+  background-color: color-mix(in srgb, var(--ftf-ink) 92%, #000);
+  border-color: color-mix(in srgb, var(--ftf-light) 30%, transparent);
+  border-radius: 4px;
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, .7);
 }
 html[data-ftf-theme] [data-voyage-input-area] textarea::placeholder {
-  font-family: var(--ftf-hand);
-  font-size: 1.15em;
-  color: var(--ftf-ink-dim);
+  font-family: var(--ftf-letters);
+  font-size: 1.35em;
+  letter-spacing: .04em;
+  color: color-mix(in srgb, var(--ftf-light) 75%, transparent);
   opacity: 1;
 }
 html[data-ftf-theme] [data-voyage-input-area] button {
-  font-family: var(--ftf-caps);
-  letter-spacing: .02em;
-  color: var(--ftf-ink);
+  color: var(--ftf-text);
   transition: background-color .15s, color .15s, transform .1s;
 }
-html[data-ftf-theme] [data-voyage-input-area] button:hover { color: #fff3dc; background-color: rgba(224, 149, 74, .18); }
+html[data-ftf-theme] [data-voyage-input-area] button:hover { color: #fff; }
 html[data-ftf-theme] [data-voyage-input-area] button:active { transform: translateY(1px); }
-html[data-ftf-theme] [data-voyage-input-area] button svg { color: inherit; }
 
 /* ------------------------------------------------------------ the ground under the screen */
 html[data-ftf-theme] [data-voyage-navigation] {
-  background-image: linear-gradient(180deg, transparent, rgba(16, 10, 5, .82) 55%);
+  background-image: linear-gradient(180deg, transparent, color-mix(in srgb, var(--ftf-ink) 85%, #000) 60%);
 }
 
 /* ------------------------------------------------------------ windows Voyage opens (sheets, menus) */
 html[data-ftf-theme] [role="dialog"][data-state="open"]:not([data-ftf-skip]) {
-  background-color: #1a130d;
-  border-color: var(--ftf-line);
-  color: var(--ftf-ink);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 220, 160, .07), 0 24px 60px rgba(0, 0, 0, .7);
+  background-color: color-mix(in srgb, var(--ftf-ink) 94%, #000);
+  border-color: color-mix(in srgb, var(--ftf-light) 45%, transparent);
+  color: var(--ftf-text);
+  box-shadow: inset 0 0 0 1px #000, inset 0 0 0 4px color-mix(in srgb, var(--ftf-light) 18%, transparent), 0 24px 60px rgba(0, 0, 0, .75);
 }
 html[data-ftf-theme] [role="dialog"][data-state="open"] :is(h1, h2, h3) {
-  font-family: var(--ftf-caps);
-  letter-spacing: .02em;
-  color: #f2e4c1;
+  font-family: var(--ftf-letters);
+  font-size: 1.5em;
+  letter-spacing: .05em;
+  color: var(--ftf-light);
 }
 html[data-ftf-theme] [role="listbox"] {
-  background-color: #1d150e;
-  border-color: var(--ftf-line);
-  color: var(--ftf-ink);
+  background-color: var(--ftf-ink);
+  border-color: color-mix(in srgb, var(--ftf-light) 40%, transparent);
+  color: var(--ftf-text);
 }
-html[data-ftf-theme] [role="listbox"] [role="option"][data-highlighted],
-html[data-ftf-theme] [role="listbox"] [role="option"][aria-selected="true"] {
-  background-color: rgba(224, 149, 74, .2);
-  color: #fff3dc;
+html[data-ftf-theme] [role="listbox"] [role="option"]:is([data-highlighted], [aria-selected="true"]) {
+  background-color: color-mix(in srgb, var(--ftf-mid) 60%, transparent);
+  color: #fff;
 }
-
-/* ------------------------------------------------------------ Enhanced Combat tags, in the story */
-html[data-ftf-theme] .ftf-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: .28em;
-  margin: 0 .2em;
-  padding: .02em .55em .06em .32em;
-  vertical-align: .08em;
-  font: 600 .94em/1.15 var(--ftf-hand);
-  color: #2a1f14;
-  text-shadow: none;
-  background: var(--ftf-paper, #d8c9a3);
-  clip-path: polygon(0 12%, 7% 0, 30% 6%, 55% 0, 80% 5%, 100% 0, 97% 45%, 100% 100%, 70% 94%, 40% 100%, 15% 93%, 0 100%, 3% 55%);
-  transform: rotate(var(--ftf-tilt, -1.2deg));
-  cursor: help;
-  white-space: nowrap;
-  user-select: none;
-}
-html[data-ftf-theme] .ftf-chip:hover,
-html[data-ftf-theme] .ftf-chip:focus-visible { filter: brightness(1.08); transform: rotate(0deg) translateY(-1px); }
-html[data-ftf-theme] .ftf-chip svg { width: 1em; height: 1em; flex: none; }
-html[data-ftf-theme] .ftf-chip .ftf-left { color: #5a1e14; letter-spacing: -1px; font-weight: 700; }
-
-.ftf-note {                     /* the hover note: a scrap pinned with a thorn */
-  position: fixed;
-  z-index: 2147483001;
-  width: 270px;
-  padding: 16px 16px 12px;
-  background: #e2d5b4;
-  color: #2a1f14;
-  font: 19px/1.18 var(--ftf-hand, 'Caveat', cursive);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, .8);
-  transform: rotate(-1deg);
-  pointer-events: none;
-  clip-path: polygon(0 3%, 12% 0, 40% 2%, 70% 0, 100% 3%, 98% 40%, 100% 97%, 75% 100%, 45% 97%, 18% 100%, 0 97%, 2% 50%);
-}
-.ftf-note .ftf-thorn { position: absolute; left: 50%; top: 4px; width: 4px; height: 15px; border-radius: 2px; background: linear-gradient(#5b3b1f, #2a1a0c); transform: rotate(18deg); }
-.ftf-note .ftf-h { display: flex; align-items: center; gap: 6px; margin-top: 8px; font: 700 22px/1.1 var(--ftf-caps, Georgia, serif); color: #5a1e14; }
-.ftf-note .ftf-who { font: italic 15px var(--ftf-story, Georgia, serif); color: #6b5a3a; margin: 2px 0 6px; }
-.ftf-note .ftf-for { margin-top: 7px; color: #5a3d22; }
 
 @media (prefers-reduced-motion: reduce) {
-  html[data-ftf-theme] [data-voyage-input-area] button,
-  html[data-ftf-theme] .ftf-chip { transition: none; transform: none; }
+  html[data-ftf-theme] [data-voyage-scene],
+  html[data-ftf-theme] [data-voyage-input-area] button { transition: none; }
 }

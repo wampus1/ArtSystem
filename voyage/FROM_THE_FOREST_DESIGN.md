@@ -1,7 +1,12 @@
 # From The Forest: UI, mechanics and ambience design
 
-Draft 3, December 14 2026. For the Voyage world **From The Forest** and its Voyage+ module
-`wampus1.forestAmbience` (v0.3.0, in `wampus1.forestAmbience/`).
+Draft 4, December 14 2026. For the Voyage world **From The Forest** and its Voyage+ module
+`wampus1.forestAmbience` (v0.4.0, in `wampus1.forestAmbience/`).
+
+**Changed in v0.4.0:** the look moves to an inked picture-book style, after studying *A Tale of Moss & Bone*
+(section 10). Each scene is washed in one colour with one bright accent. Trunks, the branch and the frames are
+drawn as wobbly ink with spiral grain, panels are carved pewter frames, and labels use hand-lettered capitals.
+Condition tags are inked tags, the same in the story and the strip.
 
 **Changed in v0.3.0:** the module now restyles Voyage's own game screen (section 9). Bark trunks and a branch
 frame the scene, the action box becomes a stitched leather satchel, and the story is set in an old printed face.
@@ -541,4 +546,36 @@ start the module logs which screen parts it found and Voyage's colour names. To 
    the page only. It copies a map with no depth limit, repeated lines folded, colours and the page's colour names.
 3. Paste the map back. With it, the Character panel, portraits and chips can get their own forest treatment
    (bark-framed portraits, a knothole for the character, berries for health, as in `preview/redesign.html`).
+
+---
+
+## 10. v0.4.0: the inked style (studied from *A Tale of Moss & Bone*)
+
+[A Tale of Moss & Bone](https://blackthornprod-games.itch.io/a-tale-of-moss-bone) is a dark fairy-tale, turn-based
+RPG by Blackthornprod and Owen Senior. Its itch.io screenshots were studied for their *style* only. No picture,
+icon, font or layout of theirs is copied: every shape here is drawn in code, and the letters are open-licence fonts.
+
+### 10.1 What makes their look
+
+| What | In their screenshots | In From The Forest |
+| :- | :- | :- |
+| **One colour a scene** | Each area is nearly one hue: teal-blue night, grey-violet, sepia-rose. | Five palettes the module picks from the save: **night** (teal), **day** (grey-violet), **dusk** (rose, for evening and dawn), **dream** (violet), **camp** (umber, also the village). The strip's canvas is washed in the same hue. |
+| **One bright accent** | Acid green, hot pink or red, only on health bars and status icons. | `--ftf-acc`: green at night, pink by day, red at dusk, lilac in dreams, amber at camp. It is used for condition glyphs, turns left, fireflies and the NPC's name, and nothing else. |
+| **Blood is the only red** | Red is kept for blood on pale faces. | The Bleeding glyph stays blood red in every palette. The wound pulse and bleed drops in the strip stay red. |
+| **Thick, wobbly ink** | Black outlines that shake like a dip pen, with swirling spiral grain in the trunks. | Every SVG goes through a displacement filter (the "wobble"). Trunks have long grain lines that swell around spiral knots. The branch is a heavy black line with spiral twig ends, pale seed pods and hanging moss. |
+| **Depth by fog** | Lighter far away, darker close. | The scene is lightest at the top centre (far) and darkens to the edges and the floor, with a black vignette. |
+| **Grit** | Charcoal grain and smudges everywhere. | A grain picture (fine grit plus large smudges) over the scene and panels. |
+| **Carved pewter UI** | Slots and the portrait sit in grey engraved frames with a double inked border. | The dialogue box, the action tray and the hover notes get an inked double frame with a spiral in each corner (a 9-slice `border-image`). The send button becomes a framed pewter slot. |
+| **Small boxed numbers** | Values sit in little bordered boxes ("1-3", "X2"). | Turns left show as a boxed "×3" on each tag. |
+| **Hand-lettered capitals** | The title is in uneven hand-drawn capitals. | Amatic SC (bold) for labels, buttons, tag names, the strip and the placeholder. The story stays in IM Fell English so it reads well. |
+
+### 10.2 What it means for the next pieces
+
+- **Portraits** (once the DOM map is in): pale, gaunt faces in a carved frame. Small creatures drawn the same way,
+  with wide eyes. Blood is shown on the portrait when health is low.
+- **Health**: a thin flat bar in the palette's accent, with "14/20" above it, as in their combat screen.
+- **Cards** (`preview/cards.html`): to be redrawn as pewter-framed slots with a single ink illustration each,
+  instead of the coloured suits.
+- **Image prompts for the world** (section 4): "dark fairy-tale ink illustration, thick wobbly black outlines,
+  swirling wood grain, monochrome <hue> wash with one <accent> highlight, charcoal grain, fog, gaunt pale faces".
 
