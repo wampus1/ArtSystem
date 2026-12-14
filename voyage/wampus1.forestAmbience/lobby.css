@@ -17,40 +17,100 @@ html[data-ftf-lobby] body .t_dark {
   --color-voyage-input-border-focus: var(--ftf-v4);
 }
 html[data-ftf-lobby] ::selection { background: color-mix(in srgb, var(--ftf-acc) 40%, transparent); color: #fff; }
-html[data-ftf-lobby] body > canvas.ftf-wood {
+html[data-ftf-lobby] body > .ftf-wood {
   position: fixed !important; inset: 0; width: 100vw; height: 100vh; z-index: -1; display: block; pointer-events: none;
 }
 /* the page's own full-size backdrops let the wood through, darkened */
 html[data-ftf-lobby] [data-ftf-lbg] { background-color: color-mix(in srgb, var(--ftf-v0) 55%, transparent) !important; background-image: none !important; }
-/* a large box (a step of the form, a card of choices): the inked slate */
+/* a large box (a step of the form): the game's floating panel, wood and the lashed-branch frame */
 html[data-ftf-lobby] [data-ftf-lpanel] {
-  background-color: color-mix(in srgb, var(--ftf-v0) 90%, transparent) !important;
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 18%, transparent), transparent 140px) !important;
+  background-color: color-mix(in srgb, var(--ftf-v0) 94%, transparent) !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 22%, transparent), transparent 40%) !important;
   border-color: #050505 !important;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 45%, transparent), 0 10px 26px rgba(0, 0, 0, .55) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 45%, transparent), 0 14px 34px rgba(0, 0, 0, .6) !important;
 }
-/* letters */
-html[data-ftf-lobby] :is([data-slot="voyage-text"], p, label, li, textarea, input):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) { font-family: var(--ftf-story) !important; }
-html[data-ftf-lobby] :is(h1, h2, h3, h4, [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="voyage-button"], [data-slot="voyage-button"] span, button):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) {
+/* letters: the game's own. The story's print for words, the small capitals for names and buttons */
+html[data-ftf-lobby] :is(.t_voyage, .t_voyageShell, [data-ftf-lpanel]) :is(span, p, div, label, li, a, textarea, input):not([class*="font-icons"]):not([data-slot$="icon-glyph"]):not([data-slot="voyage-icon"]) {
+  font-family: var(--ftf-story) !important;
+}
+html[data-ftf-lobby] :is(h1, h2, h3, h4, h5, [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="voyage-button"], [data-slot="voyage-button"] *):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) {
   font-family: var(--ftf-letters) !important; letter-spacing: .03em;
 }
-html[data-ftf-lobby] :is(h1, h2, [data-slot="voyage-heading"]) { color: var(--ftf-v4) !important; text-shadow: 0 1px 2px #000; }
+html[data-ftf-lobby] :is(h1, h2, h3, [data-slot="voyage-heading"]) { color: var(--ftf-v4) !important; text-shadow: 0 1px 2px #000, 0 0 10px #000; }
 html[data-ftf-lobby] :is(.font-icons, [class*="font-icons"], [data-slot$="icon-glyph"]) {
   font-family: VoyageIcons !important; letter-spacing: normal !important; text-transform: none !important;
 }
-/* buttons: inked tags; the main one in the scene's accent */
+
+/* a choice (a starting scenario, a class): a slate of the game's side panel; the chosen one in the lashed-branch
+   frame, its name in the accent. The frame's room is kept on all of them, so nothing moves when one is chosen. */
+html[data-ftf-lobby] [data-ftf-lchoice] {
+  position: relative;
+  background-color: color-mix(in srgb, var(--ftf-v1) 86%, transparent) !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 26%, transparent), transparent 70%) !important;
+  border: 9px solid transparent !important;
+  border-image: none !important;
+  border-radius: 3px 6px 2px 5px !important;
+  background-clip: border-box !important;                  /* the slate runs out to the edge, under the frame */
+  outline: 1.5px solid #050505 !important; outline-offset: -1.5px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 45%, transparent), 0 6px 16px rgba(0, 0, 0, .5) !important;
+  color: var(--ftf-text) !important;
+  transition: box-shadow .15s, background-color .15s;
+}
+html[data-ftf-lobby] [data-ftf-lchoice]:hover {
+  background-color: color-mix(in srgb, var(--ftf-v2) 70%, transparent) !important;
+  box-shadow: 0 0 0 1px var(--ftf-v4), 0 6px 16px rgba(0, 0, 0, .5) !important;
+}
+html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] {
+  border-image: var(--ftf-frame-img) 32 / 20px / 6px round !important;
+  background-color: color-mix(in srgb, var(--ftf-v2) 55%, var(--ftf-v0)) !important;
+  outline: none !important;
+  box-shadow: inset 0 0 22px color-mix(in srgb, var(--ftf-acc) 16%, transparent), 0 10px 22px rgba(0, 0, 0, .6) !important;
+}
+html[data-ftf-lobby] [data-ftf-lchoice] * { color: color-mix(in srgb, var(--ftf-text) 84%, transparent) !important; border-color: transparent !important; background-color: transparent !important; }
+/* its first line, the name: small capitals, pale; the chosen one's in the accent */
+html[data-ftf-lobby] [data-ftf-lchoice] > :first-child, html[data-ftf-lobby] [data-ftf-lchoice] > :first-child * {
+  font-family: var(--ftf-letters) !important; font-size: 1.12em; letter-spacing: .03em; color: var(--ftf-v4) !important; text-shadow: 0 1px 2px #000;
+}
+html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] > :first-child, html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] > :first-child * { color: var(--ftf-acc) !important; }
+
+/* portraits: the game's arched cards; an empty seat a dark hollow with a stitched edge */
+html[data-ftf-lobby] [data-ftf-lslot] {
+  border-radius: 50% 50% 7px 7px / 34% 34% 7px 7px !important;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 2px #050505, inset 0 0 0 3.5px color-mix(in srgb, var(--ftf-v3) 70%, transparent), 0 6px 14px rgba(0, 0, 0, .55) !important;
+}
+html[data-ftf-lobby] [data-ftf-lslot="empty"] {
+  background-color: color-mix(in srgb, var(--ftf-k) 80%, transparent) !important;
+  border: 1.5px dashed color-mix(in srgb, var(--ftf-v3) 55%, transparent) !important;
+}
+html[data-ftf-lobby] [data-ftf-lslot="full"] { border-color: #050505 !important; }
+
+/* the progress line: the accent, on a black thread */
+html[data-ftf-lobby] [data-ftf-lbar] { background-color: var(--ftf-acc) !important; box-shadow: 0 0 8px color-mix(in srgb, var(--ftf-acc) 60%, transparent); }
+html[data-ftf-lobby] [data-ftf-ltrack] { background-color: #030303 !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 40%, transparent); }
+
+/* buttons: the game's inked tags; the main one in the scene's accent */
 html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark] {
   border: 1.5px solid #050505 !important;
   border-radius: 3px 6px 2px 5px !important;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 70%, transparent), 0 2px 0 rgba(0, 0, 0, .6) !important;
-  transition: box-shadow .15s, color .15s;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 75%, transparent), 0 2px 0 rgba(0, 0, 0, .6) !important;
+  text-shadow: none;
+  transition: box-shadow .15s, background-color .15s;
 }
 html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark]:not([data-ftf-laccent]) { background-color: color-mix(in srgb, var(--ftf-v1) 90%, transparent) !important; color: var(--ftf-text) !important; }
-html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-laccent] { background-color: var(--ftf-acc) !important; color: var(--ftf-k) !important; }
-html[data-ftf-lobby] [data-slot="voyage-button"]:hover { box-shadow: inset 0 0 0 1px var(--ftf-acc), 0 2px 0 rgba(0, 0, 0, .6) !important; }
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark]:not([data-ftf-laccent]) * { color: inherit !important; }
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-laccent] { background-color: var(--ftf-acc) !important; color: var(--ftf-k) !important; box-shadow: inset 0 0 0 1px #fff6, 0 2px 0 rgba(0, 0, 0, .6) !important; }
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-laccent] * { color: var(--ftf-k) !important; }
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark]:hover { background-color: color-mix(in srgb, var(--ftf-v2) 92%, transparent) !important; box-shadow: inset 0 0 0 1px var(--ftf-v4), 0 2px 0 rgba(0, 0, 0, .6) !important; color: #fff !important; }
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-laccent]:hover { background-color: color-mix(in srgb, var(--ftf-acc) 85%, #fff) !important; color: var(--ftf-k) !important; }
+html[data-ftf-lobby] [data-slot="voyage-icon-button"] {
+  background-color: color-mix(in srgb, var(--ftf-v1) 90%, transparent) !important; color: var(--ftf-v4) !important;
+  box-shadow: inset 0 0 0 1.5px #050505, inset 0 0 0 2.5px color-mix(in srgb, var(--ftf-v3) 65%, transparent), 0 2px 0 rgba(0, 0, 0, .6) !important;
+}
+html[data-ftf-lobby] [data-slot="voyage-icon-button"]:hover { background-color: color-mix(in srgb, var(--ftf-v2) 92%, transparent) !important; color: #fff !important; }
 /* fields: a dark slate with a pale thread round it */
 html[data-ftf-lobby] :is(textarea, input[type="text"], input:not([type]), [data-slot="voyage-textarea"], [data-slot="voyage-input"]) {
-  background-color: color-mix(in srgb, var(--ftf-k) 75%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ftf-v1) 90%, transparent) !important;
   color: var(--ftf-text) !important;
   border-color: color-mix(in srgb, var(--ftf-v3) 70%, transparent) !important;
   caret-color: var(--ftf-acc);

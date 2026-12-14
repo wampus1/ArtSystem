@@ -50,7 +50,7 @@ html[data-ftf-theme] [data-voyage-scene] {
   isolation: isolate;                     /* the wood's canvas sits under everything, above the scene's own colour */
 }
 /* the living wood (main.js, "the wood"): a new stretch every turn, swaying, drawn darker than the screen */
-html[data-ftf-theme] [data-voyage-scene] > canvas.ftf-wood {
+html[data-ftf-theme] [data-voyage-scene] > .ftf-wood {
   position: absolute !important;
   inset: 0;
   width: 100%;

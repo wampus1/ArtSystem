@@ -87,24 +87,49 @@ html[data-ftf-palette][data-ftf-plain] {
 
 @media (prefers-reduced-motion: reduce) { .ftf-chip { transition: none; } }
 
-/* ------------------------------------------------------------ the cards: a hand in the window for a held action.
-   A card is drawn at 168 by 252: the scene's colour fills it to the edge (under the vines, never short of them),
-   the vine frame lies over it, and the picture, name and both sides sit inside. */
-.ftf-handwin { padding: 4px 12px 12px; color: var(--ftf-text, #eee); font: 15px/1.4 var(--ftf-story, Georgia, serif); }
-.ftf-said { margin: 2px 2px 8px; font: italic 16px/1.35 var(--ftf-story); color: color-mix(in srgb, var(--ftf-v4, #ccc) 90%, transparent); }
-.ftf-timer { height: 3px; margin: 0 2px 6px; background: color-mix(in srgb, var(--ftf-v1, #222) 80%, transparent); border-radius: 2px; overflow: hidden; }
-.ftf-timer i { display: block; height: 100%; background: var(--ftf-acc, #ccc); transform-origin: left; animation: ftf-time 60s linear forwards; }
-@keyframes ftf-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-.ftf-hand { display: flex; justify-content: center; align-items: flex-end; padding: 40px 0 34px; }
-.ftf-hand .ftf-card { margin: 0 -8px; translate: 0 var(--y, 0); rotate: var(--r, 0deg); transform-origin: 50% 60%; }
-.ftf-hand .ftf-card:hover { translate: 0 calc(var(--y, 0px) - 22px); z-index: 5; }
-.ftf-hand .ftf-card.ftf-sel { translate: 0 calc(var(--y, 0px) - 34px); rotate: 0deg; z-index: 6;
-  filter: drop-shadow(0 0 9px var(--ftf-acc, #fff)) drop-shadow(0 12px 14px #000); }
-.ftf-handctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
-.ftf-handctl .ftf-btn { margin-left: 0; }
-.ftf-handctl .ftf-btn:disabled { opacity: .45; cursor: default; }
-.ftf-btn.ftf-gold { color: var(--ftf-v0, #111); background: var(--ftf-acc, #ccc); border-color: #050505; }
-.ftf-piles { margin-left: auto; font: 14px var(--ftf-letters); color: var(--ftf-v3, #999); letter-spacing: .03em; }
+/* ------------------------------------------------------------ the cards: items whose name says "card", shown in a tray
+   above the action box (the Cards button beside Abilities, Skills and Items). A card is drawn at 168 by 252: the
+   scene's colour fills it to the edge (under the vines, never short of them), the vine frame lies over it. */
+.ftf-cardsbtn .ftf-cardsico { display: inline-block; width: 9px; height: 12px; margin-right: 5px; vertical-align: -1px;
+  border: 1.5px solid currentColor; border-radius: 2px; box-shadow: 2px -2px 0 -0.5px currentColor; opacity: .85; }
+.ftf-cardsbtn .ftf-cardsn:not(:empty) { display: inline-block; min-width: 17px; margin-left: 6px; padding: 1px 5px 0; font: 12px/15px system-ui, sans-serif;
+  text-align: center; border-radius: 8px; color: var(--ftf-k, #000); background: var(--ftf-v4, #ccc); letter-spacing: 0; }
+html .ftf-cardsbtn.ftf-cardsbtn[aria-pressed="true"]:not(#ftf-a):not(#ftf-b):not(#ftf-c) { box-shadow: inset 0 -2px 0 var(--ftf-acc, #fff) !important; color: #fff !important; }
+.ftf-cardsbtn[data-ftf-cardon] .ftf-cardsn:not(:empty) { background: var(--ftf-acc, #fff); }
+
+.ftf-tray { position: relative; margin: 0 0 8px; padding: 8px 10px 6px; color: var(--ftf-text, #eee);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v1, #222) 92%, transparent), color-mix(in srgb, var(--ftf-v0, #111) 96%, transparent));
+  border: 1.5px solid #050505; border-radius: 3px 6px 2px 5px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3, #777) 55%, transparent), 0 8px 22px rgba(0, 0, 0, .55);
+  animation: ftf-tray-in .22s ease-out; }
+@keyframes ftf-tray-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.ftf-tray-head { display: flex; align-items: baseline; gap: 10px; padding: 0 2px 4px; }
+.ftf-tray-title { font: 16px/1 var(--ftf-letters, Georgia, serif); letter-spacing: .04em; color: var(--ftf-v4, #ddd); }
+.ftf-tray-hint { flex: 1; font: italic 14px/1.2 var(--ftf-story, Georgia, serif); color: color-mix(in srgb, var(--ftf-text, #eee) 70%, transparent); }
+.ftf-tray-x { background: none; border: 0; color: var(--ftf-v3, #999); font: 14px/1 system-ui, sans-serif; cursor: pointer; padding: 2px 4px; }
+.ftf-tray-x:hover { color: #fff; }
+.ftf-tray-row { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 10px 4px 8px; scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ftf-v3, #777) 45%, transparent) transparent; }
+.ftf-tray-row .ftf-card { zoom: .64; transition: translate .18s, filter .18s; }
+.ftf-tray-row .ftf-card:hover, .ftf-tray-row .ftf-card:focus-visible { translate: 0 -10px; outline: none; }
+.ftf-tray-row .ftf-card.ftf-sel { translate: 0 -14px; filter: drop-shadow(0 0 9px var(--ftf-acc, #fff)) drop-shadow(0 10px 12px #000); }
+.ftf-tray-none { padding: 14px 6px; font: italic 15px/1.35 var(--ftf-story, Georgia, serif); color: color-mix(in srgb, var(--ftf-text, #eee) 70%, transparent); }
+
+/* a card laid on the next action: the action box wears it, its name on a tab above */
+[data-voyage-input-area][data-ftf-cardready] { box-shadow: 0 0 0 1px var(--ftf-acc, #fff), 0 0 16px color-mix(in srgb, var(--ftf-acc, #fff) 35%, transparent) !important; }
+[data-voyage-input-area][data-ftf-cardready]::before {
+  content: "\2666\00a0 " attr(data-ftf-cardready); position: absolute; left: 14px; top: -13px; z-index: 5; pointer-events: none;
+  padding: 2px 9px 3px; font: 13px/1 var(--ftf-letters, Georgia, serif); letter-spacing: .04em; white-space: nowrap;
+  color: var(--ftf-k, #000); background: var(--ftf-acc, #fff); border: 1.5px solid #050505; border-radius: 3px 6px 2px 5px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .6); }
+
+/* a card played, in the story: a small inked card, and on hover the card itself */
+.ftf-chip.ftf-cardchip { padding-left: .3em; border-radius: 2px 4px 2px 4px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2, #333) 55%, var(--ftf-v0, #111)), var(--ftf-v0, #111));
+  box-shadow: inset 0 0 0 1px var(--ftf-acc, #fff), 0 1px 0 #000; color: var(--ftf-v4, #ddd); }
+.ftf-chip.ftf-cardchip img { width: 1.3em; height: 1.3em; }
+.ftf-note .ftf-notecard { display: flex; justify-content: center; margin: 2px 0 8px; }
+.ftf-note .ftf-notecard .ftf-card { zoom: .8; cursor: default; }
 
 .ftf-card { position: relative; flex: none; width: 168px; height: 252px; cursor: pointer; user-select: none;
   transition: translate .2s, rotate .2s, filter .2s; filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .7)); }
@@ -126,8 +151,16 @@ html[data-ftf-palette][data-ftf-plain] {
 .ftf-card .ftf-bane { color: color-mix(in srgb, var(--ftf-text, #eee) 68%, #ec8270); }
 .ftf-card .ftf-rules img { flex: none; width: 16px; height: 16px; margin-top: -1px; }
 .ftf-card .ftf-flav { left: 18px; right: 18px; bottom: 15px; text-align: center; font: 13px/1.05 var(--ftf-hand); color: var(--ftf-v3, #999); }
-.ftf-card .ftf-key { left: 50%; bottom: -24px; translate: -50%; font: 14px var(--ftf-letters); color: var(--ftf-v3, #999); }
 .ftf-card.ftf-scar .ftf-cbg { background: radial-gradient(120% 70% at 50% 30%, color-mix(in srgb, var(--ftf-v1, #222) 60%, #3a0d16), var(--ftf-k, #000) 90%); }
 .ftf-card.ftf-scar .ftf-art { filter: saturate(.45) contrast(1.1); }
 .ftf-card.ftf-scar .ftf-name { color: color-mix(in srgb, var(--ftf-v4, #ddd) 70%, #ec8270); }
-@media (prefers-reduced-motion: reduce) { .ftf-card, .ftf-timer i { transition: none; animation: none; } }
+.ftf-card .ftf-desc { font: 12.5px/1.18 var(--ftf-story); color: var(--ftf-text, #eee); text-align: center; }
+.ftf-card .ftf-artmark { display: grid; place-items: center; background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--ftf-v3, #777) 45%, transparent), var(--ftf-v1, #222) 75%); }
+.ftf-card .ftf-artmark img { width: 64px; height: 64px; filter: drop-shadow(0 2px 3px #000); }
+@media (prefers-reduced-motion: reduce) { .ftf-card, .ftf-tray { transition: none; animation: none; } }
+
+/* ------------------------------------------------------------ the living wood: one layer per depth, laid and slid by the browser */
+.ftf-wood { overflow: hidden; contain: strict; }
+.ftf-wood .ftf-wood-pic { position: absolute; inset: 0; }
+.ftf-wood canvas { position: absolute; display: block; will-change: transform; }
+.ftf-wood .ftf-wood-fx { left: 0; top: 0; width: 100%; height: 100%; will-change: auto; }

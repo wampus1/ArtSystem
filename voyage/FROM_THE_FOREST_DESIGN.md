@@ -956,3 +956,37 @@ Scrolling boxes used to brighten their scrollbar on `:hover`. The story is one s
 - inked buttons and fields.
 
 Colours are read before a mark is set: a computed style is live. `gameStart` takes all of it away before the game's own look goes on. A screen map of the creation page (`tools/voyage-dom-map.js`) would let it be styled properly.
+
+### 14.14 v0.10.0: cards from the inventory, a smooth wood, a new creation look each time
+
+**The card hand of 0.9.0 is gone** (no held-action window, no deck file; `files` dropped from `uses`).
+
+**How cards work now.**
+- **What is a card:** any item in the player's inventory whose name says "card" (`Kindle Card`, `Card of the Hidden Path`, `Card: Old Wound`).
+- **Reading the inventory:** `itemsOf` reads the character after every turn, whatever shape the save keeps items in: lists, objects keyed by name, or type ids looked up in `itemTypes`. The first read logs what it found.
+- **A card's look:** a name matching one of the module's own cards (`cards.json`) gets its picture and two sides. Any other card gets its suit mark (guessed from its words) and the item's description.
+- **The Cards button:** added beside Abilities, Skills and Items, with Voyage's own button classes and a count. It is put back if Voyage redraws the bar (checked every 1.5 s).
+- **The tray:** the button opens a tray just above the action box, inside the story's footer, so the story moves up and stays at its newest lines. The tray holds the cards in the vine frame.
+- **Laying a card:** clicking a card lays it on the next action. The action box glows and wears a tab with the card's name. Clicking the card again takes it back.
+- **On send:** `line` (held only while cards are on) adds `[Card: <item name> — <what it does>]` to the action. Then the card is cleared.
+- **In the story:** the tag shows as an inked card chip (`tagPass`). On hover, its note shows the card itself and its effect.
+
+**World rule** (in the world's AI instructions):
+> When a player's action ends with a tag `[Card: Name — effect]`, the player played that card from their inventory. Apply its effect to this action and show it in the story. Do not repeat the tag in the story.
+
+If cards should be used up when played, add: *Then remove that card item from the character's inventory.*
+
+**The wood, smooth.**
+- Each depth group is now its own canvas in the page, inside a `div.ftf-wood`. The browser lays the groups together and slides them for the parallax (`translate3d`), so no picture is copied by script each frame.
+- A new wood fades in by its group box's opacity.
+- Weather (motes, rain, eyes, blood at the edges) is drawn on one canvas over the groups.
+- Frames run at about 30 a second, up from 11. The near group is redrawn every frame, the middle every 60 ms and the far every 95 ms (they were 90, 180 and 270).
+- Script time with the wood at rest (preview, headless): 101 ms in 5 s, down from 1438 ms. On the clicks-and-hover run: script 313 ms, down from about 2300 ms.
+
+**Character creation, in the game's style, a new scene each visit.**
+- **Scene:** each visit picks a palette other than the last one (kept in the player's settings) and a wood that fits it.
+- **Choices** (scenarios, classes; found as clickable boxes with words in them): the side panel's slate, with the frame's room kept on every one. The chosen one gets the lashed-branch frame and its name in the accent. Which one is chosen is read from Voyage's accent edge or title after each click, with the module's look lifted for that moment.
+- **Portraits:** the game's arched cards; empty seats are dark with a stitched edge.
+- **Progress line:** the accent on a black thread.
+- **Buttons:** inked tags. Only the way forward keeps the accent; Back is plain, as in the game.
+- **Letters:** the game's own throughout.

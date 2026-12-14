@@ -350,7 +350,7 @@
       g.still = g.layers.every((l) => l.bone == null);
       // the nearer, the sharper and the more often redrawn (ms)
       g.res = g.still ? 1 : g.par >= 0.9 ? 1 : g.par >= 0.4 ? 0.75 : 0.55;
-      g.every = g.par >= 0.9 || g.still ? 90 : g.par >= 0.4 ? 180 : 270;
+      g.every = g.par >= 0.9 || g.still ? 30 : g.par >= 0.4 ? 60 : 95;   // the near wood every frame, the far a little less
     }
     return groups;
   }
@@ -369,6 +369,7 @@
       const pic = await woodRaster(WOOD.rig, woodPal(WOOD.key), woodScale());
       pic.pal = woodPal(WOOD.key);
       if (job !== WOOD.busy || (!TH.on && !LB.on)) return;         // a newer one is on its way
+      if (WOOD.prev && WOOD.prev.el) WOOD.prev.el.remove();          // a wood still fading out when the next came
       WOOD.prev = WOOD.cur; WOOD.cur = pic; WOOD.fadeAt = performance.now();
       applyPalette();                                              // the screen's colours start with the wood
       woodLoop();
@@ -378,21 +379,21 @@
     const sc = document.querySelector('[data-voyage-scene]');
     if (!sc) return;
     if (WOOD.cv && WOOD.cv.parentElement === sc) return;
-    if (!WOOD.cv) { WOOD.cv = document.createElement('canvas'); WOOD.cv.className = 'ftf-wood'; WOOD.cv.setAttribute('aria-hidden', 'true'); }
+    if (!WOOD.cv) WOOD.cv = woodEl();
     sc.prepend(WOOD.cv);
     document.addEventListener('pointermove', woodPointer, { passive: true });
     woodLoop();
   }
   function woodUnmount() {
     if (WOOD.raf) cancelAnimationFrame(WOOD.raf); WOOD.raf = 0;
-    if (WOOD.cv) WOOD.cv.remove(); WOOD.cv = null;
+    if (WOOD.cv) WOOD.cv.remove(); WOOD.cv = null; WOOD.fx = null;
     document.removeEventListener('pointermove', woodPointer);
     WOOD.wnd = null;
     if (WOOD.worker) WOOD.worker.terminate(); WOOD.worker = null;
     WOOD.jobs.clear(); WOOD.cur = WOOD.prev = WOOD.rig = WOOD.gen = null; WOOD.busy++;
   }
-  // Frames: 25 a second while the pointer slides the wood or a new wood fades in; else 11 (the sway is slow,
-  // a pixel or so in that time). Each frame lays the group pictures down; a group is redrawn when its time is up.
+  // Frames: about 30 a second (a slower rate made the sway look stepped). Each frame lays the group pictures
+  // down; a group is redrawn when its time is up: the near wood every frame, the far ones every second or third.
   function woodLoop() {
     if (WOOD.raf || !WOOD.cv) return;
     const step = (now) => {
@@ -402,7 +403,7 @@
       const moving = WOOD.motion && !REDUCED.matches;
       const sliding = Math.abs(WOOD.tx - WOOD.px) + Math.abs(WOOD.ty - WOOD.py) > 0.004;
       if (moving || fading || sliding) WOOD.raf = requestAnimationFrame(step);
-      if (document.hidden || (now - WOOD.last < (fading || sliding ? 40 : 90) && WOOD.raf)) return;
+      if (document.hidden || (now - WOOD.last < 31 && WOOD.raf)) return;                  // about 30 frames a second
       const dt = Math.min(200, now - (WOOD.last || now));
       WOOD.last = now;
       try { woodDraw(moving ? now / 1000 : 0, now, dt); } catch (e) { T.log('wood draw: ' + e.message); }
@@ -447,32 +448,55 @@
     g.globalCompositeOperation = 'source-over';
     gr.w0 = W0; gr.h0 = H0;
   }
+  // The wood on the page: a box holding one layer per depth group (a canvas each, laid by the browser, which
+  // also slides them for the parallax: no picture is copied by script each frame), and a canvas over them for
+  // the weather. A new wood fades in over the old as a whole.
+  function woodEl() {
+    const box = document.createElement('div'); box.className = 'ftf-wood'; box.setAttribute('aria-hidden', 'true');
+    WOOD.fx = document.createElement('canvas'); WOOD.fx.className = 'ftf-wood-fx';
+    box.appendChild(WOOD.fx);
+    return box;
+  }
+  function woodPicEl(pic) {
+    if (!pic.el) { pic.el = document.createElement('div'); pic.el.className = 'ftf-wood-pic'; }
+    return pic.el;
+  }
   function woodDraw(t, now, dt = 40) {
-    const cv = WOOD.cv, dpr = Math.min(WOOD_DPR, window.devicePixelRatio || 1);
-    const W0 = cv.clientWidth, H0 = cv.clientHeight;
-    if (!W0 || !H0) return;
-    const resized = cv.width !== Math.round(W0 * dpr) || cv.height !== Math.round(H0 * dpr);
-    if (resized) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
-    const g = cv.getContext('2d'), pal = palOf(S.palette);
+    const box = WOOD.cv, fx = WOOD.fx, dpr = Math.min(WOOD_DPR, window.devicePixelRatio || 1);
+    const W0 = box.clientWidth, H0 = box.clientHeight;
+    if (!W0 || !H0 || !fx) return;
+    const pal = palOf(S.palette);
     const ease = 1 - Math.exp(-dt / 550);                                          // ease toward the pointer
     WOOD.px += (WOOD.tx - WOOD.px) * ease; WOOD.py += (WOOD.ty - WOOD.py) * ease;
     const fade = WOOD.prev ? Math.min(1, (now - WOOD.fadeAt) / (FADE * 1000)) : 1;
-    if (fade >= 1) WOOD.prev = null;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
-    if (!WOOD.cur) { g.fillStyle = pal.v0; g.fillRect(0, 0, W0, H0); }
+    if (fade >= 1 && WOOD.prev) { if (WOOD.prev.el) WOOD.prev.el.remove(); WOOD.prev = null; }
+    box.style.backgroundColor = WOOD.cur ? '' : pal.v0;
     for (const [pic, alpha] of [[WOOD.prev, 1], [WOOD.cur, fade]]) {
-      if (!pic || alpha <= 0) continue;
+      if (!pic) continue;
+      const el = woodPicEl(pic);
+      if (el.parentElement !== box) box.insertBefore(el, fx);
+      if (pic === WOOD.cur && WOOD.prev && WOOD.prev.el && WOOD.prev.el.nextSibling !== el) box.insertBefore(el, fx);
+      const op = (alpha * alpha * (3 - 2 * alpha)).toFixed(3);
+      if (el.style.opacity !== op) el.style.opacity = op;
       const k = Math.max(W0 / pic.W, H0 / pic.H), ox = (W0 - pic.W * k) / 2, oy = H0 - pic.H * k;   // cover, kept to the ground
-      g.globalAlpha = alpha * alpha * (3 - 2 * alpha);
       for (const gr of pic.groups) {
         const due = !gr.cv || gr.w0 !== W0 || gr.h0 !== H0 || (!gr.still && t && pic !== WOOD.prev && now - gr.at >= gr.every);
-        if (due) { gr.at = now; woodGroupDraw(pic, gr, t, W0, H0, k, ox, oy); }
-        // laid down where the pointer has slid it: the nearest depth up to PAR px, the far ones less
+        if (due) {
+          gr.at = now; woodGroupDraw(pic, gr, t, W0, H0, k, ox, oy);
+          const cw = (W0 + 2 * MG) + 'px', ch = (H0 + 2 * MG) + 'px';
+          if (gr.cv.style.width !== cw) { gr.cv.style.width = cw; gr.cv.style.height = ch; gr.cv.style.left = gr.cv.style.top = -MG + 'px'; }
+          if (gr.cv.parentElement !== el) el.appendChild(gr.cv);
+        }
+        // slid where the pointer has moved it: the nearest depth up to PAR px, the far ones less
         const dx = gr.par * WOOD.px * PAR, dy = gr.par * WOOD.py * PAR * 0.45;
-        g.drawImage(gr.cv, -MG + dx, -MG + dy, W0 + 2 * MG, H0 + 2 * MG);
+        const tf = 'translate3d(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px,0)';
+        if (gr.tf !== tf) { gr.tf = tf; gr.cv.style.transform = tf; }
       }
     }
-    g.globalAlpha = 1;
+    if (fx.width !== Math.round(W0 * dpr) || fx.height !== Math.round(H0 * dpr)) { fx.width = Math.round(W0 * dpr); fx.height = Math.round(H0 * dpr); }
+    const g = fx.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, fx.width, fx.height);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
     woodWeather(g, t, W0, H0, pal);
   }
   // what the strip used to carry, now in the wood: fireflies, dust or spores, eyes when hunted, rain,
@@ -1988,7 +2012,7 @@ return { forestRig, wounds };
     raf = requestAnimationFrame(step);
   }
 
-  function saveSettings() { T.settings.save({ theme: P.theme, plain: P.plain, cards: P.cards }).catch((e) => T.log('settings: ' + e.message)); }
+  function saveSettings() { T.settings.save({ theme: P.theme, plain: P.plain, cards: P.cards, lobby: P.lobby || '' }).catch((e) => T.log('settings: ' + e.message)); }
 
   // ---------------------------------------------------------------- the forest look on Voyage's own screen
   // theme.css restyles Voyage's game screen through the data-voyage-* names Voyage gives its parts.
@@ -2027,6 +2051,7 @@ return { forestRig, wounds };
     return blobUrl('g/' + (big ? 'd/' : 's/') + kind, () => set[kind] || set.mark || '');
   }
   function paletteOf() {
+    if (LB.on && LB.pal) return LB.pal;                 // character creation: its own scene, new each time
     if (S.scene === 'dream') return 'dream';
     if (S.scene === 'camp' || S.scene === 'village') return 'camp';
     if (S.time === 'evening' || S.time === 'dawn') return 'dusk';
@@ -2062,6 +2087,7 @@ return { forestRig, wounds };
   }
   // the wood's own colours: a hue apart from the screen's, chosen by the kind of scene (see inktool/palettes.mjs)
   function woodOf() {
+    if (LB.on && LB.wood) return LB.wood;
     const h = hpFrac();
     if (S.scene === 'dream') return 'dream';
     if (S.scene === 'village') return 'village';
@@ -2165,7 +2191,7 @@ return { forestRig, wounds };
     const mx = Math.max(...v);
     return mx < 40 && Math.max(...v) - Math.min(...v) < 14 && el.offsetWidth > 120 && el.offsetHeight > 30;
   }
-  const OURS = '.ftf-chip,.ftf-note,.ftf-wood,[data-vpx-slot]';
+  const OURS = '.ftf-chip,.ftf-note,.ftf-wood,.ftf-tray,.ftf-cardsbtn,[data-vpx-slot]';
   // What one of Voyage's grey boxes becomes:
   //   panel  a big box that floats over the game (the assistant, the map, the abilities list): wood and the frame
   //   slate  a card inside a panel or the left panel (an item, a quest): a tint of the scene's colour
@@ -2502,7 +2528,7 @@ return { forestRig, wounds };
       if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { hit = ch; break; }
     }
     if (hit && hit._ftf) {
-      if (TH.noteFor !== hit || !TH.note || TH.note.style.display === 'none') showNote(hit, hit._ftf.c, hit._ftf.k, noteEl());
+      if (TH.noteFor !== hit || !TH.note || TH.note.style.display === 'none') { if (hit._ftf.card) showCardNote(hit, hit._ftf.card, noteEl()); else showNote(hit, hit._ftf.c, hit._ftf.k, noteEl()); }
       TH.noteFor = hit; hit.classList.add('ftf-hover');
     } else if (TH.noteFor) {
       TH.noteFor.classList.remove('ftf-hover'); TH.noteFor = null;
@@ -2529,20 +2555,22 @@ return { forestRig, wounds };
       let n;
       while ((n = tw.nextNode())) {
         const v = n.nodeValue;
-        if (!v || v.indexOf('|') < 0 || TH.tagged.has(n)) continue;
+        if (!v || (v.indexOf('|') < 0 && v.indexOf('[Card:') < 0) || TH.tagged.has(n)) continue;
         const p = n.parentElement;
         if (!p || p.closest('textarea,[contenteditable="true"],.ftf-chip')) continue;
-        TAG.lastIndex = 0;
-        if (TAG.test(v)) todo.push(n);
+        TAG.lastIndex = 0; CARDTAG.lastIndex = 0;
+        if (TAG.test(v) || CARDTAG.test(v)) todo.push(n);
       }
     });
     for (const node of todo) {
       const original = node.nodeValue, found = [];
       TAG.lastIndex = 0;
+      const played = [];
       const stripped = original.replace(TAG, (m, a, b, c, d) => { found.push({ who: a.trim(), what: b.trim(), effect: c.trim(), left: d.trim() }); return ' '; })
+        .replace(CARDTAG, (m, a, b) => { played.push([a.trim(), (b || '').trim()]); return ' '; })
         .replace(/[ \t]{2,}/g, ' ').replace(/ +([.,;:!?])/g, '$1').replace(/[ \t]+$/, ' ');
       node.nodeValue = stripped;
-      const ref = node.nextSibling, chips = found.map(chipFor);
+      const ref = node.nextSibling, chips = found.map(chipFor).concat(played.map(([a, b]) => cardChip(a, b)));
       for (const ch of chips) node.parentNode.insertBefore(ch, ref);
       TH.tagged.set(node, { original, stripped, chips });
     }
@@ -2676,10 +2704,7 @@ return { forestRig, wounds };
       if (S.hp != null) rows.push({ label: w('rowHealth', 'Health'), value: S.hp + (S.hpMax ? ' / ' + S.hpMax : '') });
       if (S.morale != null) rows.push({ label: w('rowMorale', 'Morale'), value: S.morale + (S.moraleMax ? ' / ' + S.moraleMax : '') });
     }
-    if (CFG.cards && P.cards && CARDS) {
-      rows.push({ label: w('rowHand', 'Your hand'), value: CARDS.hand.map((id) => (cardOf(id) || {}).name).filter(Boolean).join(', ').slice(0, 200) || '—' });
-      rows.push({ label: w('rowDeck', 'Deck'), value: CARDS.deck.length + ' ' + w('rowDeckLeft', 'left') + ', ' + CARDS.disc.length + ' ' + w('rowDiscarded', 'discarded') });
-    }
+    if (cardsOn()) rows.push({ label: w('rowCards', 'Cards'), value: CS.list.map((c) => c.title).join(', ').slice(0, 200) || '—' });
     const text = [];
     if (!S.known) text.push(w('cardWaiting', ''));
     if (S.conds.length) {
@@ -2707,7 +2732,33 @@ return { forestRig, wounds };
   // colour names, the letters, the wood behind, and marks on what is found by size and colour, looked at again
   // as the steps of the form change: the full-page backdrops (made to show the wood), large boxes (slates), the
   // accent-coloured button, scrolling boxes.
-  const LB = { on: false, style: null, obs: null, timer: 0 };
+  const LB = { on: false, style: null, obs: null, timer: 0, pal: '', wood: '', selT: [] };
+  // each visit to character creation is a different scene: a palette (never the last one) and a wood for it
+  const LOBBY_WOODS = { night: ['night', 'hunted', 'mist'], day: ['day', 'mist', 'village'], dusk: ['dusk'], dream: ['dream'], camp: ['camp', 'village'] };
+  function lobbyScene() {
+    const pals = Object.keys(art().palettes).filter((k) => k !== P.lobby);
+    LB.pal = pals[Math.floor(Math.random() * pals.length)] || 'dusk';
+    const ws = (LOBBY_WOODS[LB.pal] || [LB.pal]).filter((x) => art().woods && art().woods[x]);
+    LB.wood = ws[Math.floor(Math.random() * ws.length)] || LB.pal;
+    P.lobby = LB.pal; saveSettings();
+  }
+  // which choice is picked: Voyage edges it (or colours its title) in its accent. Read with the module's look
+  // lifted for that moment, all at once (one restyle), after a click.
+  function lobbySel() {
+    const list = Array.from(document.querySelectorAll('[data-ftf-lchoice]'));
+    if (!list.length) return;
+    list.forEach((el) => el.removeAttribute('data-ftf-lchoice'));
+    const on = list.map((el) => {
+      const cs = getComputedStyle(el);
+      if (isAccent(cs.borderTopColor) && parseFloat(cs.borderTopWidth) > 0) return true;
+      if (el.matches('[aria-checked="true"],[aria-selected="true"],[aria-pressed="true"],[data-state="checked"],[data-state="on"],[data-selected="true"]')) return true;
+      const kids = el.querySelectorAll('*');
+      for (let i = 0; i < kids.length && i < 8; i++) if (isAccent(getComputedStyle(kids[i]).color)) return true;
+      return false;
+    });
+    list.forEach((el, i) => { el.setAttribute('data-ftf-lchoice', ''); el.toggleAttribute('data-ftf-lsel', on[i]); });
+  }
+  const lobbyClick = () => { LB.selT.forEach(clearTimeout); LB.selT = [30, 200, 600].map((ms) => setTimeout(() => { if (LB.on) { lobbyMark(); lobbySel(); } }, ms)); };
   function lobbyMark() {
     LB.timer = 0;
     if (!LB.on) return;
@@ -2719,9 +2770,26 @@ return { forestRig, wounds };
       if (!r.width || !r.height) continue;
       // read before the mark lets the look in (a computed style is live: read it now, as text)
       const cs = getComputedStyle(el), bgc = cs.backgroundColor, oy = cs.overflowY, v = rgba4(bgc);
+      const cursor = cs.cursor, bw = parseFloat(cs.borderTopWidth) || 0, bstyle = cs.borderTopStyle;
       el.setAttribute('data-ftf-lmark', '');
       if ((oy === 'auto' || oy === 'scroll') && el.tagName !== 'TEXTAREA') el.setAttribute('data-ftf-scroll', '');
-      if (el.matches('[data-slot="voyage-button"]') && isAccent(bgc)) { el.setAttribute('data-ftf-laccent', ''); continue; }
+      // Voyage paints Back in the accent too: only the way forward keeps it, as in the game
+      if (el.matches('[data-slot="voyage-button"]') && isAccent(bgc)) { if (!/^\s*(back|cancel|previous|prev)\b/i.test(el.textContent || '')) el.setAttribute('data-ftf-laccent', ''); continue; }
+      // the thin progress line across the page: the accent, on a dark thread
+      if (r.height <= 6 && r.width >= 120 && isAccent(bgc)) {
+        el.setAttribute('data-ftf-lbar', '');
+        if (el.parentElement && el.parentElement.offsetHeight <= 8) el.parentElement.setAttribute('data-ftf-ltrack', '');
+        continue;
+      }
+      // a choice (a starting scenario, a class, an origin): a box you click, with words in it
+      const clicky = el.matches('button,a,label,[role="button"],[role="radio"],[role="option"],[role="tab"],[role="checkbox"]') || cursor === 'pointer';
+      const words = (el.textContent || '').trim().length;
+      if (clicky && r.width >= 220 && r.height >= 56 && r.height <= 420 && words >= 12 && (bw > 0 || (v && v[3] > 0.08)) &&
+          !el.matches('[data-slot="voyage-button"],textarea,input') && !el.parentElement.closest('[data-ftf-lchoice]')) { el.setAttribute('data-ftf-lchoice', ''); continue; }
+      // a portrait slot: about square, with a picture or a dashed edge
+      if (r.width >= 80 && r.width <= 240 && Math.abs(r.width - r.height) < r.width * 0.25 && (bstyle === 'dashed' || el.querySelector(':scope > img, :scope > div > img'))) {
+        el.setAttribute('data-ftf-lslot', bstyle === 'dashed' ? 'empty' : 'full'); continue;
+      }
       if (!v || v[3] < 0.85 || el.matches('button,[role="button"],input,textarea,select,img,canvas,svg')) continue;
       const dark = Math.max(v[0], v[1], v[2]) < 70 && Math.max(v[0], v[1], v[2]) - Math.min(v[0], v[1], v[2]) < 18;
       if (!dark) continue;
@@ -2729,21 +2797,23 @@ return { forestRig, wounds };
       else if (r.width >= 220 && r.height >= 120) el.setAttribute('data-ftf-lpanel', '');
     }
   }
-  const lobbySoon = () => { if (LB.on && !LB.timer) LB.timer = setTimeout(lobbyMark, 250); };
+  const lobbySoon = () => { if (LB.on && !LB.timer) LB.timer = setTimeout(() => { lobbyMark(); lobbySel(); }, 250); };
   function lobbyOn() {
     if (LB.on || !CFG.theme || !P.theme) return;
     LB.on = true;
+    lobbyScene();
     loadFonts(); applyBase();
     LB.style = document.createElement('style'); LB.style.id = 'ftf-lobby';
     LB.style.textContent = VP.file('lobby.css') || '';
     document.head.append(LB.style);
     document.documentElement.setAttribute('data-ftf-lobby', '');
-    lobbyMark();
+    lobbyMark(); lobbySel();
+    document.addEventListener('click', lobbyClick, true);
     LB.obs = new MutationObserver(lobbySoon);
     LB.obs.observe(document.body, { childList: true, subtree: true });
     addEventListener('resize', lobbySoon);
     // the wood behind the page: a still stretch at dusk, swaying
-    if (!WOOD.cv) { WOOD.cv = document.createElement('canvas'); WOOD.cv.className = 'ftf-wood'; WOOD.cv.setAttribute('aria-hidden', 'true'); }
+    if (!WOOD.cv) WOOD.cv = woodEl();
     document.body.prepend(WOOD.cv);
     document.addEventListener('pointermove', woodPointer, { passive: true });
     woodRefresh(1 + Math.floor(Math.random() * 1e6));
@@ -2755,157 +2825,233 @@ return { forestRig, wounds };
     if (LB.obs) LB.obs.disconnect(); LB.obs = null;
     clearTimeout(LB.timer); LB.timer = 0;
     removeEventListener('resize', lobbySoon);
+    document.removeEventListener('click', lobbyClick, true);
+    LB.selT.forEach(clearTimeout); LB.selT = [];
     if (LB.style) LB.style.remove(); LB.style = null;
-    for (const a of ['data-ftf-lmark', 'data-ftf-lbg', 'data-ftf-lpanel', 'data-ftf-laccent']) document.querySelectorAll('[' + a + ']').forEach((el) => el.removeAttribute(a));
+    for (const a of ['data-ftf-lmark', 'data-ftf-lbg', 'data-ftf-lpanel', 'data-ftf-laccent', 'data-ftf-lchoice', 'data-ftf-lsel', 'data-ftf-lslot', 'data-ftf-lbar', 'data-ftf-ltrack']) document.querySelectorAll('[' + a + ']').forEach((el) => el.removeAttribute(a));
     document.querySelectorAll('[data-ftf-scroll]').forEach((el) => { if (!TH.on) el.removeAttribute('data-ftf-scroll'); });
     document.documentElement.removeAttribute('data-ftf-lobby');
     if (!TH.on) woodUnmount(); else if (WOOD.cv && WOOD.cv.parentElement === document.body) WOOD.cv.remove();
   }
 
   // ---------------------------------------------------------------- the cards
-  // The player types an action; it is held (line), and a hand of cards fans out in the window. A card laid down
-  // goes out at the end of the action as a tag the world's narrator rule reads:
-  //   [Card: Kindle. Benefit: ... Cost: ... Spend 1 morale.]
-  // No card, the window closed, the time run out or any error: the action goes out unchanged. The deck, hand and
-  // discard are a file of this save (files). The hand is drawn back up after each turn, its size set by morale;
-  // camp shuffles the discard back in and heals Old Wound, which a bleeding wound deals into the deck.
-  let CD = null, CARDS = null, cardsPending = null;
-  const CARD_FILE = 'cards-state.json';
+  // Cards are items in the player's inventory whose name says "card" (Kindle Card, Card of Courage, Card: Root
+  // Kin). A Cards button sits beside Abilities, Skills and Items; it opens a tray above the action box (the
+  // story moves up to make room) with the cards drawn in the vine frame. Clicking one lays it on the next
+  // action: the action box shows it, and when the action is sent (line) a tag goes on its end:
+  //   [Card: Kindle Card — what it does]
+  // which the world's narrator rule reads, and which shows in the story as an inked card chip.
+  let CD = null;
+  const CS = { list: [], ready: null, open: false, btn: null, tray: null, told: false, timer: 0 };
   function cardData() {
     if (CD) return CD;
     try { CD = JSON.parse(VP.file('cards.json') || 'null'); } catch (e) { T.log('cards: ' + e.message); }
     if (!CD || !Array.isArray(CD.deck)) CD = { deck: [], art: {} };
     return CD;
   }
-  const cardOf = (id) => cardData().deck.find((c) => c.id === id);
   const cardsOn = () => CFG.cards && P.cards;
   function cardPic(kind, key) {
     const a = cardData().art || {}, pn = S.palette || 'night';
     const svg = kind === 'vines' || kind === 'back' ? a[kind] : (a[kind] || {})[key];
     return blobUrl('card/' + kind + '/' + (key || '') + '/' + pn, () => (svg ? paint(svg, palOf(pn)) : ''));
   }
-  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  function newDeck() {
-    const d = [];
-    for (const c of cardData().deck) for (let i = 0; i < (c.n || 0); i++) d.push(c.id);
-    return { deck: shuffle(d), hand: [], disc: [] };
+  const str = (v) => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '');
+  // The items in a character, whatever shape the save keeps them in: lists of objects or of names, objects keyed
+  // by name, an item type's id looked up in itemTypes for its name and description.
+  const ITEMKEYS = /item|inventor|equip|gear|bag|pack|satchel|belonging|possession|card/i;
+  function itemsOf(ch, types) {
+    const out = [], seen = new Set();
+    const tv = types && typeof types === 'object' ? types : {};
+    const typeOf = (id) => (id == null || typeof id === 'object' ? null : tv[id] || Object.values(tv).find((t) => t && (t.id === id || t.name === id)) || null);
+    const add = (o, key) => {
+      let name = '', desc = '';
+      if (typeof o === 'string') name = o;
+      else if (o && typeof o === 'object') {
+        const t = typeOf(o.itemTypeId || o.typeId || o.itemType || o.typeName || o.type);
+        name = str(o.name || o.itemName || o.title || o.label) || str(t && (t.name || t.title)) || key;
+        desc = str(o.description || o.desc || o.effect || o.effects || o.details || o.text) || str(t && (t.description || t.desc || t.effect || t.effects));
+      } else if (typeof o === 'number' || o === true) name = key;
+      if (!name || seen.has(name)) return;
+      seen.add(name); out.push({ name, desc });
+    };
+    const takeAll = (x) => {
+      if (Array.isArray(x)) { x.forEach((e) => add(e, '')); return; }
+      if (!x || typeof x !== 'object') return;
+      if (str(x.name || x.itemName)) { add(x, ''); return; }
+      for (const [k, e] of Object.entries(x)) {
+        if (Array.isArray(e)) e.forEach((z) => add(z, ''));
+        else if (e && typeof e === 'object' && !str(e.name || e.itemName) && ITEMKEYS.test(k)) takeAll(e);
+        else add(e, k);
+      }
+    };
+    const walk = (v, depth) => {
+      if (!v || typeof v !== 'object' || depth > 3) return;
+      for (const [k, x] of Object.entries(v)) {
+        if (ITEMKEYS.test(k)) takeAll(x);
+        else if (x && typeof x === 'object' && !Array.isArray(x)) walk(x, depth + 1);
+      }
+    };
+    walk(ch, 0);
+    return out;
   }
-  function handSize() {                         // morale sets the hand: steadfast 5, wary 4, shaken 3, broken 2
-    if (S.morale == null) return 4;
-    const m = S.moraleMax ? S.morale / S.moraleMax : S.morale / 10;
-    return m <= 0 ? 2 : m < 0.4 ? 3 : m < 0.8 ? 4 : 5;
+  const SUITS = [[/fire|flame|light|ember|spark|burn|courage|brave|sun/i, 'ember'], [/hide|sneak|shadow|leaf|stealth|unseen|quiet|escape|forag/i, 'leaf'],
+    [/strike|attack|blade|claw|fang|lunge|rage|might|hunt|bite/i, 'fang'], [/ally|friend|kin|heal|root|together|others|help/i, 'root'], [/wound|blood|curse|scar|pain|old/i, 'scar']];
+  function cardModel(item) {
+    const title = item.name.replace(/\bcards?\b\s*(of|:|-|\u2014)?\s*/i, ' ').replace(/^[\s:\u2013\u2014-]+|[\s:\u2013\u2014-]+$/g, '').replace(/\s{2,}/g, ' ').replace(/^the\s+/i, 'The ') || item.name;
+    const lt = title.toLowerCase();
+    const m = cardData().deck.find((d) => { const dn = d.name.toLowerCase(); return lt === dn || lt.includes(dn) || dn.includes(lt) || lt.includes(d.id); }) || null;
+    const suit = m ? m.suit : ((SUITS.find(([re]) => re.test(item.name + ' ' + item.desc)) || [0, 'root'])[1]);
+    const effect = item.desc || (m ? 'Benefit: ' + m.boon + '. Cost: ' + m.bane + '.' : '');
+    return { name: item.name, title, desc: item.desc, effect, suit, id: m ? m.id : null, cost: m ? m.cost : 0, boon: m && !item.desc ? m.boon : '', bane: m && !item.desc ? m.bane : '', flav: m ? m.flav : '' };
   }
-  function cardsDraw(upTo) {
-    while (CARDS.hand.length < upTo) {
-      if (!CARDS.deck.length) { if (!CARDS.disc.length) break; CARDS.deck = shuffle(CARDS.disc); CARDS.disc = []; }
-      CARDS.hand.push(CARDS.deck.pop());
-    }
-  }
-  async function cardsLoad() {
-    if (CARDS) return CARDS;
-    let st = null;
-    try { const t = await T.files.read(CARD_FILE); st = t ? JSON.parse(t) : null; } catch (e) { T.log('cards read: ' + e.message); }
-    const ok = st && ['deck', 'hand', 'disc'].every((k) => Array.isArray(st[k]));
-    CARDS = ok ? { deck: st.deck.filter(cardOf), hand: st.hand.filter(cardOf), disc: st.disc.filter(cardOf), bled: !!st.bled } : newDeck();
-    if (!CARDS.deck.length && !CARDS.hand.length && !CARDS.disc.length) CARDS = newDeck();
-    cardsDraw(handSize());
-    if (!ok) cardsSave();
-    return CARDS;
-  }
-  function cardsSave() {
-    if (CARDS) T.files.write(CARD_FILE, JSON.stringify(CARDS)).catch((e) => T.log('cards write: ' + e.message));
-  }
-  // after a turn: a bleeding wound deals in an Old Wound; camp heals it and shuffles the discard back in
-  async function cardsTurn() {
-    if (!cardsOn()) return;
-    await cardsLoad();
-    const all = CARDS.deck.concat(CARDS.hand, CARDS.disc);
-    if (S.bleed && !CARDS.bled && cardOf('wound') && !all.includes('wound')) CARDS.deck.splice(Math.floor(Math.random() * (CARDS.deck.length + 1)), 0, 'wound');
-    CARDS.bled = !!S.bleed;
-    if (S.scene === 'camp') {
-      CARDS.disc = CARDS.disc.filter((id) => id !== 'wound');
-      CARDS.deck = shuffle(CARDS.deck.concat(CARDS.disc)); CARDS.disc = [];
-    }
-    const n = handSize();
-    while (CARDS.hand.length > n) CARDS.deck.unshift(CARDS.hand.pop());
-    cardsDraw(n);
-    cardsSave();
-  }
-  const bare = (t) => String(t || '').trim().replace(/[.!\s]+$/, '');
-  const cardTag = (c) => '[Card: ' + c.name + '. Benefit: ' + bare(c.boon) + '. Cost: ' + bare(c.bane) + '.' +
-    (c.cost ? ' Spend ' + c.cost + ' morale.' : '') + ']';
-  // one card, drawn: the scene's colour all the way out under the vines, the picture, the two sides
+  const cardTag = (c) => ('[Card: ' + c.name + (c.effect ? ' \u2014 ' + c.effect.replace(/[\[\]\n]+/g, ' ').trim() : '') + ']').slice(0, 600);
+  const CARDTAG = /\[Card:\s*([^\]\n\u2014\u2013]{1,80}?)\s*(?:[\u2014\u2013]\s*([^\]\n]{0,560}))?\]/g;
+  // one card, drawn: the scene's colour all the way out under the vines, the picture, what it does
   function cardEl(c) {
     const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
     const img = (src, cls) => { const i = el('img', cls); i.alt = ''; i.draggable = false; if (src) i.src = src; return i; };
     const d = el('div', 'ftf-card' + (c.suit === 'scar' ? ' ftf-scar' : ''));
-    d.title = c.name + '\n+ ' + c.boon + '\n− ' + c.bane;
+    d.title = c.name + (c.effect ? '\n' + c.effect : '');
     const cost = el('div', 'ftf-cost'); for (let i = 0; i < (c.cost || 0); i++) cost.appendChild(img(cardPic('marks', 'cost')));
-    const boon = el('div', 'ftf-boon'); boon.append(img(cardPic('marks', 'boon')), el('span', '', c.boon));
-    const bane = el('div', 'ftf-bane'); bane.append(img(cardPic('marks', 'cost')), el('span', '', c.bane));
-    const rules = el('div', 'ftf-rules'); rules.append(boon, bane);
-    d.append(el('div', 'ftf-cbg'), img(cardPic('vignettes', c.id), 'ftf-art'), img(cardPic('vines'), 'ftf-vines'),
-      img(cardPic('marks', c.suit), 'ftf-suit'), cost, el('div', 'ftf-name', c.name), rules, el('div', 'ftf-flav', c.flav || ''));
+    const rules = el('div', 'ftf-rules');
+    if (c.boon) {
+      const boon = el('div', 'ftf-boon'); boon.append(img(cardPic('marks', 'boon')), el('span', '', c.boon));
+      const bane = el('div', 'ftf-bane'); bane.append(img(cardPic('marks', 'cost')), el('span', '', c.bane));
+      rules.append(boon, bane);
+    } else rules.appendChild(el('div', 'ftf-desc', (c.effect || '').slice(0, 170)));
+    const art = c.id ? img(cardPic('vignettes', c.id), 'ftf-art') : el('div', 'ftf-art ftf-artmark');
+    if (!c.id) art.appendChild(img(cardPic('marks', c.suit)));
+    d.append(el('div', 'ftf-cbg'), art, img(cardPic('vines'), 'ftf-vines'),
+      img(cardPic('marks', c.suit), 'ftf-suit'), cost, el('div', 'ftf-name', c.title), rules, el('div', 'ftf-flav', c.boon ? c.flav || '' : ''));
     return d;
   }
-  // The hand, in the window, for one held action. Answers the action's new text, or null for none.
-  function chooseCard(h) {
-    return new Promise(async (resolve) => {
-      let done = false, sel = -1, timer = 0;
-      const ids = CARDS.hand.slice();
-      const finish = (i) => {
-        if (done) return; done = true; clearTimeout(timer); document.removeEventListener('keydown', onKey, true);
-        cardsPending = null;
-        let out = null;
-        if (i != null && i >= 0 && ids[i]) {
-          const c = cardOf(ids[i]), at = CARDS.hand.indexOf(ids[i]);
-          if (c && at >= 0) { CARDS.hand.splice(at, 1); CARDS.disc.push(c.id); cardsSave(); out = (h.text + ' ' + cardTag(c)).slice(0, 4000); }
+  // the cards in the player's inventory, read after each turn
+  async function cardsRead() {
+    if (!cardsOn()) return;
+    let chars = null, types = null;
+    try { chars = ((await T.save.read(['characters'])) || {}).characters || {}; } catch (e) { return; }
+    try { types = ((await T.save.read(['itemTypes'])) || {}).itemTypes || null; } catch (e) { types = null; }
+    const names = Object.keys(chars), me = S.me && chars[S.me] ? S.me : names.length === 1 ? names[0] : null;
+    const items = me ? itemsOf(chars[me], types) : [];
+    CS.list = items.filter((it) => /\bcards?\b/i.test(it.name)).map(cardModel);
+    if (!CS.told) { CS.told = true; T.log('inventory: ' + items.length + ' items' + (items.length ? ' (' + items.slice(0, 8).map((x) => x.name).join(', ') + ')' : '') + ', cards: ' + CS.list.length); }
+    if (CS.ready && !CS.list.some((c) => c.name === CS.ready.name)) CS.ready = null;
+    if (CS.tray && CS.open) fillTray();
+    cardsUI();
+  }
+  function scrollerOf(el) {
+    for (let x = el && el.parentElement; x && x !== document.body; x = x.parentElement) {
+      const oy = getComputedStyle(x).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && x.scrollHeight > x.clientHeight) return x;
+    }
+    return null;
+  }
+  function fillTray() {
+    const t = CS.tray; t.textContent = '';
+    const head = document.createElement('div'); head.className = 'ftf-tray-head';
+    const h = document.createElement('span'); h.className = 'ftf-tray-title'; h.textContent = w('cardsTitle', 'Your cards');
+    const hint = document.createElement('span'); hint.className = 'ftf-tray-hint';
+    hint.textContent = CS.ready ? w('cardsReady', 'Laid on your next action:') + ' ' + CS.ready.title : w('cardsHint', 'Click a card to lay it on your next action.');
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'ftf-tray-x'; x.textContent = '\u2715'; x.setAttribute('aria-label', w('cardsClose', 'Close the cards'));
+    x.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleTray(false); });
+    head.append(h, hint, x);
+    const row = document.createElement('div'); row.className = 'ftf-tray-row';
+    if (!CS.list.length) {
+      const none = document.createElement('div'); none.className = 'ftf-tray-none';
+      none.textContent = w('cardsNone', 'No cards in your inventory. Cards are items with "Card" in their name.');
+      row.appendChild(none);
+    }
+    for (const c of CS.list) {
+      const d = cardEl(c);
+      if (CS.ready && CS.ready.name === c.name) d.classList.add('ftf-sel');
+      d.tabIndex = 0; d.setAttribute('role', 'button');
+      const pick = (e) => { e.preventDefault(); e.stopPropagation(); readyCard(CS.ready && CS.ready.name === c.name ? null : c); };
+      d.addEventListener('click', pick);
+      d.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') pick(e); });
+      row.appendChild(d);
+    }
+    t.append(head, row);
+  }
+  function readyCard(c) {
+    CS.ready = c;
+    if (CS.tray && CS.open) fillTray();
+    cardsUI();
+    const ta = document.querySelector('[data-voyage-input-area] textarea');
+    if (ta && c) ta.focus();
+  }
+  function toggleTray(on) {
+    CS.open = on == null ? !CS.open : !!on;
+    if (CS.open && !CS.list.length) cardsRead();
+    cardsUI();
+  }
+  // the button, the tray and the mark on the action box: put back whenever Voyage redraws its bar
+  function cardsUI() {
+    const ia = document.querySelector('[data-voyage-input-area]');
+    if (!cardsOn()) {
+      if (CS.btn) CS.btn.remove(); if (CS.tray) CS.tray.remove(); CS.btn = CS.tray = null; CS.open = false; CS.ready = null;
+      if (ia) ia.removeAttribute('data-ftf-cardready');
+      return;
+    }
+    const menu = document.querySelector('[data-voyage-leading-panel-menu]');
+    if (menu) {
+      const ref = menu.querySelector('button[aria-label="Items"]') || Array.from(menu.querySelectorAll('button')).pop() || null;
+      const host = ref ? ref.parentElement : menu;
+      if (!CS.btn) {
+        const b = CS.btn = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('data-slot', 'voyage-button'); b.setAttribute('data-size', 'sm'); b.setAttribute('aria-label', 'Cards');
+        const ic = document.createElement('span'); ic.className = 'ftf-cardsico'; ic.setAttribute('aria-hidden', 'true');
+        const tx = document.createElement('span'); tx.className = 'ftf-cardstx'; tx.textContent = w('btnCards', 'Cards');
+        const n = document.createElement('span'); n.className = 'ftf-cardsn';
+        b.append(ic, tx, n);
+        b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleTray(); });
+      }
+      CS.btn.className = (ref ? ref.className + ' ' : '') + 'ftf-cardsbtn';
+      if (CS.btn.parentElement !== host) host.insertBefore(CS.btn, ref ? ref.nextSibling : null);
+      CS.btn.setAttribute('aria-pressed', CS.open ? 'true' : 'false');
+      CS.btn.querySelector('.ftf-cardsn').textContent = CS.list.length ? String(CS.list.length) : '';
+      CS.btn.toggleAttribute('data-ftf-cardon', !!CS.ready);
+    }
+    if (CS.open) {
+      const grp = document.querySelector('[aria-label="Action input"]') || (ia && ia.parentElement);
+      if (grp && grp.parentElement) {
+        const fresh = !CS.tray;
+        if (fresh) { CS.tray = document.createElement('div'); CS.tray.className = 'ftf-tray'; fillTray(); }
+        if (CS.tray.parentElement !== grp.parentElement || CS.tray.nextSibling !== grp) {
+          grp.parentElement.insertBefore(CS.tray, grp);
+          // the story moves up to make room: kept at its newest lines
+          requestAnimationFrame(() => { const sc = scrollerOf(CS.tray); if (sc) sc.scrollTop = sc.scrollHeight; });
         }
-        T.slots.close('window').catch(() => {});
-        resolve(out);
-      };
-      cardsPending = () => finish(null);
-      let at;
-      try { at = await T.slots.open('window', { title: w('handTitle', 'Your hand') }); } catch (e) { T.log('hand: ' + e.message); return finish(null); }
-      const root = at && document.querySelector(at.selector);
-      if (!root) return finish(null);
-      win = null;                                     // the campfire's drawing is gone from the window
-      root.textContent = '';
-      const box = document.createElement('div'); box.className = 'ftf-handwin';
-      const said = document.createElement('p'); said.className = 'ftf-said'; said.textContent = '“' + h.text.slice(0, 300) + '”';
-      const bar = document.createElement('div'); bar.className = 'ftf-timer'; const fill = document.createElement('i'); bar.appendChild(fill);
-      const fan = document.createElement('div'); fan.className = 'ftf-hand';
-      const row = document.createElement('div'); row.className = 'ftf-handctl';
-      const play = makeButton(w('btnPlay', 'Play card'), () => finish(sel)), none = makeButton(w('btnNoCard', 'No card'), () => finish(null));
-      play.disabled = true; play.classList.add('ftf-gold');
-      const piles = document.createElement('span'); piles.className = 'ftf-piles';
-      piles.textContent = w('pileDeck', 'Deck') + ' ' + CARDS.deck.length + '  ·  ' + w('pileDiscard', 'Discard') + ' ' + CARDS.disc.length;
-      row.append(play, none, piles);
-      const els = ids.map((id, i) => {
-        const c = cardOf(id), d = cardEl(c), k = i - (ids.length - 1) / 2;
-        d.style.setProperty('--r', (k * 3.5) + 'deg'); d.style.setProperty('--y', (k * k * 5) + 'px');
-        const key = document.createElement('span'); key.className = 'ftf-key'; key.textContent = String(i + 1); d.appendChild(key);
-        d.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); pick(i); });
-        d.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); pick(i, true); finish(i); });
-        fan.appendChild(d); return d;
-      });
-      const pick = (i, keep) => { sel = sel === i && !keep ? -1 : i; els.forEach((d, j) => d.classList.toggle('ftf-sel', j === sel)); play.disabled = sel < 0; };
-      const onKey = (e) => {
-        if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
-        if (/^[1-5]$/.test(e.key) && els[e.key - 1]) { pick(e.key - 1); e.preventDefault(); }
-        else if (e.key === 'Enter' && sel >= 0) { e.preventDefault(); finish(sel); }
-        else if (e.key === 'Escape') { e.preventDefault(); finish(null); }
-      };
-      document.addEventListener('keydown', onKey, true);
-      box.append(said, bar, fan, row);
-      root.appendChild(box);
-      // the fan fits the window: the cards are drawn at their own size and scaled together
-      const fit = () => { const wd = box.clientWidth || 600, need = ids.length * 166 + 70; fan.style.zoom = String(Math.min(1, Math.max(0.55, wd / need))); };
-      fit(); requestAnimationFrame(fit);
-      const secs = Math.max(10, Number(w('handSeconds', 60)) || 60);
-      fill.style.animationDuration = secs + 's';
-      timer = setTimeout(() => finish(null), secs * 1000);
-    });
+      }
+    } else if (CS.tray) { CS.tray.remove(); CS.tray = null; }
+    if (ia) { if (CS.ready) ia.setAttribute('data-ftf-cardready', CS.ready.title); else ia.removeAttribute('data-ftf-cardready'); }
+  }
+  // the card chip in the story, and its note: the card itself, and what it does
+  function cardChip(name, effect) {
+    const c = CS.list.find((x) => x.name === name) || cardModel({ name, desc: effect || '' });
+    const chip = document.createElement('span');
+    chip.className = 'ftf-chip ftf-cardchip'; chip.tabIndex = 0; chip.setAttribute('role', 'note');
+    chip.setAttribute('aria-label', name + (effect ? ': ' + effect : ''));
+    const i = document.createElement('img'); i.alt = ''; i.src = cardPic('marks', c.suit);
+    const tx = document.createElement('span'); tx.textContent = c.title;
+    chip.append(i, tx);
+    chip._ftf = { card: c };
+    chip.addEventListener('focus', () => showCardNote(chip, c, noteEl()));
+    chip.addEventListener('blur', hideNote);
+    return chip;
+  }
+  function showCardNote(chip, c, tip) {
+    tip.textContent = '';
+    tip.setAttribute('data-kind', 'card');
+    const h = document.createElement('div'); h.className = 'ftf-h'; h.textContent = w('cardPlayed', 'Card played');
+    const fig = document.createElement('div'); fig.className = 'ftf-notecard'; fig.appendChild(cardEl(c));
+    const eff = document.createElement('div'); eff.textContent = c.effect || '';
+    tip.append(h, fig, eff);
+    tip.style.display = 'block';
+    const r = chip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - 300, r.left - 10)) + 'px';
+    const above = r.top - tip.offsetHeight - 10;
+    tip.style.top = (above > 8 ? above : r.bottom + 10) + 'px';
   }
 
   // ---------------------------------------------------------------- the moments
@@ -2917,8 +3063,9 @@ return { forestRig, wounds };
           const st = (await T.settings.load()) || {};
           if (typeof st.theme === 'boolean') P.theme = st.theme;
           if (typeof st.plain === 'boolean') P.plain = st.plain;
+          if (typeof st.cards === 'boolean') P.cards = st.cards;
+          if (typeof st.lobby === 'string') P.lobby = st.lobby;
         } catch (e) { T.log('settings: ' + e.message); }
-        S.time = 'evening';                                        // creation is told by firelight: the dusk colours
         lobbyOn();
       } catch (e) { T.log('lobby: ' + e.message); }
     },
@@ -2934,7 +3081,9 @@ return { forestRig, wounds };
           if (typeof st.plain === 'boolean') P.plain = st.plain;
           if (typeof st.cards === 'boolean') P.cards = st.cards;
         } catch (e) { T.log('settings: ' + e.message); }
-        if (CFG.cards) T.line.hold(true).catch((e) => T.log('hold: ' + e.message));
+        if (cardsOn()) T.line.hold(true).catch((e) => T.log('hold: ' + e.message));
+        // the Cards button: put back every second and a half if Voyage redrew its bar (a few lookups)
+        clearInterval(CS.timer); CS.timer = setInterval(() => { try { cardsUI(); } catch (e) { /* next time */ } }, 1500);
         loadFonts();
         try { applyBase(); applyTheme(); } catch (e) { T.log('look: ' + e.message); }
         draw();
@@ -2946,7 +3095,7 @@ return { forestRig, wounds };
         await look(body);
         setPalette(true);
         woodRefresh(1 + Math.floor(Math.random() * 1e6));       // a new stretch of wood every turn
-        try { await cardsTurn(); } catch (e) { T.log('cards: ' + e.message); }
+        try { await cardsRead(); } catch (e) { T.log('cards: ' + e.message); }
         if (win) win.line.textContent = S.scene === 'dream' ? w('dreamLine', '') : w('campLine', '');
         redrawAll();
         schedule();
@@ -2956,19 +3105,16 @@ return { forestRig, wounds };
     async line(ctx, h) {
       let out = null;
       try {
-        if (h && h.id != null && cardsOn() && h.text && String(h.text).trim() && !cardsPending) {
-          T.line.keep(h.id, 120000).catch(() => {});
-          await cardsLoad();
-          if (CARDS.hand.length) out = await chooseCard(h);
+        if (h && h.id != null && cardsOn() && CS.ready && h.text && String(h.text).trim()) {
+          out = (String(h.text) + ' ' + cardTag(CS.ready)).slice(0, 4000);
+          CS.ready = null; CS.open = false;
         }
       } catch (e) { T.log('line: ' + e.message); }
       finally {
         try { if (out) await T.line.release(h.id, out); else await T.line.release(h.id); } catch (e) { T.log('release: ' + e.message); }
       }
-      if (out) draw();
+      if (out) { if (CS.tray) fillTray(); cardsUI(); }
     },
-
-    lineGone() { if (cardsPending) cardsPending(); },
 
     async panel(ctx, msg) {
       try {
@@ -2977,7 +3123,7 @@ return { forestRig, wounds };
         else if (b === 'look') { await look(null); setPalette(true); woodRefresh(1 + Math.floor(Math.random() * 1e6)); }
         else if (b === 'theme') { P.theme = !P.theme; saveSettings(); if (P.theme) applyTheme(); else removeTheme(); }
         else if (b === 'letters') { setPlain(!P.plain); saveSettings(); }
-        else if (b === 'cards') { P.cards = !P.cards; saveSettings(); T.line.hold(cardsOn()).catch((e) => T.log('hold: ' + e.message)); if (cardsOn()) await cardsLoad().catch(() => {}); }
+        else if (b === 'cards') { P.cards = !P.cards; saveSettings(); T.line.hold(cardsOn()).catch((e) => T.log('hold: ' + e.message)); if (cardsOn()) await cardsRead(); cardsUI(); }
         hideNote();
       } catch (e) { T.log('panel: ' + e.message); }
       return card();
@@ -2985,14 +3131,14 @@ return { forestRig, wounds };
 
     onEvent(ev) {
       try {
-        if (ev && ev.slot === 'window' && ev.closed) { win = null; if (cardsPending) cardsPending(); }
+        if (ev && ev.slot === 'window' && ev.closed) win = null;
       } catch (e) { /* nothing to do */ }
     },
 
     stop() {
       try {
         if (raf) cancelAnimationFrame(raf); raf = 0;
-        if (cardsPending) cardsPending();
+        clearInterval(CS.timer); CS.timer = 0; P.cards = false; cardsUI(); P.cards = true;
         lobbyOff();
         removeTheme(true);
         win = null;
