@@ -1902,7 +1902,7 @@ return { forestRig, wounds };
   // Nothing is moved, hidden or resized; every change hangs on html[data-ftf-theme] and goes at stop.
   // The only text change: Enhanced Combat tags in the story become paper scraps (the tag's words go
   // into the scrap and its note, and come back when the look is turned off).
-  const TH = { marked: [], on: false, style: null, vars: null, base: null, palette: '', fonts: [], obs: null, timer: 0, tagged: new Map(), note: null, pos: [], told: false };
+  const TH = { marked: [], inl: [], on: false, style: null, vars: null, base: null, palette: '', fonts: [], obs: null, timer: 0, tagged: new Map(), note: null, pos: [], told: false };
   const HOOKS = ['[data-voyage-scene]', '[data-voyage-foreground]', '[data-voyage-navigation]', '[data-voyage-center-column]',
     '[data-voyage-story-narrative]', '[data-voyage-dialogue-box]', '[data-voyage-input-area]', '[data-voyage-input-area] textarea'];
 
@@ -2107,9 +2107,10 @@ return { forestRig, wounds };
     if (!root || root.nodeType !== 1 || root.closest(OURS) || !inGame(root)) return;
     const list = root.querySelectorAll('*'), els = [root];
     for (let i = 0; i < list.length; i++) els.push(list[i]);
+    const fresh = [];
     for (let i = 0, n = 0; i < els.length && n < 6000; i++) {
       const el = els[i];
-      if (seen.has(el) || (!retry && unseenHidden.has(el)) || el.closest(OURS)) continue;
+      if (seen.has(el) || (!retry && unseenHidden.has(el)) || el.closest(OURS) || el.closest('[data-ftf-segitem]')) continue;
       // not drawn yet (a closed tab, a folded list): look again when it shows, or its size reads as 0
       if (!el.getClientRects().length) { unseenHidden.add(el); continue; }
       seen.add(el); n++;
@@ -2123,7 +2124,9 @@ return { forestRig, wounds };
         // which bar, by Voyage's colour: amber is health, green an ally's health, cyan experience, blue the rest
         const [r0, g0, b0] = bg;
         el.setAttribute('data-ftf-bar', r0 > 200 && g0 > 120 && b0 < 80 ? 'health' : g0 > 170 && r0 < 80 && b0 < 140 ? 'ally' : isAccent(cs.backgroundColor) && g0 > 160 ? 'xp' : 'other');
-        if (!el.parentElement.hasAttribute('data-ftf-accent')) { el.parentElement.setAttribute('data-ftf-accent', 'track'); TH.marked.push(el.parentElement); }
+        // its slot: Voyage's grey was marked a slate a moment ago (parents come first), which hid the empty part
+        const slot = el.parentElement, was = slot.getAttribute('data-ftf-accent');
+        if (was !== 'track' && was !== 'fill') { slot.setAttribute('data-ftf-accent', 'track'); if (!was) TH.marked.push(slot); }
       } else if (isAccent(cs.backgroundColor)) el.setAttribute('data-ftf-accent', 'bg');
       else if (bg && Math.min(...bg) > 240 && el.matches('button')) el.setAttribute('data-ftf-accent', 'white');
       else if ((isLayoutGrey(cs.backgroundColor, el) || isSlate(cs.backgroundColor)) && !el.matches('[data-voyage-scene],[data-voyage-foreground],[data-voyage-input-area],[data-voyage-dialogue-box],textarea,input')) {
@@ -2135,6 +2138,125 @@ return { forestRig, wounds };
       else if (isAccent(cs.color) && el.childElementCount < 3) el.setAttribute('data-ftf-accent', 'ink');
       else continue;
       TH.marked.push(el);
+      if (h < 40) fresh.push(el);
+    }
+    evenSiblings(fresh);
+    findRows(root);
+  }
+  // A row of small tags (a trait's modifiers): Voyage may paint one of them differently (or too faintly to
+  // read), so it was left plain beside boxed ones. Every like sibling gets the same box.
+  function evenSiblings(list) {
+    for (const el of list) {
+      const role = el.getAttribute('data-ftf-accent'), par = el.parentElement;
+      if (!par || (role !== 'slate' && role !== 'line') || el.matches('button,[role="button"]') || el.closest('[data-ftf-segitem]')) continue;
+      const h = el.offsetHeight;
+      for (const sib of par.children) {
+        if (sib === el || sib.hasAttribute('data-ftf-accent') || sib.closest(OURS) || !sib.getClientRects().length) continue;
+        if (Math.abs(sib.offsetHeight - h) > 6 || sib.childElementCount > 4 || (sib.textContent || '').length > 48 || !(sib.textContent || '').trim()) continue;
+        sib.setAttribute('data-ftf-accent', role); TH.marked.push(sib);
+        // and the same shape: its padding, border and corners, if Voyage gave it none
+        const a = getComputedStyle(el), b = getComputedStyle(sib);
+        if (parseFloat(b.borderLeftWidth) === 0 && parseFloat(a.borderLeftWidth) > 0) {
+          for (const k of ['border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius', 'padding']) sib.style.setProperty(k, a.getPropertyValue(k));
+          TH.inl.push(sib);
+        } else if (parseFloat(b.paddingLeft) < parseFloat(a.paddingLeft)) { sib.style.setProperty('padding', a.getPropertyValue('padding')); TH.inl.push(sib); }
+      }
+    }
+  }
+  // A row of filters (All, Equipped, Armor ...) inside a panel: Voyage shows the chosen one by its colour, which
+  // the theme hides (clipped to the letters, like the panel buttons) and reads after every click and change,
+  // so the underline moves with the choice.
+  const CLICKY = 'button,[role="button"],[role="radio"],[role="tab"],[role="option"]';
+  let rowsSeen = new WeakSet();
+  function findRows(root) {
+    const scope = root.closest('#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"]') ? [root] : [];
+    if (!scope.length) for (const host of root.querySelectorAll('#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"]')) scope.push(host);
+    for (const sc of scope) {
+      const btns = sc.matches(CLICKY) ? [sc] : Array.from(sc.querySelectorAll(CLICKY));
+      for (const b of btns) {
+        // the row: the buttons' parent, or their wrappers' parent
+        let item = b, row = b.parentElement;
+        if (row && row.childElementCount === 1 && row.parentElement) { item = row; row = row.parentElement; }
+        if (!row || rowsSeen.has(row)) continue;
+        rowsSeen.add(row);
+        if (row.closest('[role="tablist"],[data-slot="line-header-menu-item"],[data-voyage-leading-panel-menu],[data-voyage-center-column],[id$="-panel-trigger"],#voyage-settings-trigger')) continue;
+        const items = Array.from(row.children).filter((c) => c.matches(CLICKY) || (c.childElementCount === 1 && c.firstElementChild.matches(CLICKY)));
+        if (items.length < 3 || items.length !== row.childElementCount) continue;
+        const top = items[0].getBoundingClientRect().top;
+        const ok = items.every((c) => { const r = c.getBoundingClientRect(), t = (c.textContent || '').trim();
+          return r.height > 0 && r.height <= 48 && Math.abs(r.top - top) < 6 && t.length > 0 && t.length <= 24; });
+        if (!ok) continue;
+        row.setAttribute('data-ftf-seg', ''); TH.marked.push(row);
+        for (const c of items) {
+          const bt = c.matches(CLICKY) ? c : c.firstElementChild;
+          for (const e of [bt, ...bt.querySelectorAll('*')]) if (e.hasAttribute('data-ftf-accent')) e.removeAttribute('data-ftf-accent');
+          bt.setAttribute('data-ftf-segitem', ''); TH.marked.push(bt);
+        }
+      }
+    }
+    markRows();
+  }
+  // which filter is chosen: the one whose colours differ from all the others (or that says it is chosen)
+  function markRows() {
+    for (const row of document.querySelectorAll('[data-ftf-seg]')) {
+      const items = Array.from(row.querySelectorAll('[data-ftf-segitem]'));
+      const key = (b) => [b, ...b.querySelectorAll('*')].slice(0, 8).map((e) => { const c = getComputedStyle(e); return c.backgroundColor + c.borderTopColor + c.fontWeight; }).join('|') + getComputedStyle(b).color;
+      const keys = items.map(key), count = {};
+      for (const k of keys) count[k] = (count[k] || 0) + 1;
+      let sel = items.find((b) => b.matches('[aria-selected="true"],[aria-pressed="true"],[aria-checked="true"],[data-state="active"],[data-state="on"],[data-state="checked"]'));
+      if (!sel) { const odd = keys.map((k, i) => (count[k] === 1 ? i : -1)).filter((i) => i >= 0); if (odd.length === 1) sel = items[odd[0]]; }
+      for (const b of items) {
+        const on = b === sel;
+        if (on !== b.hasAttribute('data-ftf-sel')) { if (on) b.setAttribute('data-ftf-sel', ''); else b.removeAttribute('data-ftf-sel'); }
+      }
+    }
+  }
+  // Voyage greys a card while the pointer is over it (an item, a trait, an ability). Whatever turns grey
+  // under the pointer and was not marked is marked now, and the theme gives it the scene's own hover tint.
+  function rgba4(c) {
+    let m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || '');
+    if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
+    m = /color\(srgb\s+([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)(?:\s*\/\s*([\d.]+%?))?/.exec(c || '');
+    if (!m) return null;
+    const a = m[4] === undefined ? 1 : /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4];
+    return [m[1], m[2], m[3]].map((v) => Math.round(clamp(+v, 0, 1) * 255)).concat(a);
+  }
+  function hoverGrey(start) {
+    let n = 0;
+    for (let el = start; el && el !== document.body && n < 8; el = el.parentElement, n++) {
+      if (el.matches('#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"],[data-voyage-scene]')) break;
+      if (el.hasAttribute('data-ftf-accent') || el.hasAttribute('data-ftf-hov') || el.closest('[data-ftf-segitem]') || el.closest(OURS)) continue;
+      const v = rgba4(getComputedStyle(el).backgroundColor);
+      if (!v || v[3] < 0.02 || Math.max(v[0], v[1], v[2]) - Math.min(v[0], v[1], v[2]) > 24) continue;
+      el.setAttribute('data-ftf-hov', ''); TH.marked.push(el);
+    }
+  }
+  function onOver(e) {
+    const t = e.target;
+    if (!TH.on || !t || t.nodeType !== 1 || !t.closest('#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"]')) return;
+    hoverGrey(t);
+    for (const ms of [40, 160, 420]) setTimeout(() => { if (TH.on && t.isConnected && t.matches(':hover')) hoverGrey(t); }, ms);
+  }
+  // The nearby portraits: their arched tops (and rings) must not be cut by the box they scroll in. Each box
+  // between a portrait and the row that clips is given room above, as much as the portrait pokes out.
+  function fitPortraits() {
+    const card = document.querySelector('[data-fs-element="Voyage nearby character"] > div');
+    const rowEl = document.querySelector('[data-voyage-nearby-portraits]');
+    if (!card || !rowEl || !card.getClientRects().length) return;
+    const top = card.getBoundingClientRect().top - 7;      // the arch's rings
+    for (let el = card.parentElement; el; el = el.parentElement) {
+      const cs = getComputedStyle(el);
+      if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible' || el === rowEl) {
+        const need = Math.ceil(el.getBoundingClientRect().top + parseFloat(cs.borderTopWidth) - top);
+        if (need > 0) {
+          const pad = (parseFloat(el.style.paddingTop) || parseFloat(cs.paddingTop) || 0) + need;
+          el.style.setProperty('padding-top', pad + 'px', 'important');
+          el.style.setProperty('box-sizing', 'content-box', 'important');
+          if (!TH.inl.includes(el)) TH.inl.push(el);
+          return;                        // that moves the portraits; the next pass looks again
+        }
+      }
+      if (el === rowEl) return;
     }
   }
   function prepare() {
@@ -2277,7 +2399,7 @@ return { forestRig, wounds };
       if (open) { b.setAttribute('data-ftf-open', ''); TH.marked.push(b); } else b.removeAttribute('data-ftf-open');
     }
   }
-  function onClick() { for (const ms of [0, 120, 450]) setTimeout(() => { if (TH.on) markOpen(); }, ms); }
+  function onClick() { for (const ms of [0, 120, 450]) setTimeout(() => { if (TH.on) { markOpen(); markRows(); } }, ms); }
   function onMutations(recs) {
     if (!TH.on) return;
     try {
@@ -2294,6 +2416,7 @@ return { forestRig, wounds };
       for (const el of opened) if (el.isConnected && !el.closest(OURS)) markAccents(el, true);
       if (story) tagPass();
       markOpen();
+      if (opened.size || Array.from(roots).some((n) => !inStory(n))) markRows();   // not for each streamed word
     } catch (e) { T.log('look now: ' + e.message); }
     schedule();
   }
@@ -2301,7 +2424,7 @@ return { forestRig, wounds };
     if (!TH.on || TH.timer) return;
     TH.timer = setTimeout(() => {
       TH.timer = 0;
-      try { prepare(); tagPass(); } catch (e) { T.log('look pass: ' + e.message); }
+      try { prepare(); tagPass(); markRows(); fitPortraits(); } catch (e) { T.log('look pass: ' + e.message); }
     }, 450);
   }
 
@@ -2320,7 +2443,8 @@ return { forestRig, wounds };
       attributes: true, attributeFilter: ['data-state', 'hidden', 'open', 'aria-hidden', 'aria-expanded', 'data-expanded'] });
     document.addEventListener('pointermove', onPointer, { capture: true, passive: true });
     document.addEventListener('click', onClick, true);
-    prepare(); tagPass(); markOpen();
+    document.addEventListener('pointerover', onOver, { capture: true, passive: true });
+    prepare(); tagPass(); markOpen(); fitPortraits();
     woodRefresh();
     probePage();
   }
@@ -2328,12 +2452,14 @@ return { forestRig, wounds };
     if (TH.obs) TH.obs.disconnect(); TH.obs = null;
     document.removeEventListener('pointermove', onPointer, { capture: true });
     document.removeEventListener('click', onClick, true);
+    document.removeEventListener('pointerover', onOver, { capture: true });
     TH.noteFor = null;
     if (TH.timer) clearTimeout(TH.timer); TH.timer = 0;
     for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
-    for (const el of TH.marked) { el.removeAttribute('data-ftf-accent'); el.removeAttribute('data-ftf-bar'); el.removeAttribute('data-ftf-scroll'); el.removeAttribute('data-ftf-open'); }
-    TH.marked = []; seen = new WeakSet(); unseenHidden = new WeakSet();
+    for (const el of TH.marked) for (const a of ['data-ftf-accent', 'data-ftf-bar', 'data-ftf-scroll', 'data-ftf-open', 'data-ftf-seg', 'data-ftf-segitem', 'data-ftf-sel', 'data-ftf-hov']) el.removeAttribute(a);
+    for (const el of TH.inl) for (const k of ['border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius', 'padding', 'padding-top', 'box-sizing']) el.style.removeProperty(k);
+    TH.marked = []; TH.inl = []; seen = new WeakSet(); unseenHidden = new WeakSet(); rowsSeen = new WeakSet();
     TH.pos = [];
     if (TH.style) TH.style.remove(); TH.style = null;
     woodUnmount();
