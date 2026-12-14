@@ -1,0 +1,64 @@
+{
+  "cardTitle": "From The Forest",
+  "cardWaiting": "The forest wakes after your first turn.",
+  "cardSoundHint": "Sound starts when you click Sound on the strip above the action box.",
+  "rowPlace": "Place",
+  "rowTime": "Hour",
+  "rowScene": "Scene",
+  "rowDanger": "The woods feel",
+  "rowHealth": "Health",
+  "rowMorale": "Morale",
+  "rowSound": "Sound",
+  "soundOn": "on",
+  "soundOff": "off",
+  "soundBlocked": "waiting for a click",
+  "btnSoundOn": "Sound on",
+  "btnSoundOff": "Sound off",
+  "btnQuieter": "Quieter",
+  "btnLouder": "Louder",
+  "btnCamp": "Campfire",
+  "btnBarHide": "Hide strip",
+  "btnBarShow": "Show strip",
+  "btnRefresh": "Look around",
+  "barSound": "Sound",
+  "barMute": "Mute",
+  "barCamp": "Camp",
+  "unknownPlace": "Somewhere under the canopy",
+  "unknownTime": "the hour is unclear",
+  "danger": [
+    "quiet",
+    "uneasy",
+    "hunted",
+    "deadly"
+  ],
+  "scenes": {
+    "wild": "the deep woods",
+    "village": "the village",
+    "camp": "camp",
+    "dream": "a dream",
+    "combat": "a fight"
+  },
+  "windowTitle": "The fire",
+  "windowTitleDream": "The Dreambloom",
+  "campLine": "The fire is small. The dark is not. Rest, and speak of where you came from.",
+  "dreamLine": "The bloom opens. Someone's memory is spilling into the clearing.",
+  "campActions": [
+    {
+      "text": "Tend the fire",
+      "action": "I feed the fire with dry moss and twigs and keep it low, so its light does not carry far."
+    },
+    {
+      "text": "Share a memory",
+      "action": "I sit close to the fire and tell the others about where I came from, before the forest."
+    },
+    {
+      "text": "Keep watch",
+      "action": "I take the first watch at the edge of the firelight and listen to the dark."
+    },
+    {
+      "text": "Sleep near the bloom",
+      "action": "I lie down beside the strange glowing flower and let sleep take me."
+    }
+  ],
+  "conditionsTitle": "Conditions in the scene:"
+}

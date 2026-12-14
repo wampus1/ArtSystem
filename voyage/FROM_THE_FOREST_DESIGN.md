@@ -1,0 +1,412 @@
+# From The Forest: UI, mechanics and ambience design
+
+Draft 1, December 14 2026. For the Voyage world **From The Forest** and its Voyage+ module
+`wampus1.forestAmbience` (v0.1.0, in `wampus1.forestAmbience/`).
+
+Sources: the Voyage+ module guides (agent guide and reference r5), the Voyage+ 1.0.2 extension itself,
+the unofficial wiki (wiki.unofficial.voyage, read via api.unofficial.voyage/wiki.md), help.voyage.io.
+voyage.io itself could not be inspected: its game screen needs a sign-in, and the app loads from hosts
+this session cannot reach.
+
+---
+
+## 0. What shapes every idea below
+
+| Fact | Where it comes from | What it means for From The Forest |
+| :- | :- | :- |
+| A module reaches the game only through **the player's line** and **the save**. It cannot call the AI or rewrite told story. | Voyage+ guide §1 | Visuals and sound are the module's job. Rules that change *what happens* are split: the module puts a tag in the line, and the **world's instructions** tell the narrator how to honour it. |
+| A module may draw only in **two places**: a one-line **bar** above the action box, and a **window** over the game. No full-page overlay, no restyling Voyage's page. | guide §2 rule 8, §11 | There can be no fog over the whole screen. The "forest feel" lives in a living strip (the bar), a scene window (campfire, dream, village), the side panel card, and **sound**. |
+| The bar hides while Voyage plays a turn's story and while Voyage's own windows are open. | guide §11 | Nothing essential is shown only in the bar. Health and morale also go on the card. |
+| Voyage has its own **music system**: track families picked by `cues` (`combat`, `travel`, `near-death`, `dying`, `dead`, `recovery`) or `matchTags`, and pinned by the `music-track-set` trigger effect. | wiki: Music | Music belongs to the world. The module adds **ambience under it** (wind, leaves, crickets, owls, fire, heartbeat), not a second soundtrack. |
+| `partyState` holds `currentLocation`, `currentLocationArea`, `currentRegion`, `timeOfDay` (`dawn` … `midnight`), and `musicMood`. | wiki: Story Starts, initialization | The module reads these to choose the hour, the place and the mood without asking the AI. Triggers can set `time-of-day`, so the world controls the clock. |
+| Status effects, morale and bleeding are not native. They are built from **resources + traits + triggers** (recurring triggers, `player-resource`, `player-traits`, `storage`). | wiki: Resources, Scripting Patterns, Triggers | Bleed and morale are world-side data. The module only *shows* them, and makes them felt. |
+| Mods are partial worlds merged in (records added, the later mod wins a shared key). | wiki: Modding | Keep your own keys distinct from your mods' keys. |
+| **Enhanced Combat** (mod by Purplejump, voyage.io/mod/LGnQ64ZseRT4), which I take to be the combat effects mod you meant, writes persistent condition tags into the story: `(Vero — Pinned \| cannot stand or move \| until he breaks free)`, `(Guard — Frozen \| … \| 2 turns left)`. | voyage.io mod page | The tags are plain text in a fixed form, so the module can read them. v0.1 lists them on the card, and a `Bleeding` tag on your own creature drips blood down the strip and raises danger. Please confirm this is the right mod. |
+
+---
+
+## 1. Module v0.1.0: what it does today
+
+A first, working build: read-only, five tools (`save.read`, `panel`, `action`, `slots.bar`, `slots.window`).
+It never writes the save and never touches the player's line. The package is 43 KB, all drawn and synthesised
+in code, with no image or sound files.
+
+### 1.1 The canopy strip (bar)
+
+```
+┌────────────────────────────────────────────────────────────────────────────────────┐
+│ 🍃 Thornwood Edge · night   ▌ ▌ ·  ▌ ••  ▌   ▌ ·    ▌   ▌    ▌ •    [🔊 Mute][Camp] │
+│  ╱╲╱╲╱╱╲╱╲╲╱╲╱╲╱╱╲╱╲╱╲╱╲╱╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲╱╲ │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+A 36 px canvas, redrawn about 30 times a second while the tab is visible:
+
+- **Sky by the hour.** It reads `timeOfDay`: dawn is bruise-violet to peach, noon is green-gold, night is near
+  black. An empty hour falls back to a deep-woods gloom.
+- **Giant trunks and grass.** These are stalks and trunks at a mouse's scale, in two depths, swaying. The grass
+  sways harder as danger rises.
+- **Motes.** Pollen and dust by day, blinking fireflies at dusk and night, rising violet spores in a dream.
+  When the woods feel *hunted*, most fireflies go out.
+- **Eyes.** At danger 2 or more after dark, a pair of eyes blinks at the edge of the canopy. At danger 3 there
+  are three pairs, and they turn red.
+- **Fog** drifts across, thicker at dawn or when the story mentions mist. **Rain** streaks when the story
+  mentions rain.
+- **Bleeding.** When an Enhanced Combat tag on your creature says it bleeds, red drops run down both edges.
+- **Wounds.** Below 50% health, a red pulse beats at both edges in time with the heartbeat. It beats faster as
+  health drops.
+- **Low morale** (under 40%) drains the strip's colour.
+- **Camp and dream.** At camp a warm firelight glows from the left. In a dream it is violet.
+- Label: a glyph for the scene (🍃 woods, 🏡 village, 🔥 camp, 🌸 dream, ⚔️ fight), then the place and the hour.
+  Buttons: **Sound / Mute** and **Camp**.
+
+### 1.2 The campfire window
+
+```
+┌ The fire ─────────────────────────────────────────── [Close] ┐
+│   (stars through a gap in the canopy)                        │
+│ ▌   🍄            ·  · embers ·                    🍄    ▌   │
+│ ▌        🐭        ▲🔥▲        🦋     🪲               ▌     │
+│ ════════════════ stones · firelight on the ground ══════════ │
+│ The fire is small. The dark is not. Rest, and speak of …     │
+│ [Tend the fire] [Share a memory] [Keep watch] [Sleep near …] │
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **The scene.** A procedural fire with three layers of flame and rising embers. A mouse, a beetle and a moth
+  sit as silhouettes, each rim-lit by the flicker. The mushrooms and stalks are tree-sized. The dark presses in
+  harder as danger rises.
+- **The buttons** only *fill* the action box (`fillAction`): the player still sends the action. They seed the
+  camp loop: rest, share a memory, keep watch, and sleep near the bloom.
+- **The Dreambloom.** When the scene is a dream (camp plus dream words in the turn), the window becomes
+  *The Dreambloom*. The palette turns violet, a strange flower opens and breathes, spores rise and a soft pad
+  plays.
+
+### 1.3 The side panel card
+
+```
+From The Forest
+Author: wampus1
+Place ............ Thornwood Edge
+Hour ............. night
+Scene ............ the deep woods
+The woods feel ... hunted
+Conditions in the scene:
+• Bramble: Bleeding (3 turns left). loses 1 health each turn
+• Thistle: Pinned (until she is pulled free). cannot move from under the root
+Health ........... 6 / 20
+Morale ........... 3 / 10
+Sound ............ on (50%)
+[Sound off] [Quieter] [Louder] [Campfire] [Hide strip] [Look around]
+```
+
+### 1.4 The soundscape (WebAudio, made in code)
+
+| Layer | Made from | Follows |
+| :- | :- | :- |
+| Wind | looping pinkish noise through a band-pass | always; stronger and higher with danger, lower at night, softer at camp |
+| Leaves rustling | short filtered noise bursts, panned at random | more often and louder as danger rises: *something is moving* |
+| Birds | short frequency-swept sine chirps | daytime, only when danger < 2 |
+| Crickets | 4.7 kHz triangle triplets | dusk and night. **They stop when something hunts** (danger ≥ 2). |
+| Owl | two falling low sines | night, now and then: the predator of every small creature |
+| Drone | three detuned saws, low-passed | rises from danger 1.5; strongest in a fight |
+| Heartbeat | a low sine "lub-dub" | below 40% health, faster as health drops |
+| Fire | low-passed noise plus random crackles | camp and dream |
+| Rain | high-passed noise | when the turn mentions rain |
+| Dream pad | four slow-vibrato sines | dream only |
+
+Layers fade over 2 to 4 seconds, so nothing snaps. Browsers allow sound only after a click on the page, so the
+first **Sound** click must be on the strip (a side panel click does not count). The choice and the volume are
+kept in the player's Voyage+ settings for every save. In later games sound resumes after the first typed action.
+
+### 1.5 How the mood is decided (no AI needed)
+
+```
+danger  = world setting for the place (default 1)
+        + 1 if Voyage's musicMood sounds tense (apprehensive, ominous, dread …)
+        − 1 if it sounds calm (peaceful, calm, triumphant …)
+        + 1 for 2+ threat words in the turn (blood, claw, talon, hunt, stalk …), +1 more for 5+
+        + ½ at night or midnight,  + ½ under 35% health
+scene   = village   if the place name has a "safe" word   (danger ≤ ½)
+          camp      if the place or the turn has camp words (danger ≤ 1)
+          dream     if camp, and the turn has dream words
+          combat    if musicMood or partyState says combat (danger ≥ 2½)
+          wild      otherwise
+```
+
+Enhanced Combat tags in the turn are read with one fixed pattern, `(who — condition | effect | duration)`. The
+newest tag for each creature and condition wins. Tags whose duration says `0 turns`, `ended` or `gone` are
+dropped. A bleeding tag on your own creature adds ½ danger.
+
+Health and morale are found by key (`health`, `morale`) wherever they sit in the character entry. The first
+turn writes the save's real keys to the Voyage+ log (`partyState keys: …`, `character keys: …`), so the module
+can be fitted to the live save. **Please send me those lines after your first test.**
+
+### 1.6 Install and test (hand this over as is)
+
+1. `chrome://extensions` → Voyage+ → **Details** → turn on **Allow User Scripts** (once).
+2. In a **copy** of From The Forest, add a trait named exactly **Voyage+ Settings**, in **no trait category**:
+   ```
+   {"voyagePlus": 1, "modules": {"wampus1.forestAmbience": {
+     "title": "From The Forest: Ambience", "author": "wampus1", "optional": true,
+     "safe": ["Hearthroot"], "danger": {"Thornwood": 2, "Owl Hollow": 3}
+   }}}
+   ```
+3. Voyage+ **Options** → *Modules from other creators* → **Install from a folder** → pick
+   `voyage/wampus1.forestAmbience` (or install `voyage/wampus1.forestAmbience.zip`).
+4. Reload the Voyage tab (F5). Start a game in the test world and play one turn.
+5. Click **Sound** on the strip. Open **Camp**.
+6. Send back: the line the options page showed after install; Voyage+'s **Log** (Developer view on the options
+   page → the side panel shows a **Log**) with the `wampus1.forestAmbience` lines; a screenshot of the strip.
+
+### 1.7 World settings the module reads (all optional)
+
+| Key | Default | Meaning |
+| :- | :- | :- |
+| `healthKey` | `"health"` | the resource key of health |
+| `moraleKey` | `"morale"` | the resource key of morale |
+| `safe` | `["village"]` | words in a place name that mean the safe hub |
+| `danger` | `{}` | place-name word → base danger 0 to 3 |
+| `camp`, `dream`, `threat`, `rain`, `fog` | built-in word lists | words that switch the scene or raise danger |
+| `volume` | `0.5` | the starting volume for players who never set one |
+
+A setting of the wrong type falls back to its default, and the log says so in one line.
+
+### 1.8 Preview without Voyage
+
+`voyage/preview/index.html` runs the **real** `main.js` against a mock of Voyage+ and a mock game screen. Open it
+in Chrome, pick a scene on the right, click **Sound** and **Camp**. Rebuild it after you change the module:
+`node voyage/preview/build.mjs`.
+
+---
+
+## 2. UI designs for later versions
+
+All of these fit the two places and the card. **★** marks what I would build next.
+
+### 2.1 ★ The card hand (v0.2): cards as action modifiers
+
+The player types an action. Before it goes, a hand of cards fans out in the window, and the player may lay one
+down. This needs `line` (hold the typed action) and `files` (the deck for this save).
+
+```
+┌ Your hand ─────────────────────────────────────────────── [Close] ┐
+│ "I leap from the root onto the beetle's back."                     │
+│  ┌─────────┐ ┌─────────┐ ┌─────────┐ ┌─────────┐                   │
+│  │ RECKLESS│ │ SMALL & │ │ BORROWED│ │ FOR THE │                   │
+│  │  LUNGE  │ │  UNSEEN │ │ COURAGE │ │  OTHERS │   (12 s ▮▮▮▮▯)    │
+│  │ +Might  │ │ +Stealth│ │ +2 now  │ │ +ally   │                   │
+│  │ −guard  │ │ −speed  │ │ −1 mor. │ │ −you    │                   │
+│  └─────────┘ └─────────┘ └─────────┘ └─────────┘                   │
+│                    [Play no card]                                  │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+- `line.hold(true)` → `line(ctx, h)`: open the window, call `line.keep(h.id, 60000)`, and wait for a click.
+- Play a card: `line.release(h.id, h.text + ' [Card: Reckless Lunge. +Might, the creature leaves its guard open]')`.
+- **No card**, the window closed, or any error: release the line unchanged (in `finally`).
+- Hand, deck and discard live in the module's `files` for this save. Draw back to 4 after each turn. A camp
+  reshuffles.
+- **The world's rule** (in `aiInstructions`, `generateActionInfo` and the story task): *A tag `[Card: Name.
+  benefit, cost]` at the end of an action is a card the player chose. Apply both halves: the benefit to this
+  action's check and outcome, and the cost visibly in the story this turn. Never ignore the cost.*
+- Each card has two sides (**+** and **−**). The costs carry the "dangerous forest" feel: you win the moment and
+  pay for it.
+
+Sample deck (original):
+
+| Card | + | − |
+| :- | :- | :- |
+| Reckless Lunge | strong push on a physical action | your guard is open; the next hit on you lands harder |
+| Small & Unseen | a stealth or escape action almost always succeeds | slow; you lose the initiative |
+| Borrowed Courage | +2 to this check | −1 morale after the scene |
+| For the Others | an ally gets the benefit of your action | you take the risk in their place |
+| Old Wound | add a memory as motivation (the narrator weaves it in) | the bleed returns if you are hit |
+| Forager's Eye | find food or material in passing | make noise; danger +1 this turn |
+| Play Dead | predators lose interest | you cannot act next turn |
+| Kindle | light: fireflies, spark, glowmoss | the light carries; something sees it |
+
+### 2.2 The bleed and wound HUD
+
+The strip already pulses below 50% health. v0.2 adds a **bleed drip**: when the character holds a `Bleeding`
+trait (world-side, see 3.2), red drops fall slowly down the left edge of the strip, one per turn of bleed left. A
+**Bleeding: 2 turns** row also goes on the card. Tending a wound fills the action box with a bandage action.
+
+### 2.3 The morale gauge
+
+Shown as a row now. In v0.3 it becomes a fern frond in the strip that curls shut as morale falls:
+
+```
+ morale 9/10  🌿 unfurled — abilities empowered
+ morale 5/10  🌱 half-curled
+ morale 2/10  ➰ curled tight — abilities weakened, the strip loses colour
+```
+
+### 2.4 The village window (the hub between expeditions)
+
+```
+┌ Hearthroot ──────────────────────────────────────────────────────── [Close] ┐
+│  lantern-lit burrows under one great root, smoke from chimneys of acorn caps │
+│  Expedition 4 · Gone into the woods: 11 · Came back: 7                       │
+│  [Recruit] [Rest at the hearth] [Visit the Memorial] [Set out]               │
+└──────────────────────────────────────────────────────────────────────────────┘
+```
+
+The scene is warm and lantern-lit, with a calm soundscape: kettle, distant chatter, wind chimes. It is the
+counterweight to the woods. The buttons fill the action box. The window opens itself when `scene` becomes
+`village` after an expedition (once per return, never mid-scene).
+
+### 2.5 The Memorial (the roster of the fallen)
+
+The Darkest-Dungeon-style loop is about **loss you remember**. When a character's health reaches 0 with
+permadeath on, the module writes a line to the Memorial: name, kind of creature, expedition, how they fell, and
+the last thing they said (taken from their last typed action). It is kept in **settings**, so it is the same in
+every save of this player, in this browser. The window lists them as engraved bark plaques, with a quiet
+loop of wind and one low bell.
+
+### 2.6 Dream sequence window (v0.3)
+
+The Dreambloom window becomes a stage for **"revisiting a memory"**. Its palette shifts to sepia or blue
+depending on whose memory it is. A **Wake** button fills *I wake beside the dimming flower*. The card records which
+character's past was visited, so a dream at a later camp goes to someone else.
+
+---
+
+## 3. Mechanics (world-side data, with the module's part)
+
+All JSON follows the wiki's shapes. Validate with `POST https://api.unofficial.voyage/validate` before pasting.
+
+### 3.1 Health: low, and it bleeds
+
+- `resourceSettings`: one resource with `isHealth: true`, `maxValue` around **12 to 20**, `gainPerLevel` 2.
+  Small creatures die easily.
+- `usageInstructions`: tiers scaled to the small pool (minor 1 to 3, serious 4 to 7, near-fatal 8+), plus the
+  "Do not deduct when" list from the wiki's pattern.
+- `death.permadeath: true` for the expedition loop, with `death.instructions` for a final ending.
+
+### 3.2 Bleeding (a trait plus a recurring trigger)
+
+A trait `Bleeding`, left out of every trait category so that only triggers grant it. Then:
+
+```json
+{
+  "id": "bleed_tick",
+  "components": {
+    "TriggerDefinition": {
+      "name": "bleed_tick",
+      "recurring": true,
+      "conditions": [ { "type": "player-traits", "operator": "contains", "value": "Bleeding" } ],
+      "effects": [
+        { "type": "player-resource", "resource": "health", "operator": "subtract", "value": 1, "target": "satisfyingPlayers" },
+        { "type": "story", "instruction": "A bleeding creature weakens visibly: blood mats its fur or seeps from its shell. Someone could bind the wound." }
+      ]
+    },
+    "Template": {}, "Order": { "order": 0 }
+  }
+}
+```
+
+Checked against the wiki's validator: no errors. It warns only until the world defines a trait with the key
+`Bleeding` and a resource with the key `health`. Conditions name a trait by its **key**.
+
+A second trigger with an `action` condition (*"the player binds, bandages or treats a bleeding wound"*) removes
+the trait with `player-traits` `remove`. **With Enhanced Combat** there is a second route that needs no trait: let the narrator write
+`(Name — Bleeding | loses 1 health each turn | 3 turns left)`. Add a rule to your story instructions so the
+narrator also applies the health loss each turn. The module already shows this tag. The trigger route is exact.
+The tag route is narrated and may drift. Use the trigger if bleeding must always cost health.
+
+### 3.3 Morale (a thematic tracker resource)
+
+```json
+"morale": { "id": "morale", "components": {
+  "Resource": { "name": "morale", "initialValue": 6, "maxValue": 10, "rechargeRate": 0,
+    "restRechargeMultiplier": 0, "gainPerLevel": 0, "color": "#c9a227", "isHealth": false,
+    "description": "How much heart your creature has left. High morale strengthens abilities; low morale weakens them.",
+    "usageInstructions": "### Morale\n…tiers…" },
+  "Template": {}, "Order": { "order": 1 } } }
+```
+
+`usageInstructions` gives the gains and losses (+1 a shared memory at camp, +2 a victory, −1 a fallen ally seen,
+−1 starving, −2 a companion's death) and the **tiers**: 8 to 10 *Steadfast* (abilities +2), 4 to 7 *Wary* (no
+change), 1 to 3 *Shaken* (abilities −2, may flee), 0 *Broken* (acts only to escape). Make the tiers exact with
+`player-resource` conditions that add or remove the traits `Steadfast` and `Shaken`, and tell the narrator in
+`generateActionInfo` what those traits change. The module reads `morale` for the fern gauge and the colour drain.
+
+### 3.4 Campsites
+
+- **Native.** Locations or areas named with "camp", or a camp made anywhere. A trigger on the `action`
+  *"the party makes camp"* sets `time-of-day` to `evening`, pins the music with `music-track-set` → `Campfire`,
+  and injects a `story` instruction: *at camp the party eats, mends gear and, before sleep, one of them speaks
+  of their past; let the others answer*. A second trigger (`action`: *break camp / move on*) runs
+  `music-track-clear`.
+- **Rewards** come through triggers: morale +1 for a shared memory (`action` query), and `item-add` for the
+  forage the camp finds.
+- **Module.** The strip turns to firelight, the campfire window and its buttons are ready, and the fire crackles.
+
+### 3.5 The Dreambloom (dream sequence)
+
+A rare plant item or location, the **Dreambloom** (original). A trigger on `action`: *"sleeps near the
+Dreambloom"*, gated by `party-location` or a `player-item` condition, starts a **narrative event** "Shared Dream".
+Its instruction: *the sleepers walk together into one party member's memory, chosen from those who have not
+dreamed yet; they may speak to the past but not change it; it ends at dawn with +2 morale to all*. A
+`write-array` of the characters who have already dreamed keeps it fair. The module switches to the dream palette
+and pad.
+
+### 3.6 The expedition loop (hub → woods → return or die)
+
+| Stage | World side | Module side |
+| :- | :- | :- |
+| Village (Hearthroot) | the safe region; recruitable NPCs as `npcTypes`; a quest per expedition | the village window, calm sound, the Memorial |
+| Setting out | a `quest-init` per expedition; `storage` `expedition` +1 | the strip goes from village colours to the woods |
+| The woods | region danger by `regions`; random encounters; supplies run down | danger from the place settings; eyes, drone, the crickets fall silent |
+| **Light** (optional, a strong ambience hook) | a resource `light` (glowmoss/firefly lantern) that drops 1 each turn through a recurring trigger; low light = harder checks and more danger | the strip darkens with `light`; fewer fireflies; the eyes come closer |
+| Return | `party-location` to the village; morale reset; loot banked | the village window opens, and the run's summary goes in the Memorial |
+| Death | permadeath | the Memorial line; a bell |
+
+Lasting progress between games, Darkest Dungeon style: Voyage has no cross-save state for worlds, and module
+`settings` are per player and per browser. So keep lasting progress small and personal (the Memorial, unlocked
+cards). Let each save be one expedition company.
+
+---
+
+## 4. Ambience in the world itself (no module needed)
+
+- **Music** (`gameplayMusicSettings`). Families with `matchTags` such as `ominous`, `hunted`, `quiet`, `wonder`,
+  and `cues` for `combat`, `near-death`, `dying`, `recovery`. Two pinned families: `Campfire` and `Dreambloom`.
+  Keep them mostly instrumental and sparse, so the module's wind and crickets sit under them. Audio is
+  self-hosted at HTTPS addresses.
+- **Image prompts** (`imagePromptConfiguration`). Locations: *"macro photography scale, the world seen from 3
+  cm above the forest floor, towering grass and mushrooms, shallow depth of field, dim green light, moss,
+  dew drops the size of boulders, ominous"*. NPCs, with labelled sections `Creature:` and `Predator:`:
+  predators always framed from below, enormous, half in shadow.
+- **Narrator style.** Write *scale* into every scene: a raindrop is a hammer, an owl is the sky falling. Sound
+  before sight. Silence is a warning ("the crickets stop"). This matches the module: the crickets really do
+  stop.
+- **Time.** Use `time-of-day` triggers on travel, so the strip's hour, and with it the crickets and owls, stay
+  true.
+- **Tips** (`tipSettings`). Teach the loop: *"Camp before your morale breaks."*
+
+---
+
+## 5. Roadmap
+
+| Version | Adds | New tools (the player is asked again) |
+| :- | :- | :- |
+| 0.1 (this build) | strip, campfire and dream window, card, procedural soundscape, mood from the save | `save.read`, `panel`, `action`, `slots.bar`, `slots.window` |
+| 0.2 | the card hand (holds lines), bleed drip, wound row | `line`, `files` |
+| 0.3 | the morale fern, the dream stage, the light meter | none |
+| 0.4 | the village window, the Memorial | none |
+| 0.5 | an update address (`update` block, `module_update.js`), so players update with one click | none |
+
+## 6. Questions for you before v0.2
+
+1. **The author name and id.** I used `wampus1` (your GitHub name) in `wampus1.forestAmbience`. Is that the name
+   players should see? Changing the id later makes it a different module.
+2. **Lock to your worlds?** Should `worlds` hold From The Forest's world id, so a remix does not get the module?
+3. **Played alone or with friends?** The module runs on the host's screen only. Do joined players need to see
+   the strip? (That needs `"joined": true`, which is not yet tested live.)
+4. **The resource keys** for health and morale in your world. Is **Enhanced Combat** (Purplejump) the combat
+   effects mod you use? If not, which one is it?
+5. **Cards.** Fixed per creature kind (mouse, beetle, moth …) or drawn from one deck? Do cards cost anything to play?
+6. **Sound.** Is procedural sound enough, or do you want recorded loops? Those would be base64 inside the package,
+   about 0.5 to 2 MB each as Ogg Opus.

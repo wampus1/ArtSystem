@@ -1,0 +1,11 @@
+{
+  "id": "wampus1.forestAmbience",
+  "title": "From The Forest: Ambience",
+  "about": "A living forest strip above the action box, a campfire window, and forest sound that follows the danger, the hour and your wounds.",
+  "author": "wampus1",
+  "version": "0.1.0",
+  "api": 1,
+  "uses": ["save.read", "panel", "action", "slots.bar", "slots.window"],
+  "entry": "main.js",
+  "files": ["main.js", "words.json"]
+}

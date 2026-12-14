@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From The Forest: ambience module preview</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #0e0f12; color: #e6e6e6; }
+  .wrap { display: grid; grid-template-columns: 1fr 320px; min-height: 100vh; }
+  .game { display: flex; flex-direction: column; border-right: 1px solid #23252b; min-width: 0; }
+  .top { padding: 10px 18px; border-bottom: 1px solid #23252b; font-size: 13px; color: #aab; display: flex; gap: 18px; }
+  .top b { color: #e8e8ea; }
+  .feed { flex: 1; padding: 22px 28px; overflow: auto; max-width: 760px; }
+  .feed p { margin: 0 0 14px; color: #d9d9dc; font-family: Georgia, serif; font-size: 16px; }
+  .feed .you { color: #9fb7ff; font-family: system-ui, sans-serif; font-size: 14px; }
+  .bottom { padding: 10px 18px 16px; border-top: 1px solid #23252b; }
+  .chips { display: flex; gap: 8px; margin: 8px 0; }
+  .chips span { font-size: 12px; background: #1c1e24; border: 1px solid #2c2f37; border-radius: 999px; padding: 4px 10px; color: #bbc; }
+  .input { display: flex; gap: 8px; }
+  .input textarea { flex: 1; height: 54px; resize: none; background: #16171c; color: #eee; border: 1px solid #2c2f37; border-radius: 10px; padding: 10px; font: inherit; }
+  .input button { width: 54px; border-radius: 10px; border: 0; background: #3b5bdb; color: white; font-size: 20px; }
+  .note { font-size: 11px; color: #667; margin-top: 6px; }
+  .side { background: #121318; padding: 14px; font-size: 13px; }
+  .side h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #889; }
+  .vpcard { background: #1a1b21; border: 1px solid #2b2d35; border-radius: 10px; padding: 12px; }
+  .vpcard .t { font-weight: 700; font-size: 15px; }
+  .vpcard .a { color: #889; font-size: 12px; margin-bottom: 8px; }
+  .vpcard .x { margin: 6px 0; color: #ccd; }
+  .vpcard table { width: 100%; border-collapse: collapse; margin: 6px 0; }
+  .vpcard td { padding: 3px 0; border-bottom: 1px solid #24262d; }
+  .vpcard td:last-child { text-align: right; color: #fff; }
+  .vpcard .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .vpcard button, .presets button { background: #262833; color: #dde; border: 1px solid #353845; border-radius: 6px; padding: 5px 9px; font-size: 12px; cursor: pointer; }
+  .presets { margin-top: 18px; }
+  .presets button { display: block; width: 100%; text-align: left; margin-bottom: 5px; }
+  .presets button.on { border-color: #7fae6a; color: #fff; }
+  .log { margin-top: 14px; font: 11px/1.4 ui-monospace, monospace; color: #8a8; white-space: pre-wrap; max-height: 180px; overflow: auto; background: #0b0c0f; padding: 8px; border-radius: 6px; }
+  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="game">
+    <div class="top"><span>Location <b id="loc">-</b></span><span>Nearby <b>Thistle, Old Gnarl</b></span></div>
+    <div class="feed" id="feed"></div>
+    <div class="bottom">
+      <div id="vpx-bar-host"></div>
+      <div class="chips"><span>Character</span><span>Journal</span><span>Map</span><span>Chat</span></div>
+      <div class="input"><textarea id="action" placeholder="What do you do?"></textarea><button title="Send">&#10148;</button></div>
+      <div class="note">A mock of Voyage's game screen. The strip above the chips is the module's bar place; the window opens over the game.</div>
+    </div>
+  </div>
+  <div class="side">
+    <h3>Voyage+ side panel</h3>
+    <div class="vpcard" id="card">(no card yet)</div>
+    <div class="presets" id="presets"><h3>Try a scene (a fake turn)</h3></div>
+    <h3 style="margin-top:14px">Voyage+ log</h3>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+// ----- a mock of the Voyage+ module kernel (tools version 1), only what this module uses -----
+const MANIFEST = /*MANIFEST*/;
+const WORDS = /*WORDS*/;
+const $ = (id) => document.getElementById(id);
+const logLine = (s) => { const el = $('log'); el.textContent += '[' + MANIFEST.id + '] ' + s + '\n'; el.scrollTop = 1e9; };
+let SAVE = null, MOMENTS = null, SETTINGS = {};
+const allowed = new Set(MANIFEST.uses || []);
+const need = (n) => { if (!allowed.has(n)) throw new Error('This module did not list ' + n + '.'); };
+const p = (f) => new Promise((res, rej) => { try { res(f()); } catch (e) { rej(e); } });
+const slots = {};
+function renderCard(v) {
+  const c = $('card'); c.textContent = '';
+  const add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; c.appendChild(e); return e; };
+  add('div', 't', String(v.title || '').slice(0, 80));
+  add('div', 'a', 'Author: ' + MANIFEST.author);
+  for (const l of (v.text || []).slice(0, 20)) add('div', 'x', String(l).slice(0, 400));
+  const tb = add('table');
+  for (const r of (v.rows || []).slice(0, 30)) { const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = String(r.label).slice(0, 60); const b = document.createElement('td'); b.textContent = String(r.value).slice(0, 200); tr.append(a, b); tb.appendChild(tr); }
+  const bs = add('div', 'btns');
+  for (const b of (v.buttons || []).slice(0, 12)) { const e = document.createElement('button'); e.textContent = String(b.text).slice(0, 40); e.onclick = async () => { const nv = await MOMENTS.panel(ctx(), { t: 'click', button: b.id }); if (nv) renderCard(nv); }; bs.appendChild(e); }
+}
+const tools = {
+  save: {
+    read: (secs) => p(() => { need('save.read'); if (!SAVE) throw new Error('The save is not open yet.'); const o = {}; for (const s of secs || Object.keys(SAVE)) o[s] = JSON.parse(JSON.stringify(SAVE[s] || {})); return o; }),
+    partyId: () => p(() => { need('save.read'); return 'party1'; }),
+    status: () => p(() => { need('save.read'); return SAVE ? { day: 1 } : null; }),
+  },
+  show: (v) => p(() => { need('panel'); renderCard(v); }),
+  fillAction: (t) => p(() => { need('action'); $('action').value = String(t).slice(0, 2000); return true; }),
+  slots: {
+    open: (name, o) => p(() => {
+      if (name !== 'bar' && name !== 'window') throw new Error('There is no place called ' + name + '. The places: bar, window.');
+      need('slots.' + name);
+      if (!slots[name]) {
+        const el = document.createElement('div'); el.setAttribute('data-vpx-slot', name);
+        if (name === 'bar') { el.style.cssText = 'margin:2px 0 4px'; $('vpx-bar-host').appendChild(el); }
+        else {
+          const w = document.createElement('div');
+          w.style.cssText = 'position:fixed;left:50%;top:12vh;transform:translateX(-50%);width:min(560px,90vw);max-height:70vh;overflow:auto;z-index:2147483000;background:#17171d;color:#eee;border:1px solid #444;border-radius:10px;box-shadow:0 10px 40px #0008;font:14px system-ui;padding:0 0 12px';
+          const head = document.createElement('div'); head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:10px 12px;font-weight:600';
+          const ti = document.createElement('span'); const x = document.createElement('button'); x.textContent = 'Close'; x.style.cssText = 'background:#2a2b33;color:#ddd;border:1px solid #444;border-radius:6px;padding:3px 8px;cursor:pointer';
+          x.onclick = () => { w.remove(); delete slots.window; MOMENTS.onEvent && MOMENTS.onEvent({ slot: 'window', closed: true }); };
+          head.append(ti, x); w.append(head, el); document.body.appendChild(w); el._title = ti; el._frame = w;
+        }
+        slots[name] = el;
+      }
+      if (name === 'window' && o && o.title) slots.window._title.textContent = o.title;
+      return { selector: '[data-vpx-slot="' + name + '"]' };
+    }),
+    close: (name) => p(() => { const el = slots[name]; if (el) (el._frame || el).remove(); delete slots[name]; }),
+  },
+  settings: { load: () => p(() => SETTINGS), save: (o) => p(() => { SETTINGS = JSON.parse(JSON.stringify(o)); }) },
+  me: () => p(() => (SAVE ? 'Bramble' : null)),
+  log: (t) => p(() => logLine(String(t).slice(0, 500))),
+};
+let CONFIG = { danger: { Thornwood: 2, 'Owl Hollow': 3 }, safe: ['Hearthroot'] };
+const ctx = () => Object.assign({ config: CONFIG, env: { layout: 38, host: true, world: 'preview', joined: false, late: false }, info: VP.info }, tools);
+window.VP = {
+  tools, info: { id: MANIFEST.id, title: MANIFEST.title, version: MANIFEST.version, fp: 'preview' },
+  file: (n) => (n === 'words.json' ? WORDS : null),
+  define: (m) => { if (MOMENTS) throw new Error('VP.define can be called only once.'); MOMENTS = m; },
+};
+window.addEventListener('error', (e) => logLine('error: ' + e.message));
+</script>
+<script>
+/*MAIN*/
+</script>
+<script>
+// ----- fake turns -----
+const PRESETS = [
+  { name: 'Deep woods, afternoon', loc: 'Bramblemoss Thicket', time: 'afternoon', mood: 'calm', hp: [18, 20], mo: [7, 10],
+    story: 'Sunlight falls in coins through the fern canopy. Thistle hums as she sorts seeds.' },
+  { name: 'Night, something hunting', loc: 'Thornwood Edge', time: 'night', mood: 'apprehensive', hp: [14, 20], mo: [5, 10],
+    story: 'The crickets stop. Somewhere above, a shadow shifts. Two eyes, watching. A talon scrapes bark. Something is on the hunt.' },
+  { name: 'Wounded and bleeding', loc: 'Owl Hollow', time: 'midnight', mood: 'dread', hp: [4, 20], mo: [2, 10],
+    story: 'Blood mats your fur. The wound will not close, and the owl is circling back. (Bramble \u2014 Bleeding | loses 1 health each turn | 3 turns left) (Thistle \u2014 Pinned | cannot move from under the root | until she is pulled free)' },
+  { name: 'Campfire', loc: 'Under the Old Root', time: 'evening', mood: 'peaceful', hp: [12, 20], mo: [6, 10],
+    story: 'You make camp beneath the old root and coax a small campfire to life.' },
+  { name: 'Dream at the Dreambloom', loc: 'Camp in the Glimmer Fern', time: 'night', mood: 'peaceful', hp: [12, 20], mo: [8, 10],
+    story: 'At the campfire the strange flower opens. Old Gnarl falls into a dream, and you follow him into the memory of the flood.' },
+  { name: 'Misty dawn, rain', loc: 'Puddle Fen', time: 'dawn', mood: 'calm', hp: [20, 20], mo: [9, 10],
+    story: 'Fog hangs over the fen. A cold rain begins, each drop as heavy as a stone.' },
+  { name: 'Back at the village', loc: 'Hearthroot Village', time: 'morning', mood: 'peaceful', hp: [20, 20], mo: [10, 10],
+    story: 'The lanterns of Hearthroot sway. Someone is baking acorn bread.' },
+];
+function turn(pr, btn) {
+  SAVE = {
+    parties: { party1: { partyState: { currentLocation: pr.loc, currentLocationArea: '', currentRegion: 'The Deepwood', timeOfDay: pr.time, musicMood: pr.mood, day: 3 } } },
+    characters: { Bramble: { name: 'Bramble', resources: { health: { current: pr.hp[0], max: pr.hp[1] }, morale: { current: pr.mo[0], max: pr.mo[1] } } } },
+  };
+  $('loc').textContent = pr.loc;
+  $('feed').innerHTML = '';
+  for (const t of ['> You press on.', pr.story]) { const el = document.createElement('p'); if (t[0] === '>') el.className = 'you'; el.textContent = t; $('feed').appendChild(el); }
+  document.querySelectorAll('#presets button').forEach((b) => b.classList.toggle('on', b === btn));
+  return MOMENTS.turnEnd(ctx(), { story: pr.story });
+}
+window.PREVIEW = { turn: (i) => turn(PRESETS[i], document.querySelectorAll('#presets button')[i]), presets: PRESETS };
+PRESETS.forEach((pr, i) => { const b = document.createElement('button'); b.textContent = pr.name; b.onclick = () => turn(pr, b); $('presets').appendChild(b); });
+(async () => {
+  if (!MOMENTS) { logLine('its code did not load'); return; }
+  await MOMENTS.gameStart(ctx());
+  $('feed').innerHTML = '<p>Pick a scene on the right. Click <b>Sound</b> on the strip to hear the forest, and <b>Camp</b> to open the fire.</p>';
+})();
+</script>
+</body>
+</html>
