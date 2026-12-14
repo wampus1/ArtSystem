@@ -1,4 +1,4 @@
-/* From The Forest: the module's own pieces (condition tags, their notes, the strip's letters).
+/* From The Forest: the module's own pieces (condition tags, their notes, the window's buttons).
    On whenever the module runs, with the forest look on Voyage's screen or without it.
    The scene colours are written by the module per palette under html[data-ftf-palette]:
    --ftf-k (outline ink), --ftf-v0..--ftf-v4 (dark to light), --ftf-acc (the one accent), --ftf-text.
@@ -70,8 +70,7 @@ html[data-ftf-palette][data-ftf-plain] {
 .ftf-note .ftf-who { font: italic 14px var(--ftf-story); color: color-mix(in srgb, var(--ftf-v4, #ccc) 85%, transparent); margin-bottom: 6px; }
 .ftf-note .ftf-for { margin-top: 8px; font: 17px/1 var(--ftf-letters); letter-spacing: .03em; color: var(--ftf-acc, #e44); }
 
-/* ------------------------------------------------------------ the strip's own letters and button */
-.ftf-bar-label { font: 17px/1 var(--ftf-letters); letter-spacing: .04em; color: var(--ftf-text, #eee); }
+/* ------------------------------------------------------------ buttons in the campfire window */
 .ftf-btn {
   font: 15px/1 var(--ftf-letters);
   letter-spacing: .04em;

@@ -104,10 +104,47 @@ export function mark(ctrl, o = {}) { return brush(spline(ctrl, o.step || 2.5), o
 
 // ------------------------------------------------------------------ an SVG being drawn
 export class Ink {
-  constructor(w, h, prec = 1) { this.w = w; this.h = h; this.prec = prec; this.parts = []; this.defs = []; this.ids = 0; this.box = [Infinity, Infinity, -Infinity, -Infinity]; }
+  constructor(w, h, prec = 1) {
+    this.w = w; this.h = h; this.prec = prec; this.defs = []; this.ids = 0; this.box = [Infinity, Infinity, -Infinity, -Infinity];
+    // a rig: bones the drawing can be bound to. Marks go into layers; each layer belongs to one bone (or none).
+    this.bones = []; this.cur = null; this.layers = []; this.parts = null; this.layer(null);
+  }
   id(p = 'i') { return p + (this.ids++).toString(36); }
   // the drawing's extent, kept as marks are made, so a picture can be fitted to a keyline afterwards
-  track(pts, pad = 0) { const b = this.box; for (const [x, y] of pts) { b[0] = Math.min(b[0], x - pad); b[1] = Math.min(b[1], y - pad); b[2] = Math.max(b[2], x + pad); b[3] = Math.max(b[3], y + pad); } return this; }
+  track(pts, pad = 0) {
+    for (const b of [this.box, this.lay.box]) for (const [x, y] of pts) { b[0] = Math.min(b[0], x - pad); b[1] = Math.min(b[1], y - pad); b[2] = Math.max(b[2], x + pad); b[3] = Math.max(b[3], y + pad); }
+    return this;
+  }
+
+  // ---- the rig. A bone is a pivot that turns, carrying everything bound to it and its child bones:
+  //   const b = ink.bone({ pivot: [x, y], parent, amp, freq });  ink.on(b, () => { ...draw... });
+  // amp: how far it sways (radians); freq: how fast (cycles a second); stiff: how much a gust moves it.
+  // ink.svg() still gives the still picture; ink.rig() gives the layers and bones for an animator.
+  bone(o) {
+    const b = { id: this.bones.length, parent: o.parent === undefined ? this.cur : o.parent, pivot: o.pivot.map((v) => +v.toFixed(1)),
+      amp: o.amp ?? 0.01, freq: o.freq ?? 0.15, phase: o.phase ?? 0, gust: o.gust ?? 1 };
+    this.bones.push(b); return b.id;
+  }
+  on(bone, fn) { const prev = this.cur; this.cur = bone; this.layer(bone); fn(); this.cur = prev; this.layer(prev); return this; }
+  layer(bone) {                                   // consecutive marks on the same bone share a layer
+    let last = this.layers[this.layers.length - 1];
+    if (last && last.bone === bone) return;
+    if (last && !last.parts.length) { this.layers.pop(); last = this.layers[this.layers.length - 1]; }
+    if (last && last.bone === bone) { this.lay = last; this.parts = last.parts; return; }
+    this.lay = { bone, parts: [], box: [Infinity, Infinity, -Infinity, -Infinity] };
+    this.layers.push(this.lay); this.parts = this.lay.parts;
+  }
+  rig(pad = 6) {
+    const defs = this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '';
+    const layers = this.layers.filter((l) => l.parts.length).map((l) => {
+      let [x0, y0, x1, y1] = l.box;
+      if (l.bone === null || !isFinite(x0)) { x0 = 0; y0 = 0; x1 = this.w; y1 = this.h; }   // still layers fill the picture
+      else { x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad); }
+      const w = x1 - x0, h = y1 - y0;
+      return { bone: l.bone, box: [x0, y0, w, h], svg: "<svg xmlns='http://www.w3.org/2000/svg' width='" + w + "' height='" + h + "' viewBox='" + x0 + ' ' + y0 + ' ' + w + ' ' + h + "'>" + defs + l.parts.join('') + '</svg>' };
+    });
+    return { w: this.w, h: this.h, bones: this.bones, layers };
+  }
   path(d, fill, extra = '') { if (d) this.parts.push("<path d='" + d + "' fill='" + fill + "'" + extra + '/>'); return this; }
   raw(s) { this.parts.push(s); return this; }
   def(s) { this.defs.push(s); return this; }
@@ -131,7 +168,7 @@ export class Ink {
   }
   svg(extra = '') {
     return "<svg xmlns='http://www.w3.org/2000/svg' width='" + this.w + "' height='" + this.h + "' viewBox='0 0 " + this.w + ' ' + this.h + "'" + extra + '>' +
-      (this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '') + this.parts.join('') + '</svg>';
+      (this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '') + this.layers.map((l) => l.parts.join('')).join('') + '</svg>';
   }
 }
 const hexF = (h, i) => (parseInt(h.slice(1 + i * 2, 3 + i * 2), 16) / 255).toFixed(3);
@@ -217,6 +254,11 @@ export function tree(ink, r, o) {
   const { x, base, height, w, lean = 0, depth = 3, roots = 4, style, branchiness = 1, bend = 0.35 } = o;
   const limbs = [];
   const trunk = growLimb(r, { x, y: base + 4, ang: -Math.PI / 2 + lean, len: height, w, curl: bend, wander: 0.6, step: 7, tipW: 0.05, taperPow: 1.25, up: o.up ?? 0.6 });
+  // the rig (o.rig = { amp, levels, parent }): the trunk turns at its foot, the first `levels` ranks of
+  // branches at the point they leave their parent, each swaying a little more, and a little faster, than the last.
+  // Deeper branches and the twiglets ride on the nearest rigged limb.
+  const rig = o.rig, on = (b, fn) => (rig ? ink.on(b, fn) : fn());
+  trunk.bone = rig ? ink.bone({ pivot: [x, base], parent: rig.parent ?? null, amp: rig.amp, freq: r.range(0.08, 0.13), phase: r() * 6.28 }) : null;
   const grow = (parent, lvl, pw) => {
     if (lvl <= 0) return;
     const n = Math.round(r.range(1, 3) * branchiness);
@@ -226,6 +268,10 @@ export function tree(ink, r, o) {
       const side = r.sign();
       const child = growLimb(r, { x: p[0], y: p[1], ang: pa + side * r.range(0.4, 0.95), len: parent.len * r.range(0.3, 0.55), w: parent.widths[i] * r.range(0.38, 0.55),
         curl: r.range(0.3, 1.1), curlDir: side, wander: 0.9, step: 5, tipW: 0.04, taperPow: 1.4 });
+      const rank = depth - lvl + 1;
+      child.bone = rig && rank <= (rig.levels ?? 1)
+        ? ink.bone({ pivot: p, parent: parent.bone, amp: rig.amp * (rig.reach ?? 2.6) ** rank, freq: r.range(0.12, 0.2) * (1 + rank * 0.25), phase: r() * 6.28 })
+        : parent.bone;
       limbs.push({ limb: child, lvl });
       grow(child, lvl - 1);
     }
@@ -246,13 +292,15 @@ export function tree(ink, r, o) {
       if (!p || limb.widths[i] > 14) continue;
       const pa = Math.atan2(limb.pts[Math.min(limb.pts.length - 1, i + 1)][1] - p[1], limb.pts[Math.min(limb.pts.length - 1, i + 1)][0] - p[0]);
       const t = growLimb(r, { x: p[0], y: p[1], ang: pa + r.sign() * r.range(0.3, 0.9), len: r.range(14, 46) * (o.twigScale ?? 1), w: Math.max(1.2, limb.widths[i] * 0.6), curl: r.range(0.2, 1.4), wander: 1.5, step: 3, tipW: 0.1 });
-      twiglets.push(t);
-      if (r() < 0.5) { const j = Math.floor(t.pts.length * 0.5), q = t.pts[j]; twiglets.push(growLimb(r, { x: q[0], y: q[1], ang: pa + r.sign() * r.range(0.4, 1), len: r.range(8, 20) * (o.twigScale ?? 1), w: Math.max(1, t.widths[j] * 0.7), curl: 0.8, wander: 1.5, step: 3, tipW: 0.1 })); }
+      t.bone = limb.bone; twiglets.push(t);
+      if (r() < 0.5) { const j = Math.floor(t.pts.length * 0.5), q = t.pts[j]; const u = growLimb(r, { x: q[0], y: q[1], ang: pa + r.sign() * r.range(0.4, 1), len: r.range(8, 20) * (o.twigScale ?? 1), w: Math.max(1, t.widths[j] * 0.7), curl: 0.8, wander: 1.5, step: 3, tipW: 0.1 }); u.bone = limb.bone; twiglets.push(u); }
     }
   }
-  twiglets.forEach((t) => ink.line(t.pts, style.line || '{{k}}', { w: Math.max(1.1, t.widths[0]), taperIn: 0, taperOut: 0.9, press: 0.3, seed: Math.floor(r() * 1e5) }));
-  // back to front: branches (deepest first), roots, trunk
-  limbs.sort((a, b) => a.lvl - b.lvl).forEach(({ limb }) => drawLimb(ink, r, limb, { ...style, grooves: Math.max(1, Math.round(style.grooves / 2)), outline: style.outline * 0.8 }));
+  twiglets.forEach((t) => on(t.bone, () => ink.line(t.pts, style.line || '{{k}}', { w: Math.max(1.1, t.widths[0]), taperIn: 0, taperOut: 0.9, press: 0.3, seed: Math.floor(r() * 1e5) })));
+  // back to front: branches (deepest first, and those on one bone together), roots, trunk
+  limbs.sort((a, b) => a.lvl - b.lvl || (a.limb.bone ?? -1) - (b.limb.bone ?? -1))
+    .forEach(({ limb }) => on(limb.bone, () => drawLimb(ink, r, limb, { ...style, grooves: Math.max(1, Math.round(style.grooves / 2)), outline: style.outline * 0.8 })));
+  on(trunk.bone, () => {
   rootLimbs.forEach((l) => drawLimb(ink, r, l, { ...style, grooves: 2 }));
   drawLimb(ink, r, trunk, style);
   // a knot or two: a coil cut into the bark
@@ -260,6 +308,7 @@ export function tree(ink, r, o) {
     const i = Math.floor(trunk.pts.length * r.range(0.25, 0.6)), p = trunk.pts[i], rr = trunk.widths[i] * r.range(0.14, 0.22);
     ink.line(spiralPts(p[0] + r.range(-0.15, 0.15) * trunk.widths[i], p[1], rr, 2.3, r() * 6, 1.6), style.line || '{{k}}', { w: Math.max(1.4, style.outline * 0.7), taperIn: 0.1, taperOut: 0.5, press: 0.3, seed: i });
   }
+  });
   return { trunk, limbs, rootLimbs };
 }
 

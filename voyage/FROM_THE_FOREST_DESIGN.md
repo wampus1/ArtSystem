@@ -711,3 +711,36 @@ marks. Disco Elysium's story column works the same way: no boxes, only a rule be
 - The character panel loses the lines between rows.
 - The strip drops its place and hour (Voyage's header already shows them) and lines its tags up on the left.
 - The hover note's slate now runs under the frame's branches, so no gap shows at its edges.
+
+## 13. v0.6.0: a living wood, and a cleaner screen
+
+**The strip is gone.** What it carried moved into the wood behind the screen: fireflies (or dust, or dream spores),
+eyes in the dark when the woods feel hunted, rain, a red pulse at the edges when hurt (stronger when bleeding),
+grey when morale is low. All of it keeps to the outer quarters, away from the story.
+
+**A new wood every turn.** The backdrop is no longer a picture in art.json (that saved 770 KB, and the band 170 KB).
+`render.mjs build` bundles `ink.mjs` and `art.mjs` into main.js between its `<forest>` marks as `FOREST_GEN`;
+at each turn the module asks it for `forestRig(seed)` with a fresh seed. Seeds vary the number and place of the far
+and middle trees, which way the great trunks lean, how many arches curl in and where, the glow, the mushrooms.
+The generator runs in a worker built from its own source (`FOREST_GEN.toString()`), or on the page in a quiet
+moment if the page refuses workers (about 0.3 s). The new wood fades in over two seconds; a palette change
+repaints the same wood.
+
+**The rig (inktool).** `Ink.bone({ pivot, parent, amp, freq, phase, gust })` makes a bone; `ink.on(bone, fn)` binds
+what `fn` draws to it. Marks fall into layers, one bone each; `ink.svg()` still gives the still picture, and
+`ink.rig()` gives `{ bones, layers }` with each rigged layer cropped to its own box. `tree(..., { rig: { amp, levels, reach } })`
+rigs a tree: the trunk turns at its foot, the first `levels` ranks of branches where they leave their parent, each
+rank swaying `reach` times more; deeper branches and twiglets ride on the nearest rigged limb. `hangMoss` gives
+each clump its own bone hanging from its limb. A typical wood: 45-60 bones, about 100 layers.
+`SEED=n node inktool/render.mjs review OUT.png rig` draws the bones over the picture to tune them.
+
+**The sway.** main.js rasterises the layers once, at the size they are shown, and draws them on one canvas under
+the screen about 25 times a second, each rigged layer turned by its bone and its parents': a slow sway, a faster
+flutter, and gusts that roll across the wood from left to right. Amplitudes are a fraction of a degree (a trunk
+0.07°, an arch 0.3°, moss 2°): about 3% of the wood's pixels change in a second and a half. No sway under
+reduced motion; nothing drawn while the tab is hidden.
+
+**Calmer screen.** The wood is darkened by a third under the screen. The ideas (sparkles) and sound buttons are
+hidden. Send is a plain arrow on a pale round button. Frames are the boxes' own border images, so they stay put
+while the content scrolls under them; scrolling boxes never scroll sideways, and their scrollbar is a faint
+thread until hovered.

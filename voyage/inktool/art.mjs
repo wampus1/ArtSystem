@@ -129,64 +129,97 @@ function mushrooms(ink, r, x, y, n, scale = 1) {
   }
   for (const m of list) mushroom(ink, r, m);
 }
-// moss hanging from a limb
-function hangMoss(ink, r, limb, n, fill = '{{v2}}') {
+// moss hanging from a limb; with a bone (the limb's), each clump gets its own, swinging from where it hangs
+function hangMoss(ink, r, limb, n, fill = '{{v2}}', bone = null) {
   // clumps of strands: a few thick ones and hairlines, swaying together, darker where they bunch
   for (let c = 0; c < Math.ceil(n / 4); c++) {
     const p = limb.pts[Math.floor(r.range(0.15, 0.9) * limb.pts.length)], sway = r.range(-14, 14), len0 = r.range(40, 120);
     const k = 3 + Math.floor(r() * 4);
-    for (let i = 0; i < k; i++) {
-      const dx = r.range(-7, 7), len = len0 * r.range(0.5, 1.05), thick = i < 2;
-      const pts = [[p[0] + dx, p[1] - 2], [p[0] + dx + sway * 0.25, p[1] + len * 0.35], [p[0] + dx + sway * 0.7 + r.range(-4, 4), p[1] + len * 0.7], [p[0] + dx + sway, p[1] + len]];
-      ink.stroke(pts, thick ? '{{k}}' : fill, { w: thick ? r.range(3, 5) : r.range(1.2, 2.2), taperIn: 0.05, taperOut: 0.85, press: 0.5, rough: 0.3, seed: c * 10 + i });
-    }
+    const draw = () => {
+      for (let i = 0; i < k; i++) {
+        const dx = r.range(-7, 7), len = len0 * r.range(0.5, 1.05), thick = i < 2;
+        const pts = [[p[0] + dx, p[1] - 2], [p[0] + dx + sway * 0.25, p[1] + len * 0.35], [p[0] + dx + sway * 0.7 + r.range(-4, 4), p[1] + len * 0.7], [p[0] + dx + sway, p[1] + len]];
+        ink.stroke(pts, thick ? '{{k}}' : fill, { w: thick ? r.range(3, 5) : r.range(1.2, 2.2), taperIn: 0.05, taperOut: 0.85, press: 0.5, rough: 0.3, seed: c * 10 + i });
+      }
+    };
+    if (bone === null) draw();
+    else ink.on(ink.bone({ pivot: p, parent: bone, amp: r.range(0.025, 0.045), freq: r.range(0.18, 0.3), phase: r() * 6.28, gust: 1.4 }), draw);
   }
 }
 
 // ------------------------------------------------------------------ the scene behind Voyage
-export function backdrop(seed = 3, W = 1920, H = 1080) {
+// Every seed is a different stretch of the same wood: how many far trees and where, which side the
+// great trunks lean, how the arches curl, where the mushrooms grow. The middle third stays calm for the story.
+// The trees are rigged (see Ink.bone): forest(seed).rig() gives layers an animator can sway.
+export function forest(seed = 3, W = 1920, H = 1080) {
   const r = rng(seed), ink = new Ink(W, H, 0);
-  rgrad(ink, 'glow', W / 2, H * 0.28, W * 0.62, [[0, '{{v4}}', 0.75], [0.45, '{{v3}}', 0.35], [1, '{{v1}}', 0]]);
+  rgrad(ink, 'glow', W / 2 + r.range(-200, 200), H * r.range(0.22, 0.34), W * 0.62, [[0, '{{v4}}', 0.75], [0.45, '{{v3}}', 0.35], [1, '{{v1}}', 0]]);
   grad(ink, 'fogA', [[0, '{{v3}}', 0], [1, '{{v3}}', 0.7]]);
   grad(ink, 'fogB', [[0, '{{v2}}', 0], [1, '{{v2}}', 0.6]]);
   rgrad(ink, 'calm', W / 2, H * 0.58, W * 0.34, [[0, '{{v0}}', 0.55], [1, '{{v0}}', 0]]);
   rgrad(ink, 'vig', W / 2, H / 2, W * 0.75, [[0.55, '#000', 0], [1, '#000', 0.75]]);
   ink.raw("<rect width='" + W + "' height='" + H + "' fill='{{v1}}'/><rect width='" + W + "' height='" + H + "' fill='url(#glow)'/>");
-  // far: thin pale trees in the glow
-  for (let i = 0; i < 11; i++) {
-    const x = lerp(120, W - 120, i / 10) + r.range(-60, 60);
-    tree(ink, r, { x, base: H * 0.78, height: r.range(H * 0.5, H * 0.8), w: r.range(12, 26), lean: r.range(-0.1, 0.1), depth: 3, roots: 2, style: STYLE.far, branchiness: 1, bend: r.range(0.1, 0.4), twigScale: 0.8 });
+  // far: thin pale trees in the glow, each one bone
+  const nFar = 8 + Math.floor(r() * 6);
+  for (let i = 0; i < nFar; i++) {
+    const x = lerp(120, W - 120, i / (nFar - 1)) + r.range(-60, 60);
+    tree(ink, r, { x, base: H * 0.78, height: r.range(H * 0.5, H * 0.8), w: r.range(12, 26), lean: r.range(-0.1, 0.1), depth: 3, roots: 2, style: STYLE.far, branchiness: 1, bend: r.range(0.1, 0.4), twigScale: 0.8,
+      rig: { amp: 0.004, levels: 0 } });
   }
   ink.raw("<rect y='" + H * 0.35 + "' width='" + W + "' height='" + H * 0.5 + "' fill='url(#fogA)'/>");
   ground(ink, r, { y: H * 0.8, amp: 14, fill: '{{v2}}', tufts: 30, brambles: 0 });
   // middle: darker trees, kept out of the middle third so the story has calm behind it
-  const midX = [180, 330, 520, 1400, 1590, 1760];
-  midX.forEach((x0) => tree(ink, r, { x: x0 + r.range(-40, 40), base: H * 0.88, height: r.range(H * 0.7, H * 1.0), w: r.range(36, 70), lean: r.range(-0.15, 0.15), depth: 3, roots: 3, style: STYLE.mid, bend: r.range(0.15, 0.5) }));
+  const nMid = 2 + Math.floor(r() * 2);
+  const midX = [];
+  for (let i = 0; i < nMid; i++) { midX.push(lerp(150, 560, (i + r.range(0.1, 0.9)) / nMid)); midX.push(W - lerp(150, 560, (i + r.range(0.1, 0.9)) / nMid)); }
+  midX.forEach((x0) => tree(ink, r, { x: x0, base: H * 0.88, height: r.range(H * 0.7, H * 1.0), w: r.range(36, 70), lean: r.range(-0.15, 0.15), depth: 3, roots: 3, style: STYLE.mid, bend: r.range(0.15, 0.5),
+    rig: { amp: 0.0025, levels: 1 } }));
   ink.raw("<rect y='" + H * 0.5 + "' width='" + W + "' height='" + H * 0.5 + "' fill='url(#fogB)'/>");
   ink.raw("<rect width='" + W + "' height='" + H + "' fill='url(#calm)'/>");
   // near: two great twisted trunks framing the screen, branches arching in over the top
-  const L = tree(ink, r, { x: 90, base: H + 30, height: H * 1.25, w: 210, lean: 0.06, depth: 2, roots: 4, style: STYLE.near, bend: 0.35, branchiness: 1, twigScale: 1.6 });
-  const R = tree(ink, r, { x: W - 80, base: H + 30, height: H * 1.25, w: 190, lean: -0.07, depth: 2, roots: 4, style: STYLE.near, bend: 0.35, branchiness: 1, twigScale: 1.6 });
-  // arching limbs from each trunk toward the middle, coiling at the ends
+  const near = { depth: 2, roots: 4, style: STYLE.near, branchiness: 1, twigScale: 1.6, rig: { amp: 0.0012, levels: 1, reach: 3 } };
+  const L = tree(ink, r, { ...near, x: r.range(40, 130), base: H + 30, height: H * r.range(1.15, 1.3), w: r.range(170, 230), lean: r.range(0.02, 0.1), bend: r.range(0.2, 0.5) });
+  const R = tree(ink, r, { ...near, x: W - r.range(40, 130), base: H + 30, height: H * r.range(1.15, 1.3), w: r.range(160, 220), lean: -r.range(0.02, 0.1), bend: r.range(0.2, 0.5) });
+  // arching limbs from each trunk toward the middle, coiling at the ends; each arch a bone, its moss clumps too
   for (const [T, side] of [[L, 1], [R, -1]]) {
-    for (let k = 0; k < 2; k++) {
-      const p = T.trunk.pts[Math.floor(T.trunk.pts.length * (0.55 + k * 0.17))];
-      const limb = growLimb(r, { x: p[0], y: p[1], ang: side > 0 ? -0.3 - k * 0.25 : Math.PI + 0.3 + k * 0.25, len: W * r.range(0.26, 0.36), w: 62 - k * 18,
+    const nArch = 1 + Math.floor(r() * 2.4);
+    for (let k = 0; k < nArch; k++) {
+      const p = T.trunk.pts[Math.floor(T.trunk.pts.length * (0.5 + k * 0.15 + r.range(0, 0.06)))];
+      const limb = growLimb(r, { x: p[0], y: p[1], ang: side > 0 ? -0.3 - k * 0.25 : Math.PI + 0.3 + k * 0.25, len: W * r.range(0.24, 0.36), w: 62 - k * 16,
         curl: r.range(0.5, 1.1), curlDir: side, wander: 0.6, step: 7, tipW: 0.03, taperPow: 1.3 });
-      drawLimb(ink, r, limb, { ...STYLE.near, outline: 4.5, grooves: 4 });
-      for (let j = 0; j < 5; j++) {               // twigs off the arch
-        const q = limb.pts[Math.floor(limb.pts.length * r.range(0.35, 0.95))];
-        const t = growLimb(r, { x: q[0], y: q[1], ang: r.range(-2.6, -0.5), len: r.range(30, 90), w: r.range(4, 9), curl: r.range(0.4, 1.4), wander: 1.2, step: 4, tipW: 0.08, taperPow: 1.3 });
-        ink.line(t.pts, '{{k}}', { w: t.widths[0], taperIn: 0, taperOut: 0.9, press: 0.3, seed: j });
-      }
-      hangMoss(ink, r, limb, 16, '{{v3}}');
+      const bone = ink.bone({ pivot: p, parent: T.trunk.bone, amp: r.range(0.004, 0.006), freq: r.range(0.1, 0.16), phase: r() * 6.28 });
+      ink.on(bone, () => {
+        drawLimb(ink, r, limb, { ...STYLE.near, outline: 4.5, grooves: 4 });
+        for (let j = 0; j < 5; j++) {               // twigs off the arch
+          const q = limb.pts[Math.floor(limb.pts.length * r.range(0.35, 0.95))];
+          const t = growLimb(r, { x: q[0], y: q[1], ang: r.range(-2.6, -0.5), len: r.range(30, 90), w: r.range(4, 9), curl: r.range(0.4, 1.4), wander: 1.2, step: 4, tipW: 0.08, taperPow: 1.3 });
+          ink.line(t.pts, '{{k}}', { w: t.widths[0], taperIn: 0, taperOut: 0.9, press: 0.3, seed: j });
+        }
+      });
+      hangMoss(ink, r, limb, 12 + Math.floor(r() * 8), '{{v3}}', bone);
     }
   }
   const yAt = ground(ink, r, { y: H * 0.965, amp: 22, fill: '{{k}}', tufts: 70, brambles: 16, bias: 80 });
-  mushrooms(ink, r, 300, yAt(300) + 6, 4, 2.3);
-  mushrooms(ink, r, W - 330, yAt(W - 330) + 6, 3, 2);
-  mushrooms(ink, r, 560, yAt(560) + 8, 2, 1.2);
+  const mx = [r.range(220, 360), W - r.range(240, 380), r.range(480, 620)];
+  mushrooms(ink, r, mx[0], yAt(mx[0]) + 6, 3 + Math.floor(r() * 2), r.range(1.9, 2.4));
+  mushrooms(ink, r, mx[1], yAt(mx[1]) + 6, 2 + Math.floor(r() * 2), r.range(1.7, 2.1));
+  if (r() < 0.7) mushrooms(ink, r, mx[2], yAt(mx[2]) + 8, 2, 1.2);
   ink.raw("<rect width='" + W + "' height='" + H + "' fill='url(#vig)'/>");
+  return ink;
+}
+export const backdrop = (seed = 3, W = 1920, H = 1080) => forest(seed, W, H).svg(" preserveAspectRatio='xMidYMax slice'");
+export const forestRig = (seed = 3, W = 1920, H = 1080) => forest(seed, W, H).rig();
+// the rig made visible, to tune it: the still picture dimmed, each bone a ring at its pivot (sized by
+// how far it sways) joined to its parent's; rings go pale to accent from trunks to moss
+export function rigOverlay(seed = 3, W = 1920, H = 1080) {
+  const ink = forest(seed, W, H), B = ink.bones, depth = (b) => (b.parent == null ? 0 : 1 + depth(B[b.parent]));
+  const marks = B.map((b) => {
+    const d = depth(b), col = ['{{v4}}', '#ffd166', '#ff6b6b', '{{acc}}'][Math.min(3, d)], [x, y] = b.pivot;
+    const up = b.parent == null ? '' : "<line x1='" + B[b.parent].pivot[0] + "' y1='" + B[b.parent].pivot[1] + "' x2='" + x + "' y2='" + y + "' stroke='" + col + "' stroke-width='2' stroke-dasharray='6 4'/>";
+    return up + "<circle cx='" + x + "' cy='" + y + "' r='" + (6 + b.amp * 600).toFixed(1) + "' fill='none' stroke='" + col + "' stroke-width='3'/><circle cx='" + x + "' cy='" + y + "' r='3' fill='" + col + "'/>";
+  }).join('');
+  ink.raw("<rect width='" + W + "' height='" + H + "' fill='#000' fill-opacity='.45'/>" + marks +
+    "<text x='24' y='48' fill='#fff' font-family='Georgia' font-size='34'>seed " + seed + ': ' + B.length + ' bones, ' + ink.rig().layers.length + " layers</text>");
   return ink.svg(" preserveAspectRatio='xMidYMax slice'");
 }
 
@@ -556,7 +589,8 @@ export function glyphs(lod = 'detail') {
 }
 
 export function all() {
-  return { backdrop: backdrop(), band: band(), frame: frame(), twig: twig(), divider: divider(), glyphs: glyphs(), glyphsSmall: glyphs('small') };
+  // the backdrop is not shipped as a picture: the module draws a new one (forestRig) each turn, from the bundled generator
+  return { frame: frame(), twig: twig(), divider: divider(), glyphs: glyphs(), glyphsSmall: glyphs('small') };
 }
 
 // a sheet of specimens to judge the drawing helpers up close (not shipped)

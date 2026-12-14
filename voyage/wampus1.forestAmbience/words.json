@@ -8,10 +8,7 @@
   "rowHealth": "Health",
   "rowMorale": "Morale",
   "btnCamp": "Campfire",
-  "btnBarHide": "Hide strip",
-  "btnBarShow": "Show strip",
   "btnRefresh": "Look around",
-  "barCamp": "Camp",
   "unknownPlace": "Somewhere under the canopy",
   "unknownTime": "the hour is unclear",
   "danger": [

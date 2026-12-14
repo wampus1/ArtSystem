@@ -9,8 +9,8 @@
    The structure stays Voyage's: nothing is moved or hidden. Colours, letters, edges and pictures change.
 
    The pictures are drawn by voyage/inktool and come from art.json, painted in the scene's palette:
-   --ftf-backdrop-img (the inked forest), --ftf-frame-img (lashed branches, a 9-slice of 32),
-   --ftf-twig-img, --ftf-divider-img (a thorned vine), --ftf-paw-img, --ftf-acorn-img.
+   --ftf-frame-img (lashed branches, a 9-slice of 32),
+   --ftf-twig-img, --ftf-divider-img (a thorned vine), --ftf-paw-img. The forest behind is a canvas the module draws (main.js, "the wood").
    Colours: --ftf-k ink, --ftf-v0..v4 dark to light, --ftf-acc the one accent, --ftf-text the letters.
 
    Readability: the story sits on a calm wash (contrast 10:1 or more), texture stays on frames,
@@ -35,20 +35,29 @@ html[data-ftf-theme] body .t_voyageShell.t_voyageShell {
   --voyage-gameplay-glass-player-action-background: color-mix(in srgb, var(--ftf-v1) 80%, transparent);
 }
 html[data-ftf-theme] ::selection { background: color-mix(in srgb, var(--ftf-acc) 40%, transparent); color: #fff; }
-html[data-ftf-theme] [data-voyage-scene] * { scrollbar-color: var(--ftf-v2) transparent; scrollbar-width: thin; }
+/* scrolling boxes: never sideways; the bar is a faint thread that shows itself on hover */
+html[data-ftf-theme] [data-ftf-scroll] {
+  overflow-x: hidden !important;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ftf-v3) 30%, transparent) transparent;
+}
+html[data-ftf-theme] [data-ftf-scroll]:hover { scrollbar-color: color-mix(in srgb, var(--ftf-v3) 75%, transparent) transparent; }
 html[data-ftf-theme] [data-voyage-scene] :focus-visible { outline: 2px solid var(--ftf-v4); outline-offset: 2px; }
 
 /* ------------------------------------------------------------ the scene: the inked forest, fog and a vignette */
 html[data-ftf-theme] [data-voyage-scene] {
-  background-color: var(--ftf-v0);
-  background-image:
-    radial-gradient(130% 95% at 50% 35%, transparent 50%, rgba(0, 0, 0, .65)),
-    linear-gradient(180deg, transparent 55%, color-mix(in srgb, var(--ftf-v0) 55%, transparent)),
-    var(--ftf-backdrop-img);
-  background-repeat: no-repeat;
-  background-position: center, center, 50% 100%;
-  background-size: 100% 100%, 100% 100%, cover;
-  transition: background-color .9s;
+  background-color: var(--ftf-v0) !important;
+  isolation: isolate;                     /* the wood's canvas sits under everything, above the scene's own colour */
+}
+/* the living wood (main.js, "the wood"): a new stretch every turn, swaying, drawn darker than the screen */
+html[data-ftf-theme] [data-voyage-scene] > canvas.ftf-wood {
+  position: absolute !important;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  display: block;
+  pointer-events: none;
 }
 html[data-ftf-theme] [data-ftf-pos] { position: relative; }
 html[data-ftf-theme] [data-ftf-accent="clear"] { background-color: transparent !important; }
@@ -141,15 +150,17 @@ html[data-ftf-theme] #voyage-left-panel > div {
   box-shadow: 0 14px 34px rgba(0, 0, 0, .6);
   color: var(--ftf-text);
 }
-html[data-ftf-theme] #voyage-left-panel > div::after,
-html[data-ftf-theme] [data-voyage-input-area]::after {
-  content: '';
-  position: absolute;
-  inset: -7px;
-  pointer-events: none;
-  z-index: 30;
-  border: 22px solid transparent;
-  border-image: var(--ftf-frame-img) 32 / 22px / 0 round;
+/* The frame is the box's own border image, drawn over its edge and a little beyond (outset), so it
+   stays put while the box's content scrolls under it; the padding keeps words off the branches. */
+html[data-ftf-theme] [data-voyage-input-area] {
+  border-style: none !important;
+  border-image: var(--ftf-frame-img) 32 / 22px / 7px round !important;
+}
+/* the panel scrolls: a real (clear) border of 13px, so its content is clipped just inside the branches */
+html[data-ftf-theme] #voyage-left-panel > div {
+  border: 13px solid transparent !important;
+  border-image: var(--ftf-frame-img) 32 / 22px / 8px round !important;
+  padding: 6px 6px 4px !important;
 }
 html[data-ftf-theme] #voyage-left-panel [data-slot="voyage-heading"] { font-size: 22px; color: var(--ftf-v4); }
 html[data-ftf-theme] #voyage-left-panel [data-slot="voyage-section-heading"] {
@@ -243,7 +254,7 @@ html[data-ftf-theme] [data-player-name] > [data-slot="voyage-text"] > [data-slot
 }
 html[data-ftf-theme] [data-story-input-turn] p { color: color-mix(in srgb, var(--ftf-text) 62%, transparent); }
 
-/* ------------------------------------------------------------ the action tray: pebbles, a framed slate, an acorn to send */
+/* ------------------------------------------------------------ the action tray: quiet tabs, a framed slate, an arrow to send */
 html[data-ftf-theme] [data-voyage-leading-panel-menu] [data-slot="voyage-button"] {
   background: transparent !important;
   border: 0 !important;
@@ -279,17 +290,28 @@ html[data-ftf-theme] [data-voyage-input-area] textarea::placeholder {
   color: color-mix(in srgb, var(--ftf-v4) 70%, transparent);
   opacity: 1;
 }
-html[data-ftf-theme] [data-voyage-imagination-cloud-trigger] { color: var(--ftf-acc) !important; }
+/* no sparkles, no speaker (asked for): the ideas button and the sound button are taken off the screen */
+html[data-ftf-theme] :is([data-voyage-imagination-cloud-trigger], [aria-label="Unmute audio"], [aria-label="Mute audio"], [data-fs-element="Voyage Unmute audio"], [data-fs-element="Voyage Mute audio"]) { display: none !important; }
+/* Send: a plain arrow on a pale round button, no drawing */
 html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"] {
-  background: var(--ftf-acorn-img) center / 78% no-repeat, radial-gradient(circle at 40% 35%, var(--ftf-v2), var(--ftf-v1)) !important;
-  border: 1.5px solid #050505 !important;
+  position: relative;
+  background: var(--ftf-v4) !important;
+  border: 0 !important;
   border-radius: 50% !important;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 80%, transparent), 0 2px 0 rgba(0, 0, 0, .6) !important;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .5) !important;
   color: transparent !important;
 }
-html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"] * { opacity: 0; }
-html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:hover { transform: rotate(-8deg); }
-html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:active { transform: translateY(1px) rotate(-8deg); }
+html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"] > * { opacity: 0; }
+html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--ftf-v0);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 19V5M5.5 11.5 12 5l6.5 6.5' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 58% no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 19V5M5.5 11.5 12 5l6.5 6.5' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 58% no-repeat;
+}
+html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:hover { background: #fff !important; }
+html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:disabled { opacity: .55; }
 
 /* ------------------------------------------------------------ someone speaking: a framed slate with a twig across the top */
 html[data-ftf-theme] [data-voyage-dialogue-box] {
@@ -314,10 +336,6 @@ html[data-ftf-theme] [data-voyage-scene] kbd {
   border-radius: 2px;
 }
 
-/* ------------------------------------------------------------ the module's strip: Voyage's header already says where and when */
-html[data-ftf-theme] .ftf-bar-label { display: none !important; }
-html[data-ftf-theme] .ftf-rack { left: 10px !important; justify-content: flex-start !important; }
-
 /* ------------------------------------------------------------ windows Voyage opens (sheets, menus) */
 html[data-ftf-theme] [role="dialog"][data-state="open"]:not([data-ftf-skip]) {
   background-color: color-mix(in srgb, var(--ftf-v0) 96%, #000);
@@ -338,5 +356,4 @@ html[data-ftf-theme] [role="listbox"] [role="option"]:is([data-highlighted], [ar
 
 @media (prefers-reduced-motion: reduce) {
   html[data-ftf-theme] [data-voyage-scene] { transition: none; }
-  html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:hover { transform: none; }
 }

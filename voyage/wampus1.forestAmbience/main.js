@@ -1,7 +1,8 @@
 // From The Forest: Ambience (wampus1.forestAmbience)
 // A Voyage+ module (tools version 1). One classic script: no import/export, no top-level await.
-// Reads the save only (never writes it). Draws only in the bar and window places Voyage+ hands out.
-// All pictures are drawn in code on canvases: no image files. (Sound was taken out in 0.2.0.)
+// Reads the save only (never writes it). Draws in the window place Voyage+ hands out, and, with the
+// forest look on, restyles Voyage's game screen and draws a living wood behind it (see "the wood").
+// The pictures are drawn by voyage/inktool: art.json, and the forest generator bundled into this file.
 (function () {
   'use strict';
   const T = VP.tools;
@@ -54,8 +55,8 @@
     probed: false,
     me: null,
   };
-  const P = { bar: true, theme: true, plain: false }; // player settings, every save
-  let bar = null, win = null;   // the DOM we drew in our places
+  const P = { theme: true, plain: false }; // player settings, every save
+  let win = null;   // the DOM we drew in our place
   let raf = 0, last = 0, tick = 0;
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -206,19 +207,13 @@
   }
 
   // ---------------------------------------------------------------- colours
-  const SKY = {
-    dawn: ['#2b2338', '#b07a63'], morning: ['#1f3a2e', '#7fa27c'], noon: ['#24442f', '#93b37f'],
-    afternoon: ['#2a3f28', '#ad9c62'], evening: ['#1d1828', '#8f4a35'], night: ['#05090c', '#122119'],
-    midnight: ['#020405', '#0a130e'], '': ['#08110d', '#1c2e24'],
-  };
-  const sky = () => (S.scene === 'dream' ? ['#120a1f', '#4a2f6e'] : SKY[S.time] || SKY['']);
   const dark = () => ['night', 'midnight', 'evening', ''].includes(S.time) || S.scene === 'dream';
 
   function grad(g, h, a, b) { const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, a); gr.addColorStop(1, b); return gr; }
   // small deterministic noise
   const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
 
-  // ---------------------------------------------------------------- the strip (bar place)
+  // ---------------------------------------------------------------- buttons in the window
   function makeButton(text, onClick) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -226,47 +221,6 @@
     b.className = 'ftf-btn';
     b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); try { onClick(); } catch (e) { T.log('click: ' + e.message); } });
     return b;
-  }
-
-  async function openBar() {
-    if (!P.bar) return;
-    let at;
-    try { at = await T.slots.open('bar'); } catch (e) { T.log('bar: ' + e.message); return; }
-    const root = at && document.querySelector(at.selector);
-    if (!root) return;
-    root.textContent = '';
-    const box = document.createElement('div');
-    box.style.cssText = 'position:relative;height:36px;width:100%;overflow:hidden;border-radius:8px;' +
-      'box-shadow:inset 0 0 0 1px rgba(160,200,140,.18)';
-    const cv = document.createElement('canvas');
-    cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
-    const label = document.createElement('div');
-    label.className = 'ftf-bar-label';
-    label.style.cssText = 'position:absolute;left:12px;top:0;bottom:0;display:flex;align-items:center;gap:8px;' +
-      'text-shadow:0 1px 2px #000,0 0 8px #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:36%;pointer-events:none';
-    const right = document.createElement('div');
-    right.style.cssText = 'position:absolute;right:6px;top:0;bottom:0;display:flex;align-items:center';
-    // the conditions rack: Enhanced Combat tags as chips, between the place and the buttons
-    const rack = document.createElement('div');
-    rack.className = 'ftf-rack';
-    rack.style.cssText = 'position:absolute;left:38%;right:80px;top:0;bottom:0;display:flex;align-items:center;' +
-      'gap:5px;overflow:hidden;justify-content:flex-end';
-    const campBtn = makeButton(w('barCamp', 'Camp'), () => openWindow());
-    right.appendChild(campBtn);
-    box.appendChild(cv); box.appendChild(label); box.appendChild(rack); box.appendChild(right);
-    root.appendChild(box);
-    bar = { root, cv, label, campBtn, rack };
-    drawBarText();
-    loop();
-  }
-  function closeBar() { bar = null; T.slots.close('bar').catch(() => {}); }
-
-  function drawBarText() {
-    if (!bar) return;
-    const place = S.place || (S.known ? w('unknownPlace', 'Somewhere under the canopy') : w('cardTitle', 'From The Forest'));
-    const time = S.time || (S.known ? w('unknownTime', 'the hour is unclear') : '');
-    bar.label.textContent = place + (time ? '  \u00B7  ' + time : '');
-    drawRack();
   }
 
   // What a condition looks like: an inked tag with an icon drawn by voyage/inktool (art.json):
@@ -297,123 +251,1270 @@
   const turnsLeft = (c) => { const m = /(\d+)\s*turns?/i.exec(c.left); return m ? Number(m[1]) : null; };
 
   const hideNote = () => { if (TH.note) TH.note.style.display = 'none'; };
-  function drawRack() {
-    hideNote();
-    if (!bar || !bar.rack) return;
-    bar.rack.textContent = '';
-    S.conds.forEach((c, i) => bar.rack.appendChild(chipFor(c, i)));
+  // ---------------------------------------------------------------- the wood behind Voyage's screen
+  // A new stretch of forest is drawn every turn by the inktool generator bundled below (FOREST_GEN):
+  // forestRig(seed) gives still layers and rigged ones, each bound to a bone (a pivot that turns).
+  // The layers are painted in the scene's palette, rasterised once, and drawn on one canvas behind the
+  // screen, each rigged layer turned a hair about its pivot: trees and branches sway, moss swings.
+  // The generator runs in a worker when the page allows one, else in a quiet moment on the page.
+  const WOOD = { cv: null, gen: null, worker: null, jobs: new Map(), job: 0, rig: null, cur: null, prev: null, fadeAt: 0, raf: 0, last: 0, seed: 0, busy: 0, motion: true };
+  const FADE = 2.2;                                       // seconds a new wood takes to come in
+  const DARK = 0.34;                                      // how much the wood is darkened under the screen
+  function woodGen(seed) {
+    if (typeof FOREST_GEN !== 'function') return Promise.reject(new Error('no generator'));
+    if (WOOD.worker === null) {
+      try {
+        const src = 'const G=(' + FOREST_GEN.toString() + ')();onmessage=(e)=>{try{postMessage({id:e.data.id,rig:G.forestRig(e.data.seed)})}catch(x){postMessage({id:e.data.id,err:String(x)})}};';
+        const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+        WOOD.worker = new Worker(url);
+        URL.revokeObjectURL(url);
+        WOOD.worker.onmessage = (e) => { const j = WOOD.jobs.get(e.data.id); if (!j) return; WOOD.jobs.delete(e.data.id); e.data.err ? j.no(new Error(e.data.err)) : j.ok(e.data.rig); };
+        WOOD.worker.onerror = () => { WOOD.worker.terminate(); WOOD.worker = false; for (const [, j] of WOOD.jobs) j.redo(); WOOD.jobs.clear(); };
+      } catch (e) { WOOD.worker = false; }
+    }
+    const here = () => new Promise((ok, no) => setTimeout(() => {
+      try { if (!WOOD.gen) WOOD.gen = FOREST_GEN(); ok(WOOD.gen.forestRig(seed)); } catch (e) { no(e); }
+    }, 60));
+    if (!WOOD.worker) return here();
+    return new Promise((ok, no) => {
+      const id = ++WOOD.job;
+      WOOD.jobs.set(id, { ok, no, redo: () => here().then(ok, no) });
+      WOOD.worker.postMessage({ id, seed });
+    });
   }
-
-  function paintBar(t) {
-    const cv = bar.cv, dpr = window.devicePixelRatio || 1;
+  // paint and rasterise a rig's layers; scale s is the size it will be shown at
+  async function woodRaster(rig, pal, s) {
+    const one = async (l) => {
+      const url = URL.createObjectURL(new Blob([paint(l.svg, pal)], { type: 'image/svg+xml' }));
+      try {
+        const im = new Image(); im.src = url; await im.decode();
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.ceil(l.box[2] * s)); c.height = Math.max(1, Math.ceil(l.box[3] * s));
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        return { bone: l.bone, box: l.box, img: c };
+      } finally { URL.revokeObjectURL(url); }
+    };
+    const out = [];
+    for (let i = 0; i < rig.layers.length; i += 8) out.push(...await Promise.all(rig.layers.slice(i, i + 8).map(one)));
+    return { W: rig.w, H: rig.h, bones: rig.bones, layers: out };
+  }
+  function woodScale() {
+    const sc = document.querySelector('[data-voyage-scene]');
+    const vw = (sc && sc.clientWidth) || innerWidth, vh = (sc && sc.clientHeight) || innerHeight;
+    return Math.min(1, Math.max(vw / 1920, vh / 1080) * Math.min(1.5, window.devicePixelRatio || 1));
+  }
+  // a new wood (seed) or the same one in new colours (no seed)
+  async function woodRefresh(seed) {
+    if (!TH.on) return;
+    const job = ++WOOD.busy;
+    try {
+      if (seed != null || !WOOD.rig) { WOOD.seed = seed != null ? seed : WOOD.seed || 1 + Math.floor(Math.random() * 1e6); WOOD.rig = await woodGen(WOOD.seed); }
+      const pic = await woodRaster(WOOD.rig, palOf(S.palette), woodScale());
+      if (job !== WOOD.busy || !TH.on) return;                     // a newer one is on its way
+      WOOD.prev = WOOD.cur; WOOD.cur = pic; WOOD.fadeAt = performance.now();
+      woodLoop();
+    } catch (e) { T.log('wood: ' + e.message); }
+  }
+  function woodMount() {
+    const sc = document.querySelector('[data-voyage-scene]');
+    if (!sc) return;
+    if (WOOD.cv && WOOD.cv.parentElement === sc) return;
+    if (!WOOD.cv) { WOOD.cv = document.createElement('canvas'); WOOD.cv.className = 'ftf-wood'; WOOD.cv.setAttribute('aria-hidden', 'true'); }
+    sc.prepend(WOOD.cv);
+    woodLoop();
+  }
+  function woodUnmount() {
+    if (WOOD.raf) cancelAnimationFrame(WOOD.raf); WOOD.raf = 0;
+    if (WOOD.cv) WOOD.cv.remove(); WOOD.cv = null;
+    if (WOOD.worker) WOOD.worker.terminate(); WOOD.worker = null;
+    WOOD.jobs.clear(); WOOD.cur = WOOD.prev = WOOD.rig = WOOD.gen = null; WOOD.busy++;
+  }
+  function woodLoop() {
+    if (WOOD.raf || !WOOD.cv) return;
+    const step = (now) => {
+      WOOD.raf = 0;
+      if (!WOOD.cv || !WOOD.cv.isConnected) return;
+      const fading = WOOD.prev && now - WOOD.fadeAt < FADE * 1000;
+      const moving = WOOD.motion && !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (moving || fading) WOOD.raf = requestAnimationFrame(step);
+      if (document.hidden || (now - WOOD.last < 40 && WOOD.raf)) return;       // about 25 a second is plenty for a sway
+      WOOD.last = now;
+      try { woodDraw(moving ? now / 1000 : 0, now); } catch (e) { T.log('wood draw: ' + e.message); }
+    };
+    WOOD.raf = requestAnimationFrame(step);
+  }
+  // each bone's turn: a slow sway of its own, a faster flutter, and gusts that roll across the wood
+  function boneMats(bones, t) {
+    const M = [];
+    for (const b of bones) {
+      const gust = 0.55 + 0.45 * Math.sin(t * 0.23 - b.pivot[0] / 650) * Math.sin(t * 0.071 + 1.3);
+      const a = t ? b.amp * (Math.sin(6.283 * b.freq * t + b.phase) * (0.7 + 0.5 * gust * b.gust) + 0.25 * Math.sin(6.283 * b.freq * 2.7 * t + b.phase * 2)) : 0;
+      const c = Math.cos(a), s = Math.sin(a), [px, py] = b.pivot;
+      const own = [c, s, -s, c, px - c * px + s * py, py - s * px - c * py];        // turn about the pivot
+      M.push(b.parent == null ? own : mul(M[b.parent], own));
+    }
+    return M;
+  }
+  const mul = (A, B) => [A[0] * B[0] + A[2] * B[1], A[1] * B[0] + A[3] * B[1], A[0] * B[2] + A[2] * B[3], A[1] * B[2] + A[3] * B[3],
+    A[0] * B[4] + A[2] * B[5] + A[4], A[1] * B[4] + A[3] * B[5] + A[5]];
+  function woodDraw(t, now) {
+    const cv = WOOD.cv, dpr = Math.min(1.5, window.devicePixelRatio || 1);
     const W0 = cv.clientWidth, H0 = cv.clientHeight;
     if (!W0 || !H0) return;
     if (cv.width !== Math.round(W0 * dpr) || cv.height !== Math.round(H0 * dpr)) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
-    const g = cv.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const pal = palOf(S.palette);
-    g.fillStyle = grad(g, H0, pal.v2, pal.v1); g.fillRect(0, 0, W0, H0);
-    // warm glow of a fire on the left at camp; violet bloom in a dream
-    if (S.scene === 'camp' || S.scene === 'dream') {
-      const fl = 0.75 + 0.25 * Math.sin(t * 9) * Math.sin(t * 3.7);
-      const rg = g.createRadialGradient(40, H0, 2, 40, H0, 160);
-      rg.addColorStop(0, S.scene === 'dream' ? 'rgba(200,140,255,' + 0.5 * fl + ')' : 'rgba(255,150,60,' + 0.55 * fl + ')');
-      rg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = rg; g.fillRect(0, 0, W0, H0);
+    const g = cv.getContext('2d'), pal = palOf(S.palette);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalAlpha = 1; g.fillStyle = pal.v0; g.fillRect(0, 0, cv.width, cv.height);
+    const fade = WOOD.prev ? Math.min(1, (now - WOOD.fadeAt) / (FADE * 1000)) : 1;
+    if (fade >= 1) WOOD.prev = null;
+    for (const [pic, alpha] of [[WOOD.prev, 1], [WOOD.cur, fade]]) {
+      if (!pic || alpha <= 0) continue;
+      const k = Math.max(W0 / pic.W, H0 / pic.H) * dpr, ox = (W0 * dpr - pic.W * k) / 2, oy = H0 * dpr - pic.H * k;   // cover, kept to the ground
+      const view = [k, 0, 0, k, ox, oy], M = boneMats(pic.bones, t);
+      g.globalAlpha = alpha * alpha * (3 - 2 * alpha);
+      for (const l of pic.layers) {
+        const m = l.bone == null ? view : mul(view, M[l.bone]);
+        g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+        g.drawImage(l.img, l.box[0], l.box[1], l.box[2], l.box[3]);
+      }
     }
-
-    // the band: stalks and grass drawn by inktool, in the scene's palette (fog goes over it)
-    const band = bandImage(S.palette);
-    if (band && band.complete && band.naturalWidth) {
-      const bw = band.naturalWidth * H0 / band.naturalHeight;
-      for (let x = 0; x < W0; x += bw) g.drawImage(band, x, 0, bw, H0);
-    }
-    // drifting fog
-    const fogA = (S.fog ? 0.22 : 0.1) + (S.scene === 'dream' ? 0.1 : 0);
-    for (let i = 0; i < 6; i++) {
-      const x = ((t * (6 + i * 2) + i * 173) % (W0 + 300)) - 150;
-      const y = H0 * (0.45 + 0.3 * hash(i + 3));
-      const eg = g.createRadialGradient(x, y, 1, x, y, 120);
-      eg.addColorStop(0, hexA(pal.v4, fogA));
-      eg.addColorStop(1, hexA(pal.v4, 0));
-      g.fillStyle = eg; g.fillRect(x - 120, 0, 240, H0);
-    }
-
-    // eyes in the dark when the woods feel hunted
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1;
+    g.fillStyle = 'rgba(0,0,0,' + DARK + ')'; g.fillRect(0, 0, W0, H0);       // kept back, so the screen reads first
+    woodWeather(g, t, W0, H0, pal);
+  }
+  // what the strip used to carry, now in the wood: fireflies, dust or spores, eyes when hunted, rain,
+  // a red pulse at the edges when hurt, grey when morale is low. All faint, all at the sides.
+  function woodWeather(g, t, W0, H0, pal) {
+    const side = (u) => (u < 0.5 ? u * 0.5 : 0.75 + (u - 0.5) * 0.5) * W0;   // the outer quarters
     if (S.danger >= 2 && dark()) {
       const pairs = S.danger >= 3 ? 3 : 1;
       for (let i = 0; i < pairs; i++) {
-        const cyc = (t * 0.17 + i * 0.37) % 1;          // each pair lives a while, then moves
-        const k = Math.floor(t * 0.17 + i * 0.37);
-        const blink = Math.sin(t * 2.3 + i) > 0.96 ? 0 : 1;
-        const a = Math.sin(cyc * Math.PI) * blink * 0.9;
+        const cyc = (t * 0.11 + i * 0.37) % 1, k = Math.floor(t * 0.11 + i * 0.37);
+        const blink = Math.sin(t * 2.3 + i) > 0.96 ? 0 : 1, a = Math.sin(cyc * Math.PI) * blink * 0.75;
         if (a < 0.05) continue;
-        const x = 180 + hash(k * 7 + i) * Math.max(10, W0 - 380), y = 9 + hash(k * 3 + i) * 12;
+        const x = side(hash(k * 7 + i)), y = H0 * (0.35 + hash(k * 3 + i) * 0.4);
         g.fillStyle = 'rgba(255,' + (S.danger >= 3 ? 60 : 190) + ',60,' + a + ')';
-        g.beginPath(); g.ellipse(x, y, 1.8, 1.1, 0, 0, 7); g.ellipse(x + 7, y, 1.8, 1.1, 0, 0, 7); g.fill();
+        g.beginPath(); g.ellipse(x, y, 2.2, 1.3, 0, 0, 7); g.ellipse(x + 9, y, 2.2, 1.3, 0, 0, 7); g.fill();
       }
     }
-
-    // fireflies at dusk and night, pollen and dust by day, spores in a dream
-    const motes = S.scene === 'dream' ? 40 : dark() ? (S.danger >= 2 ? 6 : 22) : 14;
+    const motes = S.scene === 'dream' ? 34 : dark() ? (S.danger >= 2 ? 6 : 18) : 12;
     for (let i = 0; i < motes; i++) {
       const sx = hash(i * 9.1), sy = hash(i * 4.3);
-      const x = (sx * W0 + Math.sin(t * 0.4 + i) * 30 + t * 4) % W0;
-      const y = S.scene === 'dream' ? (H0 - ((t * (4 + sy * 6) + sy * H0) % H0)) : sy * H0 + Math.sin(t * 0.9 + i * 2) * 4;
+      const x = side((sx + t * 0.004) % 1) + Math.sin(t * 0.4 + i) * 20;
+      const y = S.scene === 'dream' ? H0 - ((t * (5 + sy * 8) + sy * H0) % H0) : H0 * (0.3 + sy * 0.65) + Math.sin(t * 0.7 + i * 2) * 8;
       if (dark() && S.scene !== 'dream') {
-        const glow = Math.max(0, Math.sin(t * (1 + sx) + i * 5));
-        g.globalAlpha = glow * 0.9; g.fillStyle = pal.acc;
-        g.beginPath(); g.arc(x, y, 1.2 + glow, 0, 7); g.fill();
-        g.globalAlpha = glow * 0.15;
-        g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill();
+        const glow = Math.max(0, Math.sin(t * (0.8 + sx) + i * 5));
+        g.globalAlpha = glow * 0.7; g.fillStyle = pal.acc;
+        g.beginPath(); g.arc(x, y, 1.1 + glow, 0, 7); g.fill();
+        g.globalAlpha = glow * 0.12; g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill();
         g.globalAlpha = 1;
       } else {
-        g.fillStyle = S.scene === 'dream' ? 'rgba(230,200,255,.7)' : 'rgba(255,245,200,.35)';
-        g.fillRect(x, y, 1.2, 1.2);
+        g.fillStyle = S.scene === 'dream' ? 'rgba(230,200,255,.55)' : 'rgba(255,245,200,.28)';
+        g.fillRect(x, y, 1.3, 1.3);
       }
     }
-
-    // rain
     if (S.rain) {
-      g.strokeStyle = 'rgba(180,200,220,.35)'; g.lineWidth = 1; g.beginPath();
-      for (let i = 0; i < W0 / 6; i++) {
-        const x = (hash(i) * W0 + t * 40) % W0, y = (hash(i + 50) * H0 + t * 260) % (H0 + 10) - 10;
-        g.moveTo(x, y); g.lineTo(x - 2, y + 7);
+      g.strokeStyle = 'rgba(180,200,220,.22)'; g.lineWidth = 1; g.beginPath();
+      for (let i = 0; i < W0 / 9; i++) {
+        const x = (hash(i) * W0 + t * 40) % W0, y = (hash(i + 50) * H0 + t * 420) % (H0 + 20) - 20;
+        g.moveTo(x, y); g.lineTo(x - 3, y + 12);
       }
       g.stroke();
     }
-
-    // a vignette so the text reads
-    const vg = g.createLinearGradient(0, 0, W0, 0);
-    vg.addColorStop(0, 'rgba(0,0,0,.55)'); vg.addColorStop(0.45, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)');
-    g.fillStyle = vg; g.fillRect(0, 0, W0, H0);
-    // wounds: a red pulse at the edges in time with the heartbeat
     const h = hpFrac();
     if (h != null && h < 0.5) {
-      const rate = 1 + (0.5 - h) * 3;               // beats per second
-      const ph = (t * rate) % 1;
-      const beat = Math.exp(-ph * 9) + 0.6 * Math.exp(-Math.max(0, ph - 0.18) * 9) * (ph > 0.18 ? 1 : 0);
-      const a = clamp(0.25 + (0.5 - h) * 1.6, 0, 0.85) * (0.45 + 0.55 * beat);
+      const rate = 0.8 + (0.5 - h) * 2.4, ph = (t * rate) % 1;
+      const beat = t ? Math.exp(-ph * 9) + 0.6 * Math.exp(-Math.max(0, ph - 0.18) * 9) * (ph > 0.18 ? 1 : 0) : 0.5;
+      const a = clamp(0.18 + (0.5 - h) * 1.1, 0, 0.6) * (0.45 + 0.55 * beat) * (S.bleed ? 1.25 : 1);
       const lg = g.createLinearGradient(0, 0, W0, 0);
-      lg.addColorStop(0, 'rgba(150,10,10,' + a + ')'); lg.addColorStop(0.22, 'rgba(150,10,10,0)');
-      lg.addColorStop(0.82, 'rgba(150,10,10,0)'); lg.addColorStop(1, 'rgba(150,10,10,' + a + ')');
+      lg.addColorStop(0, 'rgba(150,10,10,' + a + ')'); lg.addColorStop(0.14, 'rgba(150,10,10,0)');
+      lg.addColorStop(0.86, 'rgba(150,10,10,0)'); lg.addColorStop(1, 'rgba(150,10,10,' + a + ')');
       g.fillStyle = lg; g.fillRect(0, 0, W0, H0);
     }
-    // bleeding: drops run down both edges of the strip
-    if (S.bleed) {
-      for (let i = 0; i < 6; i++) {
-        const x = i < 3 ? 4 + i * 7 : W0 - 6 - (i - 3) * 7;
-        const ph = (t * (0.35 + hash(i) * 0.25) + hash(i + 4)) % 1;
-        const y = ph * (H0 + 8) - 4;
-        g.fillStyle = 'rgba(215,25,30,' + (1 - ph * 0.4) + ')';
-        g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.moveTo(x - 2.6, y); g.lineTo(x, y - 7); g.lineTo(x + 2.6, y); g.fill();
-        g.fillStyle = 'rgba(160,15,20,.6)'; g.fillRect(x - 0.7, 0, 1.4, Math.max(0, y - 4));
+    const m = moraleFrac();
+    if (m != null && m < 0.4) { g.fillStyle = 'rgba(40,40,40,' + (0.4 - m) * 0.8 + ')'; g.fillRect(0, 0, W0, H0); }
+  }
+
+  // <forest> generated by voyage/inktool/render.mjs build from ink.mjs and art.mjs: do not edit here
+  const FOREST_GEN = function () {
+// inktool/ink.mjs: a small ink-illustration engine that writes SVG.
+// The rule it is built on: every mark is a FILLED, TAPERED shape made by a brush, never an SVG stroke.
+// Colours are tokens ({{k}} outline ink, {{v0}}..{{v4}} dark to light, {{acc}} accent) that the
+// module swaps for a scene's palette, so one drawing serves every palette.
+
+// ------------------------------------------------------------------ numbers
+function rng(seed) {                       // mulberry32: the same seed draws the same picture
+  let a = seed >>> 0;
+  const r = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  r.range = (a, b) => a + r() * (b - a);
+  r.pick = (arr) => arr[Math.floor(r() * arr.length)];
+  r.sign = () => (r() < 0.5 ? -1 : 1);
+  return r;
+}
+const fade = (t) => t * t * (3 - 2 * t);
+function noise1(seed) {                    // smooth value noise, -1..1
+  const r = rng(seed), v = Array.from({ length: 512 }, () => r() * 2 - 1);
+  return (x) => { const i = Math.floor(x), f = fade(x - i); const a = v[((i % 512) + 512) % 512], b = v[(((i + 1) % 512) + 512) % 512]; return a + (b - a) * f; };
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// ------------------------------------------------------------------ paths
+// Catmull-Rom through control points, resampled every `step` pixels.
+function spline(ctrl, step = 3) {
+  if (ctrl.length < 2) return ctrl.slice();
+  const P = [ctrl[0], ...ctrl, ctrl[ctrl.length - 1]], out = [];
+  for (let i = 1; i < P.length - 2; i++) {
+    const [p0, p1, p2, p3] = [P[i - 1], P[i], P[i + 1], P[i + 2]];
+    const n = Math.max(2, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let j = 0; j < n; j++) {
+      const t = j / n, t2 = t * t, t3 = t2 * t;
+      out.push([0, 1].map((k) => 0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)));
+    }
+  }
+  out.push(ctrl[ctrl.length - 1]);
+  return out;
+}
+function normals(pts) {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    return [-dy / l, dx / l];
+  });
+}
+function lengths(pts) {
+  const L = [0];
+  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return L;
+}
+function spiralPts(cx, cy, r, turns, start = 0, flat = 1, dir = 1) {
+  const out = [], n = Math.round(turns * 28);
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, a = start + dir * t * turns * Math.PI * 2, rr = r * (1 - t) ** 1.15;
+    out.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * flat]);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ the brush
+// pts: a dense centre line. Returns SVG path data of the filled outline.
+// w: width; taperIn / taperOut: share of the length that swells and thins; press: pressure wobble;
+// rough: how much the two edges shake on their own (dry ink); min: thinnest share of w.
+function brush(pts, o = {}) {
+  const { w = 3, taperIn = 0.15, taperOut = 0.35, press = 0.25, rough = 0.12, min = 0.08, seed = 1, prec = 1 } = o;
+  if (pts.length < 2) return '';
+  const N = normals(pts), L = lengths(pts), total = L[L.length - 1] || 1;
+  const nz = noise1(seed), ez = noise1(seed + 77);
+  const left = [], right = [];
+  for (let i = 0; i < pts.length; i++) {
+    const t = L[i] / total;
+    let k = 1;
+    if (taperIn > 0 && t < taperIn) k = Math.min(k, fade(t / taperIn));
+    if (taperOut > 0 && t > 1 - taperOut) k = Math.min(k, fade((1 - t) / taperOut));
+    const width = w * Math.max(min, k) * (1 + press * nz(L[i] / 18));
+    const hl = width / 2 * (1 + rough * ez(L[i] / 6)), hr = width / 2 * (1 + rough * ez(L[i] / 6 + 40));
+    left.push([pts[i][0] + N[i][0] * hl, pts[i][1] + N[i][1] * hl]);
+    right.push([pts[i][0] - N[i][0] * hr, pts[i][1] - N[i][1] * hr]);
+  }
+  return pathOf(left.concat(right.reverse()), prec, o.minD);
+}
+// Path data, small: drop points closer than minD, then write each step relative to the last.
+function pathOf(ring, prec = 1, minD) {
+  const md = minD ?? (prec ? 0.8 : 1.6), m = Math.pow(10, prec);
+  const q = (n) => Math.round(n * m);
+  const pts = [];
+  for (const p of ring) {
+    const last = pts[pts.length - 1];
+    if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < md) continue;
+    pts.push(p);
+  }
+  if (pts.length < 3) return '';
+  const fmt = (v) => { const s = (v / m).toFixed(prec).replace(/^(-?)0\./, '$1.').replace(/\.?0+$/, (z) => (z.includes('.') ? '' : z)); return s === '' || s === '-' || s === '-0' ? '0' : s; };
+  let x = q(pts[0][0]), y = q(pts[0][1]), d = 'M' + fmt(x) + ' ' + fmt(y) + 'l';
+  for (let i = 1; i < pts.length; i++) {
+    const nx = q(pts[i][0]), ny = q(pts[i][1]), dx = nx - x, dy = ny - y;
+    d += fmt(dx) + (dy < 0 ? '' : ' ') + fmt(dy) + ' ';
+    x = nx; y = ny;
+  }
+  return d.trim() + 'z';
+}
+// a quick brush mark through control points
+function mark(ctrl, o = {}) { return brush(spline(ctrl, o.step || 2.5), o); }
+
+// ------------------------------------------------------------------ an SVG being drawn
+class Ink {
+  constructor(w, h, prec = 1) {
+    this.w = w; this.h = h; this.prec = prec; this.defs = []; this.ids = 0; this.box = [Infinity, Infinity, -Infinity, -Infinity];
+    // a rig: bones the drawing can be bound to. Marks go into layers; each layer belongs to one bone (or none).
+    this.bones = []; this.cur = null; this.layers = []; this.parts = null; this.layer(null);
+  }
+  id(p = 'i') { return p + (this.ids++).toString(36); }
+  // the drawing's extent, kept as marks are made, so a picture can be fitted to a keyline afterwards
+  track(pts, pad = 0) {
+    for (const b of [this.box, this.lay.box]) for (const [x, y] of pts) { b[0] = Math.min(b[0], x - pad); b[1] = Math.min(b[1], y - pad); b[2] = Math.max(b[2], x + pad); b[3] = Math.max(b[3], y + pad); }
+    return this;
+  }
+
+  // ---- the rig. A bone is a pivot that turns, carrying everything bound to it and its child bones:
+  //   const b = ink.bone({ pivot: [x, y], parent, amp, freq });  ink.on(b, () => { ...draw... });
+  // amp: how far it sways (radians); freq: how fast (cycles a second); stiff: how much a gust moves it.
+  // ink.svg() still gives the still picture; ink.rig() gives the layers and bones for an animator.
+  bone(o) {
+    const b = { id: this.bones.length, parent: o.parent === undefined ? this.cur : o.parent, pivot: o.pivot.map((v) => +v.toFixed(1)),
+      amp: o.amp ?? 0.01, freq: o.freq ?? 0.15, phase: o.phase ?? 0, gust: o.gust ?? 1 };
+    this.bones.push(b); return b.id;
+  }
+  on(bone, fn) { const prev = this.cur; this.cur = bone; this.layer(bone); fn(); this.cur = prev; this.layer(prev); return this; }
+  layer(bone) {                                   // consecutive marks on the same bone share a layer
+    let last = this.layers[this.layers.length - 1];
+    if (last && last.bone === bone) return;
+    if (last && !last.parts.length) { this.layers.pop(); last = this.layers[this.layers.length - 1]; }
+    if (last && last.bone === bone) { this.lay = last; this.parts = last.parts; return; }
+    this.lay = { bone, parts: [], box: [Infinity, Infinity, -Infinity, -Infinity] };
+    this.layers.push(this.lay); this.parts = this.lay.parts;
+  }
+  rig(pad = 6) {
+    const defs = this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '';
+    const layers = this.layers.filter((l) => l.parts.length).map((l) => {
+      let [x0, y0, x1, y1] = l.box;
+      if (l.bone === null || !isFinite(x0)) { x0 = 0; y0 = 0; x1 = this.w; y1 = this.h; }   // still layers fill the picture
+      else { x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad); }
+      const w = x1 - x0, h = y1 - y0;
+      return { bone: l.bone, box: [x0, y0, w, h], svg: "<svg xmlns='http://www.w3.org/2000/svg' width='" + w + "' height='" + h + "' viewBox='" + x0 + ' ' + y0 + ' ' + w + ' ' + h + "'>" + defs + l.parts.join('') + '</svg>' };
+    });
+    return { w: this.w, h: this.h, bones: this.bones, layers };
+  }
+  path(d, fill, extra = '') { if (d) this.parts.push("<path d='" + d + "' fill='" + fill + "'" + extra + '/>'); return this; }
+  raw(s) { this.parts.push(s); return this; }
+  def(s) { this.defs.push(s); return this; }
+  group(fn, attrs = '') { this.parts.push('<g' + (attrs ? ' ' + attrs : '') + '>'); fn(); this.parts.push('</g>'); return this; }
+  stroke(ctrl, fill, o = {}) { this.track(ctrl, (o.w || 3) / 2); return this.path(mark(ctrl, { prec: this.prec, ...o }), fill, o.op ? " fill-opacity='" + o.op + "'" : ''); }
+  line(pts, fill, o = {}) { this.track(pts, (o.w || 3) / 2); return this.path(brush(pts, { prec: this.prec, ...o }), fill, o.op ? " fill-opacity='" + o.op + "'" : ''); }
+  poly(pts, fill, extra = '') { this.track(pts); return this.path(pathOf(pts, this.prec, this.prec ? 0.5 : 1), fill, extra); }
+  // wrap everything drawn so far in a transform that fits its extent into the box [x, y, w, h], centred
+  fit(x, y, w, h) {
+    const [x0, y0, x1, y1] = this.box; if (!isFinite(x0)) return this;
+    const k = Math.min(w / (x1 - x0), h / (y1 - y0)), tx = x + w / 2 - k * (x0 + x1) / 2, ty = y + h / 2 - k * (y0 + y1) / 2;
+    this.parts.unshift("<g transform='translate(" + tx.toFixed(2) + ' ' + ty.toFixed(2) + ') scale(' + k.toFixed(4) + ")'>"); this.parts.push('</g>');
+    this.scale = k; return this;
+  }
+  // a knock-out halo: the drawing's own shape, grown by r and filled with colour, under it
+  halo(r, colour, op = 1) {
+    const id = this.id('h');
+    this.def("<filter id='" + id + "' x='-20%' y='-20%' width='140%' height='140%'><feMorphology in='SourceAlpha' operator='dilate' radius='" + r + "'/><feComponentTransfer><feFuncA type='linear' slope='" + op + "'/></feComponentTransfer><feComponentTransfer><feFuncR type='discrete' tableValues='" + hexF(colour, 0) + "'/><feFuncG type='discrete' tableValues='" + hexF(colour, 1) + "'/><feFuncB type='discrete' tableValues='" + hexF(colour, 2) + "'/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in='SourceGraphic'/></feMerge></filter>");
+    this.parts.unshift("<g filter='url(#" + id + ")'>"); this.parts.push('</g>');
+    return this;
+  }
+  svg(extra = '') {
+    return "<svg xmlns='http://www.w3.org/2000/svg' width='" + this.w + "' height='" + this.h + "' viewBox='0 0 " + this.w + ' ' + this.h + "'" + extra + '>' +
+      (this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '') + this.layers.map((l) => l.parts.join('')).join('') + '</svg>';
+  }
+}
+const hexF = (h, i) => (parseInt(h.slice(1 + i * 2, 3 + i * 2), 16) / 255).toFixed(3);
+
+// ------------------------------------------------------------------ limbs: trunks, branches, roots, vines
+// A limb grows from a point along a heading. Curl grows toward the tip, so ends coil like old wood.
+// Returns { pts, widths, len } and its children, which the drawer renders back to front.
+function growLimb(r, o) {
+  const { x, y, ang, len, w, curl = 0.6, curlDir = r.sign(), wander = 0.35, up = 0, step = 6, tipW = 0.08, taperPow = 1.15 } = o;
+  const nz = noise1(Math.floor(r() * 1e6));
+  const pts = [[x, y]], widths = [w];
+  let a = ang, px = x, py = y;
+  const n = Math.max(3, Math.ceil(len / step));
+  for (let i = 1; i <= n; i++) {
+    const t = i / n;
+    // total turn of the curl is about 2 radians at curl 1, whatever the length (spread as 4t^3 over the steps)
+    a += nz(i * 0.18) * wander * 0.12 * Math.sqrt(step / 6) + curlDir * curl * 2 * 4 * t ** 3 / n;
+    if (up) a += Math.sin(-Math.PI / 2 - a) * up * 0.08 * (1 - t);           // trunks keep reaching up
+    px += Math.cos(a) * step; py += Math.sin(a) * step;
+    pts.push([px, py]);
+    widths.push(w * Math.max(tipW, (1 - t) ** taperPow));
+  }
+  return { pts, widths, len: n * step, ang: a };
+}
+// body outline of a limb with varying width (no taper rules: the widths say it all)
+function ribbon(pts, widths, prec = 1) {
+  const N = normals(pts), left = [], right = [];
+  for (let i = 0; i < pts.length; i++) {
+    left.push([pts[i][0] + N[i][0] * widths[i] / 2, pts[i][1] + N[i][1] * widths[i] / 2]);
+    right.push([pts[i][0] - N[i][0] * widths[i] / 2, pts[i][1] - N[i][1] * widths[i] / 2]);
+  }
+  return { left, right, N };
+}
+
+// Draw a limb as an inked, carved shape:
+//   fill (tone), twisted grooves (light lines that wrap round the wood, like rope),
+//   hatching on the shadow side, and a heavy brush outline that is thicker in shadow.
+// light: direction the light comes from, -1 = from the left, 1 = from the right.
+function drawLimb(ink, r, limb, o) {
+  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, hatch = '{{k}}', outline = 3, grooves = 4, twist = 0.012, light = 1, hatchOn = true, grain = true } = o;
+  const { pts, widths } = limb;
+  const { left, right, N } = ribbon(pts, widths, ink.prec);
+  // the body, with a round tip
+  ink.poly(left.concat(right.slice().reverse()), fill);
+  const L = lengths(pts);
+  // grooves: each is a line at a phase around the trunk; it shows while it faces us (cos > 0)
+  if (grain) {
+    for (let g = 0; g < grooves; g++) {
+      const ph = r() * Math.PI * 2, tw = twist * r.range(0.7, 1.3);
+      let seg = [];
+      const flush = () => {
+        if (seg.length > 5) ink.line(seg, groove, { w: r.range(0.9, 1.9) * Math.max(1, outline / 3), taperIn: 0.3, taperOut: 0.3, press: 0.5, seed: Math.floor(r() * 1e5), op: grooveOp });
+        seg = [];
+      };
+      for (let i = 0; i < pts.length; i++) {
+        const a = ph + L[i] * tw, u = Math.sin(a);
+        if (Math.cos(a) > 0.15 && widths[i] > 5) {
+          seg.push([pts[i][0] + N[i][0] * u * widths[i] * 0.42, pts[i][1] + N[i][1] * u * widths[i] * 0.42]);
+        } else flush();
+      }
+      flush();
+    }
+  }
+  // hatching: short strokes from the shadow edge inward
+  if (hatchOn) {
+    const edge = light > 0 ? right : left, sgn = light > 0 ? 1 : -1;
+    for (let i = 4; i < pts.length - 3; i += 2) {
+      if (widths[i] < 6 || r() < 0.35) continue;
+      const e = edge[i], n = N[i], ln = widths[i] * r.range(0.18, 0.38);
+      const tx = pts[i + 1][0] - pts[i][0], ty = pts[i + 1][1] - pts[i][1];
+      const end = [e[0] + n[0] * sgn * ln + tx * 1.5, e[1] + n[1] * sgn * ln + ty * 1.5];
+      ink.stroke([e, end], hatch, { w: r.range(0.8, 1.6) * Math.max(1, outline / 3), taperIn: 0, taperOut: 0.9, press: 0.2, seed: i, step: 2, op: 0.85 });
+    }
+  }
+  // the outline: the shadow side heavier, both thinning at the tip
+  const wl = light > 0 ? outline * 0.65 : outline * 1.35, wr = light > 0 ? outline * 1.35 : outline * 0.65;
+  ink.line(left, line, { w: wl, taperIn: 0.02, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
+  ink.line(right, line, { w: wr, taperIn: 0.02, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
+}
+
+// A whole tree: trunk, roots, branches that coil; drawn back to front.
+function tree(ink, r, o) {
+  const { x, base, height, w, lean = 0, depth = 3, roots = 4, style, branchiness = 1, bend = 0.35 } = o;
+  const limbs = [];
+  const trunk = growLimb(r, { x, y: base + 4, ang: -Math.PI / 2 + lean, len: height, w, curl: bend, wander: 0.6, step: 7, tipW: 0.05, taperPow: 1.25, up: o.up ?? 0.6 });
+  // the rig (o.rig = { amp, levels, parent }): the trunk turns at its foot, the first `levels` ranks of
+  // branches at the point they leave their parent, each swaying a little more, and a little faster, than the last.
+  // Deeper branches and the twiglets ride on the nearest rigged limb.
+  const rig = o.rig, on = (b, fn) => (rig ? ink.on(b, fn) : fn());
+  trunk.bone = rig ? ink.bone({ pivot: [x, base], parent: rig.parent ?? null, amp: rig.amp, freq: r.range(0.08, 0.13), phase: r() * 6.28 }) : null;
+  const grow = (parent, lvl, pw) => {
+    if (lvl <= 0) return;
+    const n = Math.round(r.range(1, 3) * branchiness);
+    for (let k = 0; k < n; k++) {
+      const i = Math.floor(parent.pts.length * r.range(0.35, 0.85));
+      const p = parent.pts[i], pa = Math.atan2(parent.pts[i + 1 > parent.pts.length - 1 ? i : i + 1][1] - parent.pts[Math.max(0, i - 1)][1], parent.pts[Math.min(parent.pts.length - 1, i + 1)][0] - parent.pts[Math.max(0, i - 1)][0]);
+      const side = r.sign();
+      const child = growLimb(r, { x: p[0], y: p[1], ang: pa + side * r.range(0.4, 0.95), len: parent.len * r.range(0.3, 0.55), w: parent.widths[i] * r.range(0.38, 0.55),
+        curl: r.range(0.3, 1.1), curlDir: side, wander: 0.9, step: 5, tipW: 0.04, taperPow: 1.4 });
+      const rank = depth - lvl + 1;
+      child.bone = rig && rank <= (rig.levels ?? 1)
+        ? ink.bone({ pivot: p, parent: parent.bone, amp: rig.amp * (rig.reach ?? 2.6) ** rank, freq: r.range(0.12, 0.2) * (1 + rank * 0.25), phase: r() * 6.28 })
+        : parent.bone;
+      limbs.push({ limb: child, lvl });
+      grow(child, lvl - 1);
+    }
+  };
+  grow(trunk, depth);
+  const rootLimbs = [];
+  for (let k = 0; k < roots; k++) {
+    const side = k % 2 ? 1 : -1;
+    const a = side > 0 ? r.range(-0.05, 0.5) : Math.PI - r.range(-0.05, 0.5);
+    rootLimbs.push(growLimb(r, { x: x + side * w * 0.2, y: base - w * r.range(0.1, 0.5), ang: a, len: w * r.range(1.1, 2.2), w: w * r.range(0.4, 0.6), curl: r.range(0.3, 0.9), curlDir: side, wander: 0.5, step: 5, tipW: 0.05 }));
+  }
+  // twiglets: fine forked ink at the end of every thin limb, where ink drawings get their lace
+  const twiglets = [];
+  for (const { limb } of limbs.concat([{ limb: trunk }])) {
+    const n = Math.round(r.range(2, 4) * (o.twigs ?? 1));
+    for (let k = 0; k < n; k++) {
+      const i = Math.floor(limb.pts.length * r.range(0.6, 0.97)), p = limb.pts[i];
+      if (!p || limb.widths[i] > 14) continue;
+      const pa = Math.atan2(limb.pts[Math.min(limb.pts.length - 1, i + 1)][1] - p[1], limb.pts[Math.min(limb.pts.length - 1, i + 1)][0] - p[0]);
+      const t = growLimb(r, { x: p[0], y: p[1], ang: pa + r.sign() * r.range(0.3, 0.9), len: r.range(14, 46) * (o.twigScale ?? 1), w: Math.max(1.2, limb.widths[i] * 0.6), curl: r.range(0.2, 1.4), wander: 1.5, step: 3, tipW: 0.1 });
+      t.bone = limb.bone; twiglets.push(t);
+      if (r() < 0.5) { const j = Math.floor(t.pts.length * 0.5), q = t.pts[j]; const u = growLimb(r, { x: q[0], y: q[1], ang: pa + r.sign() * r.range(0.4, 1), len: r.range(8, 20) * (o.twigScale ?? 1), w: Math.max(1, t.widths[j] * 0.7), curl: 0.8, wander: 1.5, step: 3, tipW: 0.1 }); u.bone = limb.bone; twiglets.push(u); }
+    }
+  }
+  twiglets.forEach((t) => on(t.bone, () => ink.line(t.pts, style.line || '{{k}}', { w: Math.max(1.1, t.widths[0]), taperIn: 0, taperOut: 0.9, press: 0.3, seed: Math.floor(r() * 1e5) })));
+  // back to front: branches (deepest first, and those on one bone together), roots, trunk
+  limbs.sort((a, b) => a.lvl - b.lvl || (a.limb.bone ?? -1) - (b.limb.bone ?? -1))
+    .forEach(({ limb }) => on(limb.bone, () => drawLimb(ink, r, limb, { ...style, grooves: Math.max(1, Math.round(style.grooves / 2)), outline: style.outline * 0.8 })));
+  on(trunk.bone, () => {
+  rootLimbs.forEach((l) => drawLimb(ink, r, l, { ...style, grooves: 2 }));
+  drawLimb(ink, r, trunk, style);
+  // a knot or two: a coil cut into the bark
+  for (let k = 0; k < (style.knots ?? 1); k++) {
+    const i = Math.floor(trunk.pts.length * r.range(0.25, 0.6)), p = trunk.pts[i], rr = trunk.widths[i] * r.range(0.14, 0.22);
+    ink.line(spiralPts(p[0] + r.range(-0.15, 0.15) * trunk.widths[i], p[1], rr, 2.3, r() * 6, 1.6), style.line || '{{k}}', { w: Math.max(1.4, style.outline * 0.7), taperIn: 0.1, taperOut: 0.5, press: 0.3, seed: i });
+  }
+  });
+  return { trunk, limbs, rootLimbs };
+}
+
+// A thorned vine or bramble: thin, coiling, with thorns along it.
+function bramble(ink, r, o) {
+  const { x, y, ang, len, w = 4, fill = '{{k}}', thorns = 0.12 } = o;
+  const l = growLimb(r, { x, y, ang, len, w, curl: r.range(1.5, 3), curlDir: r.sign(), wander: 1.2, step: 4, tipW: 0.15 });
+  const { N } = ribbon(l.pts, l.widths);
+  ink.line(l.pts, fill, { w, taperIn: 0.05, taperOut: 0.6, press: 0.3, seed: Math.floor(r() * 1e5) });
+  for (let i = 3; i < l.pts.length - 3; i++) {
+    if (r() > thorns) continue;
+    const s = r.sign(), p = l.pts[i], n = N[i], tl = l.widths[i] * r.range(1.2, 2.2);
+    const t = [l.pts[i + 1][0] - p[0], l.pts[i + 1][1] - p[1]];
+    ink.poly([[p[0] - t[0] * 0.9, p[1] - t[1] * 0.9], [p[0] + t[0] * 0.9, p[1] + t[1] * 0.9], [p[0] + n[0] * s * tl + t[0] * 1.6, p[1] + n[1] * s * tl + t[1] * 1.6]], fill);
+  }
+  return l;
+}
+
+// ------------------------------------------------------------------ form: shading a shape like an ink illustrator
+// These follow pen-and-ink practice and the Winkenbach & Salesin "prioritized stroke texture" idea:
+//   * tone comes from where a point sits against the light, not from flat fills;
+//   * strokes are added in priority order, so light areas get none, mid tones a few, shadow many
+//     ("indication": texture only where the form turns away, the lit side left bare);
+//   * hatching on round things follows the contour; on flat things it runs straight;
+//   * the outline is heavy in shadow and breaks where light hits ("lost edges");
+//   * lines bow and overshoot a little, like a hand (as rough.js does).
+// A shape is a closed list of points. light is a unit-ish vector pointing TOWARD the light.
+
+function centroid(poly) { let x = 0, y = 0; for (const p of poly) { x += p[0]; y += p[1]; } return [x / poly.length, y / poly.length]; }
+function radius(poly, c = centroid(poly)) { let m = 0; for (const p of poly) m = Math.max(m, Math.hypot(p[0] - c[0], p[1] - c[1])); return m || 1; }
+// half-extents of a shape, so a tall thin stem shades side to side, not top to bottom
+function extent(poly, c = centroid(poly)) { let x = 1, y = 1; for (const p of poly) { x = Math.max(x, Math.abs(p[0] - c[0])); y = Math.max(y, Math.abs(p[1] - c[1])); } return [x, y]; }
+// shadow amount 0 (lit) .. 1 (deep) for a point inside a shape centred at c with half-extents E
+// (E may be one number, a radius). Positions are scaled per axis, like a normal on a rounded form.
+function toneAt(p, c, E, light, bias = 0) {
+  const [ex, ey] = Array.isArray(E) ? E : [E, E];
+  const l = Math.hypot(light[0], light[1]) || 1, ux = (p[0] - c[0]) / ex, uy = (p[1] - c[1]) / ey, ul = Math.hypot(ux, uy);
+  const s = ul > 1e-6 ? -(ux * light[0] + uy * light[1]) / l / Math.max(1, ul) * Math.min(1, ul) : 0;
+  return clamp((s + 1) / 2 + bias, 0, 1);
+}
+// how much an edge faces away from the light: from its outward normal (for outlines)
+function edgeTone(n, light) { const l = Math.hypot(light[0], light[1]) || 1; return clamp((1 - (n[0] * light[0] + n[1] * light[1]) / l) / 2, 0, 1); }
+// cut a polyline into the runs where keep(point, index) holds
+function runs(pts, keep, minLen = 3) {
+  const out = []; let cur = [];
+  pts.forEach((p, i) => { if (keep(p, i)) cur.push(p); else { if (cur.length >= minLen) out.push(cur); cur = []; } });
+  if (cur.length >= minLen) out.push(cur);
+  return out;
+}
+// a hand line between two points: bowed in the middle, sampled densely
+function handLine(a, b, r, bow = 0.04, step = 2) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, n = Math.max(2, Math.ceil(L / step));
+  const off = r.range(-1, 1) * bow * L, nx = -dy / L, ny = dx / L, out = [];
+  for (let i = 0; i <= n; i++) { const t = i / n, k = 4 * t * (1 - t) * off; out.push([a[0] + dx * t + nx * k, a[1] + dy * t + ny * k]); }
+  return out;
+}
+// straight hatching clipped to a shape: returns segments inside it, a line every gap at angle
+function hatchSegs(poly, angle, gap, r, jitter = 0.25) {
+  const c = Math.cos(-angle), s = Math.sin(-angle);
+  const rot = poly.map(([x, y]) => [x * c - y * s, x * s + y * c]);
+  let y0 = Infinity, y1 = -Infinity; for (const p of rot) { y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  const segs = [], ci = Math.cos(angle), si = Math.sin(angle), back = ([x, y]) => [x * ci - y * si, x * si + y * ci];
+  let k = 0;
+  for (let y = y0 + gap * 0.5; y < y1; y += gap * (1 + r.range(-jitter, jitter)), k++) {
+    const xs = [];
+    for (let i = 0; i < rot.length; i++) {
+      const a = rot[i], b = rot[(i + 1) % rot.length];
+      if ((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y)) xs.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
+    }
+    xs.sort((p, q) => p - q);
+    for (let i = 0; i + 1 < xs.length; i += 2) { const inset = Math.min(gap * 0.4, (xs[i + 1] - xs[i]) * 0.2); segs.push({ k, a: back([xs[i] + inset, y]), b: back([xs[i + 1] - inset, y]) }); }
+  }
+  return segs;
+}
+// priority of the k-th line of a texture: the threshold of shadow it needs before it is drawn.
+// lines 0,4,8.. come first; 2,6.. next; odd lines only in deep shadow. So tone builds up evenly.
+const PRI = [0.42, 0.78, 0.58, 0.86];
+const priority = (k) => PRI[k % 4];
+
+// straight tonal hatching across a shape
+function shadeHatch(ink, r, poly, o = {}) {
+  const { light = [-0.6, -0.8], angle = 0.9, gap = 3, w = 1, fill = '{{k}}', op = 0.9, bias = 0, cross = 0.9, seed = 1 } = o;
+  const c = centroid(poly), R = extent(poly, c);
+  const pass = (ang, extra) => {
+    for (const sg of hatchSegs(poly, ang, gap, r)) {
+      const pts = handLine(sg.a, sg.b, r, 0.03, 1.5);
+      for (let run of runs(pts, (p) => toneAt(p, c, R, light, bias) > priority(sg.k) + extra, 3)) {
+        // start heavy at the dark end and lift off toward the light, as a hand hatches
+        if (toneAt(run[0], c, R, light) < toneAt(run[run.length - 1], c, R, light)) run = run.slice().reverse();
+        ink.line(run, fill, { w: w * r.range(0.85, 1.2), taperIn: 0.04, taperOut: 0.75, press: 0.25, rough: 0.12, seed: seed + sg.k, op });
       }
     }
-    // low morale greys the strip
-    const m = moraleFrac();
-    if (m != null && m < 0.4) { g.fillStyle = 'rgba(40,40,40,' + (0.4 - m) * 0.9 + ')'; g.fillRect(0, 0, W0, H0); }
+  };
+  pass(angle, 0);
+  if (cross < 1) pass(angle + 1.15, cross - 0.42);   // cross-hatching only in the darkest part
+}
+// contour hatching: rings that shrink toward a point, kept only on the shadow side
+function shadeContour(ink, r, poly, o = {}) {
+  const { light = [-0.6, -0.8], rings = 5, w = 1, fill = '{{k}}', op = 0.9, bias = 0, center, seed = 1, spread = 0.85 } = o;
+  const c = centroid(poly), R = extent(poly, c), Rr = radius(poly, c), cc = center || [c[0] - light[0] * Rr * 0.15, c[1] - light[1] * Rr * 0.15];
+  for (let k = 1; k <= rings; k++) {
+    const t = 1 - (k / (rings + 1)) * spread;
+    const ring = poly.map((p) => [cc[0] + (p[0] - cc[0]) * t + r.range(-0.3, 0.3), cc[1] + (p[1] - cc[1]) * t + r.range(-0.3, 0.3)]);
+    const dense = spline(ring.concat([ring[0]]), 1.5);
+    for (const run of runs(dense, (p) => toneAt(p, c, R, light, bias) > priority(k - 1), 6))
+      ink.line(run, fill, { w: w * r.range(0.8, 1.15) * (1 - k / (rings + 2) * 0.4), taperIn: 0.25, taperOut: 0.4, press: 0.3, rough: 0.15, seed: seed + k, op });
   }
+}
+// stipple: dots, thicker where darker (for soft things: caps, moss, fog edges)
+function stipple(ink, r, poly, o = {}) {
+  const { light = [-0.6, -0.8], n = 60, size = 0.8, fill = '{{k}}', op = 0.85, bias = 0 } = o;
+  const c = centroid(poly), R = extent(poly, c);
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of poly) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  let d = '';
+  for (let i = 0, made = 0; i < n * 8 && made < n; i++) {
+    const p = [r.range(x0, x1), r.range(y0, y1)];
+    if (!inside(p, poly)) continue;
+    const t = toneAt(p, c, R, light, bias);
+    if (r() > t * t * 1.3) continue;
+    const s = size * (0.6 + t * 0.8);
+    d += 'M' + (p[0] - s).toFixed(1) + ' ' + p[1].toFixed(1) + 'a' + s.toFixed(1) + ' ' + (s * 0.85).toFixed(1) + ' 0 1 0 ' + (2 * s).toFixed(1) + ' 0a' + s.toFixed(1) + ' ' + (s * 0.85).toFixed(1) + ' 0 1 0 ' + (-2 * s).toFixed(1) + ' 0';
+    made++;
+  }
+  if (d) ink.path(d, fill, op < 1 ? " fill-opacity='" + op + "'" : '');
+}
+function inside(p, poly) {
+  let ins = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins;
+  }
+  return ins;
+}
+// the outline of a shape: width follows shadow (heavy) and light (thin, broken: lost edges),
+// with a faint second pass a hair off, as a quick hand draws twice.
+function outline(ink, r, poly, o = {}) {
+  const { light = [-0.6, -0.8], w = 2.4, fill = '{{k}}', lost = 0.16, second = true, seed = 1, min = 0.35, max = 1.25 } = o;
+  const c = centroid(poly);
+  const ring = spline(poly.concat([poly[0], poly[1]]), 1.5);
+  const Nn = normals(ring);
+  // outward normals: flip the set if they point inward on average
+  let dot = 0; ring.forEach((p, i) => { dot += (p[0] - c[0]) * Nn[i][0] + (p[1] - c[1]) * Nn[i][1]; });
+  const out = dot < 0 ? Nn.map(([x, y]) => [-x, -y]) : Nn;
+  const tones = out.map((n) => edgeTone(n, light));
+  // start the stroke at the most lit point so the break falls there
+  let best = 0; tones.forEach((t, i) => { if (t < tones[best]) best = i; });
+  const order = ring.map((_, i) => (i + best) % ring.length);
+  const rot = order.map((i) => ring[i]), rt = order.map((i) => tones[i]);
+  const L = lengths(rot);
+  const widths = rot.map((p, i) => w * clamp(0.3 + rt[i] * rt[i] * 1.1, min, max) * (1 + 0.2 * Math.sin(L[i] / 9 + seed)));
+  const cut = Math.max(0, Math.min(rot.length - 1, Math.round(rot.length * lost / 2)));
+  const body = rot.slice(cut, rot.length - cut), bw = widths.slice(cut, widths.length - cut);
+  if (body.length > 3) {
+    // a ribbon with tapered ends where the edge is lost in light
+    const n = body.length; const tw = bw.map((v, i) => v * fade(Math.min(1, Math.min(i, n - 1 - i) / Math.max(1, n * 0.06))));
+    const { left, right } = ribbon(body, tw);
+    ink.poly(left.concat(right.reverse()), fill);
+  }
+  if (second) {
+    const off = rot.map(([x, y], i) => [x + Math.sin(i / 11 + seed) * 0.7, y + Math.cos(i / 13 + seed) * 0.7]);
+    const half = off.slice(Math.round(off.length * 0.3), Math.round(off.length * 0.75));
+    ink.line(half, fill, { w: w * 0.4, taperIn: 0.3, taperOut: 0.3, press: 0.4, seed: seed + 5, op: 0.55 });
+  }
+}
+// a linocut gouge: a pale wedge cut into a dark surface, wide at the start, sharp at the end
+function gouge(ink, a, b, w, fill = '{{v3}}', op = 0.9, seed = 1) {
+  const r = rng(seed);
+  ink.line(handLine(a, b, r, 0.06, 1), fill, { w, taperIn: 0.05, taperOut: 0.85, press: 0.15, rough: 0.25, seed, op });
+}
+
+// inktool/art.mjs: the pictures of From The Forest, drawn with ink.mjs.
+// Each function returns an SVG string with colour tokens ({{k}}, {{v0}}..{{v4}}, {{acc}}).
+// Value plan (from the study of the style): far things light and flat, near things dark with heavy
+// lines and light grooves; fog between layers; the light comes from behind, high in the middle.
+
+
+const STYLE = {
+  far: { fill: '{{v3}}', line: '{{v2}}', groove: '{{v4}}', grooveOp: 0.35, outline: 1.6, grooves: 3, twist: 0.010, hatchOn: false, knots: 0 },
+  mid: { fill: '{{v2}}', line: '{{k}}', groove: '{{v3}}', grooveOp: 0.7, outline: 2.6, grooves: 4, twist: 0.012, hatch: '{{v1}}', knots: 1 },
+  near: { fill: '{{v0}}', line: '{{k}}', groove: '{{v3}}', grooveOp: 0.85, outline: 6, grooves: 7, twist: 0.009, hatch: '{{k}}', knots: 2 },
+};
+
+function grad(ink, id, stops, x1 = 0, y1 = 0, x2 = 0, y2 = 1) {
+  ink.def("<linearGradient id='" + id + "' x1='" + x1 + "' y1='" + y1 + "' x2='" + x2 + "' y2='" + y2 + "'>" +
+    stops.map(([o, c, a]) => "<stop offset='" + o + "' stop-color='" + c + "' stop-opacity='" + a + "'/>").join('') + '</linearGradient>');
+}
+function rgrad(ink, id, cx, cy, r, stops) {
+  ink.def("<radialGradient id='" + id + "' gradientUnits='userSpaceOnUse' cx='" + cx + "' cy='" + cy + "' r='" + r + "'>" +
+    stops.map(([o, c, a]) => "<stop offset='" + o + "' stop-color='" + c + "' stop-opacity='" + a + "'/>").join('') + '</radialGradient>');
+}
+
+// ground: a lumpy silhouette with grass and brambles, from x0 to x1
+function ground(ink, r, o) {
+  const { y, amp = 24, fill = '{{k}}', W = ink.w, H = ink.h, tufts = 40, brambles = 8, bias = 0 } = o;
+  const nz = noise1(Math.floor(r() * 1e6)), pts = [];
+  for (let x = -20; x <= W + 20; x += 12) {
+    const edge = bias ? Math.abs(x - W / 2) / (W / 2) : 0;                 // rises toward the sides
+    pts.push([x, y + nz(x / 140) * amp - edge * edge * bias]);
+  }
+  ink.poly(pts.concat([[W + 20, H + 20], [-20, H + 20]]), fill);
+  const yAt = (x) => { const i = Math.max(0, Math.min(pts.length - 1, Math.round((x + 20) / 12))); return pts[i][1]; };
+  for (let i = 0; i < tufts; i++) {                                           // grass: tapered blades in fans
+    const x = r() * W, by = yAt(x) + 3, n = 3 + Math.floor(r() * 4);
+    for (let k = 0; k < n; k++) {
+      const h = r.range(14, 46) * (1 + (bias ? Math.abs(x - W / 2) / W : 0)), lean = r.range(-0.6, 0.6);
+      ink.stroke([[x + k * 2, by], [x + k * 2 + lean * h * 0.4, by - h * 0.55], [x + k * 2 + lean * h, by - h]], fill, { w: r.range(2, 4), taperIn: 0, taperOut: 0.9, press: 0.2, seed: i * 9 + k });
+    }
+  }
+  for (let i = 0; i < brambles; i++) {
+    const side = i % 2 ? 1 : -1, x = side > 0 ? W - r() * W * 0.3 : r() * W * 0.3;
+    bramble(ink, r, { x, y: yAt(x) + 4, ang: -Math.PI / 2 + side * r.range(-0.9, 0.3), len: r.range(60, 160), w: r.range(2.5, 5), fill });
+  }
+  return yAt;
+}
+// pale mushrooms: the "bone" in the moss. Drawn as an illustrator would:
+//   a gaunt stem that bends, a cap with a real profile (bell, dome or shelf), the dark gill
+//   fringe under the rim, contour hatching on the shadow side of the cap, cross-hatching down
+//   the stem's shadow side, a few pale spots, a heavy broken outline, and a cast shadow.
+const LIGHT = [-0.55, -0.85];                    // the light: high, a little left
+const closed = (ctrl, step = 1.5) => { const s = spline(ctrl.concat([ctrl[0]]), step); s.pop(); return s; };
+function mushroom(ink, r, o) {
+  const { x, y, h, cw, kind = 'bell', lean = 0, sc = 1, seed = 1 } = o;
+  const rr = rng(seed);
+  // the stem: a curve with an S in it; thick bulb at the foot, thin under the cap
+  const top = [x + lean * h, y - h];
+  const stemC = [[x, y], [x + lean * h * 0.15 + rr.range(-2, 2) * sc, y - h * 0.35], [x + lean * h * 0.7, y - h * 0.75], top];
+  const stem = spline(stemC, 1.5), n = stem.length;
+  const sw = cw * (kind === 'shelf' ? 0.34 : 0.24);
+  const widths = stem.map((_, i) => { const t = i / (n - 1); return sw * (1.35 - t * 0.55 + Math.exp(-t * 9) * 0.6); });
+  const N = stem.map((p, i) => { const a = stem[Math.max(0, i - 1)], b = stem[Math.min(n - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; });
+  const L = stem.map((p, i) => [p[0] + N[i][0] * widths[i] / 2, p[1] + N[i][1] * widths[i] / 2]);
+  const R = stem.map((p, i) => [p[0] - N[i][0] * widths[i] / 2, p[1] - N[i][1] * widths[i] / 2]);
+  const stemPoly = L.concat(R.slice().reverse());
+  // the cast shadow, then the moss it stands in
+  ink.raw("<ellipse cx='" + (x + 3 * sc).toFixed(1) + "' cy='" + (y + 1).toFixed(1) + "' rx='" + (cw * 0.9).toFixed(1) + "' ry='" + (2.6 * sc).toFixed(1) + "' fill='{{k}}' fill-opacity='.45'/>");
+  ink.poly(stemPoly, '{{v4}}');
+  shadeHatch(ink, rr, stemPoly, { light: LIGHT, angle: 0.2, gap: 1.9 * sc, w: 0.6 * sc, bias: 0.22, cross: 0.95, seed });
+  outline(ink, rr, stemPoly, { light: LIGHT, w: 1.5 * sc, seed: seed + 2, lost: 0.12 });
+  // the cap, in the stem's frame (tilted with the stem's last heading)
+  const ang = Math.atan2(stem[n - 1][1] - stem[n - 4][1], stem[n - 1][0] - stem[n - 4][0]) + Math.PI / 2;
+  const ca = Math.cos(ang), sa = Math.sin(ang), at = ([u, v]) => [top[0] + u * ca - v * sa, top[1] + u * sa + v * ca];
+  // profile: u across (-1..1)*cw, v up (negative); rim droops on bells, lifts on shelves
+  const prof = {
+    bell:  (u) => -cw * 1.05 * Math.pow(Math.max(0, 1 - u * u), 0.55) * (1 - 0.18 * u * u) ,
+    dome:  (u) => -cw * 0.62 * Math.pow(Math.max(0, 1 - u * u), 0.6),
+    shelf: (u) => -cw * 0.32 * Math.pow(Math.max(0, 1 - u * u), 0.9) - cw * 0.06,
+  }[kind];
+  const rim = { bell: cw * 0.18, dome: cw * 0.08, shelf: -cw * 0.05 }[kind];
+  const topEdge = [], under = [];
+  for (let i = 0; i <= 16; i++) { const u = -1 + i / 8; topEdge.push(at([u * cw, prof(u) + rim * (Math.abs(u) ** 3) + rr.range(-0.4, 0.4) * sc])); }
+  for (let i = 15; i >= 1; i--) { const u = -1 + i / 8; under.push(at([u * cw * 0.98, rim * (Math.abs(u) ** 3) - cw * 0.06 * (1 - u * u)])); }
+  const cap = topEdge.concat(under);
+  // gill fringe: a dark crescent under the rim, ribbed with pale gill lines
+  const gill = []; for (let i = 0; i <= 12; i++) { const u = -0.95 + i / 12 * 1.9; gill.push(at([u * cw, rim * (Math.abs(u) ** 3) - cw * 0.04])); }
+  for (let i = 12; i >= 0; i--) { const u = -0.95 + i / 12 * 1.9; gill.push(at([u * cw * 0.7, cw * (kind === 'shelf' ? 0.1 : 0.14) * (1 - u * u * 0.5)])); }
+  ink.poly(gill, '{{k}}');
+  for (let i = 1; i < 9; i++) { const u = -0.85 + i / 9 * 1.7; ink.stroke([at([u * cw * 0.75, cw * 0.1 * (1 - u * u * 0.5)]), at([u * cw * 0.95, rim * (Math.abs(u) ** 3) - cw * 0.02])], '{{v2}}', { w: 0.7 * sc, taperIn: 0.2, taperOut: 0.6, press: 0, seed: i, op: 0.8 }); }
+  ink.poly(cap, '{{v4}}');
+  // a soft value under the hatching so the cap has a body even at small sizes
+  const capC = centroid(cap), capR = extent(cap, capC);
+  ink.poly(cap.filter((p) => toneAt(p, capC, capR, LIGHT) > 0.55), '{{v3}}', " fill-opacity='.5'");
+  // hatching that runs from the rim up toward the crown, longer and closer where the cap turns away
+  for (let i = 0; i <= 26; i++) {
+    const u = -0.96 + i / 26 * 1.92 + rr.range(-0.02, 0.02);
+    const base = at([u * cw * 0.97, prof(u) * 0.08 + rim * (Math.abs(u) ** 3) - cw * 0.03]);
+    const t = toneAt(base, capC, capR, LIGHT, 0.08);
+    const reach = (t - priority(i)) * 1.6;                     // how far up the line climbs
+    if (reach <= 0.05) continue;
+    const pts = []; for (let k = 0; k <= 8; k++) { const f = k / 8 * Math.min(0.85, reach); pts.push(at([u * cw * (1 - f * 0.55), prof(u * (1 - f * 0.55)) * f + rim * (Math.abs(u) ** 3) * (1 - f) - cw * 0.03 * (1 - f)])); }
+    ink.line(spline(pts, 1.2), '{{k}}', { w: 0.95 * sc * rr.range(0.85, 1.15), taperIn: 0.04, taperOut: 0.8, press: 0.25, seed: seed + i, op: 0.9 });
+  }
+  // spots: soft, irregular, a shade off the cap, no outline (outlined dots read as eyes)
+  if (kind !== 'shelf') for (let i = 0; i < 5; i++) {
+    const u = rr.range(-0.75, 0.6), v = prof(u) * rr.range(0.3, 0.75), s = cw * rr.range(0.05, 0.1) * (1 - Math.abs(u) * 0.4), [px, py] = at([u * cw, v]);
+    const blot = []; for (let k = 0; k < 7; k++) { const a = k / 7 * Math.PI * 2, q = s * rr.range(0.7, 1.2); blot.push([px + Math.cos(a) * q, py + Math.sin(a) * q * 0.7]); }
+    ink.poly(spline(blot.concat([blot[0]]), 1), toneAt([px, py], capC, extent(cap, capC), LIGHT) > 0.5 ? '{{v2}}' : '{{v3}}', " fill-opacity='.8'");
+  }
+  outline(ink, rr, cap, { light: LIGHT, w: 2 * sc, seed: seed + 6, lost: 0.2 });
+  // a lit catch along the top of the cap, where the light lands
+  const lit = runs(spline(topEdge, 1.5).map((p) => [p[0] + (capC[0] - p[0]) * 0.12, p[1] + (capC[1] - p[1]) * 0.12]), (p) => toneAt(p, capC, capR, LIGHT) < 0.3, 4);
+  for (const run of lit) ink.line(run, '#fff', { w: 1.2 * sc, taperIn: 0.4, taperOut: 0.4, seed, op: 0.35 });
+}
+function mushrooms(ink, r, x, y, n, scale = 1) {
+  // a cluster: one tall, the rest smaller and leaning away; drawn back to front, small first
+  const kinds = ['bell', 'dome', 'bell', 'shelf', 'dome'];
+  const list = [];
+  for (let i = 0; i < n; i++) {
+    const big = i === 0, h = (big ? r.range(34, 46) : r.range(12, 28)) * scale;
+    list.push({ x: x + (big ? 0 : r.sign() * r.range(8, 30)) * scale, y: y + r.range(-2, 3) * scale, h, cw: (big ? r.range(12, 15) : r.range(6, 11)) * scale, kind: r.pick(kinds), lean: (big ? r.range(-0.15, 0.15) : r.range(-0.35, 0.35)), sc: scale, seed: Math.floor(r() * 1e5) });
+  }
+  list.sort((a, b) => a.h - b.h || a.y - b.y);
+  // moss under the cluster: low cushions of curved hairs, dark with a few pale tips
+  for (let c = 0; c < 5; c++) {
+    const cx = x + r.range(-34, 34) * scale, cy = y + r.range(0, 3) * scale;
+    for (let i = 0; i < 9; i++) {
+      const mx = cx + r.range(-7, 7) * scale, hh = r.range(2.5, 6.5) * scale, bend = r.range(-3, 3) * scale;
+      ink.stroke([[mx, cy], [mx + bend * 0.4, cy - hh * 0.6], [mx + bend, cy - hh]], i % 4 ? '{{k}}' : '{{v3}}', { w: r.range(0.8, 1.5) * scale, taperIn: 0, taperOut: 0.85, press: 0.2, seed: c * 9 + i });
+    }
+  }
+  for (const m of list) mushroom(ink, r, m);
+}
+// moss hanging from a limb; with a bone (the limb's), each clump gets its own, swinging from where it hangs
+function hangMoss(ink, r, limb, n, fill = '{{v2}}', bone = null) {
+  // clumps of strands: a few thick ones and hairlines, swaying together, darker where they bunch
+  for (let c = 0; c < Math.ceil(n / 4); c++) {
+    const p = limb.pts[Math.floor(r.range(0.15, 0.9) * limb.pts.length)], sway = r.range(-14, 14), len0 = r.range(40, 120);
+    const k = 3 + Math.floor(r() * 4);
+    const draw = () => {
+      for (let i = 0; i < k; i++) {
+        const dx = r.range(-7, 7), len = len0 * r.range(0.5, 1.05), thick = i < 2;
+        const pts = [[p[0] + dx, p[1] - 2], [p[0] + dx + sway * 0.25, p[1] + len * 0.35], [p[0] + dx + sway * 0.7 + r.range(-4, 4), p[1] + len * 0.7], [p[0] + dx + sway, p[1] + len]];
+        ink.stroke(pts, thick ? '{{k}}' : fill, { w: thick ? r.range(3, 5) : r.range(1.2, 2.2), taperIn: 0.05, taperOut: 0.85, press: 0.5, rough: 0.3, seed: c * 10 + i });
+      }
+    };
+    if (bone === null) draw();
+    else ink.on(ink.bone({ pivot: p, parent: bone, amp: r.range(0.025, 0.045), freq: r.range(0.18, 0.3), phase: r() * 6.28, gust: 1.4 }), draw);
+  }
+}
+
+// ------------------------------------------------------------------ the scene behind Voyage
+// Every seed is a different stretch of the same wood: how many far trees and where, which side the
+// great trunks lean, how the arches curl, where the mushrooms grow. The middle third stays calm for the story.
+// The trees are rigged (see Ink.bone): forest(seed).rig() gives layers an animator can sway.
+function forest(seed = 3, W = 1920, H = 1080) {
+  const r = rng(seed), ink = new Ink(W, H, 0);
+  rgrad(ink, 'glow', W / 2 + r.range(-200, 200), H * r.range(0.22, 0.34), W * 0.62, [[0, '{{v4}}', 0.75], [0.45, '{{v3}}', 0.35], [1, '{{v1}}', 0]]);
+  grad(ink, 'fogA', [[0, '{{v3}}', 0], [1, '{{v3}}', 0.7]]);
+  grad(ink, 'fogB', [[0, '{{v2}}', 0], [1, '{{v2}}', 0.6]]);
+  rgrad(ink, 'calm', W / 2, H * 0.58, W * 0.34, [[0, '{{v0}}', 0.55], [1, '{{v0}}', 0]]);
+  rgrad(ink, 'vig', W / 2, H / 2, W * 0.75, [[0.55, '#000', 0], [1, '#000', 0.75]]);
+  ink.raw("<rect width='" + W + "' height='" + H + "' fill='{{v1}}'/><rect width='" + W + "' height='" + H + "' fill='url(#glow)'/>");
+  // far: thin pale trees in the glow, each one bone
+  const nFar = 8 + Math.floor(r() * 6);
+  for (let i = 0; i < nFar; i++) {
+    const x = lerp(120, W - 120, i / (nFar - 1)) + r.range(-60, 60);
+    tree(ink, r, { x, base: H * 0.78, height: r.range(H * 0.5, H * 0.8), w: r.range(12, 26), lean: r.range(-0.1, 0.1), depth: 3, roots: 2, style: STYLE.far, branchiness: 1, bend: r.range(0.1, 0.4), twigScale: 0.8,
+      rig: { amp: 0.004, levels: 0 } });
+  }
+  ink.raw("<rect y='" + H * 0.35 + "' width='" + W + "' height='" + H * 0.5 + "' fill='url(#fogA)'/>");
+  ground(ink, r, { y: H * 0.8, amp: 14, fill: '{{v2}}', tufts: 30, brambles: 0 });
+  // middle: darker trees, kept out of the middle third so the story has calm behind it
+  const nMid = 2 + Math.floor(r() * 2);
+  const midX = [];
+  for (let i = 0; i < nMid; i++) { midX.push(lerp(150, 560, (i + r.range(0.1, 0.9)) / nMid)); midX.push(W - lerp(150, 560, (i + r.range(0.1, 0.9)) / nMid)); }
+  midX.forEach((x0) => tree(ink, r, { x: x0, base: H * 0.88, height: r.range(H * 0.7, H * 1.0), w: r.range(36, 70), lean: r.range(-0.15, 0.15), depth: 3, roots: 3, style: STYLE.mid, bend: r.range(0.15, 0.5),
+    rig: { amp: 0.0025, levels: 1 } }));
+  ink.raw("<rect y='" + H * 0.5 + "' width='" + W + "' height='" + H * 0.5 + "' fill='url(#fogB)'/>");
+  ink.raw("<rect width='" + W + "' height='" + H + "' fill='url(#calm)'/>");
+  // near: two great twisted trunks framing the screen, branches arching in over the top
+  const near = { depth: 2, roots: 4, style: STYLE.near, branchiness: 1, twigScale: 1.6, rig: { amp: 0.0012, levels: 1, reach: 3 } };
+  const L = tree(ink, r, { ...near, x: r.range(40, 130), base: H + 30, height: H * r.range(1.15, 1.3), w: r.range(170, 230), lean: r.range(0.02, 0.1), bend: r.range(0.2, 0.5) });
+  const R = tree(ink, r, { ...near, x: W - r.range(40, 130), base: H + 30, height: H * r.range(1.15, 1.3), w: r.range(160, 220), lean: -r.range(0.02, 0.1), bend: r.range(0.2, 0.5) });
+  // arching limbs from each trunk toward the middle, coiling at the ends; each arch a bone, its moss clumps too
+  for (const [T, side] of [[L, 1], [R, -1]]) {
+    const nArch = 1 + Math.floor(r() * 2.4);
+    for (let k = 0; k < nArch; k++) {
+      const p = T.trunk.pts[Math.floor(T.trunk.pts.length * (0.5 + k * 0.15 + r.range(0, 0.06)))];
+      const limb = growLimb(r, { x: p[0], y: p[1], ang: side > 0 ? -0.3 - k * 0.25 : Math.PI + 0.3 + k * 0.25, len: W * r.range(0.24, 0.36), w: 62 - k * 16,
+        curl: r.range(0.5, 1.1), curlDir: side, wander: 0.6, step: 7, tipW: 0.03, taperPow: 1.3 });
+      const bone = ink.bone({ pivot: p, parent: T.trunk.bone, amp: r.range(0.004, 0.006), freq: r.range(0.1, 0.16), phase: r() * 6.28 });
+      ink.on(bone, () => {
+        drawLimb(ink, r, limb, { ...STYLE.near, outline: 4.5, grooves: 4 });
+        for (let j = 0; j < 5; j++) {               // twigs off the arch
+          const q = limb.pts[Math.floor(limb.pts.length * r.range(0.35, 0.95))];
+          const t = growLimb(r, { x: q[0], y: q[1], ang: r.range(-2.6, -0.5), len: r.range(30, 90), w: r.range(4, 9), curl: r.range(0.4, 1.4), wander: 1.2, step: 4, tipW: 0.08, taperPow: 1.3 });
+          ink.line(t.pts, '{{k}}', { w: t.widths[0], taperIn: 0, taperOut: 0.9, press: 0.3, seed: j });
+        }
+      });
+      hangMoss(ink, r, limb, 12 + Math.floor(r() * 8), '{{v3}}', bone);
+    }
+  }
+  const yAt = ground(ink, r, { y: H * 0.965, amp: 22, fill: '{{k}}', tufts: 70, brambles: 16, bias: 80 });
+  const mx = [r.range(220, 360), W - r.range(240, 380), r.range(480, 620)];
+  mushrooms(ink, r, mx[0], yAt(mx[0]) + 6, 3 + Math.floor(r() * 2), r.range(1.9, 2.4));
+  mushrooms(ink, r, mx[1], yAt(mx[1]) + 6, 2 + Math.floor(r() * 2), r.range(1.7, 2.1));
+  if (r() < 0.7) mushrooms(ink, r, mx[2], yAt(mx[2]) + 8, 2, 1.2);
+  ink.raw("<rect width='" + W + "' height='" + H + "' fill='url(#vig)'/>");
+  return ink;
+}
+const backdrop = (seed = 3, W = 1920, H = 1080) => forest(seed, W, H).svg(" preserveAspectRatio='xMidYMax slice'");
+const forestRig = (seed = 3, W = 1920, H = 1080) => forest(seed, W, H).rig();
+
+// ------------------------------------------------------------------ the strip: a band of the same woods
+function band(seed = 5, W = 1600, H = 72) {
+  const r = rng(seed), ink = new Ink(W, H, 1);
+  for (let i = 0; i < 16; i++) {
+    const x = i * 100 + r.range(-30, 30);
+    const l = growLimb(r, { x, y: H + 6, ang: -Math.PI / 2 + r.range(-0.1, 0.1), len: H + 20, w: r.range(5, 12), curl: 0.2, wander: 0.6, step: 4, tipW: 0.6 });
+    drawLimb(ink, r, l, { ...STYLE.far, outline: 0.9, grooves: 1 });
+  }
+  for (let i = 0; i < 7; i++) {
+    const x = i * 240 + r.range(0, 120);
+    const l = growLimb(r, { x, y: H + 6, ang: -Math.PI / 2 + r.range(-0.12, 0.12), len: H + 30, w: r.range(14, 30), curl: 0.3, wander: 0.7, step: 4, tipW: 0.7 });
+    drawLimb(ink, r, l, { ...STYLE.near, outline: 2.2, grooves: 3, twist: 0.03 });
+  }
+  ground(ink, r, { y: H - 8, amp: 4, fill: '{{k}}', tufts: 120, brambles: 0, W, H });
+  return ink.svg(" preserveAspectRatio='none'");
+}
+
+// ------------------------------------------------------------------ a frame of lashed branches (9-slice, 32 a side)
+// Four barked sticks, one a side, crossing at the corners and bound there with cord, their cut ends
+// showing growth rings. The middle 32 of each side repeats, so every mark along a stick is drawn
+// from a pattern that repeats every 32 pixels (the same seed each period), and the seams vanish.
+function frame(seed = 2) {
+  const S = 96, P = 32, ink = new Ink(S, S, 1);
+  const LIGHT = [-0.55, -0.85];
+  const TAU = Math.PI * 2;
+  const cy = (x) => 13 + Math.sin(x / P * TAU) * 0.9 + Math.sin(x / P * TAU * 2 + 1) * 0.35;   // centre line
+  const wd = (x) => 12 + Math.sin(x / P * TAU + 2) * 1.3;                                       // thickness
+  // one stick along the top, x from x0 to x1, in local space; `shadeDown` says which side faces away from light
+  const stick = (x0, x1, shadeDown) => {
+    const top = [], bot = [];
+    for (let x = x0; x <= x1; x += 1) { top.push([x, cy(x) - wd(x) / 2]); bot.push([x, cy(x) + wd(x) / 2]); }
+    ink.poly(top.concat(bot.slice().reverse()), '{{v2}}');
+    // bark grain: continuous lines down the whole stick, broken where a periodic gap function says,
+    // so the repeating tiles share them and no bead pattern shows. Brush noise is off (it is not periodic).
+    const per = (x, n, ph) => Math.sin(x / P * TAU * n + ph);
+    for (let g = 0; g < 4; g++) {
+      const v = [-0.3, -0.08, 0.12, 0.32][g], ph = g * 1.7;
+      let run = [];
+      const flush = () => { if (run.length > 4) ink.line(run, '{{k}}', { w: g === 1 || g === 2 ? 1.1 : 0.8, taperIn: 0.35, taperOut: 0.35, press: 0, rough: 0, seed: g, op: 0.85 }); run = []; };
+      for (let x = x0 + 4; x <= x1 - 4; x += 1) {
+        if (per(x, 1, ph) + 0.5 * per(x, 3, ph * 2) > 0.55) { flush(); continue; }
+        run.push([x, cy(x) + v * wd(x) + 0.5 * per(x, 2, ph)]);
+      }
+      flush();
+    }
+    // lit cuts on the light side, and shadow hatching on the dark side, both periodic
+    for (let k = Math.floor(x0 / P) - 1; k <= Math.ceil(x1 / P); k++) {
+      const r = rng(seed * 100 + 7), ox = k * P;                 // identical every period
+      const inRange = (x) => x > x0 + 3 && x < x1 - 3;
+      for (let g = 0; g < 2; g++) {
+        const a = ox + r.range(0, P), v = shadeDown ? -0.3 : 0.3;
+        if (inRange(a) && inRange(a + 7)) gouge(ink, [a, cy(a) + v * wd(a)], [a + r.range(5, 8), cy(a) + v * wd(a) + r.range(-0.6, 0.6)], 1.4, '{{v4}}', 0.45, g + 11);
+      }
+      for (let h = 0; h < 10; h++) {
+        const a = ox + h * (P / 10) + r.range(-0.6, 0.6);
+        if (!inRange(a)) continue;
+        const e = cy(a) + (shadeDown ? 1 : -1) * wd(a) / 2, l = r.range(2.2, 4.6) * (shadeDown ? -1 : 1);
+        ink.stroke([[a, e], [a + 1.2, e + l]], '{{k}}', { w: 0.85, taperIn: 0, taperOut: 0.8, press: 0, seed: h });
+      }
+    }
+    // knots only near the ends, inside the corner tiles, which do not repeat
+    for (const kx of [x0 + 22, x1 - 20]) {
+      ink.raw("<ellipse cx='" + kx + "' cy='" + (cy(kx) + 0.5).toFixed(1) + "' rx='3' ry='1.9' fill='{{v1}}' stroke='{{k}}' stroke-width='1.1'/>");
+      ink.line(spiralPts(kx, cy(kx) + 0.5, 2, 1.2, 0, 0.6, 1), '{{k}}', { w: 0.8, taperIn: 0, taperOut: 0.6, seed: 5 });
+    }
+    // the outline: periodic widths, heavy on the shadow side, thin on the lit side
+    const edge = (pts, heavy) => {
+      const ws = pts.map(([x]) => (heavy ? 2.6 : 1.1) * (1 + 0.25 * Math.sin(x / P * TAU * 3 + (heavy ? 1 : 2))));
+      const { left, right } = ribbon(pts, ws);
+      ink.poly(left.concat(right.reverse()), '{{k}}');
+    };
+    edge(top, !shadeDown); edge(bot, shadeDown);
+    // cut ends: a pale disc with growth rings, at both ends
+    for (const ex of [x0, x1]) {
+      const ey = cy(ex), rx = 2.4, ry = wd(ex) / 2 - 0.5;
+      ink.raw("<ellipse cx='" + ex + "' cy='" + ey.toFixed(1) + "' rx='" + rx + "' ry='" + ry.toFixed(1) + "' fill='{{v2}}' stroke='{{k}}' stroke-width='1.5'/>");
+      ink.raw("<ellipse cx='" + ex + "' cy='" + ey.toFixed(1) + "' rx='" + (rx * 0.55).toFixed(1) + "' ry='" + (ry * 0.55).toFixed(1) + "' fill='none' stroke='{{k}}' stroke-width='.6' stroke-opacity='.6'/>");
+    }
+  };
+  // the four sides, each in its own turned space; the shadow side follows the one light
+  const sides = [[0, 0], [90, 1], [180, 2], [270, 3]];
+  const order = [0, 2, 1, 3];                         // across the top and bottom first, then the uprights over them
+  for (const i of order) {
+    const [deg] = sides[i], a = deg * Math.PI / 180;
+    const down = [-Math.sin(a), Math.cos(a)];          // local +y in page space
+    const shadeDown = down[0] * -LIGHT[0] + down[1] * -LIGHT[1] > 0;
+    ink.group(() => stick(3, S - 3, shadeDown), "transform='rotate(" + deg + " 48 48)'");
+  }
+  // lashing at each corner: cord wound across the joint both ways, bowed as it wraps the wood
+  for (const [cx, cyy] of [[13, 13], [S - 13, 13], [S - 13, S - 13], [13, S - 13]]) {
+    const r = rng(cx * 3 + cyy);
+    const wrap = (a, b, k) => {
+      const pts = handLine(a, b, r, 0.12, 0.8);
+      ink.line(pts, '{{k}}', { w: 3.4, taperIn: 0.08, taperOut: 0.08, press: 0, rough: 0.1, seed: k });
+      ink.line(pts, '{{v3}}', { w: 1.8, taperIn: 0.15, taperOut: 0.15, press: 0.2, seed: k + 5 });
+      ink.line(pts.slice(2, -3).map(([x, y]) => [x - 0.4, y - 0.5]), '{{v4}}', { w: 0.6, taperIn: 0.3, taperOut: 0.3, seed: k + 9, op: 0.8 });
+    };
+    for (let k = -1; k <= 1; k++) wrap([cx - 7.5 + k * 2.6, cyy - 7.5 - k * 2.6 * 0], [cx + 7.5 + k * 2.6 * 0, cyy + 7.5 - k * 2.6], k + 20);
+    for (let k = -1; k <= 1; k += 2) wrap([cx + 7.5 + k * 2.2, cyy - 7.5 + k * 2.2], [cx - 7.5 + k * 2.2, cyy + 7.5 + k * 2.2], k + 40);
+  }
+  return ink.svg();
+}
+
+// ------------------------------------------------------------------ a thorned twig for the top of a panel
+function twig(seed = 4) {
+  const W = 240, H = 46, ink = new Ink(W, H, 1), r = rng(seed);
+  const main = spline([[4, 32], [60, 22], [120, 30], [180, 20], [214, 22]], 2);
+  ink.line(main, '#050505', { w: 6, taperIn: 0.05, taperOut: 0.25, press: 0.3, seed: 1 });
+  ink.line(main.slice(0, -10), '{{v3}}', { w: 1.2, taperIn: 0.2, taperOut: 0.3, press: 0.4, seed: 2, op: 0.6 });
+  // the coil starts where the stem ends, so they are one line
+  const end = main[main.length - 1], cx = 224, cy = 15, a0 = Math.atan2(end[1] - cy, end[0] - cx), r0 = Math.hypot(end[0] - cx, end[1] - cy);
+  ink.line(spiralPts(cx, cy, r0, 1.6, a0, 1, 1), '#050505', { w: 4, taperIn: 0, taperOut: 0.75, press: 0.2, seed: 3 });
+  for (const [x, up] of [[40, 1], [78, -1], [110, 1], [150, -1], [176, 1]]) {
+    const i = Math.round(x / W * main.length), p = main[Math.min(main.length - 1, i)];
+    ink.poly([[p[0] - 4, p[1]], [p[0] + 4, p[1]], [p[0] + up * 2 + 5, p[1] - up * r.range(8, 12)]], '#050505');
+  }
+  for (let k = 0; k < 3; k++) {                                  // moss
+    const x = 70 + k * 45, p = main[Math.round(x / W * main.length)];
+    ink.stroke([p, [p[0] + 2, p[1] + 8], [p[0] - 1, p[1] + 14]], '{{v2}}', { w: 2, taperIn: 0, taperOut: 0.9, seed: k + 5 });
+  }
+  return ink.svg();
+}
+
+// ------------------------------------------------------------------ a divider: a thorned vine between turns
+function divider(seed = 6) {
+  const W = 600, H = 28, ink = new Ink(W, H, 1), r = rng(seed);
+  const pts = []; for (let x = 10; x <= W - 10; x += 6) pts.push([x, H / 2 + Math.sin(x / 47) * 3.5 + Math.sin(x / 13) * 1]);
+  ink.line(pts, '#050505', { w: 3.2, taperIn: 0.25, taperOut: 0.25, press: 0.3, seed: 2 });
+  ink.line(pts.slice(8, -8), '{{v3}}', { w: 0.9, taperIn: 0.3, taperOut: 0.3, press: 0.3, seed: 3, op: 0.5 });
+  for (let x = 40; x < W - 40; x += r.range(26, 44)) {
+    const p = pts[Math.round((x - 10) / 6)], up = r.sign();
+    ink.poly([[p[0] - 3, p[1]], [p[0] + 3, p[1]], [p[0] + 3, p[1] - up * r.range(5, 8)]], '#050505');
+  }
+  ink.line(spiralPts(W / 2, H / 2, 8, 1.6, 0, 1, 1), '#050505', { w: 2.6, taperIn: 0, taperOut: 0.6, seed: 9 });
+  return ink.svg(" preserveAspectRatio='none'");
+}
+
+// ------------------------------------------------------------------ icons for conditions
+// Rules (from a study of game-icons.net and small-icon guidance, checked by icontest.mjs):
+//   * SILHOUETTE FIRST: each concept has its own outline shape (round, tall, wide, scattered, comb),
+//     so no two icons overlap much even in solid black at 24 px;
+//   * one bold mass fitted to a keyline for its shape, so the set has one visual weight;
+//   * detail is CARVED: thick negative cuts (carve) rather than thin added lines; nothing thinner
+//     than the size it must survive at;
+//   * two levels of detail: 'detail' (48 px and up: hatching, catch lights) and 'small' (chips,
+//     18-24 px: no hatching, heavier ink, wider cuts);
+//   * light values on the dark story ground, a pale knock-out halo, and one identifying colour
+//     per family, so the set scans by hue too. Colour supports the shape; it never carries it.
+const IDENT = {
+  drop: '#de3a3a', skull: '#8fd14f', flake: '#d3f0fb', flame: '#ff9d3e', knot: '#d6ab6c', spiral: '#ffd84a',
+  shake: '#d9cbf6', eye: '#eadcc2', down: '#c4b08f', leaf: '#77b552', star: '#c4935a', crack: '#b3aca2', mark: '#efe6d3',
+};
+function glyphs(lod = 'detail') {
+  const out = {}, K = '#050505', LIGHT = [-0.55, -0.85], small = lod === 'small';
+  const HALO = '#efe6d2';
+  const closed = (ctrl, step = 1.2) => { const s = spline(ctrl.concat([ctrl[0]]), step); s.pop(); return s; };
+  const OW = small ? 1.15 : 1;                         // ink weight
+  const MINCUT = small ? 3.2 : 2.2;                    // narrowest cut that survives the size
+  // keylines for optical size: a round shape sits smaller than a tall or wide one
+  const KEY = { round: [5, 5, 38, 38], tall: [7, 3, 34, 42], wide: [3, 7, 42, 34], square: [6, 6, 36, 36] };
+  const g = (shape, fn) => {
+    const ink = new Ink(48, 48, 1); fn(ink, rng(7)); ink.fit(...KEY[shape]);
+    ink.halo(small ? 1.1 : 0.9, K, 0.85);              // a thin dark knock-out, so it sits on any ground
+    return ink.svg();
+  };
+  const crescent = (ink, poly, fill, k = 0.38, op = 0.5) => {
+    const id = ink.id('c'), c = centroid(poly), [ex, ey] = extent(poly, c);
+    ink.def("<clipPath id='" + id + "'><path d='" + pathOf(poly, 1, 0.4) + "'/></clipPath>");
+    const dx = LIGHT[0] * ex * k, dy = LIGHT[1] * ey * k;
+    ink.group(() => {
+      ink.path(pathOf(poly, 1, 0.4), K, " fill-opacity='" + op + "'");
+      ink.path(pathOf(poly.map(([x, y]) => [c[0] + (x - c[0]) * 1.02 + dx, c[1] + (y - c[1]) * 1.02 + dy]), 1, 0.4), fill);
+    }, "clip-path='url(#" + id + ")'");
+  };
+  // a shaded body: fill, shadow crescent, (detail) tone strokes, broken outline
+  const body = (ink, r, poly, fill, o = {}) => {
+    ink.poly(poly, fill);
+    if (o.crescent !== false) crescent(ink, poly, fill, o.k ?? 0.38, o.op ?? 0.5);
+    if (!small && o.contour) shadeContour(ink, r, poly, { light: LIGHT, rings: o.rings || 3, w: 0.9, fill: K, op: 0.8, center: o.center, seed: o.seed || 1 });
+    if (!small && o.hatch) shadeHatch(ink, r, poly, { light: LIGHT, angle: o.angle ?? 0.8, gap: 2.4, w: 0.85, fill: K, bias: o.bias ?? 0, cross: 0.92, seed: o.seed || 1 });
+    outline(ink, r, poly, { light: LIGHT, w: (o.w || 2.8) * OW, fill: K, lost: small ? 0.06 : (o.lost ?? 0.12), second: !small, seed: o.seed || 1, min: small ? 0.55 : 0.35 });
+  };
+  // a carved cut: negative space, never thinner than survives
+  const carve = (ink, ctrl, w, o = {}) => ink.stroke(ctrl, K, { w: Math.max(w, MINCUT), taperIn: o.tin ?? 0.15, taperOut: o.tout ?? 0.4, press: 0.15, rough: 0.12, seed: o.seed || 3 });
+  const glint = (ink, ctrl, w = 2) => { if (!small || w >= 2) ink.stroke(ctrl, '#fff', { w: small ? w * 1.2 : w, taperIn: 0.3, taperOut: 0.6, press: 0.2, op: 0.9 }); };
+  const disc = (cx, cy, rx, ry = rx, n = 20, rot = 0) => { const p = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; const x = Math.cos(a) * rx, y = Math.sin(a) * ry; p.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]); } return p; };
+  const star5 = (cx, cy, R, rot = 0, inner = 0.45) => { const p = []; for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * inner : R; p.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); } return p; };
+  const C = IDENT;
+
+  // BLEEDING: a fat drop and two following it: a clustered, falling silhouette
+  out.drop = g('square', (ink, r) => {
+    const d = closed([[22, 1], [27, 10], [32, 18], [33, 25], [29.5, 31], [22, 33], [14.5, 31], [11, 25], [12, 18], [17, 10]]);
+    body(ink, r, d, C.drop, { contour: true, seed: 2, center: [19, 23] });
+    glint(ink, [[16, 17], [15, 23], [17, 27]], 2.6);
+    // the splash it lands in: a wide crown, low and flat
+    const sp = closed([[3, 44], [6, 40], [10, 41], [9, 36], [14, 39], [22, 38], [30, 39], [35, 35], [36, 40], [41, 39], [45, 43], [40, 46.5], [24, 47.5], [8, 46.5]], 1);
+    body(ink, r, sp, C.drop, { seed: 3, w: 2.4, k: 0.25 });
+    for (const [x, y, s] of [[40, 30, 2.6], [5, 31, 2]]) body(ink, r, disc(x, y, s, s, 12), C.drop, { seed: x, w: 1.8, crescent: false });
+  });
+  // POISONED: a flask, liquid glowing, bubbles leaving the neck: tall with a round foot
+  out.skull = g('tall', (ink, r) => {
+    const flask = closed([[19, 15], [19, 21], [10, 28], [8, 35], [12, 43], [24, 46], [36, 43], [40, 35], [38, 28], [29, 21], [29, 15]]);
+    ink.poly(flask, '#2a3a2e');
+    const liquid = closed([[9.5, 31], [16, 29.5], [24, 31.5], [32, 29.5], [38.5, 31], [39.5, 36], [36, 43], [24, 46], [12, 43], [8.5, 36]]);
+    body(ink, r, liquid, C.skull, { seed: 4, w: 1.2, crescent: true, k: 0.3 });
+    glint(ink, [[13, 28], [16, 24]], 2.2);
+    // a skull mark on the glass, big enough to read, carved as three holes
+    if (!small) { for (const [x, y] of [[21, 37], [27, 37]]) ink.poly(disc(x, y, 2.1), K); ink.poly(closed([[23, 41], [25, 41], [24, 43]]), K); }
+    outline(ink, r, flask, { light: LIGHT, w: 3 * OW, fill: K, lost: 0.04, second: !small, seed: 5, min: 0.6 });
+    const cork = closed([[17, 8], [31, 8], [30, 15], [18, 15]]);
+    body(ink, r, cork, '#b08a5a', { seed: 6, w: 2.2, hatch: true, angle: 0.4 });
+    for (const [x, y, s] of [[33, 6, 3.4], [38, 1.5, 2.4], [27, 1, 1.8]]) body(ink, r, disc(x, y, s, s, 14), C.skull, { seed: x, w: 1.6, crescent: false });
+  });
+  // COLD: icicles under a snowy ledge: a comb
+  out.flake = g('wide', (ink, r) => {
+    const ledge = closed([[3, 8], [45, 7], [45, 14], [3, 14]]);
+    body(ink, r, ledge, '#6b8a96', { hatch: true, angle: 0.3, w: 2.4, seed: 4, crescent: false });
+    for (const [x, len, w] of [[11, 26, 9], [24, 36, 11], [37, 22, 8]]) {
+      const ice = closed([[x - w / 2, 13], [x + w / 2, 13], [x + w * 0.22, 13 + len * 0.6], [x + 0.6, 13 + len], [x - w * 0.25, 13 + len * 0.55]], 1);
+      body(ink, r, ice, C.flake, { hatch: true, angle: 1.5, bias: 0.1, w: 2.3, seed: x, k: 0.45 });
+      glint(ink, [[x - w * 0.22, 16], [x - w * 0.1, 13 + len * 0.42]], 1.8);
+    }
+    const snow = closed([[2, 9], [8, 3.5], [15, 5.5], [21, 2.5], [30, 5], [37, 3], [46, 6.5], [45, 10], [3, 11]]);
+    body(ink, r, snow, '#ffffff', { w: 2, seed: 41, k: 0.5, op: 0.3 });
+  });
+  // BURNING: a crown of three tongues around a hot core: wide at the base, ragged on top
+  out.flame = g('square', (ink, r) => {
+    const f = closed([[24, 2], [30, 12], [33, 20], [37, 10], [43, 22], [43, 33], [37, 42], [24, 46], [11, 42], [5, 33], [5, 22], [11, 12], [15, 21], [18, 12]]);
+    body(ink, r, f, C.flame, { contour: true, rings: 3, seed: 5, center: [24, 34] });
+    const core = closed([[24, 20], [30, 30], [30, 38], [24, 42], [18, 38], [18, 30]]);
+    body(ink, r, core, '#ffe9a6', { seed: 6, w: 1.8, crescent: false });
+    carve(ink, [[24, 41], [23.5, 34], [25, 28]], 2.4, { tin: 0, tout: 0.9 });
+  });
+  // BOUND: a noose of rope: a tall line ending in a loop
+  out.knot = g('tall', (ink, r) => {
+    const ropeLine = (pts, w) => {
+      ink.line(pts, K, { w: w + 3.4 * OW, taperIn: 0, taperOut: 0, press: 0, rough: 0.08, seed: 1 });
+      ink.line(pts, C.knot, { w, taperIn: 0, taperOut: 0, press: 0.1, seed: 2 });
+      // the twist: short diagonal carved cuts along the rope
+      const L = lengths(pts), step = small ? 7 : 5;
+      for (let d = step / 2; d < L[L.length - 1] - 2; d += step) {
+        const i = L.findIndex((v) => v >= d), p = pts[i], q = pts[Math.min(pts.length - 1, i + 1)];
+        const tx = q[0] - p[0], ty = q[1] - p[1], tl = Math.hypot(tx, ty) || 1, nx = -ty / tl, ny = tx / tl;
+        ink.stroke([[p[0] + nx * w * 0.45 - tx / tl * 1.5, p[1] + ny * w * 0.45 - ty / tl * 1.5], [p[0] - nx * w * 0.45 + tx / tl * 1.5, p[1] - ny * w * 0.45 + ty / tl * 1.5]], K, { w: small ? 1.8 : 1.3, taperIn: 0.2, taperOut: 0.2, press: 0 });
+      }
+    };
+    ropeLine(spline([[24, 1], [24.5, 10], [24, 18]], 1), 7);
+    const loop = disc(24, 34.5, 12.5, 11.5, 48, 0); const k0 = 36; ropeLine(loop.slice(k0).concat(loop.slice(0, k0 + 1)), 7.5);   // the loop, open in the middle
+    const wraps = closed([[17, 15], [31, 15], [31.5, 25], [16.5, 25]]);
+    body(ink, r, wraps, C.knot, { seed: 9, w: 2.6, crescent: true });
+    for (const y of [18.3, 21.6]) carve(ink, [[17.5, y], [30.5, y + 0.4]], 1.8, { tin: 0.1, tout: 0.1 });
+  });
+  // STUNNED: stars on an orbit: wide and flat
+  out.spiral = g('wide', (ink, r) => {
+    const orbit = disc(24, 25, 20, 8.5, 48, -0.18); orbit.push(orbit[0]);
+    ink.line(orbit, K, { w: 6 * OW, taperIn: 0, taperOut: 0, press: 0, rough: 0.1 });
+    ink.line(orbit, C.spiral, { w: 2.6, taperIn: 0, taperOut: 0, press: 0.2, seed: 3 });
+    for (const [x, y, R] of [[24, 33, 9.5], [6, 25, 6], [41, 18, 6.5]]) body(ink, r, star5(x, y, R, (x - 24) * 0.02), C.spiral, { seed: x, w: 2.4, k: 0.3 });
+  });
+  // AFRAID: a long pale face, screaming: a tall egg with three holes, and shivers either side
+  out.shake = g('wide', (ink, r) => {
+    const face = closed([[24, 4], [33, 8], [36, 20], [34, 35], [29, 44], [24, 46], [19, 44], [14, 35], [12, 20], [15, 8]]);
+    body(ink, r, face, C.shake, { contour: true, seed: 7, center: [20, 16] });
+    for (const x of [19, 29]) ink.poly(closed([[x - 3, 15], [x + 3, 15.5], [x + 2.6, 22], [x, 24], [x - 2.6, 22]], 0.8), K);
+    ink.poly(closed([[24, 27], [28, 31], [27.5, 40], [24, 42], [20.5, 40], [20, 31]], 0.8), K);
+    for (const sx of [-1, 1]) for (const k of [0, 1]) {
+      const x = 24 + sx * (17 + k * 5);
+      ink.stroke([[x, 16 + k * 3], [x + sx * 2.2, 24], [x, 32 - k * 3]], K, { w: (small ? 3 : 2.4), taperIn: 0.2, taperOut: 0.2, press: 0 });
+    }
+  });
+  // BLIND: an almond eye under a tied rag: wide, with tails
+  out.eye = g('wide', (ink, r) => {
+    const e = closed([[3, 24], [13, 13], [24, 10], [35, 13], [45, 24], [35, 35], [24, 38], [13, 35]]);
+    body(ink, r, e, C.eye, { seed: 9, crescent: true, k: 0.25 });
+    ink.poly(disc(24, 24, 8.5), '#6e8fa6'); ink.poly(disc(24, 24, 4), K);
+    glint(ink, [[20, 20.5], [22, 19.5]], 1.8);
+    // struck through: a carved slash with a pale lip on its lit side
+    ink.stroke([[7, 42], [41, 6]], '#f4efe4', { w: small ? 9.5 : 8.5, taperIn: 0.08, taperOut: 0.08, press: 0 });
+    ink.stroke([[7.5, 41.5], [40.5, 6.5]], K, { w: small ? 5.5 : 5, taperIn: 0.1, taperOut: 0.1, press: 0.1 });
+  });
+  // KNOCKED DOWN: a heavy arrow slamming onto a slab, dust kicked out: an anvil-like T upside down
+  out.down = g('square', (ink, r) => {
+    // a heavy arrow arcing over and down: the path of a fall, a diagonal shape no other icon has
+    const arc = spline([[4, 34], [7, 17], [18, 6], [30, 8], [34, 18]], 1);
+    const N = normals(arc), n = arc.length, ws = arc.map((_, i) => 3 + 6 * (i / (n - 1)));
+    const L = arc.map((p, i) => [p[0] + N[i][0] * ws[i] / 2, p[1] + N[i][1] * ws[i] / 2]);
+    const R = arc.map((p, i) => [p[0] - N[i][0] * ws[i] / 2, p[1] - N[i][1] * ws[i] / 2]);
+    const tip = arc[n - 1], dir = [tip[0] - arc[n - 4][0], tip[1] - arc[n - 4][1]], dl = Math.hypot(...dir), ux = dir[0] / dl, uy = dir[1] / dl;
+    const head = [[tip[0] - uy * 13, tip[1] + ux * 13], [tip[0] + ux * 17, tip[1] + uy * 17], [tip[0] + uy * 13, tip[1] - ux * 13]];
+    const shape = L.concat(head[0] && [head[2], head[1], head[0]], R.slice().reverse());
+    body(ink, r, shape, C.down, { hatch: true, angle: 0.8, seed: 11, w: 2.8, k: 0.3 });
+    const slab = closed([[18, 41], [46, 40], [46, 46.5], [18, 46.5]]);
+    body(ink, r, slab, '#7d6c55', { seed: 12, w: 2.4, crescent: false });
+    for (const [a, b] of [[[29, 38], [24, 33]], [[45, 36], [47, 30]]]) ink.stroke([a, b], K, { w: 2.6 * OW, taperIn: 0, taperOut: 0.8, press: 0 });
+  });
+  // HIDDEN: two eyes peering out of a bush: lumpy, wide, eyes as the only light
+  out.leaf = g('wide', (ink, r) => {
+    const bush = []; const lumps = [[6, 34, 6], [10, 22, 8], [20, 14, 9], [31, 14, 9], [40, 22, 8], [43, 34, 6]];
+    for (const [cx, cy, R] of lumps) for (let i = 0; i <= 8; i++) { const a = Math.PI * (1 + i / 8) - 0.6 + (cx - 24) * 0.02; bush.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]); }
+    bush.push([44, 42], [4, 42]);
+    const B = closed(bush.filter((_, i) => i % 2 === 0), 1);
+    body(ink, r, B, C.leaf, { hatch: true, angle: 2.4, seed: 12, bias: 0.05 });
+    // leaf cuts round the edge
+    if (!small) for (const [x, y, a] of [[12, 20, -0.8], [33, 14, 0.4], [40, 28, 1.2], [8, 33, -1.4]]) carve(ink, [[x, y], [x + Math.cos(a) * 4, y + Math.sin(a) * 4]], 1.4, { tin: 0, tout: 0.9 });
+    // the gap the eyes look out of
+    const gap = closed([[11, 28], [24, 24], [37, 28], [24, 34]], 1);
+    ink.poly(gap, K);
+    for (const x of [18.5, 29.5]) { ink.poly(closed([[x - 4, 29], [x, 26.6], [x + 4, 29], [x, 31.2]], 0.6), '#ffe266'); ink.poly(closed([[x - 0.9, 27.3], [x + 0.9, 27.3], [x + 0.9, 30.6], [x - 0.9, 30.6]], 0.5), K); }
+  });
+  // GUARDED: a heater shield: flat top, point below, iron rim, boss: tall, pointed
+  out.star = g('tall', (ink, r) => {
+    const s = closed([[5, 5], [24, 2], [43, 5], [42, 22], [35, 36], [24, 46], [13, 36], [6, 22]]);
+    body(ink, r, s, C.star, { hatch: true, angle: 1.57, seed: 13, k: 0.35 });
+    for (const x of [17, 31]) carve(ink, [[x, 5.5], [x + 0.4, 22], [x - 0.6 * Math.sign(x - 24), 36]], 1.5, { tin: 0.05, tout: 0.3 });
+    const rim = closed([[5, 5], [24, 2], [43, 5], [42, 22], [35, 36], [24, 46], [13, 36], [6, 22]]).map(([x, y]) => [x, y]);
+    rim.push(rim[0]);
+    ink.line(rim, '#d5dadb', { w: small ? 2.6 : 2.2, taperIn: 0, taperOut: 0, press: 0.1, op: 0.95 });
+    body(ink, r, disc(24, 20, 6.5, 6.5, 18), '#e6c25c', { seed: 14, w: 2.2, k: 0.4 });
+    glint(ink, [[21, 17.5], [23.5, 16]], 1.8);
+  });
+  // COLLAPSE: rocks falling, a big one landing: scattered
+  out.crack = g('square', (ink, r) => {
+    const big = closed([[4, 34], [10, 26], [21, 24], [28, 31], [27, 43], [15, 46], [5, 43]]);
+    const mid = closed([[27, 12], [36, 9], [42, 15], [40, 23], [31, 24], [26, 19]]);
+    const sm = closed([[33, 32], [40, 30], [44, 35], [41, 41], [34, 40]]);
+    for (const [p, s] of [[big, 15], [mid, 16], [sm, 17]]) body(ink, r, p, C.crack, { hatch: true, angle: 0.7, seed: s, k: 0.4 });
+    carve(ink, [[14, 26], [16, 34], [13, 40]], 1.6, { tin: 0.1, tout: 0.6 });
+    glint(ink, [[8, 31], [12, 27.5], [19, 26]], 1.8);
+    // fall lines behind the rocks
+    for (const [x, y, l] of [[24, 3, 7], [30, 1, 5], [43, 25, 4]]) ink.stroke([[x - l * 0.5, y], [x, y + l]], K, { w: 2.4 * OW, taperIn: 0, taperOut: 0.85, press: 0 });
+  });
+  // ANYTHING ELSE: three claw slashes, each a filled crescent
+  out.mark = g('square', (ink, r) => {
+    for (const k of [-1, 0, 1]) {
+      const x0 = 12 + k * 11, w = 6.5 - Math.abs(k) * 1.2;
+      const outer = spline([[x0, 3 + Math.abs(k) * 3], [x0 + 6, 18], [x0 + 9, 30], [x0 + 6, 45 - Math.abs(k) * 3]], 1);
+      const N = normals(outer), n = outer.length;
+      const ws = outer.map((_, i) => w * Math.sin(Math.PI * Math.min(1, (i + 1) / n)) ** 0.8);
+      const left = outer.map((p, i) => [p[0] + N[i][0] * ws[i] / 2, p[1] + N[i][1] * ws[i] / 2]);
+      const right = outer.map((p, i) => [p[0] - N[i][0] * ws[i] / 2, p[1] - N[i][1] * ws[i] / 2]);
+      body(ink, r, left.concat(right.reverse()), C.mark, { seed: k + 20, w: 2.4, k: 0.45 });
+    }
+  });
+  // ---- two pieces of the screen, drawn with the same hand (not conditions)
+  // a paw print: marks what your creature did
+  out.paw = g('round', (ink, r) => {
+    const pad = closed([[24, 24], [32, 28], [35, 36], [31, 43], [24, 41], [17, 43], [13, 36], [16, 28]]);
+    body(ink, r, pad, '#e9dfc8', { seed: 51, k: 0.3 });
+    for (const [x, y, rx, ry, a] of [[10, 22, 4.2, 5.6, -0.5], [18, 12, 4.4, 6, -0.2], [30, 12, 4.4, 6, 0.2], [38, 22, 4.2, 5.6, 0.5]])
+      body(ink, r, disc(x, y, rx, ry, 16, a), '#e9dfc8', { seed: x + 52, w: 2.2, k: 0.3 });
+  });
+  // an acorn: the send button
+  out.acorn = g('tall', (ink, r) => {
+    const nut = closed([[12, 20], [36, 20], [37, 30], [31, 41], [24, 46], [17, 41], [11, 30]]);
+    body(ink, r, nut, '#cf9a55', { contour: true, seed: 61, center: [19, 28] });
+    glint(ink, [[15, 25], [16, 33]], 2.2);
+    const cap = closed([[8, 21], [12, 12], [24, 8], [36, 12], [40, 21], [24, 24]]);
+    body(ink, r, cap, '#6e4a2a', { seed: 62, k: 0.3 });
+    if (!small) for (let i = 0; i < 5; i++) carve(ink, [[11 + i * 6, 12 + Math.abs(i - 2) * 1.5], [15 + i * 6, 21]], 1.2, { tin: 0.1, tout: 0.2 });
+    else for (let i = 0; i < 3; i++) carve(ink, [[13 + i * 9, 13 + Math.abs(i - 1) * 1.5], [17 + i * 9, 21]], 1.6, { tin: 0.1, tout: 0.2 });
+    ink.stroke([[24, 9], [25, 4], [29, 1.5]], K, { w: 3.6 * OW, taperIn: 0, taperOut: 0.5, press: 0 });
+  });
+  return out;
+}
+
+function all() {
+  // the backdrop is not shipped as a picture: the module draws a new one (forestRig) each turn, from the bundled generator
+  return { frame: frame(), twig: twig(), divider: divider(), glyphs: glyphs(), glyphsSmall: glyphs('small') };
+}
+
+// a sheet of specimens to judge the drawing helpers up close (not shipped)
+function specimens() {
+  const ink = new Ink(900, 300, 1), r = rng(11);
+  ink.raw("<rect width='900' height='300' fill='{{v1}}'/>");
+  mushrooms(ink, r, 130, 250, 4, 2.4);
+  mushrooms(ink, r, 430, 250, 3, 1.6);
+  mushrooms(ink, r, 640, 250, 5, 1.2);
+  mushrooms(ink, r, 820, 250, 3, 0.8);
+  return ink.svg();
+}
+
+return { forestRig };
+  };
+  // </forest>
 
   // ---------------------------------------------------------------- the campfire window
   async function openWindow() {
@@ -579,20 +1680,19 @@
     if (raf) return;
     const step = (now) => {
       raf = 0;
-      if (bar && !bar.cv.isConnected) bar = null;
       if (win && !win.cv.isConnected) win = null;
-      if (!bar && !win) return;
+      if (!win) return;
       raf = requestAnimationFrame(step);
       if (document.hidden || now - last < 33) return;
       last = now;
       const t = now / 1000;
-      try { if (bar) paintBar(t); if (win) paintWindow(t); }
+      try { if (win) paintWindow(t); }
       catch (e) { T.log('draw: ' + e.message); cancelAnimationFrame(raf); raf = 0; }
     };
     raf = requestAnimationFrame(step);
   }
 
-  function saveSettings() { T.settings.save({ bar: P.bar, theme: P.theme, plain: P.plain }).catch((e) => T.log('settings: ' + e.message)); }
+  function saveSettings() { T.settings.save({ theme: P.theme, plain: P.plain }).catch((e) => T.log('settings: ' + e.message)); }
 
   // ---------------------------------------------------------------- the forest look on Voyage's own screen
   // theme.css restyles Voyage's game screen through the data-voyage-* names Voyage gives its parts.
@@ -623,17 +1723,12 @@
     if (!URLS.has(key)) { const svg = make(); URLS.set(key, svg ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : ''); }
     return URLS.get(key);
   }
-  function freeUrls() { for (const u of URLS.values()) if (u) URL.revokeObjectURL(u); URLS.clear(); BANDS.clear(); }
+  function freeUrls() { for (const u of URLS.values()) if (u) URL.revokeObjectURL(u); URLS.clear(); }
   const pic = (name, pn) => blobUrl(name + '/' + pn, () => { const a = art().art[name]; return a ? paint(a, palOf(pn)) : ''; });
   // icons: 'small' drawings for tags (heavier ink, no hatching), 'detail' ones for the note
   function glyphUrl(kind, size) {
     const big = size > 28, set = (big ? art().art.glyphs : art().art.glyphsSmall) || {};
     return blobUrl('g/' + (big ? 'd/' : 's/') + kind, () => set[kind] || set.mark || '');
-  }
-  const BANDS = new Map();
-  function bandImage(pn) {
-    if (!BANDS.has(pn)) { const im = new Image(); im.src = pic('band', pn); BANDS.set(pn, im); }
-    return BANDS.get(pn);
   }
   function paletteOf() {
     if (S.scene === 'dream') return 'dream';
@@ -650,7 +1745,7 @@
   }
   function artCss(name) {
     const u = (n) => 'url("' + pic(n, name) + '")';
-    return 'html[data-ftf-palette]{--ftf-backdrop-img:' + u('backdrop') + ';--ftf-frame-img:' + u('frame') + ';--ftf-twig-img:' + u('twig') +
+    return 'html[data-ftf-palette]{--ftf-frame-img:' + u('frame') + ';--ftf-twig-img:' + u('twig') +
       ';--ftf-divider-img:' + u('divider') + ';--ftf-paw-img:url("' + glyphUrl('paw', 48) + '");--ftf-acorn-img:url("' + glyphUrl('acorn', 48) + '")}';
   }
   // The module's own pieces (tags, notes, the strip) are inked whether the forest look is on or not.
@@ -672,6 +1767,7 @@
     TH.palette = name;
     TH.vars.textContent = artCss(name);
     document.documentElement.setAttribute('data-ftf-palette', name);
+    if (WOOD.rig) woodRefresh();                                    // the same wood, in the new colours
   }
   function removeBase() {
     if (TH.base) TH.base.remove(); if (TH.vars) TH.vars.remove();
@@ -738,6 +1834,8 @@
       seen.add(el); n++;
       const cs = getComputedStyle(el), h = el.offsetHeight;
       const bg = rgb(cs.backgroundColor);
+      // a scrolling box: its scrollbar is kept faint, and it never scrolls sideways
+      if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.tagName !== 'TEXTAREA') { el.setAttribute('data-ftf-scroll', ''); TH.marked.push(el); }
       // a thin coloured bar inside a track: health, mana, XP, a portrait's health
       if (bg && h > 0 && h <= 12 && el.childElementCount === 0 && Math.max(...bg) > 90 && el.parentElement && el.parentElement.offsetHeight <= 14) {
         el.setAttribute('data-ftf-accent', 'fill');
@@ -760,9 +1858,10 @@
     document.querySelectorAll('[data-voyage-scene],[role="dialog"][data-state="open"]').forEach(markAccents);
     document.querySelectorAll('[data-voyage-scene]').forEach((sc) => {
       makePositioned(sc);
-      for (const ch of sc.children) makePositioned(ch);
+      for (const ch of sc.children) if (ch !== WOOD.cv) makePositioned(ch);
     });
     document.querySelectorAll('[data-voyage-dialogue-box],[data-voyage-input-area]').forEach(makePositioned);
+    woodMount();
   }
 
   function probePage() {
@@ -889,6 +1988,7 @@
     TH.obs = new MutationObserver(schedule);
     TH.obs.observe(document.body, { childList: true, subtree: true, characterData: true });
     prepare(); tagPass();
+    woodRefresh();
     probePage();
   }
   function removeTheme(stopping) {
@@ -896,10 +1996,11 @@
     if (TH.timer) clearTimeout(TH.timer); TH.timer = 0;
     for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
-    for (const el of TH.marked) { el.removeAttribute('data-ftf-accent'); el.removeAttribute('data-ftf-bar'); }
+    for (const el of TH.marked) { el.removeAttribute('data-ftf-accent'); el.removeAttribute('data-ftf-bar'); el.removeAttribute('data-ftf-scroll'); }
     TH.marked = []; seen = new WeakSet();
     TH.pos = [];
     if (TH.style) TH.style.remove(); TH.style = null;
+    woodUnmount();
     if (stopping) {                     // the strip, tags and window use the letters too: they go only at stop
       for (const ff of TH.fonts) { try { document.fonts.delete(ff); } catch (e) { /* gone */ } }
       TH.fonts = [];
@@ -940,7 +2041,6 @@
       rows,
       buttons: [
         { id: 'camp', text: w('btnCamp', 'Campfire') },
-        { id: 'bar', text: P.bar ? w('btnBarHide', 'Hide strip') : w('btnBarShow', 'Show strip') },
         { id: 'look', text: w('btnRefresh', 'Look around') },
       ].concat(CFG.theme ? [
         { id: 'theme', text: P.theme ? w('btnThemeOff', 'Plain Voyage look') : w('btnThemeOn', 'Forest look') },
@@ -948,7 +2048,7 @@
     };
   }
   const draw = () => T.show(card()).catch((e) => T.log('card: ' + e.message));
-  const redrawAll = () => { drawBarText(); draw(); };
+  const redrawAll = () => { hideNote(); draw(); };
 
   // ---------------------------------------------------------------- the moments
   VP.define({
@@ -958,14 +2058,12 @@
         S.started = true;
         try {
           const st = (await T.settings.load()) || {};
-          if (typeof st.bar === 'boolean') P.bar = st.bar;
           if (typeof st.theme === 'boolean') P.theme = st.theme;
           if (typeof st.plain === 'boolean') P.plain = st.plain;
         } catch (e) { T.log('settings: ' + e.message); }
         loadFonts();
         try { applyBase(); applyTheme(); } catch (e) { T.log('look: ' + e.message); }
         draw();
-        await openBar();
       } catch (e) { T.log('gameStart: ' + e.message); }
     },
 
@@ -973,7 +2071,7 @@
       try {
         await look(body);
         setPalette();
-        if (P.bar && !bar) await openBar();
+        woodRefresh(1 + Math.floor(Math.random() * 1e6));       // a new stretch of wood every turn
         if (win) win.line.textContent = S.scene === 'dream' ? w('dreamLine', '') : w('campLine', '');
         redrawAll();
         schedule();
@@ -984,11 +2082,10 @@
       try {
         const b = msg && msg.button;
         if (b === 'camp') await openWindow();
-        else if (b === 'bar') { P.bar = !P.bar; saveSettings(); if (P.bar) await openBar(); else closeBar(); }
-        else if (b === 'look') { await look(null); setPalette(); }
+        else if (b === 'look') { await look(null); setPalette(); woodRefresh(1 + Math.floor(Math.random() * 1e6)); }
         else if (b === 'theme') { P.theme = !P.theme; saveSettings(); if (P.theme) applyTheme(); else removeTheme(); }
         else if (b === 'letters') { setPlain(!P.plain); saveSettings(); }
-        drawBarText();
+        hideNote();
       } catch (e) { T.log('panel: ' + e.message); }
       return card();
     },
@@ -996,7 +2093,6 @@
     onEvent(ev) {
       try {
         if (ev && ev.slot === 'window' && ev.closed) win = null;
-        if (ev && ev.slot === 'bar' && ev.closed) bar = null;
       } catch (e) { /* nothing to do */ }
     },
 
@@ -1004,7 +2100,7 @@
       try {
         if (raf) cancelAnimationFrame(raf); raf = 0;
         removeTheme(true);
-        bar = null; win = null;
+        win = null;
         S.known = false; S.probed = false;
       } catch (e) { /* closing anyway */ }
     },
