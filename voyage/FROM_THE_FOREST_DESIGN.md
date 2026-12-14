@@ -904,3 +904,7 @@ The map and chat panels went see-through. The 0.7.6 hover fix (`hoverGrey`) walk
 - Frames: 11 a second when only the sway moves, 25 while the pointer slides the wood or a new wood fades in. The outgoing wood holds still while it fades. The wood is drawn at 1× (it was 1.5×); it is dimmed and behind everything.
 - A new wood is rasterised one layer per task, each at its group's size, yielding between them.
 - Page side: status-tag hit tests run once a frame at most and only when there are tags; the hover check runs once per element entered, twice.
+
+### 14.11 v0.8.1: no stutter at the story's edge
+
+Scrolling boxes used to brighten their scrollbar on `:hover`. The story is one such box, so each time the pointer went in or out, the whole story was restyled and repainted. Over 40 crossings that was about 160 ms of style and paint, in bursts. The scrollbar now keeps one faint colour (a little stronger than the old resting one), and the same crossings cost about nothing.

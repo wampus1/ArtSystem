@@ -35,13 +35,13 @@ html[data-ftf-theme] body .t_voyageShell.t_voyageShell {
   --voyage-gameplay-glass-player-action-background: color-mix(in srgb, var(--ftf-v1) 80%, transparent);
 }
 html[data-ftf-theme] ::selection { background: color-mix(in srgb, var(--ftf-acc) 40%, transparent); color: #fff; }
-/* scrolling boxes: never sideways; the bar is a faint thread that shows itself on hover */
+/* scrolling boxes: never sideways; the bar is a faint thread. (No change on hover: the story is one such box,
+   and restyling it each time the pointer came in or went out made the whole story repaint, a stutter.) */
 html[data-ftf-theme] [data-ftf-scroll] {
   overflow-x: hidden !important;
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ftf-v3) 30%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ftf-v3) 45%, transparent) transparent;
 }
-html[data-ftf-theme] [data-ftf-scroll]:hover { scrollbar-color: color-mix(in srgb, var(--ftf-v3) 75%, transparent) transparent; }
 html[data-ftf-theme] [data-voyage-scene] :focus-visible { outline: 2px solid var(--ftf-v4); outline-offset: 2px; }
 
 /* ------------------------------------------------------------ the scene: the inked forest, fog and a vignette */
