@@ -1,0 +1,59 @@
+/* From The Forest: character creation (the lobby moment). A lighter touch than the game screen, as its layout is
+   not mapped: the scene's colours on Voyage's own colour names, the old letters, the living wood behind
+   the page (made to show through the full-page backdrops only), the module's slates on large boxes, and inked
+   buttons and fields by Voyage's own data-slot names. All under html[data-ftf-lobby]; gone when the game starts. */
+html[data-ftf-lobby] body .t_voyage.t_voyage,
+html[data-ftf-lobby] body .t_voyageShell.t_voyageShell,
+html[data-ftf-lobby] body .t_dark {
+  --color-aid-primary: var(--ftf-acc);
+  --color-aid-primary-l1: var(--ftf-acc);
+  --color-aid-primary-l2: var(--ftf-acc);
+  --color-aid-primary-d1: var(--ftf-acc);
+  --color-aid-primary-d2: var(--ftf-acc);
+  --color-voyage-accent-primary: var(--ftf-acc);
+  --color-voyage-text-accent: var(--ftf-acc);
+  --color-voyage-button-primary-bg: var(--ftf-acc);
+  --color-voyage-input-border: var(--ftf-v3);
+  --color-voyage-input-border-focus: var(--ftf-v4);
+}
+html[data-ftf-lobby] ::selection { background: color-mix(in srgb, var(--ftf-acc) 40%, transparent); color: #fff; }
+html[data-ftf-lobby] body > canvas.ftf-wood {
+  position: fixed !important; inset: 0; width: 100vw; height: 100vh; z-index: -1; display: block; pointer-events: none;
+}
+/* the page's own full-size backdrops let the wood through, darkened */
+html[data-ftf-lobby] [data-ftf-lbg] { background-color: color-mix(in srgb, var(--ftf-v0) 55%, transparent) !important; background-image: none !important; }
+/* a large box (a step of the form, a card of choices): the inked slate */
+html[data-ftf-lobby] [data-ftf-lpanel] {
+  background-color: color-mix(in srgb, var(--ftf-v0) 90%, transparent) !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 18%, transparent), transparent 140px) !important;
+  border-color: #050505 !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 45%, transparent), 0 10px 26px rgba(0, 0, 0, .55) !important;
+}
+/* letters */
+html[data-ftf-lobby] :is([data-slot="voyage-text"], p, label, li, textarea, input):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) { font-family: var(--ftf-story) !important; }
+html[data-ftf-lobby] :is(h1, h2, h3, h4, [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="voyage-button"], [data-slot="voyage-button"] span, button):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) {
+  font-family: var(--ftf-letters) !important; letter-spacing: .03em;
+}
+html[data-ftf-lobby] :is(h1, h2, [data-slot="voyage-heading"]) { color: var(--ftf-v4) !important; text-shadow: 0 1px 2px #000; }
+html[data-ftf-lobby] :is(.font-icons, [class*="font-icons"], [data-slot$="icon-glyph"]) {
+  font-family: VoyageIcons !important; letter-spacing: normal !important; text-transform: none !important;
+}
+/* buttons: inked tags; the main one in the scene's accent */
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark] {
+  border: 1.5px solid #050505 !important;
+  border-radius: 3px 6px 2px 5px !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 70%, transparent), 0 2px 0 rgba(0, 0, 0, .6) !important;
+  transition: box-shadow .15s, color .15s;
+}
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark]:not([data-ftf-laccent]) { background-color: color-mix(in srgb, var(--ftf-v1) 90%, transparent) !important; color: var(--ftf-text) !important; }
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-laccent] { background-color: var(--ftf-acc) !important; color: var(--ftf-k) !important; }
+html[data-ftf-lobby] [data-slot="voyage-button"]:hover { box-shadow: inset 0 0 0 1px var(--ftf-acc), 0 2px 0 rgba(0, 0, 0, .6) !important; }
+/* fields: a dark slate with a pale thread round it */
+html[data-ftf-lobby] :is(textarea, input[type="text"], input:not([type]), [data-slot="voyage-textarea"], [data-slot="voyage-input"]) {
+  background-color: color-mix(in srgb, var(--ftf-k) 75%, transparent) !important;
+  color: var(--ftf-text) !important;
+  border-color: color-mix(in srgb, var(--ftf-v3) 70%, transparent) !important;
+  caret-color: var(--ftf-acc);
+}
+html[data-ftf-lobby] :is(textarea, input):focus { border-color: var(--ftf-v4) !important; outline: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ftf-acc) 50%, transparent); }
+html[data-ftf-lobby] [data-ftf-scroll] { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ftf-v3) 45%, transparent) transparent; }

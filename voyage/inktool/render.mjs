@@ -5,6 +5,7 @@
 //       a sheet of one asset (or all) in the palettes, rendered by Chromium, for a hard look
 //       asset 'backdrop' draws the wood (SEED=n picks which); 'rig' shows its bones over it
 import { writeFileSync, statSync } from 'node:fs';
+import { cards, DECK } from './cards.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -27,6 +28,10 @@ if (cmd === 'build') {
   const file = join(here, '..', 'wampus1.forestAmbience', 'art.json');
   writeFileSync(file, JSON.stringify({ note: 'Drawn by voyage/inktool. Colour tokens {{k}} {{v0}}..{{v4}} {{acc}} are filled from palettes.', palettes: PALETTES, woods: WOODS, art }));
   const kb = (s) => (s.length / 1024).toFixed(0) + ' KB';
+  // the cards: their pictures and the deck, read only when the hand is first dealt
+  const cfile = join(here, '..', 'wampus1.forestAmbience', 'cards.json');
+  writeFileSync(cfile, JSON.stringify({ note: 'Drawn by voyage/inktool/cards.mjs. Colour tokens as in art.json.', deck: DECK, art: cards() }));
+  console.log('cards.json ' + (statSync(cfile).size / 1024).toFixed(0) + ' KB');
   console.log('art.json ' + (statSync(file).size / 1024).toFixed(0) + ' KB: ' + Object.entries(art).map(([k, v]) => k + ' ' + kb(typeof v === 'string' ? v : JSON.stringify(v))).join(', '));
   // the generator: ink.mjs and art.mjs as one function, whose source main.js can also hand to a worker
   const strip = (src) => src.replace(/^import .*$/gm, '').replace(/^export (?=function|const|class)/gm, '');

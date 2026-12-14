@@ -921,3 +921,38 @@ Scrolling boxes used to brighten their scrollbar on `:hover`. The story is one s
 - **Floating boxes:** `promotePanels` uses the colour kept when each box was first seen (`firstBg`), and looks again only when the box's size has changed.
 - **Next frame:** only new things are marked at once, in the observer, so a popup never shows in Voyage's colours. Everything else waits for one gathered look in the next frame, before it is painted (`soon`): parts that showed, which panel and filter are chosen, boxes grown into panels. The same part is looked through again at most every 300 ms.
 - **Idle:** the full look over the page waits for an idle moment (`requestIdleCallback`).
+
+### 14.13 v0.9.0: modifiers, the card hand, character creation
+
+**Modifiers.** Every modifier in the side panel and its popups gets the module's own tag, whatever Voyage drew. That covers a row with only one boxed tag beside a plain one, which `evenTags` (it needs two boxes to copy from) missed.
+- **What counts:** text like `Strength (+5)`, `Mana (-10%)` or `+2 Stealth` (`MOD_RE`), 48 characters or fewer.
+- **Which element:** the outermost element that holds just that text, so Voyage's own box inside it is hidden.
+- **Marks:** `data-ftf-mod` = `pos` (a gain, green left bar) or `neg` (a loss, red). Plain notes on the same line (`Resists Shadow`) get `n`, the same box with no colour.
+- **Scope:** the side panel, panels, dialogs and tooltips. Never the story.
+
+**The card hand** (`uses` gains `line` and `files`). The design is §2.1.
+- `gameStart` calls `line.hold(true)`. A typed action comes to `line`, which calls `line.keep(120 s)` and opens the window with the hand fanned out.
+- **Controls:** click or press 1–5 to choose a card, Enter or a double-click to play it, Escape or **No card** to send the action unchanged.
+- **Timer:** after 60 s (`handSeconds` in words.json) the action goes out unchanged. So does any error, the window being closed, or `lineGone`.
+- **The tag:** a played card is added to the end of the action, e.g. `[Card: Kindle. Benefit: Light: fireflies, a spark, glowmoss. Cost: The light carries. Something sees it. Spend 1 morale.]`.
+- **Deck, hand and discard:** kept in the save's file `cards-state.json`.
+- **Hand size:** set by morale (5 / 4 / 3 / 2). The hand is drawn back up after each turn, and the discard is shuffled in when the deck runs out.
+- **Camp** shuffles the discard back in and heals **Old Wound**. A new bleeding condition deals Old Wound into the deck.
+- **Switches:** world setting `cards` (default true); side-panel button **Cards: on/off** (a player setting). The side panel lists the hand and the piles.
+- **The card art** is in `cards.json` (deck plus pictures, 0.6 MB), read only when the first hand is dealt.
+- **The frame** is new: `vines()` in `inktool/cards.mjs`. Two vines start from opposite corners and braid where they meet. They are drawn with the wood's own `drawLimb`. Tendrils are grafted on with `joinFade` and coil. Ivy leaves lie along the vines, and each vine's tip coils inward.
+- **The background:** the card's colour fills it to the vines' outer edge (`.ftf-cbg`, inset 2 px, radius 20 px to match the vines' corners). No gap shows under the frame.
+
+**World rule for the cards.** A module cannot change world instructions, so the world maker pastes this into the world's AI instructions:
+> When a player's action ends with a tag `[Card: Name. Benefit: … Cost: … Spend N morale.]`, the player chose that card. Apply both halves: give the benefit to this action's check and outcome, and show the cost in the story this turn, never skipping it. If it says to spend morale, lower that character's morale by that much. Do not repeat the tag in the story.
+
+**Character creation** (`lobby` moment, `lobby.css`). The creation screen has not been mapped, so the touch is light and found by size and colour:
+- the dusk palette on Voyage's colour names;
+- the old letters;
+- the wood drawn behind the page;
+- full-page dark backdrops made see-through (`data-ftf-lbg`);
+- large dark boxes as slates (`data-ftf-lpanel`);
+- Voyage's accent button in the scene's accent (`data-ftf-laccent`);
+- inked buttons and fields.
+
+Colours are read before a mark is set: a computed style is live. `gameStart` takes all of it away before the game's own look goes on. A screen map of the creation page (`tools/voyage-dom-map.js`) would let it be styled properly.

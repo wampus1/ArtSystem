@@ -27,6 +27,7 @@
     danger: {},                   // place-name word -> base danger 0..3, e.g. {"Thornwood": 2}
     theme: true,                  // the forest look on Voyage's own screen (players can still turn it off)
     inlineTags: true,             // Enhanced Combat tags in the story become paper scraps
+    cards: true,                  // the hand of cards laid on typed actions (players can still turn it off)
   };
   let CFG = Object.assign({}, DEFAULTS);
   function readConfig(config) {
@@ -55,7 +56,7 @@
     probed: false,
     me: null,
   };
-  const P = { theme: true, plain: false }; // player settings, every save
+  const P = { theme: true, plain: false, cards: true }; // player settings, every save
   let win = null;   // the DOM we drew in our place
   let raf = 0, last = 0, tick = 0;
 
@@ -360,14 +361,14 @@
   }
   // a new wood (seed) or the same one in new colours (no seed)
   async function woodRefresh(seed) {
-    if (!TH.on) return;
+    if (!TH.on && !LB.on) return;
     const job = ++WOOD.busy;
     try {
       if (seed != null || !WOOD.rig) { WOOD.seed = seed != null ? seed : WOOD.seed || 1 + Math.floor(Math.random() * 1e6); WOOD.rig = await woodGen(WOOD.seed); }
       WOOD.key = woodOf();
       const pic = await woodRaster(WOOD.rig, woodPal(WOOD.key), woodScale());
       pic.pal = woodPal(WOOD.key);
-      if (job !== WOOD.busy || !TH.on) return;                     // a newer one is on its way
+      if (job !== WOOD.busy || (!TH.on && !LB.on)) return;         // a newer one is on its way
       WOOD.prev = WOOD.cur; WOOD.cur = pic; WOOD.fadeAt = performance.now();
       applyPalette();                                              // the screen's colours start with the wood
       woodLoop();
@@ -1987,7 +1988,7 @@ return { forestRig, wounds };
     raf = requestAnimationFrame(step);
   }
 
-  function saveSettings() { T.settings.save({ theme: P.theme, plain: P.plain }).catch((e) => T.log('settings: ' + e.message)); }
+  function saveSettings() { T.settings.save({ theme: P.theme, plain: P.plain, cards: P.cards }).catch((e) => T.log('settings: ' + e.message)); }
 
   // ---------------------------------------------------------------- the forest look on Voyage's own screen
   // theme.css restyles Voyage's game screen through the data-voyage-* names Voyage gives its parts.
@@ -2240,7 +2241,48 @@ return { forestRig, wounds };
     const pars = new Set();
     for (const e of fresh) if (e.parentElement && e.closest('#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"]')) { pars.add(e.parentElement); if (e.parentElement.parentElement) pars.add(e.parentElement.parentElement); }
     findRows(root);                             // first: a row of filters is no row of tags
+    markMods(fresh);                            // then modifiers, each boxed and coloured by its sign
     evenTags(pars);
+  }
+  // A modifier ("Strength (+5)", "Mana (-10%)", "+2 Stealth"): whatever Voyage drew (a box, or plain text),
+  // each gets the module's own tag, its sign in colour; the plain notes beside it ("Resists Shadow") get the
+  // same tag, uncoloured. The outermost element holding just that text is the tag.
+  const MOD_RE = /^[^()\n]{1,34}\(\s*([+\-\u2212\u2013])\s*\d+(?:[.,]\d+)?\s*%?\s*\)$|^([+\-\u2212\u2013])\s*\d+(?:[.,]\d+)?\s*%?\s+[^\d\s()][^()\n]{0,30}$/;
+  const MODSCOPE = '#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"],[role="tooltip"],[data-radix-popper-content-wrapper]';
+  const modText = (e) => (e.textContent || '').replace(/\s+/g, ' ').trim();
+  function markMods(list) {
+    const rows = new Set();
+    for (const e0 of list) {
+      if (!e0.isConnected || e0.hasAttribute('data-ftf-mod')) continue;
+      const t = modText(e0), m = t.length <= 48 && MOD_RE.exec(t);
+      if (!m || !e0.closest(MODSCOPE) || e0.closest('[data-voyage-center-column],[data-ftf-seg],[role="tablist"],' + OURS)) continue;
+      let e = e0;
+      while (e.parentElement && e.parentElement.offsetHeight < 48 && modText(e.parentElement) === t) e = e.parentElement;
+      if (e.hasAttribute('data-ftf-mod')) continue;
+      // a parent that is itself a modifier wins (the walk above stops at the first that holds more text)
+      const sign = m[1] || m[2];
+      setMod(e, sign === '+' ? 'pos' : 'neg');
+      let item = e; while (item.parentElement && item.parentElement.childElementCount === 1 && item.parentElement.offsetHeight < 48) item = item.parentElement;
+      if (item.parentElement) rows.add(item.parentElement);
+    }
+    // the notes in a row of modifiers
+    for (const row of rows) {
+      if (!row.isConnected || row.childElementCount < 2) continue;
+      const kids = Array.from(row.children), mods = kids.filter((k) => k.hasAttribute('data-ftf-mod') || k.querySelector('[data-ftf-mod]'));
+      if (!mods.length) continue;
+      const mr = mods[0].getBoundingClientRect(), mid = mr.top + mr.height / 2;
+      for (const k of kids) {
+        if (mods.includes(k) || k.hasAttribute('data-ftf-mod')) continue;
+        const r = k.getBoundingClientRect(), t = modText(k);
+        if (!r.height || r.height >= 48 || Math.abs(r.top + r.height / 2 - mid) > 8 || !t || t.length > 40 || k.childElementCount > 4) continue;
+        setMod(k, 'n');
+      }
+    }
+  }
+  function setMod(e, kind) {
+    e.setAttribute('data-ftf-mod', kind); TH.marked.push(e);
+    // a plain tag given an earlier tag's look: its own look goes, the module's comes
+    if (e.hasAttribute('data-ftf-tag')) { for (const k of TAGLOOK) e.style.removeProperty(k); e.removeAttribute('data-ftf-tag'); }
   }
   // A floating box first seen while it was still opening (small, or not yet its size) was marked as a plain
   // box; when it has grown to a panel's size, it becomes one (wood and the frame).
@@ -2283,7 +2325,7 @@ return { forestRig, wounds };
         if (before && !boxOf(before) && tagLike(before, h) && onLine(before)) plain.push(before);
       }
       for (const e of plain) {
-        if (e.hasAttribute('data-ftf-tag')) continue;
+        if (e.hasAttribute('data-ftf-tag') || e.hasAttribute('data-ftf-mod') || e.querySelector('[data-ftf-mod]') || e.closest('[data-ftf-mod]')) continue;
         for (const k of TAGLOOK) e.style.setProperty(k, look.getPropertyValue(k), 'important');
         e.setAttribute('data-ftf-tag', ''); TH.marked.push(e); TH.inl.push(e);
       }
@@ -2600,7 +2642,7 @@ return { forestRig, wounds };
     if (SOON.raf) cancelAnimationFrame(SOON.raf); SOON.raf = 0; SOON.opened.clear();
     for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
-    for (const el of TH.marked) for (const a of ['data-ftf-accent', 'data-ftf-bar', 'data-ftf-scroll', 'data-ftf-open', 'data-ftf-seg', 'data-ftf-segitem', 'data-ftf-sel', 'data-ftf-hov', 'data-ftf-tag']) el.removeAttribute(a);
+    for (const el of TH.marked) for (const a of ['data-ftf-accent', 'data-ftf-bar', 'data-ftf-scroll', 'data-ftf-open', 'data-ftf-seg', 'data-ftf-segitem', 'data-ftf-sel', 'data-ftf-hov', 'data-ftf-tag', 'data-ftf-mod']) el.removeAttribute(a);
     for (const el of TH.inl) for (const k of TAGLOOK) el.style.removeProperty(k);
     TH.marked = []; TH.inl = []; seen = new WeakSet(); unseenHidden = new WeakSet(); firstBg = new WeakMap(); floaters = new Set(); rowsSeen = new WeakSet();
     TH.pos = [];
@@ -2634,6 +2676,10 @@ return { forestRig, wounds };
       if (S.hp != null) rows.push({ label: w('rowHealth', 'Health'), value: S.hp + (S.hpMax ? ' / ' + S.hpMax : '') });
       if (S.morale != null) rows.push({ label: w('rowMorale', 'Morale'), value: S.morale + (S.moraleMax ? ' / ' + S.moraleMax : '') });
     }
+    if (CFG.cards && P.cards && CARDS) {
+      rows.push({ label: w('rowHand', 'Your hand'), value: CARDS.hand.map((id) => (cardOf(id) || {}).name).filter(Boolean).join(', ').slice(0, 200) || '—' });
+      rows.push({ label: w('rowDeck', 'Deck'), value: CARDS.deck.length + ' ' + w('rowDeckLeft', 'left') + ', ' + CARDS.disc.length + ' ' + w('rowDiscarded', 'discarded') });
+    }
     const text = [];
     if (!S.known) text.push(w('cardWaiting', ''));
     if (S.conds.length) {
@@ -2647,7 +2693,7 @@ return { forestRig, wounds };
       buttons: [
         { id: 'camp', text: w('btnCamp', 'Campfire') },
         { id: 'look', text: w('btnRefresh', 'Look around') },
-      ].concat(CFG.theme ? [
+      ].concat(CFG.cards ? [{ id: 'cards', text: P.cards ? w('btnCardsOff', 'Cards: on') : w('btnCardsOn', 'Cards: off') }] : []).concat(CFG.theme ? [
         { id: 'theme', text: P.theme ? w('btnThemeOff', 'Plain Voyage look') : w('btnThemeOn', 'Forest look') },
       ].concat(P.theme ? [{ id: 'letters', text: P.plain ? w('btnLettersOld', 'Old letters') : w('btnLettersPlain', 'Plain letters') }] : []) : []),
     };
@@ -2655,17 +2701,240 @@ return { forestRig, wounds };
   const draw = () => T.show(card()).catch((e) => T.log('card: ' + e.message));
   const redrawAll = () => { hideNote(); draw(); };
 
+
+  // ---------------------------------------------------------------- character creation (the lobby moment)
+  // The page is not the game's: no scene, no panels. A light touch (lobby.css): the scene's colours on Voyage's
+  // colour names, the letters, the wood behind, and marks on what is found by size and colour, looked at again
+  // as the steps of the form change: the full-page backdrops (made to show the wood), large boxes (slates), the
+  // accent-coloured button, scrolling boxes.
+  const LB = { on: false, style: null, obs: null, timer: 0 };
+  function lobbyMark() {
+    LB.timer = 0;
+    if (!LB.on) return;
+    const vw = innerWidth, vh = innerHeight, list = document.body.querySelectorAll('*');
+    for (let i = 0; i < list.length && i < 8000; i++) {
+      const el = list[i];
+      if (el.closest(OURS) || el === WOOD.cv || el.hasAttribute('data-ftf-lmark')) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      // read before the mark lets the look in (a computed style is live: read it now, as text)
+      const cs = getComputedStyle(el), bgc = cs.backgroundColor, oy = cs.overflowY, v = rgba4(bgc);
+      el.setAttribute('data-ftf-lmark', '');
+      if ((oy === 'auto' || oy === 'scroll') && el.tagName !== 'TEXTAREA') el.setAttribute('data-ftf-scroll', '');
+      if (el.matches('[data-slot="voyage-button"]') && isAccent(bgc)) { el.setAttribute('data-ftf-laccent', ''); continue; }
+      if (!v || v[3] < 0.85 || el.matches('button,[role="button"],input,textarea,select,img,canvas,svg')) continue;
+      const dark = Math.max(v[0], v[1], v[2]) < 70 && Math.max(v[0], v[1], v[2]) - Math.min(v[0], v[1], v[2]) < 18;
+      if (!dark) continue;
+      if (r.width >= vw * 0.85 && r.height >= vh * 0.85) el.setAttribute('data-ftf-lbg', '');
+      else if (r.width >= 220 && r.height >= 120) el.setAttribute('data-ftf-lpanel', '');
+    }
+  }
+  const lobbySoon = () => { if (LB.on && !LB.timer) LB.timer = setTimeout(lobbyMark, 250); };
+  function lobbyOn() {
+    if (LB.on || !CFG.theme || !P.theme) return;
+    LB.on = true;
+    loadFonts(); applyBase();
+    LB.style = document.createElement('style'); LB.style.id = 'ftf-lobby';
+    LB.style.textContent = VP.file('lobby.css') || '';
+    document.head.append(LB.style);
+    document.documentElement.setAttribute('data-ftf-lobby', '');
+    lobbyMark();
+    LB.obs = new MutationObserver(lobbySoon);
+    LB.obs.observe(document.body, { childList: true, subtree: true });
+    addEventListener('resize', lobbySoon);
+    // the wood behind the page: a still stretch at dusk, swaying
+    if (!WOOD.cv) { WOOD.cv = document.createElement('canvas'); WOOD.cv.className = 'ftf-wood'; WOOD.cv.setAttribute('aria-hidden', 'true'); }
+    document.body.prepend(WOOD.cv);
+    document.addEventListener('pointermove', woodPointer, { passive: true });
+    woodRefresh(1 + Math.floor(Math.random() * 1e6));
+    woodLoop();
+  }
+  function lobbyOff() {
+    if (!LB.on) return;
+    LB.on = false;
+    if (LB.obs) LB.obs.disconnect(); LB.obs = null;
+    clearTimeout(LB.timer); LB.timer = 0;
+    removeEventListener('resize', lobbySoon);
+    if (LB.style) LB.style.remove(); LB.style = null;
+    for (const a of ['data-ftf-lmark', 'data-ftf-lbg', 'data-ftf-lpanel', 'data-ftf-laccent']) document.querySelectorAll('[' + a + ']').forEach((el) => el.removeAttribute(a));
+    document.querySelectorAll('[data-ftf-scroll]').forEach((el) => { if (!TH.on) el.removeAttribute('data-ftf-scroll'); });
+    document.documentElement.removeAttribute('data-ftf-lobby');
+    if (!TH.on) woodUnmount(); else if (WOOD.cv && WOOD.cv.parentElement === document.body) WOOD.cv.remove();
+  }
+
+  // ---------------------------------------------------------------- the cards
+  // The player types an action; it is held (line), and a hand of cards fans out in the window. A card laid down
+  // goes out at the end of the action as a tag the world's narrator rule reads:
+  //   [Card: Kindle. Benefit: ... Cost: ... Spend 1 morale.]
+  // No card, the window closed, the time run out or any error: the action goes out unchanged. The deck, hand and
+  // discard are a file of this save (files). The hand is drawn back up after each turn, its size set by morale;
+  // camp shuffles the discard back in and heals Old Wound, which a bleeding wound deals into the deck.
+  let CD = null, CARDS = null, cardsPending = null;
+  const CARD_FILE = 'cards-state.json';
+  function cardData() {
+    if (CD) return CD;
+    try { CD = JSON.parse(VP.file('cards.json') || 'null'); } catch (e) { T.log('cards: ' + e.message); }
+    if (!CD || !Array.isArray(CD.deck)) CD = { deck: [], art: {} };
+    return CD;
+  }
+  const cardOf = (id) => cardData().deck.find((c) => c.id === id);
+  const cardsOn = () => CFG.cards && P.cards;
+  function cardPic(kind, key) {
+    const a = cardData().art || {}, pn = S.palette || 'night';
+    const svg = kind === 'vines' || kind === 'back' ? a[kind] : (a[kind] || {})[key];
+    return blobUrl('card/' + kind + '/' + (key || '') + '/' + pn, () => (svg ? paint(svg, palOf(pn)) : ''));
+  }
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function newDeck() {
+    const d = [];
+    for (const c of cardData().deck) for (let i = 0; i < (c.n || 0); i++) d.push(c.id);
+    return { deck: shuffle(d), hand: [], disc: [] };
+  }
+  function handSize() {                         // morale sets the hand: steadfast 5, wary 4, shaken 3, broken 2
+    if (S.morale == null) return 4;
+    const m = S.moraleMax ? S.morale / S.moraleMax : S.morale / 10;
+    return m <= 0 ? 2 : m < 0.4 ? 3 : m < 0.8 ? 4 : 5;
+  }
+  function cardsDraw(upTo) {
+    while (CARDS.hand.length < upTo) {
+      if (!CARDS.deck.length) { if (!CARDS.disc.length) break; CARDS.deck = shuffle(CARDS.disc); CARDS.disc = []; }
+      CARDS.hand.push(CARDS.deck.pop());
+    }
+  }
+  async function cardsLoad() {
+    if (CARDS) return CARDS;
+    let st = null;
+    try { const t = await T.files.read(CARD_FILE); st = t ? JSON.parse(t) : null; } catch (e) { T.log('cards read: ' + e.message); }
+    const ok = st && ['deck', 'hand', 'disc'].every((k) => Array.isArray(st[k]));
+    CARDS = ok ? { deck: st.deck.filter(cardOf), hand: st.hand.filter(cardOf), disc: st.disc.filter(cardOf), bled: !!st.bled } : newDeck();
+    if (!CARDS.deck.length && !CARDS.hand.length && !CARDS.disc.length) CARDS = newDeck();
+    cardsDraw(handSize());
+    if (!ok) cardsSave();
+    return CARDS;
+  }
+  function cardsSave() {
+    if (CARDS) T.files.write(CARD_FILE, JSON.stringify(CARDS)).catch((e) => T.log('cards write: ' + e.message));
+  }
+  // after a turn: a bleeding wound deals in an Old Wound; camp heals it and shuffles the discard back in
+  async function cardsTurn() {
+    if (!cardsOn()) return;
+    await cardsLoad();
+    const all = CARDS.deck.concat(CARDS.hand, CARDS.disc);
+    if (S.bleed && !CARDS.bled && cardOf('wound') && !all.includes('wound')) CARDS.deck.splice(Math.floor(Math.random() * (CARDS.deck.length + 1)), 0, 'wound');
+    CARDS.bled = !!S.bleed;
+    if (S.scene === 'camp') {
+      CARDS.disc = CARDS.disc.filter((id) => id !== 'wound');
+      CARDS.deck = shuffle(CARDS.deck.concat(CARDS.disc)); CARDS.disc = [];
+    }
+    const n = handSize();
+    while (CARDS.hand.length > n) CARDS.deck.unshift(CARDS.hand.pop());
+    cardsDraw(n);
+    cardsSave();
+  }
+  const bare = (t) => String(t || '').trim().replace(/[.!\s]+$/, '');
+  const cardTag = (c) => '[Card: ' + c.name + '. Benefit: ' + bare(c.boon) + '. Cost: ' + bare(c.bane) + '.' +
+    (c.cost ? ' Spend ' + c.cost + ' morale.' : '') + ']';
+  // one card, drawn: the scene's colour all the way out under the vines, the picture, the two sides
+  function cardEl(c) {
+    const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+    const img = (src, cls) => { const i = el('img', cls); i.alt = ''; i.draggable = false; if (src) i.src = src; return i; };
+    const d = el('div', 'ftf-card' + (c.suit === 'scar' ? ' ftf-scar' : ''));
+    d.title = c.name + '\n+ ' + c.boon + '\n− ' + c.bane;
+    const cost = el('div', 'ftf-cost'); for (let i = 0; i < (c.cost || 0); i++) cost.appendChild(img(cardPic('marks', 'cost')));
+    const boon = el('div', 'ftf-boon'); boon.append(img(cardPic('marks', 'boon')), el('span', '', c.boon));
+    const bane = el('div', 'ftf-bane'); bane.append(img(cardPic('marks', 'cost')), el('span', '', c.bane));
+    const rules = el('div', 'ftf-rules'); rules.append(boon, bane);
+    d.append(el('div', 'ftf-cbg'), img(cardPic('vignettes', c.id), 'ftf-art'), img(cardPic('vines'), 'ftf-vines'),
+      img(cardPic('marks', c.suit), 'ftf-suit'), cost, el('div', 'ftf-name', c.name), rules, el('div', 'ftf-flav', c.flav || ''));
+    return d;
+  }
+  // The hand, in the window, for one held action. Answers the action's new text, or null for none.
+  function chooseCard(h) {
+    return new Promise(async (resolve) => {
+      let done = false, sel = -1, timer = 0;
+      const ids = CARDS.hand.slice();
+      const finish = (i) => {
+        if (done) return; done = true; clearTimeout(timer); document.removeEventListener('keydown', onKey, true);
+        cardsPending = null;
+        let out = null;
+        if (i != null && i >= 0 && ids[i]) {
+          const c = cardOf(ids[i]), at = CARDS.hand.indexOf(ids[i]);
+          if (c && at >= 0) { CARDS.hand.splice(at, 1); CARDS.disc.push(c.id); cardsSave(); out = (h.text + ' ' + cardTag(c)).slice(0, 4000); }
+        }
+        T.slots.close('window').catch(() => {});
+        resolve(out);
+      };
+      cardsPending = () => finish(null);
+      let at;
+      try { at = await T.slots.open('window', { title: w('handTitle', 'Your hand') }); } catch (e) { T.log('hand: ' + e.message); return finish(null); }
+      const root = at && document.querySelector(at.selector);
+      if (!root) return finish(null);
+      win = null;                                     // the campfire's drawing is gone from the window
+      root.textContent = '';
+      const box = document.createElement('div'); box.className = 'ftf-handwin';
+      const said = document.createElement('p'); said.className = 'ftf-said'; said.textContent = '“' + h.text.slice(0, 300) + '”';
+      const bar = document.createElement('div'); bar.className = 'ftf-timer'; const fill = document.createElement('i'); bar.appendChild(fill);
+      const fan = document.createElement('div'); fan.className = 'ftf-hand';
+      const row = document.createElement('div'); row.className = 'ftf-handctl';
+      const play = makeButton(w('btnPlay', 'Play card'), () => finish(sel)), none = makeButton(w('btnNoCard', 'No card'), () => finish(null));
+      play.disabled = true; play.classList.add('ftf-gold');
+      const piles = document.createElement('span'); piles.className = 'ftf-piles';
+      piles.textContent = w('pileDeck', 'Deck') + ' ' + CARDS.deck.length + '  ·  ' + w('pileDiscard', 'Discard') + ' ' + CARDS.disc.length;
+      row.append(play, none, piles);
+      const els = ids.map((id, i) => {
+        const c = cardOf(id), d = cardEl(c), k = i - (ids.length - 1) / 2;
+        d.style.setProperty('--r', (k * 3.5) + 'deg'); d.style.setProperty('--y', (k * k * 5) + 'px');
+        const key = document.createElement('span'); key.className = 'ftf-key'; key.textContent = String(i + 1); d.appendChild(key);
+        d.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); pick(i); });
+        d.addEventListener('dblclick', (e) => { e.preventDefault(); e.stopPropagation(); pick(i, true); finish(i); });
+        fan.appendChild(d); return d;
+      });
+      const pick = (i, keep) => { sel = sel === i && !keep ? -1 : i; els.forEach((d, j) => d.classList.toggle('ftf-sel', j === sel)); play.disabled = sel < 0; };
+      const onKey = (e) => {
+        if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+        if (/^[1-5]$/.test(e.key) && els[e.key - 1]) { pick(e.key - 1); e.preventDefault(); }
+        else if (e.key === 'Enter' && sel >= 0) { e.preventDefault(); finish(sel); }
+        else if (e.key === 'Escape') { e.preventDefault(); finish(null); }
+      };
+      document.addEventListener('keydown', onKey, true);
+      box.append(said, bar, fan, row);
+      root.appendChild(box);
+      // the fan fits the window: the cards are drawn at their own size and scaled together
+      const fit = () => { const wd = box.clientWidth || 600, need = ids.length * 166 + 70; fan.style.zoom = String(Math.min(1, Math.max(0.55, wd / need))); };
+      fit(); requestAnimationFrame(fit);
+      const secs = Math.max(10, Number(w('handSeconds', 60)) || 60);
+      fill.style.animationDuration = secs + 's';
+      timer = setTimeout(() => finish(null), secs * 1000);
+    });
+  }
+
   // ---------------------------------------------------------------- the moments
   VP.define({
+    async lobby(ctx) {
+      try {
+        readConfig(ctx.config);
+        try {
+          const st = (await T.settings.load()) || {};
+          if (typeof st.theme === 'boolean') P.theme = st.theme;
+          if (typeof st.plain === 'boolean') P.plain = st.plain;
+        } catch (e) { T.log('settings: ' + e.message); }
+        S.time = 'evening';                                        // creation is told by firelight: the dusk colours
+        lobbyOn();
+      } catch (e) { T.log('lobby: ' + e.message); }
+    },
+
     async gameStart(ctx) {
       try {
+        lobbyOff();
         readConfig(ctx.config);
         S.started = true;
         try {
           const st = (await T.settings.load()) || {};
           if (typeof st.theme === 'boolean') P.theme = st.theme;
           if (typeof st.plain === 'boolean') P.plain = st.plain;
+          if (typeof st.cards === 'boolean') P.cards = st.cards;
         } catch (e) { T.log('settings: ' + e.message); }
+        if (CFG.cards) T.line.hold(true).catch((e) => T.log('hold: ' + e.message));
         loadFonts();
         try { applyBase(); applyTheme(); } catch (e) { T.log('look: ' + e.message); }
         draw();
@@ -2677,11 +2946,29 @@ return { forestRig, wounds };
         await look(body);
         setPalette(true);
         woodRefresh(1 + Math.floor(Math.random() * 1e6));       // a new stretch of wood every turn
+        try { await cardsTurn(); } catch (e) { T.log('cards: ' + e.message); }
         if (win) win.line.textContent = S.scene === 'dream' ? w('dreamLine', '') : w('campLine', '');
         redrawAll();
         schedule();
       } catch (e) { T.log('turnEnd: ' + e.message); }
     },
+
+    async line(ctx, h) {
+      let out = null;
+      try {
+        if (h && h.id != null && cardsOn() && h.text && String(h.text).trim() && !cardsPending) {
+          T.line.keep(h.id, 120000).catch(() => {});
+          await cardsLoad();
+          if (CARDS.hand.length) out = await chooseCard(h);
+        }
+      } catch (e) { T.log('line: ' + e.message); }
+      finally {
+        try { if (out) await T.line.release(h.id, out); else await T.line.release(h.id); } catch (e) { T.log('release: ' + e.message); }
+      }
+      if (out) draw();
+    },
+
+    lineGone() { if (cardsPending) cardsPending(); },
 
     async panel(ctx, msg) {
       try {
@@ -2690,6 +2977,7 @@ return { forestRig, wounds };
         else if (b === 'look') { await look(null); setPalette(true); woodRefresh(1 + Math.floor(Math.random() * 1e6)); }
         else if (b === 'theme') { P.theme = !P.theme; saveSettings(); if (P.theme) applyTheme(); else removeTheme(); }
         else if (b === 'letters') { setPlain(!P.plain); saveSettings(); }
+        else if (b === 'cards') { P.cards = !P.cards; saveSettings(); T.line.hold(cardsOn()).catch((e) => T.log('hold: ' + e.message)); if (cardsOn()) await cardsLoad().catch(() => {}); }
         hideNote();
       } catch (e) { T.log('panel: ' + e.message); }
       return card();
@@ -2697,13 +2985,15 @@ return { forestRig, wounds };
 
     onEvent(ev) {
       try {
-        if (ev && ev.slot === 'window' && ev.closed) win = null;
+        if (ev && ev.slot === 'window' && ev.closed) { win = null; if (cardsPending) cardsPending(); }
       } catch (e) { /* nothing to do */ }
     },
 
     stop() {
       try {
         if (raf) cancelAnimationFrame(raf); raf = 0;
+        if (cardsPending) cardsPending();
+        lobbyOff();
         removeTheme(true);
         win = null;
         S.known = false; S.probed = false;

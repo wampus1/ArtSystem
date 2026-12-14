@@ -1,15 +1,17 @@
 {
   "id": "wampus1.forestAmbience",
   "title": "From The Forest: Ambience",
-  "about": "Gives Voyage's game screen an inked forest look: a living wood drawn in ink behind the story, a new stretch of it every turn, its trees and moss swaying; each scene washed in one colour, lashed-branch frames, a thorned vine between turns, old printed letters. Enhanced Combat tags become inked tags with drawn icons. Adds a campfire window.",
+  "about": "Gives Voyage's game screen an inked forest look: a living wood drawn in ink behind the story, a new stretch of it every turn, its trees and moss swaying; each scene washed in one colour, lashed-branch frames, a thorned vine between turns, old printed letters. Enhanced Combat tags become inked tags with drawn icons. Adds a campfire window, and a hand of cards to lay on your actions.",
   "author": "wampus1",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "api": 1,
   "uses": [
     "save.read",
     "panel",
     "action",
-    "slots.window"
+    "slots.window",
+    "line",
+    "files"
   ],
   "entry": "main.js",
   "files": [
@@ -17,7 +19,9 @@
     "words.json",
     "ink.css",
     "theme.css",
+    "lobby.css",
     "art.json",
+    "cards.json",
     "fonts.json",
     "OFL.txt"
   ]

@@ -86,3 +86,48 @@ html[data-ftf-palette][data-ftf-plain] {
 .ftf-btn:hover { box-shadow: inset 0 0 0 1px var(--ftf-acc, #fff); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) { .ftf-chip { transition: none; } }
+
+/* ------------------------------------------------------------ the cards: a hand in the window for a held action.
+   A card is drawn at 168 by 252: the scene's colour fills it to the edge (under the vines, never short of them),
+   the vine frame lies over it, and the picture, name and both sides sit inside. */
+.ftf-handwin { padding: 4px 12px 12px; color: var(--ftf-text, #eee); font: 15px/1.4 var(--ftf-story, Georgia, serif); }
+.ftf-said { margin: 2px 2px 8px; font: italic 16px/1.35 var(--ftf-story); color: color-mix(in srgb, var(--ftf-v4, #ccc) 90%, transparent); }
+.ftf-timer { height: 3px; margin: 0 2px 6px; background: color-mix(in srgb, var(--ftf-v1, #222) 80%, transparent); border-radius: 2px; overflow: hidden; }
+.ftf-timer i { display: block; height: 100%; background: var(--ftf-acc, #ccc); transform-origin: left; animation: ftf-time 60s linear forwards; }
+@keyframes ftf-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.ftf-hand { display: flex; justify-content: center; align-items: flex-end; padding: 40px 0 34px; }
+.ftf-hand .ftf-card { margin: 0 -8px; translate: 0 var(--y, 0); rotate: var(--r, 0deg); transform-origin: 50% 60%; }
+.ftf-hand .ftf-card:hover { translate: 0 calc(var(--y, 0px) - 22px); z-index: 5; }
+.ftf-hand .ftf-card.ftf-sel { translate: 0 calc(var(--y, 0px) - 34px); rotate: 0deg; z-index: 6;
+  filter: drop-shadow(0 0 9px var(--ftf-acc, #fff)) drop-shadow(0 12px 14px #000); }
+.ftf-handctl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-top: 4px; }
+.ftf-handctl .ftf-btn { margin-left: 0; }
+.ftf-handctl .ftf-btn:disabled { opacity: .45; cursor: default; }
+.ftf-btn.ftf-gold { color: var(--ftf-v0, #111); background: var(--ftf-acc, #ccc); border-color: #050505; }
+.ftf-piles { margin-left: auto; font: 14px var(--ftf-letters); color: var(--ftf-v3, #999); letter-spacing: .03em; }
+
+.ftf-card { position: relative; flex: none; width: 168px; height: 252px; cursor: pointer; user-select: none;
+  transition: translate .2s, rotate .2s, filter .2s; filter: drop-shadow(0 10px 12px rgba(0, 0, 0, .7)); }
+.ftf-card > * { position: absolute; }
+.ftf-card img { display: block; pointer-events: none; }
+/* the colour of the card, out to the vines' outer edge (their corners are rounded by 15 + 4) */
+.ftf-cbg { inset: 2px; border-radius: 20px;
+  background: radial-gradient(120% 70% at 50% 30%, color-mix(in srgb, var(--ftf-v2, #333) 45%, var(--ftf-v1, #222)), var(--ftf-v0, #111) 85%); }
+.ftf-card .ftf-art { top: 40px; left: 15px; width: 138px; height: 86px; object-fit: cover; border-radius: 3px;
+  box-shadow: 0 0 0 1.5px var(--ftf-k, #000), 0 2px 6px rgba(0, 0, 0, .6); }
+.ftf-card .ftf-vines { inset: 0; width: 100%; height: 100%; }
+.ftf-card .ftf-name { top: 13px; left: 30px; right: 30px; height: 26px; display: grid; place-items: center; text-align: center;
+  font: 14px/1.02 var(--ftf-letters); color: var(--ftf-v4, #ddd); text-shadow: 0 1px 2px #000, 0 0 6px #000; }
+.ftf-card .ftf-suit { top: 7px; left: 6px; width: 26px; height: 26px; filter: drop-shadow(0 1px 2px #000); }
+.ftf-card .ftf-cost { top: 8px; right: 7px; display: flex; flex-direction: column; }
+.ftf-card .ftf-cost img { width: 17px; height: 17px; margin-bottom: -4px; filter: drop-shadow(0 1px 1px #000); }
+.ftf-card .ftf-rules { top: 132px; left: 16px; right: 16px; bottom: 34px; display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+.ftf-card .ftf-boon, .ftf-card .ftf-bane { display: flex; gap: 4px; align-items: flex-start; font: 12.5px/1.12 var(--ftf-story); color: var(--ftf-text, #eee); }
+.ftf-card .ftf-bane { color: color-mix(in srgb, var(--ftf-text, #eee) 68%, #ec8270); }
+.ftf-card .ftf-rules img { flex: none; width: 16px; height: 16px; margin-top: -1px; }
+.ftf-card .ftf-flav { left: 18px; right: 18px; bottom: 15px; text-align: center; font: 13px/1.05 var(--ftf-hand); color: var(--ftf-v3, #999); }
+.ftf-card .ftf-key { left: 50%; bottom: -24px; translate: -50%; font: 14px var(--ftf-letters); color: var(--ftf-v3, #999); }
+.ftf-card.ftf-scar .ftf-cbg { background: radial-gradient(120% 70% at 50% 30%, color-mix(in srgb, var(--ftf-v1, #222) 60%, #3a0d16), var(--ftf-k, #000) 90%); }
+.ftf-card.ftf-scar .ftf-art { filter: saturate(.45) contrast(1.1); }
+.ftf-card.ftf-scar .ftf-name { color: color-mix(in srgb, var(--ftf-v4, #ddd) 70%, #ec8270); }
+@media (prefers-reduced-motion: reduce) { .ftf-card, .ftf-timer i { transition: none; animation: none; } }

@@ -6,7 +6,9 @@
 //   vignettes(): { kindle, lunge, unseen, others, wound, forager, playdead, courage }, 240 by 150 each
 //   marks():     { fang, leaf, ember, root, scar, boon, cost }, 48 by 48 icons for the card corners
 //   back():      the back of every card, 168 by 252
-import { Ink, rng, spline, normals, outline } from './ink.mjs';
+//   vines():     the frame of every card face, 168 by 252: two vines that braid round the edge (drawn with the
+//                wood's limbs), curled tendrils and ivy leaves; the card's colour runs under it to the edge
+import { Ink, rng, spline, normals, outline, noise1, growLimb, drawLimb, joinFade, graft, lengths } from './ink.mjs';
 import { kit, rgrad, mushrooms } from './art.mjs';
 
 const W = 240, H = 150;
@@ -245,4 +247,89 @@ export function back(seed = 9) {
   return ink.svg();
 }
 
-export function cards() { return { vignettes: vignettes(), marks: marks(), back: back() }; }
+// The vine frame. Two vines, each from one corner: up the side, across the top (or bottom) and round the next
+// corner, where it coils. Turned half round, the second is the first's twin, and where they meet they braid.
+// The limbs are the wood's own (drawLimb), the tendrils grafted on with the same seamless joins.
+export function vines(seed = 21) {
+  const Wc = 168, Hc = 252, C = 6.5, R = 15, ink = new Ink(Wc, Hc, 1);
+  // the frame's centre line, clockwise from the bottom of the left side, a point a pixel
+  const loop = [];
+  const seg = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); for (let i = 0; i < n; i++) loop.push([x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n]); };
+  const arc = (cx, cy, a0) => { const n = Math.ceil(R * Math.PI / 2); for (let i = 0; i < n; i++) { const a = a0 + (Math.PI / 2) * i / n; loop.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]); } };
+  seg(C, Hc - C - R, C, C + R); arc(C + R, C + R, Math.PI);
+  seg(C + R, C, Wc - C - R, C); arc(Wc - C - R, C + R, -Math.PI / 2);
+  seg(Wc - C, C + R, Wc - C, Hc - C - R); arc(Wc - C - R, Hc - C - R, 0);
+  seg(Wc - C - R, Hc - C, C + R, Hc - C); arc(C + R, Hc - C - R, Math.PI / 2);
+  const P = loop.length, at = (s) => loop[((Math.round(s) % P) + P) % P];
+  const half = P / 2, side = Hc - 2 * C - 2 * R, top = Wc - 2 * C - 2 * R, quarter = R * Math.PI / 2;
+  const span = 46 + side + quarter + top + quarter + 58;
+  const vine = (s0, sd, phase) => {
+    const r = rng(sd), nz = noise1(sd * 7 + 3), pts = [], widths = [];
+    for (let s = 0; s <= span; s += 2) {
+      const a = at(s0 + s), b = at(s0 + s + 2), tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1;
+      const nx = -ty / l, ny = tx / l;                     // toward the outside
+      const t = s / span, off = 1.9 * Math.sin(s / 17 + phase) + 0.8 * nz(s * 0.04);
+      pts.push([a[0] + nx * off, a[1] + ny * off]);
+      widths.push(9.4 * Math.min(1, 0.35 + t * 9) * Math.max(0.3, (1 - t) ** 0.7) * (1 + 0.08 * Math.sin(s / 7 + phase)));
+    }
+    // the tip coils inward, tighter as it goes
+    let [x, y] = pts[pts.length - 1], [px, py] = pts[pts.length - 2], a = Math.atan2(y - py, x - px), w = widths[widths.length - 1];
+    for (let i = 0; i < 34; i++) {
+      const u = i / 34; a += 0.06 + u * u * 0.62; x += Math.cos(a) * 1.5; y += Math.sin(a) * 1.5;
+      pts.push([x, y]); widths.push(Math.max(0.6, w * (1 - u * 0.85)));
+    }
+    return { pts, widths, len: pts.length * 2, r };
+  };
+  const ivy = (r, x, y, a, s) => {           // an ivy leaf: three soft lobes, a midrib, a stalk
+    const pt = (u, v) => [x + Math.cos(a) * u * s - Math.sin(a) * v * s, y + Math.sin(a) * u * s + Math.cos(a) * v * s];
+    const ring = [[0, 0], [0.3, -0.55], [0.55, -0.85], [0.95, -0.6], [1.05, -0.2], [1.55, 0], [1.05, 0.2], [0.95, 0.6], [0.55, 0.85], [0.3, 0.55]].map(([u, v]) => pt(u, v));
+    ink.poly(spline(ring.concat([ring[0], ring[1], ring[2]]), 1).slice(2), '{{v3}}');
+    ink.line(spline(ring.concat([ring[0], ring[1]]), 1), '{{k}}', { w: 0.9, taperIn: 0, taperOut: 0, press: 0.3, seed: Math.floor(r() * 1e5) });
+    ink.line([pt(0.05, 0), pt(0.7, 0.02), pt(1.35, 0)], '{{k}}', { w: 0.7, taperIn: 0.1, taperOut: 0.8, press: 0, seed: 3, op: 0.8 });
+    ink.line([pt(0.62, 0), pt(0.9, -0.42)], '{{v1}}', { w: 0.5, taperIn: 0, taperOut: 0.9, op: 0.7 });
+    ink.line([pt(0.62, 0), pt(0.9, 0.42)], '{{v1}}', { w: 0.5, taperIn: 0, taperOut: 0.9, op: 0.7 });
+  };
+  const L = { fill: '{{v2}}', groove: '{{v3}}', grooveOp: 0.7, outline: 1.5, grooves: 3, twist: 0.09, light: 1 };
+  const decorate = (v, inward) => {
+    const { pts, widths, r } = v, Ls = lengths(pts), N = normals(pts);
+    // tendrils: thin, grafted on, curling along the edge
+    for (let d = 30 + r.range(0, 12); d < Ls[Ls.length - 1] - 70; d += r.range(48, 66)) {
+      const i = Ls.findIndex((q) => q >= d), [x, y] = pts[i], tx = pts[i + 1][0] - x, ty = pts[i + 1][1] - y;
+      const head = Math.atan2(ty, tx), dir = r() < 0.5 ? 1 : -1;
+      const tl = growLimb(r, { x, y, ang: head + dir * 0.55, len: r.range(20, 28), w: Math.min(2.6, widths[i] * 0.45), curl: 3.2, curlDir: -dir, wander: 0.2, step: 1.4, tipW: 0.3 });
+      const fade = joinFade(ink, tl, v);
+      drawLimb(ink, r, tl, { ...L, outline: 0.9, grain: false, hatchOn: false, fill: '{{v2}}', fade });
+    }
+    // leaves on short stalks, lying along the vine, to the inside
+    for (let d = 14 + r.range(0, 10); d < Ls[Ls.length - 1] - 40; d += r.range(15, 30)) {
+      const i = Ls.findIndex((q) => q >= d); if (i < 1 || i >= pts.length - 1) continue;
+      const [x, y] = pts[i], head = Math.atan2(pts[i + 1][1] - y, pts[i + 1][0] - x);
+      const sgn = r() < 0.7 ? inward : -inward, a = head + sgn * r.range(0.45, 0.85);
+      const off = widths[i] * 0.45, bx = x - N[i][0] * off * sgn, by = y - N[i][1] * off * sgn;
+      ivy(r, bx, by, a, r.range(3.8, 6.6) * (sgn === inward ? 1 : 0.7));
+    }
+  };
+  const A = vine(-46, seed, 0), B = vine(half - 46, seed + 5, Math.PI);
+  // the braid: each vine's base under the other's tip, so the order is B's body, A, then B's tip over A's base
+  const cut = (v, from, to) => ({ pts: v.pts.slice(from, to), widths: v.widths.slice(from, to), r: v.r });
+  const tipAt = Math.floor(B.pts.length * 0.8);
+  drawLimb(ink, B.r, cut(B, 0, tipAt + 1), L); decorate(cut(B, 0, tipAt + 1), 1);
+  drawLimb(ink, A.r, A, L); decorate(A, 1);
+  drawLimb(ink, B.r, cut(B, tipAt, B.pts.length), { ...L, from: 0 }); decorate(cut(B, tipAt - 2, B.pts.length), 1);
+  return ink.svg();
+}
+
+// The deck: each card a boon and a cost. `n` is how many copies the starting deck holds; 0 is a card that is dealt
+// in by the story (Old Wound comes with a bleeding wound, and leaves at camp).
+export const DECK = [
+  { id: 'lunge', name: 'Reckless Lunge', suit: 'fang', cost: 0, n: 2, boon: 'A strong push on a physical action', bane: 'Guard open: the next hit on you lands harder', flav: 'Small does not mean slow.' },
+  { id: 'unseen', name: 'Small & Unseen', suit: 'leaf', cost: 0, n: 2, boon: 'Stealth or escape almost always works', bane: 'Slow: you lose the initiative', flav: 'Be the leaf. Be nothing.' },
+  { id: 'forager', name: "Forager's Eye", suit: 'leaf', cost: 0, n: 2, boon: 'Find food or material in passing', bane: 'You make noise: danger rises this turn', flav: 'The forest feeds the patient.' },
+  { id: 'courage', name: 'Borrowed Courage', suit: 'ember', cost: 1, n: 1, boon: '+2 to this check', bane: '-1 morale after the scene', flav: 'Paid back later, with interest.' },
+  { id: 'others', name: 'For the Others', suit: 'root', cost: 1, n: 1, boon: 'An ally gets the benefit of your action', bane: 'You take the risk in their place', flav: 'Roots hold each other up.' },
+  { id: 'playdead', name: 'Play Dead', suit: 'leaf', cost: 0, n: 1, boon: 'Predators lose interest', bane: 'You cannot act next turn', flav: 'Hold your breath. Longer.' },
+  { id: 'kindle', name: 'Kindle', suit: 'ember', cost: 1, n: 1, boon: 'Light: fireflies, a spark, glowmoss', bane: 'The light carries. Something sees it.', flav: 'Every flame is a beacon.' },
+  { id: 'wound', name: 'Old Wound', suit: 'scar', cost: 2, n: 0, boon: 'A memory drives you: +1', bane: 'If you are hit, the bleeding returns', flav: 'Share it at camp to let it heal.' },
+];
+
+export function cards() { return { vignettes: vignettes(), marks: marks(), back: back(), vines: vines() }; }

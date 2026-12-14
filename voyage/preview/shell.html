@@ -197,7 +197,10 @@ const WORDS = /*WORDS*/;
 const FILES = /*FILES*/;
 const $ = (id) => document.getElementById(id);
 const logLine = (s) => { const el = $('log'); el.textContent += '[' + MANIFEST.id + '] ' + s + '\n'; el.scrollTop = 1e9; };
-let SAVE = null, MOMENTS = null, SETTINGS = {};
+let SAVE = null, MOMENTS = null, SETTINGS = {}, HOLD = false, MFILES = {};
+const RELEASED = []; let LINEID = 0;
+// a typed action, as Voyage+ hands it to a module that holds them
+window.typeAction = (text) => { if (!HOLD || !MOMENTS.line) { RELEASED.push({ id: 'x', text: null }); return; } return MOMENTS.line(ctx(), { id: 'l' + (++LINEID), text, typed: true, player: 'Bramble' }); };
 const allowed = new Set(MANIFEST.uses || []);
 const need = (n) => { if (!allowed.has(n)) throw new Error('This module did not list ' + n + '.'); };
 const p = (f) => new Promise((res, rej) => { try { res(f()); } catch (e) { rej(e); } });
@@ -244,6 +247,16 @@ const tools = {
     close: (name) => p(() => { const el = slots[name]; if (el) (el._frame || el).remove(); delete slots[name]; }),
   },
   settings: { load: () => p(() => SETTINGS), save: (o) => p(() => { SETTINGS = JSON.parse(JSON.stringify(o)); }) },
+  line: {
+    hold: (on) => p(() => { need('line'); HOLD = !!on; }),
+    keep: (id, ms) => p(() => { need('line'); if (ms > 600000) throw new Error('At most 10 minutes.'); }),
+    release: (id, text) => p(() => { need('line'); RELEASED.push({ id, text: text === undefined ? null : String(text).slice(0, 4000) }); logLine('released ' + id + (text === undefined ? ' unchanged' : ': ' + String(text).slice(0, 200))); }),
+  },
+  files: {
+    read: (n) => p(() => { need('files'); if (!SAVE) throw new Error('The save is not open yet.'); return n in MFILES ? MFILES[n] : null; }),
+    write: (n, t) => p(() => { need('files'); if (!SAVE) throw new Error('The save is not open yet.'); MFILES[n] = String(t); }),
+    list: () => p(() => { need('files'); return Object.keys(MFILES); }),
+  },
   me: () => p(() => (SAVE ? 'Bramble' : null)),
   log: (t) => p(() => logLine(String(t).slice(0, 500))),
 };

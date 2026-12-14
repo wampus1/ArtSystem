@@ -447,3 +447,27 @@ html[data-ftf-theme] [data-voyage-nearby-portraits] [data-ftf-accent="track"] {
   background-image: repeating-linear-gradient(115deg, rgba(255, 255, 255, .05) 0 1px, transparent 1px 4px) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 55%, transparent) !important;
 }
+
+/* 0.9.0 — modifiers: every one boxed alike, whatever Voyage drew; the sign shows in its colour (a gain green,
+   a loss red), the plain notes beside them boxed the same, uncoloured */
+html[data-ftf-theme] [data-ftf-mod] { --modc: color-mix(in srgb, var(--ftf-v3) 80%, #fff); }
+html[data-ftf-theme] [data-ftf-mod="pos"] { --modc: #9fd68a; }
+html[data-ftf-theme] [data-ftf-mod="neg"] { --modc: #ec8270; }
+html[data-ftf-theme] [data-ftf-mod][data-ftf-mod][data-ftf-mod] {
+  display: inline-flex !important; align-items: center; gap: 3px;
+  background-color: color-mix(in srgb, var(--modc) 9%, #0b0b0b) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .05), transparent 60%) !important;
+  border: 1px solid #050505 !important;
+  border-radius: 3px !important;
+  padding: 1px 7px 1px 8px !important;
+  box-shadow: inset 2px 0 0 var(--modc), inset 0 0 0 1px color-mix(in srgb, var(--modc) 22%, transparent), 0 1px 2px rgba(0, 0, 0, .6) !important;
+  color: color-mix(in srgb, var(--modc) 70%, var(--ftf-text)) !important;
+  text-shadow: 0 1px 1px #000;
+  white-space: nowrap;
+  -webkit-background-clip: border-box !important; background-clip: border-box !important;
+}
+html[data-ftf-theme] [data-ftf-mod="n"][data-ftf-mod][data-ftf-mod] { color: var(--ftf-text) !important; }
+html[data-ftf-theme] [data-ftf-mod] * {
+  background: transparent !important; border-color: transparent !important; box-shadow: none !important;
+  color: inherit !important; padding: 0 !important; margin: 0 !important;
+}
