@@ -221,9 +221,9 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = text;
-    b.style.cssText = 'font:600 12px/1 system-ui,sans-serif;color:#e9f0d8;background:rgba(10,20,14,.55);' +
-      'border:1px solid rgba(190,220,150,.35);border-radius:999px;padding:5px 10px;margin-left:6px;cursor:pointer;' +
-      'text-shadow:0 1px 2px #000;backdrop-filter:blur(2px)';
+    b.style.cssText = 'font:16px/1 ' + "'Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive" + ';color:#f0dcb5;' +
+      'background:linear-gradient(#6b5033,#4b3622);border:0;border-radius:4px 7px 5px 8px;padding:4px 12px 5px;margin-left:6px;' +
+      'cursor:pointer;box-shadow:inset 0 1px 0 #8a6a45,inset 0 -2px 0 #2c1e12,0 2px 4px #000a;text-shadow:0 1px 0 #2c1e12';
     b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); try { onClick(); } catch (e) { T.log('click: ' + e.message); } });
     return b;
   }
@@ -242,7 +242,7 @@
     cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
     const label = document.createElement('div');
     label.style.cssText = 'position:absolute;left:12px;top:0;bottom:0;display:flex;align-items:center;gap:8px;' +
-      'font:600 13px/1 Georgia,serif;color:#eef3df;text-shadow:0 1px 3px #000,0 0 8px #000;white-space:nowrap;' +
+      'font:15px/1 Georgia,serif;font-variant:small-caps;color:#eadfc2;text-shadow:0 1px 3px #000,0 0 8px #000;white-space:nowrap;' +
       'overflow:hidden;text-overflow:ellipsis;max-width:36%;pointer-events:none;letter-spacing:.02em';
     const right = document.createElement('div');
     right.style.cssText = 'position:absolute;right:6px;top:0;bottom:0;display:flex;align-items:center';
@@ -251,9 +251,10 @@
     rack.style.cssText = 'position:absolute;left:38%;right:80px;top:0;bottom:0;display:flex;align-items:center;' +
       'gap:5px;overflow:hidden;justify-content:flex-end';
     const tip = document.createElement('div');
-    tip.style.cssText = 'position:fixed;z-index:2147483001;display:none;max-width:280px;padding:10px 12px;' +
-      'background:linear-gradient(#1d1a14,#14120d);color:#ece4cf;border:1px solid #6b5a3a;border-radius:8px;' +
-      'box-shadow:0 8px 28px #000a;font:13px/1.4 Georgia,serif;pointer-events:none'
+    tip.style.cssText = 'position:fixed;z-index:2147483001;display:none;width:260px;padding:14px 16px 12px;' +
+      'background:#e2d5b4;color:#2a1f14;font:19px/1.15 ' + "'Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive" + ';' +
+      'box-shadow:0 10px 24px #000c;transform:rotate(-1deg);pointer-events:none;' +
+      'clip-path:polygon(0 3%,12% 0,40% 2%,70% 0,100% 3%,98% 40%,100% 97%,75% 100%,45% 97%,18% 100%,0 97%,2% 50%)';
     const campBtn = makeButton(w('barCamp', 'Camp'), () => openWindow());
     right.appendChild(campBtn);
     box.appendChild(cv); box.appendChild(label); box.appendChild(rack); box.appendChild(right);
@@ -268,197 +269,97 @@
     if (!bar) return;
     const place = S.place || (S.known ? w('unknownPlace', 'Somewhere under the canopy') : w('cardTitle', 'From The Forest'));
     const time = S.time || (S.known ? w('unknownTime', 'the hour is unclear') : '');
-    const glyph = { wild: '\u{1F343}', village: '\u{1F3E1}', camp: '\u{1F525}', dream: '\u{1F338}', combat: '⚔️' }[S.scene] || '\u{1F343}';
-    bar.label.textContent = glyph + '  ' + place + (time ? '  ·  ' + time : '');
+    bar.label.textContent = place + (time ? '  \u00B7  ' + time : '');
     drawRack();
   }
 
-  // What a condition looks like: an icon and a colour from words in its name and effect.
+  // What a condition looks like: a torn paper scrap, a glyph drawn in charcoal, one scratch a turn.
+  // No emoji, no glow: it should look made by small hands, not by a screen.
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const GLYPH = {
+    drop: ['M10 2c3 6 6 8 6 12a6 6 0 0 1-12 0c0-4 3-6 6-12z', '#8e1f1b', '#3a0c08'],
+    skull: ['M4 9a6 6 0 0 1 12 0c0 3-2 4-2 6H6c0-2-2-3-2-6zM7.5 9.5h1M11.5 9.5h1M8 17h4', '#9aa36a', '#2c3214'],
+    flake: ['M10 2v16M3 6l14 8M3 14l14-8', 'none', '#2f5f78'],
+    flame: ['M10 18c-5-2-6-7-2-12 1 3 3 3 3 0 4 3 5 10-1 12z', '#c0601e', '#4a1e08'],
+    knot: ['M3 10c4-6 10-6 14 0M3 10c4 6 10 6 14 0M7 5c3 4 3 6 0 10M13 5c-3 4-3 6 0 10', 'none', '#3a3024'],
+    spiral: ['M10 10c0-2 3-2 3 0s-3 4-5 2-1-7 3-7 6 4 5 8', 'none', '#6b5a1a'],
+    eye: ['M2 10c4-5 12-5 16 0-4 5-12 5-16 0z', '#cfc6ae', '#2a2116'],
+    down: ['M10 3v12M5 10l5 6 5-6', 'none', '#4a3018'],
+    leaf: ['M3 17C3 8 9 3 17 3c0 8-5 14-14 14zM4 16 15 5', '#556b2a', '#243012'],
+    star: ['M10 2l2 6h6l-5 4 2 6-5-4-5 4 2-6-5-4h6z', '#c9a25a', '#5a4210'],
+    crack: ['M3 4l6 5-3 3 6 4M12 3l-2 6', 'none', '#5a3a12'],
+    shake: ['M4 6c3-2 5 2 8 0s4 2 4 2M4 11c3-2 5 2 8 0s4 2 4 2M4 16c3-2 5 2 8 0', 'none', '#4a3a6a'],
+    mark: ['M5 5l10 10M15 5 5 15', 'none', '#3a3024'],
+  };
   const KINDS = [
-    [/bleed|blood|wound|gash|cut/, '\u{1FA78}', '#c0392b'], [/poison|venom|sick|toxin/, '\u2620\uFE0F', '#6aa84f'],
-    [/frozen|freez|ice|cold|chill/, '\u2744\uFE0F', '#6fb7d9'], [/burn|fire|flame|scorch/, '\u{1F525}', '#e07b24'],
-    [/pinned|trapped|stuck|grappl|caught|web|bound|restrain/, '\u26D3\uFE0F', '#9b8f7a'],
-    [/stun|daze|dizzy|concuss/, '\u{1F4AB}', '#d4b84a'], [/fear|afraid|fright|shaken|panic|terror/, '\u{1F628}', '#8e7cc3'],
-    [/blind|dark|smoke/, '\u{1F441}\uFE0F', '#777'], [/prone|knocked|fallen|down/, '\u2B07\uFE0F', '#a67c52'],
-    [/hidden|stealth|unseen|camouflag/, '\u{1F343}', '#4f8a5b'], [/inspired|steady|brave|blessed|guard|shield|protect/, '\u2728', '#c9a25a'],
-    [/collaps|crumbl|flood|storm|rumbl/, '\u26A0\uFE0F', '#e0a34a'], [/drunk|ale|wine/, '\u{1F37A}', '#d9a441'],
+    [/bleed|blood|wound|gash|cut/, 'drop', '#dcc3a4'], [/poison|venom|sick|toxin/, 'skull', '#c9cc9e'],
+    [/frozen|freez|ice|cold|chill/, 'flake', '#c7d2cf'], [/burn|fire|flame|scorch/, 'flame', '#e0c09a'],
+    [/pinned|trapped|stuck|grappl|caught|web|bound|restrain|crippl/, 'knot', '#cbc2ab'],
+    [/stun|daze|dizzy|concuss/, 'spiral', '#dccf9e'], [/fear|afraid|fright|shaken|panic|terror/, 'shake', '#c9c0d6'],
+    [/blind|dark|smoke/, 'eye', '#bdb6a6'], [/prone|knocked|fallen|down/, 'down', '#d0bfa0'],
+    [/hidden|stealth|unseen|camouflag/, 'leaf', '#bcc792'], [/inspired|steady|brave|blessed|guard|shield|protect/, 'star', '#dfd0a0'],
+    [/collaps|crumbl|flood|storm|rumbl/, 'crack', '#d2c19c'],
   ];
   function kindOf(c) {
     const t = lc(c.what + ' ' + c.effect);
-    for (const [re, icon, col] of KINDS) if (re.test(t)) return { icon, col };
-    return { icon: '\u25C6', col: '#a9a39a' };
+    for (const [re, g, paper] of KINDS) if (re.test(t)) return { g, paper };
+    return { g: 'mark', paper: '#d8c9a3' };
   }
+  function glyphEl(name, size) {
+    const [d, fill, stroke] = GLYPH[name] || GLYPH.mark;
+    const svg = document.createElementNS(SVGNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('width', size); svg.setAttribute('height', size);
+    svg.style.cssText = 'flex:none;display:block';
+    const path = document.createElementNS(SVGNS, 'path');
+    path.setAttribute('d', d); path.setAttribute('fill', fill); path.setAttribute('stroke', stroke);
+    path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    return svg;
+  }
+  const HAND = "'Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive";
+  const SCRAP = 'polygon(0 12%,7% 0,30% 6%,55% 0,80% 5%,100% 0,97% 45%,100% 100%,70% 94%,40% 100%,15% 93%,0 100%,3% 55%)';
   const turnsLeft = (c) => { const m = /(\d+)\s*turns?/i.exec(c.left); return m ? Number(m[1]) : null; };
 
   function drawRack() {
     if (!bar || !bar.rack) return;
     bar.rack.textContent = '';
-    for (const c of S.conds) {
+    S.conds.forEach((c, i) => {
       const k = kindOf(c), n = turnsLeft(c);
       const chip = document.createElement('div');
-      chip.style.cssText = 'display:flex;align-items:center;gap:4px;flex:none;height:24px;padding:0 8px 0 5px;' +
-        'border-radius:12px;background:rgba(12,14,10,.72);border:1px solid ' + k.col + ';color:#eee;' +
-        'font:600 11px/1 system-ui,sans-serif;box-shadow:0 0 8px ' + k.col + '55;cursor:help;white-space:nowrap';
-      const ic = document.createElement('span'); ic.textContent = k.icon; ic.style.fontSize = '13px';
-      const tx = document.createElement('span'); tx.textContent = c.who.split(' ')[0] + ' \u00B7 ' + c.what;
-      chip.appendChild(ic); chip.appendChild(tx);
-      if (n != null) {                                     // one pip a turn left, up to five
-        const pips = document.createElement('span'); pips.style.cssText = 'display:flex;gap:2px;margin-left:2px';
-        for (let i = 0; i < Math.min(n, 5); i++) {
-          const d = document.createElement('i'); d.style.cssText = 'width:4px;height:4px;border-radius:50%;background:' + k.col; pips.appendChild(d);
-        }
-        chip.appendChild(pips);
+      chip.style.cssText = 'display:flex;align-items:center;gap:4px;flex:none;height:22px;padding:0 9px 0 5px;' +
+        'background:' + k.paper + ';clip-path:' + SCRAP + ';color:#2a1f14;cursor:help;white-space:nowrap;' +
+        'font:600 15px/1 ' + HAND + ';transform:rotate(' + (i % 2 ? 1.5 : -1.5) + 'deg)';
+      const tx = document.createElement('span'); tx.textContent = c.who.split(' ')[0] + ', ' + lc(c.what);
+      chip.appendChild(glyphEl(k.g, 14)); chip.appendChild(tx);
+      if (n != null) {                                     // one scratch a turn left, up to five
+        const no = document.createElement('span');
+        no.style.cssText = 'font:700 14px/1 ' + HAND + ';color:#5a1e14;letter-spacing:-1px;margin-left:2px';
+        no.textContent = '|'.repeat(Math.min(n, 5));
+        chip.appendChild(no);
       }
       chip.addEventListener('mouseenter', () => showTip(chip, c, k));
       chip.addEventListener('mouseleave', () => { bar.tip.style.display = 'none'; });
       bar.rack.appendChild(chip);
-    }
+    });
   }
   function showTip(chip, c, k) {
     const tip = bar.tip;
     tip.textContent = '';
+    const thorn = document.createElement('div');
+    thorn.style.cssText = 'position:absolute;left:50%;top:4px;width:4px;height:15px;border-radius:2px;background:linear-gradient(#5b3b1f,#2a1a0c);transform:rotate(18deg)';
     const h = document.createElement('div');
-    h.style.cssText = 'font-weight:700;font-size:14px;margin-bottom:4px;color:' + k.col;
-    h.textContent = k.icon + ' ' + c.what;
-    const who = document.createElement('div'); who.style.cssText = 'color:#b9ad8f;font-size:12px;margin-bottom:6px';
+    h.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:8px;font:700 21px/1.1 Georgia,serif;font-variant:small-caps;color:#5a1e14';
+    h.appendChild(glyphEl(k.g, 18)); h.appendChild(document.createTextNode(lc(c.what)));
+    const who = document.createElement('div'); who.style.cssText = 'font:italic 14px Georgia,serif;color:#6b5a3a;margin:2px 0 6px';
     who.textContent = c.who;
     const eff = document.createElement('div'); eff.textContent = c.effect;
-    const left = document.createElement('div'); left.style.cssText = 'margin-top:6px;color:#d8c9a0;font-style:italic';
-    left.textContent = '\u231B ' + c.left;
-    tip.append(h, who, eff, left);
+    const left = document.createElement('div'); left.style.cssText = 'margin-top:7px;color:#5a3d22';
+    left.textContent = c.left;
+    tip.append(thorn, h, who, eff, left);
     tip.style.display = 'block';
     const r = chip.getBoundingClientRect();
-    tip.style.left = Math.max(8, Math.min(window.innerWidth - 290, r.left)) + 'px';
-    tip.style.top = Math.max(8, r.top - tip.offsetHeight - 8) + 'px';
-  }
-
-  function paintBar(t) {
-    const cv = bar.cv, dpr = window.devicePixelRatio || 1;
-    const W0 = cv.clientWidth, H0 = cv.clientHeight;
-    if (!W0 || !H0) return;
-    if (cv.width !== Math.round(W0 * dpr) || cv.height !== Math.round(H0 * dpr)) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
-    const g = cv.getContext('2d');
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const [top, bot] = sky();
-    g.fillStyle = grad(g, H0, top, bot); g.fillRect(0, 0, W0, H0);
-
-    // warm glow of a fire on the left at camp; violet bloom in a dream
-    if (S.scene === 'camp' || S.scene === 'dream') {
-      const fl = 0.75 + 0.25 * Math.sin(t * 9) * Math.sin(t * 3.7);
-      const rg = g.createRadialGradient(40, H0, 2, 40, H0, 160);
-      rg.addColorStop(0, S.scene === 'dream' ? 'rgba(200,140,255,' + 0.5 * fl + ')' : 'rgba(255,150,60,' + 0.55 * fl + ')');
-      rg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = rg; g.fillRect(0, 0, W0, H0);
-    }
-
-    // trunks and stalks, giant to a mouse: scattered, of many widths, two depths, swaying a little
-    for (let layer = 0; layer < 2; layer++) {
-      const n = Math.ceil(W0 / (layer ? 70 : 45));
-      for (let i = 0; i < n; i++) {
-        const seed = i * 13.7 + layer * 101;
-        const x = hash(seed) * (W0 + 40) - 20;
-        const tw = layer ? 6 + hash(seed + 1) * 20 : 3 + hash(seed + 1) * 10;
-        const lean = Math.sin(t * 0.3 + seed) * (layer ? 1.2 : 0.6) + (hash(seed + 2) - 0.5) * 8;
-        g.fillStyle = layer ? 'rgba(5,10,7,' + (0.75 + hash(seed + 3) * 0.2) + ')' : 'rgba(14,26,19,' + (0.35 + hash(seed + 3) * 0.35) + ')';
-        g.beginPath(); g.moveTo(x, H0); g.lineTo(x + lean, 0); g.lineTo(x + lean + tw * 0.8, 0); g.lineTo(x + tw, H0); g.fill();
-      }
-    }
-
-    // drifting fog
-    const fogA = (S.fog ? 0.22 : 0.08) + (S.scene === 'dream' ? 0.1 : 0);
-    for (let i = 0; i < 6; i++) {
-      const x = ((t * (6 + i * 2) + i * 173) % (W0 + 300)) - 150;
-      const y = H0 * (0.45 + 0.3 * hash(i + 3));
-      const eg = g.createRadialGradient(x, y, 1, x, y, 120);
-      eg.addColorStop(0, S.scene === 'dream' ? 'rgba(190,160,230,' + fogA + ')' : 'rgba(170,190,175,' + fogA + ')');
-      eg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = eg; g.fillRect(x - 120, 0, 240, H0);
-    }
-
-    // eyes in the dark when the woods feel hunted
-    if (S.danger >= 2 && dark()) {
-      const pairs = S.danger >= 3 ? 3 : 1;
-      for (let i = 0; i < pairs; i++) {
-        const cyc = (t * 0.17 + i * 0.37) % 1;          // each pair lives a while, then moves
-        const k = Math.floor(t * 0.17 + i * 0.37);
-        const blink = Math.sin(t * 2.3 + i) > 0.96 ? 0 : 1;
-        const a = Math.sin(cyc * Math.PI) * blink * 0.9;
-        if (a < 0.05) continue;
-        const x = 180 + hash(k * 7 + i) * Math.max(10, W0 - 380), y = 9 + hash(k * 3 + i) * 12;
-        g.fillStyle = 'rgba(255,' + (S.danger >= 3 ? 60 : 190) + ',60,' + a + ')';
-        g.beginPath(); g.ellipse(x, y, 1.8, 1.1, 0, 0, 7); g.ellipse(x + 7, y, 1.8, 1.1, 0, 0, 7); g.fill();
-      }
-    }
-
-    // fireflies at dusk and night, pollen and dust by day, spores in a dream
-    const motes = S.scene === 'dream' ? 40 : dark() ? (S.danger >= 2 ? 6 : 22) : 14;
-    for (let i = 0; i < motes; i++) {
-      const sx = hash(i * 9.1), sy = hash(i * 4.3);
-      const x = (sx * W0 + Math.sin(t * 0.4 + i) * 30 + t * 4) % W0;
-      const y = S.scene === 'dream' ? (H0 - ((t * (4 + sy * 6) + sy * H0) % H0)) : sy * H0 + Math.sin(t * 0.9 + i * 2) * 4;
-      if (dark() && S.scene !== 'dream') {
-        const glow = Math.max(0, Math.sin(t * (1 + sx) + i * 5));
-        g.fillStyle = 'rgba(220,250,140,' + glow * 0.9 + ')';
-        g.beginPath(); g.arc(x, y, 1.2 + glow, 0, 7); g.fill();
-        g.fillStyle = 'rgba(220,250,140,' + glow * 0.15 + ')';
-        g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill();
-      } else {
-        g.fillStyle = S.scene === 'dream' ? 'rgba(230,200,255,.7)' : 'rgba(255,245,200,.35)';
-        g.fillRect(x, y, 1.2, 1.2);
-      }
-    }
-
-    // rain
-    if (S.rain) {
-      g.strokeStyle = 'rgba(180,200,220,.35)'; g.lineWidth = 1; g.beginPath();
-      for (let i = 0; i < W0 / 6; i++) {
-        const x = (hash(i) * W0 + t * 40) % W0, y = (hash(i + 50) * H0 + t * 260) % (H0 + 10) - 10;
-        g.moveTo(x, y); g.lineTo(x - 2, y + 7);
-      }
-      g.stroke();
-    }
-
-    // grass blades along the bottom, tall as trees to a beetle
-    const n = Math.ceil(W0 / 4);
-    for (let i = 0; i < n; i++) {
-      const x = i * 4 + hash(i) * 3;
-      const hgt = 8 + hash(i + 7) * 18;
-      const sway = Math.sin(t * 1.3 + i * 0.25) * (2 + S.danger) + Math.sin(t * 0.37 + i) * 1.5;
-      g.strokeStyle = hash(i + 2) > 0.5 ? '#07100b' : '#0d1b12';
-      g.lineWidth = 1.6;
-      g.beginPath(); g.moveTo(x, H0); g.quadraticCurveTo(x + sway * 0.3, H0 - hgt * 0.6, x + sway, H0 - hgt); g.stroke();
-    }
-
-    // a vignette so the text reads
-    const vg = g.createLinearGradient(0, 0, W0, 0);
-    vg.addColorStop(0, 'rgba(0,0,0,.55)'); vg.addColorStop(0.45, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)');
-    g.fillStyle = vg; g.fillRect(0, 0, W0, H0);
-    // wounds: a red pulse at the edges in time with the heartbeat
-    const h = hpFrac();
-    if (h != null && h < 0.5) {
-      const rate = 1 + (0.5 - h) * 3;               // beats per second
-      const ph = (t * rate) % 1;
-      const beat = Math.exp(-ph * 9) + 0.6 * Math.exp(-Math.max(0, ph - 0.18) * 9) * (ph > 0.18 ? 1 : 0);
-      const a = clamp(0.25 + (0.5 - h) * 1.6, 0, 0.85) * (0.45 + 0.55 * beat);
-      const lg = g.createLinearGradient(0, 0, W0, 0);
-      lg.addColorStop(0, 'rgba(150,10,10,' + a + ')'); lg.addColorStop(0.22, 'rgba(150,10,10,0)');
-      lg.addColorStop(0.82, 'rgba(150,10,10,0)'); lg.addColorStop(1, 'rgba(150,10,10,' + a + ')');
-      g.fillStyle = lg; g.fillRect(0, 0, W0, H0);
-    }
-    // bleeding: drops run down both edges of the strip
-    if (S.bleed) {
-      for (let i = 0; i < 6; i++) {
-        const x = i < 3 ? 4 + i * 7 : W0 - 6 - (i - 3) * 7;
-        const ph = (t * (0.35 + hash(i) * 0.25) + hash(i + 4)) % 1;
-        const y = ph * (H0 + 8) - 4;
-        g.fillStyle = 'rgba(215,25,30,' + (1 - ph * 0.4) + ')';
-        g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.moveTo(x - 2.6, y); g.lineTo(x, y - 7); g.lineTo(x + 2.6, y); g.fill();
-        g.fillStyle = 'rgba(160,15,20,.6)'; g.fillRect(x - 0.7, 0, 1.4, Math.max(0, y - 4));
-      }
-    }
-    // low morale greys the strip
-    const m = moraleFrac();
-    if (m != null && m < 0.4) { g.fillStyle = 'rgba(40,40,40,' + (0.4 - m) * 0.9 + ')'; g.fillRect(0, 0, W0, H0); }
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - 290, r.left - 10)) + 'px';
+    tip.style.top = Math.max(8, r.top - tip.offsetHeight - 10) + 'px';
   }
 
   // ---------------------------------------------------------------- the campfire window

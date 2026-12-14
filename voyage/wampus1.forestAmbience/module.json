@@ -3,7 +3,7 @@
   "title": "From The Forest: Ambience",
   "about": "A living forest strip above the action box with the scene's conditions, and a campfire window. It follows the danger, the hour and your wounds.",
   "author": "wampus1",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "api": 1,
   "uses": ["save.read", "panel", "action", "slots.bar", "slots.window"],
   "entry": "main.js",

@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From The Forest: the game screen, redesigned</title>
+<!-- Design mock only. Fonts from Google Fonts for the mock; a shipped version would carry its own font files. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --loam: #120f0b; --loam2: #1b160f; --bark: #3a2b1e; --bark-d: #22180f; --bark-l: #5c4631;
+    --moss: #4b5e2f; --moss-l: #7d8f4a; --birch: #e6dcc6; --ink: #e9dfc7; --ink-d: #2a1f14;
+    --char: #1a1510; --sap: #a8321f; --berry: #8e1f2b; --amber: #d39b45; --fern: #6f8f3c;
+    --fell: 'IM Fell English', 'Iowan Old Style', Georgia, serif;
+    --fellsc: 'IM Fell English SC', 'IM Fell English', Georgia, serif;
+    --hand: 'Caveat', 'Segoe Print', 'Comic Neue', cursive;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #070605; color: var(--ink); font: 17px/1.62 var(--fell); }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+
+  /* ================= the screen ================= */
+  .screen { position: relative; width: 1440px; height: 900px; margin: 0 auto; overflow: hidden;
+    background: radial-gradient(900px 600px at 46% 38%, #2a2416 0%, var(--loam2) 45%, var(--loam) 100%); }
+  /* dappled light falling through the canopy, drifting slowly */
+  .dapple { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; opacity: .55;
+    background:
+      radial-gradient(60px 40px at 30% 20%, #ffe9a8aa, transparent 70%),
+      radial-gradient(90px 60px at 52% 34%, #ffe9a888, transparent 70%),
+      radial-gradient(40px 30px at 62% 18%, #ffe9a8aa, transparent 70%),
+      radial-gradient(120px 80px at 40% 55%, #ffe9a855, transparent 70%),
+      radial-gradient(70px 50px at 58% 66%, #ffe9a866, transparent 70%);
+    animation: drift 18s ease-in-out infinite alternate; }
+  @keyframes drift { to { transform: translate(18px, 10px) scale(1.03); } }
+  .vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(closest-side at 46% 45%, transparent 55%, #000c 100%); }
+
+  /* trunks: bark drawn by an SVG filter, so no picture files */
+  .trunk { position: absolute; top: 0; bottom: 0; overflow: hidden; }
+  .trunk svg.barkfill { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .trunk.left { left: 0; width: 150px; border-radius: 0 40% 30% 0 / 0 6% 8% 0; }
+  .trunk.left::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #0008, transparent 30%, transparent 60%, #000c); }
+  .knot { position: absolute; border-radius: 50%; background: radial-gradient(circle at 45% 40%, #1a120b 0 40%, #3a2a1c 55%, #5c4631 70%, transparent 72%); }
+
+  /* the hollow in the right-hand tree: the party's whispers (Voyage's chat panel) */
+  .trunk.right { right: 0; width: 330px; }
+  .hollow { position: absolute; left: 34px; right: 30px; top: 150px; bottom: 120px; border-radius: 48% 52% 44% 50% / 12% 10% 14% 12%;
+    background: radial-gradient(ellipse at 50% 30%, #2a2015, #120d08 70%); box-shadow: inset 0 0 40px 10px #000, inset 0 0 0 3px #2a1d12, 0 0 0 2px #6a5035; padding: 34px 22px 20px; }
+  .hollow h3 { margin: 0 0 8px; font: 22px var(--fellsc); color: #cdbb94; text-align: center; letter-spacing: .04em; }
+  .whisper { position: relative; margin: 10px 0; padding: 7px 12px 8px 14px; font: 20px/1.15 var(--hand); color: #2a2116;
+    background: #cfc09a; clip-path: polygon(2% 8%, 98% 0, 100% 86%, 60% 100%, 4% 94%, 0 40%); transform: rotate(var(--t, -1deg)); }
+  .whisper b { font: 700 15px var(--fellsc); display: block; color: #5a3d22; letter-spacing: .03em; }
+  .whisper.leaf { background: #8ea35a; color: #1c2410; clip-path: polygon(0 50%, 10% 10%, 50% 0, 92% 8%, 100% 50%, 92% 92%, 50% 100%, 10% 90%); padding: 9px 22px; }
+  .scratch-in { margin-top: 14px; display: flex; gap: 8px; align-items: center; }
+  .scratch-in input { flex: 1; background: transparent; border: 0; border-bottom: 2px dashed #6a5035; color: var(--ink); font: 20px var(--hand); padding: 4px 2px; outline: none; }
+  .scratch-in input::placeholder { color: #8a7a5c; }
+
+  /* the branch across the top */
+  .branch { position: absolute; left: 0; right: 0; top: 0; height: 150px; pointer-events: none; }
+  .branch svg { width: 100%; height: 100%; overflow: visible; }
+  .leaf-fall { position: absolute; top: -20px; width: 14px; height: 9px; background: #6d7f3a; border-radius: 0 100% 0 100%; opacity: .8; pointer-events: none; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translate(var(--dx), 960px) rotate(720deg); } }
+
+  /* the place: a carved board hung from the branch on twine */
+  .sign { position: absolute; left: 380px; top: 62px; transform: rotate(-1.6deg); transform-origin: 50% -40px; animation: sway 7s ease-in-out infinite alternate; }
+  @keyframes sway { to { transform: rotate(1.2deg); } }
+  .sign .board { position: relative; padding: 10px 34px 12px; background: linear-gradient(#6b5033, #4b3622); border-radius: 6px 9px 7px 10px;
+    box-shadow: 0 6px 14px #000c, inset 0 2px 0 #8a6a45, inset 0 -3px 0 #2c1e12; }
+  .sign .board::before, .sign .board::after { content: ''; position: absolute; top: -44px; width: 2px; height: 48px; background: repeating-linear-gradient(#b8a27a 0 3px, #8a7350 3px 6px); }
+  .sign .board::before { left: 26px; transform: rotate(6deg); } .sign .board::after { right: 26px; transform: rotate(-6deg); }
+  .carved { font: 30px/1 var(--fellsc); color: #24170c; text-shadow: 0 1px 0 #9c7a52, 0 -1px 0 #1a1008; letter-spacing: .04em; }
+  .sign .sub { font: italic 15px var(--fell); color: #e3cfa3; text-align: center; margin-top: 2px; opacity: .85; }
+
+  /* who is near: creatures in hanging seed pods */
+  .near { position: absolute; left: 720px; top: 40px; display: flex; gap: 26px; }
+  .pod { position: relative; width: 66px; text-align: center; animation: sway 6s ease-in-out infinite alternate; transform-origin: 50% -30px; }
+  .pod:nth-child(2) { animation-duration: 8s; }
+  .pod::before { content: ''; position: absolute; left: 50%; top: -34px; width: 1.5px; height: 36px; background: #8a7350; }
+  .pod .shell { width: 60px; height: 66px; margin: 0 auto; border-radius: 50% 50% 46% 46% / 60% 60% 40% 40%; background: radial-gradient(circle at 40% 30%, #8a6a3a, #3f2a14 70%);
+    box-shadow: inset 0 -6px 10px #0008, 0 4px 10px #000a; display: grid; place-items: center; overflow: hidden; }
+  .pod .shell svg { width: 46px; height: 46px; }
+  .pod .nm { font: 18px/1 var(--hand); color: #e4d6b4; margin-top: 2px; text-shadow: 0 1px 2px #000; }
+
+  /* ================= the story ================= */
+  .story { position: absolute; left: 176px; right: 380px; top: 168px; bottom: 236px; overflow: auto; padding: 8px 40px 30px 30px; scrollbar-width: thin; scrollbar-color: #5c4631 transparent;
+    -webkit-mask-image: linear-gradient(transparent, #000 40px, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(transparent, #000 40px, #000 calc(100% - 30px), transparent); }
+  .story p { margin: 0 0 18px; max-width: 760px; color: #e4d9bf; text-shadow: 0 1px 2px #000a; }
+  .story p.first::first-letter { font: 58px/0.8 var(--fellsc); float: left; margin: 6px 8px 0 0; color: var(--amber); }
+  .story .act { font: italic 18px var(--fell); color: #b9c98f; margin: 26px 0 14px; display: flex; gap: 10px; align-items: baseline; }
+  .story .act svg { flex: none; width: 18px; height: 18px; opacity: .8; }
+  .story .act .who { font: 20px var(--hand); color: #9fb06e; font-style: normal; }
+  .story .npc { color: #f0d9a8; }
+  .story .npc em { font: 15px var(--fellsc); letter-spacing: .05em; color: #c9a96e; font-style: normal; }
+
+  /* Enhanced Combat tags as torn scraps tied into the text: rough, hand-lettered, no glow */
+  .scrap { position: relative; display: inline-block; margin: 0 3px; padding: 0 9px 0 22px; line-height: 1.35; vertical-align: 1px;
+    font: 21px/1.15 var(--hand); color: var(--ink-d); cursor: help; transform: rotate(var(--t, -1.5deg)); }
+  .scrap::before { content: ''; position: absolute; inset: -2px -2px -1px 0; z-index: -1; background: var(--paper, #d8c9a3);
+    clip-path: polygon(0 12%, 7% 0, 30% 6%, 55% 0, 80% 5%, 100% 0, 97% 45%, 100% 100%, 70% 94%, 40% 100%, 15% 93%, 0 100%, 3% 55%);
+    filter: url(#grain); box-shadow: 0 2px 0 #0006; }
+  .scrap .glyph { position: absolute; left: 4px; top: 50%; width: 15px; height: 15px; translate: 0 -50%; }
+  .scrap .notch { font: 700 16px var(--hand); color: #5a1e14; letter-spacing: -1px; margin-left: 4px; }
+  .scrap.bleed { --paper: #d9c2a3; } .scrap.bleed .who { color: #6d1a12; }
+  .scrap.pinned { --paper: #c9c0aa; } .scrap.hidden { --paper: #b9c48f; }
+  /* a thread from the scrap back into the line */
+  .scrap::after { content: ''; position: absolute; left: -6px; top: 45%; width: 8px; height: 1.5px; background: #8a7350; }
+  .note { display: none; position: absolute; left: -10px; bottom: calc(100% + 14px); z-index: 20; width: 270px; padding: 16px 18px 14px; transform: rotate(-1deg);
+    background: #e2d5b4; color: var(--ink-d); font: 21px/1.15 var(--hand); box-shadow: 0 10px 24px #000c;
+    clip-path: polygon(0 3%, 12% 0, 40% 2%, 70% 0, 100% 3%, 98% 40%, 100% 97%, 75% 100%, 45% 97%, 18% 100%, 0 97%, 2% 50%); }
+  .note::before { content: ''; position: absolute; left: 50%; top: 4px; width: 4px; height: 16px; background: linear-gradient(#5b3b1f, #2a1a0c); border-radius: 2px; transform: rotate(18deg); }
+  .note h4 { margin: 6px 0 2px; font: 24px var(--fellsc); color: #5a1e14; }
+  .note .w { font: italic 15px var(--fell); color: #6b5a3a; margin-bottom: 6px; }
+  .note .l { margin-top: 8px; font-size: 19px; color: #5a3d22; }
+  .scrap:hover .note, .tuck:hover .note { display: block; }
+  /* a played card: its corner tucked into the line */
+  .tuck { position: relative; display: inline-block; width: 30px; height: 22px; margin: 0 6px 0 2px; vertical-align: -3px; cursor: help; transform: rotate(-8deg); }
+  .tuck::before { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, #e2d4b2, #b9a173); border-top: 4px solid #8e2a1e; border-radius: 3px 3px 0 0; box-shadow: 1px 2px 0 #0007; }
+  .tuck svg { position: absolute; left: 7px; top: 5px; width: 16px; height: 14px; }
+
+  /* ================= the forest floor ================= */
+  .floor { position: absolute; left: 0; right: 330px; bottom: 0; height: 250px; pointer-events: none; }
+  .floor svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  /* the creature's own life: berries on a twig, a fern for morale, in a knothole on the left trunk */
+  .self { position: absolute; left: 18px; top: 250px; width: 124px; }
+  .knothole { width: 92px; height: 104px; margin-left: 4px; border-radius: 50% 50% 46% 54% / 55% 55% 45% 45%; overflow: hidden; display: grid; place-items: center;
+    background: radial-gradient(circle at 50% 40%, #2b1d10, #0e0905 70%); box-shadow: inset 0 0 18px #000, 0 0 0 5px #4b3622, 0 0 0 8px #2a1d12; }
+  .knothole svg { width: 70px; height: 70px; }
+  .self .nm { font: 24px/1 var(--hand); color: #e8d9b0; text-align: center; margin: 8px 0 0; text-shadow: 0 1px 3px #000; width: 100px; }
+  .twig { position: relative; margin: 10px 0 0 0; width: 124px; height: 80px; }
+  .twig svg { width: 100%; height: 100%; overflow: visible; }
+  .fernwrap { margin: 8px 0 0 14px; width: 96px; height: 96px; }
+  .tiny { font: 18px/1.05 var(--hand); color: #e0cfa6; margin: 2px 0 0 4px; text-shadow: 0 1px 3px #000; }
+
+  /* the quick actions: pebbles with marks scratched in (Voyage's skill, ability and item buttons) */
+  .pebbles { position: absolute; left: 186px; bottom: 150px; display: flex; gap: 12px; }
+  .pebble { position: relative; padding: 6px 16px 7px; font: 19px/1 var(--hand); color: #eae0c8; background: radial-gradient(circle at 35% 30%, #77705f, #4a4538 60%, #322e25);
+    border-radius: 48% 52% 45% 55% / 60% 50% 50% 40%; box-shadow: 0 4px 0 #191611, inset 0 2px 2px #ffffff22; transition: translate .15s; }
+  .pebble:nth-child(2n) { border-radius: 55% 45% 52% 48% / 50% 60% 40% 50%; }
+  .pebble:hover { translate: 0 -3px; }
+  .pebble small { font: 13px var(--fellsc); color: #c9bc9b; margin-right: 6px; letter-spacing: .05em; }
+
+  /* the action: written on a strip of birch bark */
+  .birch { position: absolute; left: 176px; right: 470px; bottom: 42px; height: 96px; transform: rotate(-.4deg);
+    background:
+      linear-gradient(transparent 0 30%, #2a1f140f 30% 31%, transparent 31% 62%, #2a1f1412 62% 63%, transparent 63%),
+      linear-gradient(#efe6d2, #dcd0b6);
+    clip-path: polygon(0 6%, 4% 0, 40% 4%, 70% 0, 97% 5%, 100% 40%, 98% 100%, 60% 96%, 25% 100%, 2% 95%);
+    box-shadow: 0 6px 18px #000a; }
+  .birch .lent { position: absolute; height: 2px; background: #3b2d1f88; border-radius: 2px; }
+  .birch textarea { position: absolute; inset: 14px 26px 12px 30px; resize: none; border: 0; outline: none; background: transparent; font: italic 21px/1.35 var(--fell); color: #2a1f14; }
+  .birch textarea::placeholder { color: #8a7a5c; }
+  /* send: an acorn you drop */
+  .acorn { position: absolute; right: 388px; bottom: 44px; width: 78px; text-align: center; }
+  .acorn svg { width: 62px; height: 74px; filter: drop-shadow(0 5px 4px #000a); transition: transform .2s; }
+  .acorn:hover svg { transform: translateY(-4px) rotate(-6deg); }
+  .acorn span { display: block; font: 18px/1 var(--hand); color: #e8d9b0; }
+
+  /* the bag: the player's satchel holds the character sheet, the journal, the map and the cards */
+  .satchel { position: absolute; left: 16px; bottom: 12px; width: 120px; height: 136px; }
+  .satchel svg { width: 100%; height: 100%; filter: drop-shadow(0 6px 8px #000c); transition: transform .2s; }
+  .satchel:hover svg { transform: rotate(-3deg) translateY(-3px); }
+  .satchel .lbl { position: absolute; left: 0; right: 0; bottom: -2px; text-align: center; font: 19px var(--hand); color: #e8d9b0; text-shadow: 0 1px 3px #000; }
+
+  /* the bag, opened */
+  .bag { position: absolute; left: 170px; right: 360px; top: 150px; z-index: 30; display: none; padding: 30px 34px;
+    background: radial-gradient(ellipse at 50% 20%, #6a4526, #3e2614 75%); border-radius: 26px 30px 40px 34px;
+    box-shadow: 0 20px 60px #000e, inset 0 0 0 3px #2a180b, inset 0 0 0 7px #6a4526, inset 0 0 0 8px #e2c79a55; }
+  .bag.open { display: block; animation: pop .3s cubic-bezier(.3,1.5,.5,1); }
+  @keyframes pop { from { transform: scale(.85) translateY(40px); opacity: 0; } }
+  .bag::before { content: ''; position: absolute; inset: 12px; border-radius: 20px; border: 2px dashed #e2c79a66; pointer-events: none; }
+  .bag h2 { margin: 0 0 4px; font: 34px var(--fellsc); color: #f0dcb5; text-shadow: 0 2px 0 #2a180b; }
+  .bag .tabs { display: flex; gap: 10px; margin: 10px 0 18px; }
+  .bag .tab { font: 22px var(--hand); color: #f0dcb5; padding: 4px 16px; background: #4a2d17; border-radius: 10px 12px 4px 4px; box-shadow: inset 0 -3px 0 #2a180b; }
+  .bag .tab.on { background: #d9c7a0; color: #2a1d10; box-shadow: none; }
+  .pockets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .pocket { position: relative; height: 150px; padding: 12px; background: linear-gradient(#5a3a1f, #46301a); border-radius: 10px 10px 22px 22px;
+    box-shadow: inset 0 6px 0 #3a2412, 0 2px 0 #7a5530; text-align: center; }
+  .pocket::after { content: ''; position: absolute; inset: 6px; border: 1.5px dashed #e2c79a55; border-radius: 8px 8px 18px 18px; pointer-events: none; }
+  .pocket svg { width: 70px; height: 70px; margin-top: 4px; }
+  .pocket .n { font: 21px/1 var(--hand); color: #f0dcb5; } .pocket .d { font: italic 14px var(--fell); color: #d6c095; }
+  .bag .close { position: absolute; right: 22px; top: 18px; font: 22px var(--hand); color: #f0dcb5; }
+  .bag .hand { display: flex; gap: 10px; margin-top: 18px; align-items: flex-end; }
+  .minicard { width: 84px; height: 116px; border-radius: 6px; background: linear-gradient(160deg, #e2d4b2, #b9a173); border-top: 6px solid var(--s); transform: rotate(var(--r));
+    box-shadow: 0 4px 8px #0009; padding: 6px; font: 18px/1 var(--hand); color: #2a1f14; text-align: center; }
+  .bag .handlbl { font: 22px var(--hand); color: #f0dcb5; margin-right: 6px; align-self: center; }
+
+  /* ================= the page around the mock ================= */
+  .page { max-width: 1440px; margin: 0 auto; padding: 40px 48px 90px; font: 16px/1.6 Georgia, serif; color: #d9cfb6; }
+  .page h1 { font: 40px var(--fellsc); margin: 0 0 6px; color: #efe2c2; }
+  .page h2 { font: 28px var(--fellsc); margin: 42px 0 10px; color: #efe2c2; }
+  .page p { max-width: 900px; color: #bfb49a; }
+  table.audit { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 15px; }
+  .audit th { text-align: left; font: 18px var(--fellsc); color: #e7d7b0; border-bottom: 2px solid #4b3622; padding: 8px; }
+  .audit td { vertical-align: top; padding: 9px 8px; border-bottom: 1px solid #2c2418; }
+  .audit td:first-child { color: #efe2c2; width: 18%; } .audit td:nth-child(2) { color: #c79a8a; width: 34%; } .audit td:nth-child(3) { color: #b8c98f; }
+  .pal { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .pal div { width: 120px; font: 13px system-ui; color: #ccc; } .pal i { display: block; height: 46px; border-radius: 6px; margin-bottom: 4px; box-shadow: inset 0 0 0 1px #fff2; }
+  .hint { font: 14px system-ui; color: #8a8270; margin: 8px 0 0; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <!-- bark: stretched turbulence, tinted brown, ridged -->
+    <filter id="bark" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.09 0.008" numOctaves="4" seed="7" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.24  0 0 0 0 0.17  0 0 0 0 0.11  0 0 0 1.9 -0.55" result="c"/>
+      <feDiffuseLighting in="n" surfaceScale="8" lighting-color="#b8916a" result="l"><feDistantLight azimuth="200" elevation="32"/></feDiffuseLighting>
+      <feBlend in="c" in2="l" mode="multiply" result="b"/>
+      <feComposite in="b" in2="SourceGraphic" operator="in"/>
+    </filter>
+    <filter id="barkH" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.008 0.12" numOctaves="4" seed="4" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0.24  0 0 0 0 0.17  0 0 0 0 0.11  0 0 0 1.9 -0.55" result="c"/>
+      <feDiffuseLighting in="n" surfaceScale="7" lighting-color="#b08a60" result="l"><feDistantLight azimuth="250" elevation="35"/></feDiffuseLighting>
+      <feBlend in="c" in2="l" mode="multiply" result="b"/>
+      <feComposite in="b" in2="SourceGraphic" operator="in"/>
+    </filter>
+    <!-- grain for paper scraps -->
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" result="g"/><feColorMatrix in="g" type="saturate" values="0"/><feComponentTransfer><feFuncA type="table" tableValues="0 .18"/></feComponentTransfer><feComposite in2="SourceGraphic" operator="in" result="gg"/><feBlend in="SourceGraphic" in2="gg" mode="multiply"/></filter>
+    <!-- rough: wobbles an edge so nothing is machine-straight -->
+    <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3"/><feDisplacementMap in="SourceGraphic" scale="5"/></filter>
+    <!-- hand-drawn glyphs, charcoal strokes -->
+    <symbol id="g-drop" viewBox="0 0 20 20"><path d="M10 2c3 6 6 8 6 12a6 6 0 0 1-12 0c0-4 3-6 6-12z" fill="#8e1f1b" stroke="#3a0c08" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+    <symbol id="g-knot" viewBox="0 0 20 20"><path d="M3 10c4-6 10-6 14 0M3 10c4 6 10 6 14 0M7 5c3 4 3 6 0 10M13 5c-3 4-3 6 0 10" fill="none" stroke="#3a3024" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="g-leaf" viewBox="0 0 20 20"><path d="M3 17C3 8 9 3 17 3c0 8-5 14-14 14z" fill="#556b2a" stroke="#243012" stroke-width="1.3"/><path d="M4 16 15 5" stroke="#243012" stroke-width="1.1"/></symbol>
+    <symbol id="g-paw" viewBox="0 0 20 20"><g fill="#9fb06e"><ellipse cx="10" cy="13" rx="4" ry="3.4"/><circle cx="5" cy="8" r="1.7"/><circle cx="8.5" cy="5.4" r="1.7"/><circle cx="12" cy="5.4" r="1.7"/><circle cx="15" cy="8" r="1.7"/></g></symbol>
+    <symbol id="g-fang" viewBox="0 0 20 20"><path d="M3 15c4-6 8-9 14-10M5 17c4-5 8-8 13-9" fill="none" stroke="#7a1f17" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="screen" id="screen">
+  <div class="dapple"></div>
+  <div class="vignette"></div>
+
+  <!-- left trunk -->
+  <div class="trunk left"><svg class="barkfill" preserveAspectRatio="none"><rect width="100%" height="100%" filter="url(#bark)" fill="#3a2b1e"/></svg>
+    <div class="knot" style="left:84px;top:150px;width:40px;height:56px"></div>
+    <div class="knot" style="left:30px;top:640px;width:30px;height:40px"></div>
+  </div>
+
+  <!-- right trunk with the hollow: the party chat -->
+  <div class="trunk right"><svg class="barkfill" preserveAspectRatio="none"><rect width="100%" height="100%" filter="url(#bark)" fill="#3a2b1e"/></svg>
+    <div class="hollow">
+      <h3>Whispers in the hollow</h3>
+      <div class="whisper" style="--t:-2deg"><b>Thistle</b>stay still. it hasnt seen us</div>
+      <div class="whisper leaf" style="--t:1.5deg"><b>Old Gnarl</b>the beetle is lame. now or never</div>
+      <div class="whisper" style="--t:-.5deg"><b>Bramble</b>going for the shell seam</div>
+      <div class="scratch-in"><input placeholder="whisper to the party..."></div>
+    </div>
+  </div>
+
+  <!-- the branch, its leaves, roots: drawn by the script -->
+  <div class="branch"><svg id="branch" viewBox="0 0 1440 150" preserveAspectRatio="none"></svg></div>
+
+  <div class="sign"><div class="board"><div class="carved">Owl Hollow</div><div class="sub">midnight · the third night out</div></div></div>
+
+  <div class="near">
+    <div class="pod"><div class="shell"><svg viewBox="0 0 50 50"><g fill="#1a120a"><ellipse cx="22" cy="32" rx="13" ry="10"/><circle cx="33" cy="24" r="7"/><circle cx="31" cy="16" r="4"/><circle cx="37" cy="17" r="3.4"/></g><circle cx="35" cy="23" r="1.2" fill="#e8d9b0"/></svg></div><div class="nm">Thistle</div></div>
+    <div class="pod"><div class="shell"><svg viewBox="0 0 50 50"><g fill="#1a120a"><ellipse cx="24" cy="32" rx="15" ry="9"/><circle cx="38" cy="30" r="5"/></g><path d="M39 26c3-6 6-8 8-9M12 38l-3 4M20 40l-1 5M30 40l2 5" stroke="#1a120a" stroke-width="2" fill="none"/></svg></div><div class="nm">Old Gnarl</div></div>
+    <div class="pod"><div class="shell" style="background:radial-gradient(circle at 40% 30%,#5a2a22,#200c08 70%)"><svg viewBox="0 0 50 50"><g fill="#0d0705"><ellipse cx="25" cy="30" rx="14" ry="11"/><path d="M14 22l-4-10 9 6zM36 22l4-10-9 6z"/></g><circle cx="20" cy="27" r="2.6" fill="#d9a12a"/><circle cx="30" cy="27" r="2.6" fill="#d9a12a"/></svg></div><div class="nm" style="color:#d9a1a1">something</div></div>
+  </div>
+
+  <!-- the creature itself -->
+  <div class="self">
+    <div class="knothole"><svg viewBox="0 0 70 70"><g fill="#c7a77a"><ellipse cx="30" cy="46" rx="18" ry="14"/><circle cx="44" cy="34" r="11"/><circle cx="40" cy="21" r="7"/><circle cx="51" cy="23" r="6"/></g><circle cx="40" cy="21" r="4" fill="#d99a9a"/><circle cx="48" cy="33" r="2" fill="#1a120a"/><path d="M12 52c-8 2-10 8-4 12" stroke="#c7a77a" stroke-width="2.5" fill="none"/></svg></div>
+    <div class="nm">Bramble</div>
+    <div class="twig"><svg id="berries" viewBox="0 0 104 64"></svg></div>
+    <div class="tiny" id="hpTxt"></div>
+    <div class="fernwrap"><svg id="fern" viewBox="0 0 80 80"></svg></div>
+    <div class="tiny">morale: wary</div>
+  </div>
+
+  <div class="story" id="story"></div>
+
+  <div class="floor"><svg id="floor" viewBox="0 0 1110 250" preserveAspectRatio="none"></svg></div>
+
+  <div class="pebbles">
+    <button class="pebble"><small>skill</small>Sneak</button>
+    <button class="pebble"><small>skill</small>Gnaw</button>
+    <button class="pebble"><small>ability</small>Scurry</button>
+    <button class="pebble"><small>item</small>Thorn needle</button>
+    <button class="pebble"><small>item</small>Glowmoss</button>
+  </div>
+
+  <div class="birch" id="birch"><textarea placeholder="What does Bramble do?"></textarea></div>
+  <button class="acorn" title="Act"><svg viewBox="0 0 60 72"><path d="M8 28c0 22 10 38 22 40 12-2 22-18 22-40z" fill="#a8703a" stroke="#4a2c12" stroke-width="2"/><path d="M14 38c3 12 8 20 14 24" stroke="#d7a565" stroke-width="3" fill="none" opacity=".6"/><path d="M4 28c0-14 12-20 26-20s26 6 26 20c-8 3-44 3-52 0z" fill="#6b4a26" stroke="#3a2410" stroke-width="2"/><path d="M8 22h44M10 16h40" stroke="#3a2410" stroke-width="1.2" stroke-dasharray="3 3"/><path d="M30 8c0-4 2-6 5-7" stroke="#3a2410" stroke-width="3" fill="none" stroke-linecap="round"/></svg><span>act</span></button>
+
+  <button class="satchel" id="satchelBtn" title="Your satchel: you, the journal, the map, your cards">
+    <svg viewBox="0 0 120 136"><path d="M22 40c-6-30 82-30 76 0" stroke="#3a2410" stroke-width="7" fill="none"/><path d="M10 48c0-8 6-12 14-12h72c8 0 14 4 14 12l-6 72c-1 8-7 12-14 12H30c-7 0-13-4-14-12z" fill="#7a4f2a" stroke="#3a2410" stroke-width="3"/><path d="M10 50c20 22 80 22 100 0v22c-20 16-80 16-100 0z" fill="#5e3a1d" stroke="#3a2410" stroke-width="3"/><path d="M16 56c20 18 68 18 88 0" stroke="#e2c79a" stroke-width="1.5" stroke-dasharray="4 4" fill="none" opacity=".6"/><rect x="52" y="70" width="16" height="14" rx="3" fill="#b08a3a" stroke="#3a2410" stroke-width="2"/><path d="M84 36l6-26 5 26" fill="#e2d4b2" stroke="#3a2410" stroke-width="1.5"/><path d="M90 10l-1 26" stroke="#8e2a1e" stroke-width="3"/></svg>
+    <span class="lbl">satchel</span>
+  </button>
+
+  <div class="bag" id="bag">
+    <button class="close" id="bagClose">close the flap ✕</button>
+    <h2>Bramble's satchel</h2>
+    <div class="tabs"><span class="tab on">pockets</span><span class="tab">me</span><span class="tab">journal</span><span class="tab">map</span></div>
+    <div class="pockets">
+      <div class="pocket"><svg viewBox="0 0 70 70"><path d="M10 40c0 16 12 24 25 24s25-8 25-24z" fill="#8a5a2a" stroke="#3a2410" stroke-width="2"/><path d="M6 40h58" stroke="#3a2410" stroke-width="3"/></svg><div class="n">acorn cup</div><div class="d">holds a sip of water</div></div>
+      <div class="pocket"><svg viewBox="0 0 70 70"><path d="M14 58 56 12" stroke="#d8c9a3" stroke-width="4" stroke-linecap="round"/><path d="M56 12l-6 2 4 4z" fill="#d8c9a3"/><path d="M20 52c10-4 20 6 30-4" stroke="#b33" stroke-width="1.5" fill="none"/></svg><div class="n">thorn needle</div><div class="d">stitches a wound</div></div>
+      <div class="pocket"><svg viewBox="0 0 70 70"><circle cx="35" cy="38" r="18" fill="#9fd36a" opacity=".35"/><path d="M22 44c4-12 10-6 13-14 3 8 9 2 13 14-8 6-18 6-26 0z" fill="#7fbf4a" stroke="#2c4a16" stroke-width="1.5"/></svg><div class="n">glowmoss</div><div class="d">light, 3 turns</div></div>
+      <div class="pocket"><svg viewBox="0 0 70 70"><ellipse cx="35" cy="42" rx="18" ry="14" fill="#c9a24a" stroke="#5a3a12" stroke-width="2"/><path d="M22 36c8 4 18 4 26 0" stroke="#5a3a12" stroke-width="1.5" fill="none"/></svg><div class="n">2 seeds</div><div class="d">food for one day</div></div>
+    </div>
+    <div class="hand"><span class="handlbl">your hand:</span>
+      <div class="minicard" style="--s:#8e2a1e;--r:-4deg">Reckless Lunge</div>
+      <div class="minicard" style="--s:#4f7a3b;--r:2deg">Small &amp; Unseen</div>
+      <div class="minicard" style="--s:#b07a2c;--r:-1deg">Kindle</div>
+      <div class="minicard" style="--s:#6b5a8a;--r:4deg">Old Wound</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="page">
+  <h1>The game screen, redesigned</h1>
+  <p>A design mock, December 14 2026. It is drawn entirely in HTML, CSS and SVG, with no picture files; the fonts come from Google Fonts for the mock. The layout follows Voyage's own game screen as its
+    help pages describe it: the place and the creatures nearby at the top, the story in the middle, the quick actions and the action box at the bottom,
+    Character, Journal, Map and Chat, and the chat panel on the right. Every piece keeps its job. Only its look changes.</p>
+  <p class="hint">Try it: hover the scraps and the tucked card in the story, open the satchel (bottom left), type on the birch bark.</p>
+
+  <h2>What breaks the immersion now, and what replaces it</h2>
+  <table class="audit">
+    <tr><th>Part</th><th>Now (Voyage, and my first chips)</th><th>In the forest</th></tr>
+    <tr><td>The frame</td><td>Flat slate panels with hairline borders: an app, not a place.</td><td>The screen <i>is</i> a clearing. Tree trunks stand at both edges, a branch crosses the top, roots and leaf litter lie at the bottom. Light falls in moving dapples, and the corners fall into dark.</td></tr>
+    <tr><td>Type</td><td>System sans-serif everywhere. It reads like software.</td><td>The story in an old cut serif (IM Fell English), with a drop cap on each new scene. Players' and creatures' words in a hand (Caveat), as if scratched or written. No sans-serif anywhere on the game screen.</td></tr>
+    <tr><td>Colour</td><td>Bright cyan "Create" and blue send buttons, pure greys.</td><td>Only what the forest has: loam, bark, moss, birch, amber light, berry red. Saturated colour is kept for danger, such as blood and the eyes in the pod.</td></tr>
+    <tr><td>Icons</td><td>An icon font and emoji (my first chips used 🩸 ⛓️ 🍃). They are crisp, glossy and from another world.</td><td>Hand-drawn glyphs in charcoal and sap: a drop, a twine knot, a leaf, a paw print. They are a little uneven on purpose.</td></tr>
+    <tr><td>Shapes</td><td>Perfect pills, rounded rectangles, glows and drop shadows (including my chips and wax seals).</td><td>Torn paper, bark strips, pebbles, leather. Edges are clipped irregularly and grained. There is no glow: things are lit by the dapples, not by the screen.</td></tr>
+    <tr><td>Location bar</td><td>A text label: "Location: Owl Hollow".</td><td>A carved board hung on twine from the branch. It sways.</td></tr>
+    <tr><td>Nearby characters</td><td>A comma list of names.</td><td>Creatures in seed pods hanging from the branch. Something unknown shows only its eyes and is not named.</td></tr>
+    <tr><td>Story feed</td><td>A text column in a box.</td><td>Text on the forest floor with no box, fading out at its top and bottom. The player's actions are marked with a paw print and their creature's name in hand.</td></tr>
+    <tr><td>Enhanced Combat tags</td><td>Raw text <code>(Bramble — Bleeding | … | 3 turns left)</code>; my first chips were polished pills with glows.</td><td>A torn scrap tied into the line by a thread, hand-lettered, with one scratch per turn left (<b>|||</b>). Hover: a note pinned with a thorn tells the rest.</td></tr>
+    <tr><td>Played cards</td><td>A wax seal (mine): too formal.</td><td>The card's corner, tucked into the line. Hover to read the card.</td></tr>
+    <tr><td>Health</td><td>A coloured bar with numbers.</td><td>Berries on a twig, one for each point of health. Lost ones are dark husks, and a bleeding one drips. Small creatures have few berries, so every one counts.</td></tr>
+    <tr><td>Morale</td><td>(none)</td><td>A fern frond that uncurls or curls tight.</td></tr>
+    <tr><td>Quick actions</td><td>Rounded buttons for skills, abilities and items.</td><td>Pebbles with the name scratched on.</td></tr>
+    <tr><td>Action box</td><td>A dark text field and a blue send arrow.</td><td>A strip of birch bark you write on, in ink. You send by dropping an acorn.</td></tr>
+    <tr><td>Character, Journal, Map</td><td>Four tab buttons that open full-screen sheets.</td><td>One satchel. Open the flap: pockets for items, your cards, and tabs for you, the journal and the map, all in leather and paper.</td></tr>
+    <tr><td>Chat</td><td>A side panel with chat bubbles.</td><td>Whispers in the hollow of the right-hand tree, on scraps and leaves.</td></tr>
+    <tr><td>Windows and menus</td><td>Centred dark modals.</td><td>Things that open: the satchel's flap, a note on a thorn, the campfire. Never a grey box.</td></tr>
+  </table>
+
+  <h2>Palette</h2>
+  <div class="pal" id="pal"></div>
+
+  <h2>Can this ship?</h2>
+  <p>Not as a Voyage+ module: a module may draw only in its bar and window, and may not restyle or cover Voyage's page (see section 7 of the
+    design doc). What can ship today in the strip and window: the scraps for Enhanced Combat tags, the berries, the fern, the satchel with the cards, the pebble style.
+    The full screen needs either the Voyage+ team's help (a way to theme Voyage's page from a world) or a separate extension of your own.</p>
+</div>
+
+<script>
+// ---------- generated parts: the branch, leaves, roots, berries, fern ----------
+const NS = 'http://www.w3.org/2000/svg';
+const mk = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+let seed = 11; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+
+// branch: a thick limb from the left trunk, tapering to the right, with twigs and leaf clusters
+const br = document.getElementById('branch');
+mk('path', { d: 'M-20 34 C 200 18, 420 60, 700 40 S 1100 24, 1460 52 L 1460 70 C 1100 44, 900 66, 700 64 S 260 50, -20 82 Z', fill: '#3a2b1e', filter: 'url(#barkH)' }, br);
+mk('path', { d: 'M-20 34 C 200 18, 420 60, 700 40 S 1100 24, 1460 52', stroke: '#6b5033', 'stroke-width': 2, fill: 'none', opacity: .6 }, br);
+for (const [x, y, dx, dy] of [[260, 46, 40, -30], [560, 52, -30, 40], [880, 44, 50, 34], [1180, 42, -40, -28], [1330, 54, 30, 44]]) {
+  mk('path', { d: `M${x} ${y} q ${dx / 2} ${dy / 3} ${dx} ${dy}`, stroke: '#3a2b1e', 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round' }, br);
+}
+function leaf(x, y, s, r, col) {
+  const g = mk('g', { transform: `translate(${x} ${y}) rotate(${r}) scale(${s})` }, br);
+  mk('path', { d: 'M0 0 C 8 -6 22 -6 30 0 C 22 6 8 6 0 0 Z', fill: col, stroke: '#1d2410', 'stroke-width': 0.8 }, g);
+  mk('path', { d: 'M0 0 L 28 0', stroke: '#1d2410', 'stroke-width': 0.6 }, g);
+}
+for (let i = 0; i < 140; i++) {
+  const x = rnd() * 1440, y = 30 + rnd() * 60 + (rnd() < .3 ? 40 : 0);
+  const shades = ['#3f4f22', '#4b5e2f', '#56692f', '#2f3c19', '#6d7f3a'];
+  leaf(x, y, 0.8 + rnd() * 1.1, rnd() * 360, shades[Math.floor(rnd() * shades.length)]);
+}
+// a few leaves falling
+for (let i = 0; i < 7; i++) {
+  const l = document.createElement('div'); l.className = 'leaf-fall';
+  l.style.left = (180 + rnd() * 900) + 'px'; l.style.setProperty('--dx', ((rnd() - .5) * 200) + 'px');
+  l.style.animationDuration = (14 + rnd() * 16) + 's'; l.style.animationDelay = (-rnd() * 30) + 's';
+  document.getElementById('screen').appendChild(l);
+}
+// roots and leaf litter along the floor
+const fl = document.getElementById('floor');
+const grd = mk('linearGradient', { id: 'soil', x1: 0, y1: 0, x2: 0, y2: 1 }, mk('defs', {}, fl));
+mk('stop', { offset: 0, 'stop-color': '#120f0b', 'stop-opacity': 0 }, grd); mk('stop', { offset: .5, 'stop-color': '#0f0c08', 'stop-opacity': .9 }, grd); mk('stop', { offset: 1, 'stop-color': '#0a0806' }, grd);
+mk('rect', { x: 0, y: 0, width: 1110, height: 250, fill: 'url(#soil)' }, fl);
+for (const d of ['M0 200 C 140 170, 260 230, 420 196 S 700 170, 820 214', 'M60 250 C 160 210, 300 240, 380 220', 'M640 250 C 700 200, 860 236, 1110 190', 'M0 160 C 40 170, 70 190, 120 230']) {
+  mk('path', { d, stroke: '#4a3826', 'stroke-width': 16, fill: 'none', 'stroke-linecap': 'round', filter: 'url(#barkH)' }, fl);
+  mk('path', { d, stroke: '#5c4631', 'stroke-width': 2, fill: 'none', opacity: .5, transform: 'translate(0 -6)' }, fl);
+}
+for (let i = 0; i < 60; i++) {
+  const g = mk('g', { transform: `translate(${rnd() * 1110} ${150 + rnd() * 100}) rotate(${rnd() * 360}) scale(${0.6 + rnd()})` }, fl);
+  mk('path', { d: 'M0 0 C 6 -5 16 -5 22 0 C 16 5 6 5 0 0 Z', fill: ['#4a3a1c', '#5a4320', '#3a3018', '#6b4a22'][i % 4], opacity: .85 }, g);
+}
+
+// health: berries on a twig (14 of 20 left here; one bleeding)
+const HP = 14, MAX = 20, BLEED = true;
+const be = document.getElementById('berries');
+mk('path', { d: 'M0 10 C 30 2, 70 16, 100 6', stroke: '#4b3622', 'stroke-width': 4, fill: 'none', 'stroke-linecap': 'round' }, be);
+for (let i = 0; i < MAX; i++) {
+  const row = Math.floor(i / 10), col = i % 10;
+  const x = 6 + col * 9.6, y = 22 + row * 17 + (col % 2) * 3;
+  mk('path', { d: `M${x} ${8 + col * 0.2} L ${x} ${y - 4}`, stroke: '#4b3622', 'stroke-width': 1 }, be);
+  const alive = i < HP;
+  mk('circle', { cx: x, cy: y, r: 4.6, fill: alive ? '#8e1f2b' : '#2a1d16', stroke: alive ? '#3a0a10' : '#4b3622', 'stroke-width': 1 }, be);
+  if (alive) mk('circle', { cx: x - 1.3, cy: y - 1.3, r: 1, fill: '#f3b7b7', opacity: .7 }, be);
+  if (BLEED && i === HP - 1) {
+    const d = mk('path', { d: `M${x} ${y + 4} q -1.6 3 0 5 q 1.6 -2 0 -5`, fill: '#a8321f' }, be);
+    mk('animateTransform', { attributeName: 'transform', type: 'translate', values: '0 0; 0 14', dur: '1.8s', repeatCount: 'indefinite' }, d);
+    mk('animate', { attributeName: 'opacity', values: '1;0', dur: '1.8s', repeatCount: 'indefinite' }, d);
+  }
+}
+document.getElementById('hpTxt').textContent = HP + ' berries of ' + MAX + ', one bleeding';
+
+// morale: a fern frond, curled by how low morale is (0 open .. 1 tight)
+const curl = 0.45, fe = document.getElementById('fern');
+let px = 10, py = 74, ang = -80, segs = 16, pts = [];
+for (let i = 0; i < segs; i++) { pts.push([px, py, ang]); const step = 6 - i * 0.22; ang += 4 + curl * i * 2.6; px += Math.cos(ang * Math.PI / 180) * step; py += Math.sin(ang * Math.PI / 180) * step; }
+mk('path', { d: 'M' + pts.map((p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L '), stroke: '#4f6b25', 'stroke-width': 2.6, fill: 'none', 'stroke-linecap': 'round' }, fe);
+pts.forEach(([x, y, a], i) => {
+  if (i < 1 || i > segs - 3) return;
+  const len = 13 - i * 0.6;
+  for (const side of [-1, 1]) {
+    const aa = (a + side * 70) * Math.PI / 180;
+    mk('path', { d: `M${x} ${y} Q ${x + Math.cos(aa) * len * .6 + 2} ${y + Math.sin(aa) * len * .6 - 2} ${x + Math.cos(aa) * len} ${y + Math.sin(aa) * len}`, stroke: '#6f8f3c', 'stroke-width': 3, fill: 'none', 'stroke-linecap': 'round' }, fe);
+  }
+});
+
+// lenticels on the birch bark
+const bi = document.getElementById('birch');
+for (let i = 0; i < 26; i++) { const l = document.createElement('i'); l.className = 'lent'; l.style.left = (2 + rnd() * 94) + '%'; l.style.top = (8 + rnd() * 84) + '%'; l.style.width = (10 + rnd() * 28) + 'px'; bi.insertBefore(l, bi.firstChild); }
+
+// ---------- the story, with Enhanced Combat tags and a played card rendered as scraps ----------
+const STORY = [
+  { p: 'Night has come down through the canopy like water into a jar. Owl Hollow is a bowl of roots and old leaves, and something in it is breathing that is not you.', first: true },
+  { act: 'Bramble', text: 'I leap from the root onto the beetle\'s back.', card: { name: 'Reckless Lunge', boon: 'Strong push on a physical action', bane: 'Guard open: the next hit lands harder' } },
+  { p: 'You land on the beetle\'s shell and drive both forepaws into the seam of its armour. The beetle bucks. A plate cracks, and you are flung against the bark, hard. (Bramble — Bleeding | loses 1 health each turn | 3 turns left)' },
+  { p: 'The beetle staggers, one leg twitching uselessly. (Beetle — Crippled | moves at half speed, cannot climb | until the end of the fight) Thistle stays pressed into the moss. (Thistle — Hidden | cannot be seen while she stays still | until she moves)' },
+  { npc: 'Old Gnarl', p: '\u201cNow,\u201d Old Gnarl breathes. \u201cWhile it limps. Before the thing above us decides we are worth the dive.\u201d' },
+];
+const TAG = /\(([^()|]+?) — ([^()|]+?) \| ([^()|]+?) \| ([^()]+?)\)/g;
+const KIND = [[/bleed|blood/, 'bleed', 'g-drop'], [/crippl|pinned|trapped/, 'pinned', 'g-knot'], [/hidden|unseen/, 'hidden', 'g-leaf']];
+const story = document.getElementById('story');
+function glyph(id) { const s = document.createElementNS(NS, 'svg'); s.setAttribute('class', 'glyph'); mk('use', { href: '#' + id }, s); return s; }
+function note(title, who, body, left, col) {
+  const n = document.createElement('span'); n.className = 'note';
+  const h = document.createElement('h4'); h.textContent = title; if (col) h.style.color = col;
+  const w = document.createElement('div'); w.className = 'w'; w.textContent = who;
+  const b = document.createElement('div'); b.textContent = body;
+  n.append(h, w, b);
+  if (left) { const l = document.createElement('div'); l.className = 'l'; l.textContent = left; n.appendChild(l); }
+  return n;
+}
+for (const part of STORY) {
+  if (part.act) {
+    const d = document.createElement('div'); d.className = 'act';
+    const s = document.createElementNS(NS, 'svg'); mk('use', { href: '#g-paw' }, s);
+    const who = document.createElement('span'); who.className = 'who'; who.textContent = part.act;
+    const t = document.createElement('span'); t.textContent = part.text;
+    d.append(s, who, t);
+    if (part.card) {
+      const k = document.createElement('span'); k.className = 'tuck';
+      const g = document.createElementNS(NS, 'svg'); mk('use', { href: '#g-fang' }, g); k.appendChild(g);
+      k.appendChild(note(part.card.name, 'a card, laid on this action', '+ ' + part.card.boon + '\n', '− ' + part.card.bane, '#5a1e14'));
+      d.appendChild(k);
+    }
+    story.appendChild(d); continue;
+  }
+  const p = document.createElement('p'); if (part.first) p.className = 'first';
+  if (part.npc) p.className = 'npc';
+  let last = 0, m; TAG.lastIndex = 0;
+  while ((m = TAG.exec(part.p))) {
+    p.appendChild(document.createTextNode(part.p.slice(last, m.index)));
+    const k = KIND.find(([re]) => re.test(m[2].toLowerCase())) || [0, '', 'g-knot'];
+    const s = document.createElement('span'); s.className = 'scrap ' + k[1]; s.style.setProperty('--t', ((Math.random() - .5) * 4) + 'deg');
+    s.appendChild(glyph(k[2]));
+    const who = document.createElement('span'); who.className = 'who'; who.textContent = m[2].toLowerCase();
+    s.appendChild(who);
+    const n = /(\d+) turns?/.exec(m[4]);
+    if (n) { const no = document.createElement('span'); no.className = 'notch'; no.textContent = '|'.repeat(Math.min(5, +n[1])); s.appendChild(no); }
+    s.appendChild(note(m[2], m[1], m[3], m[4], k[1] === 'bleed' ? '#6d1a12' : '#3a3024'));
+    p.appendChild(s);
+    last = TAG.lastIndex;
+  }
+  p.appendChild(document.createTextNode(part.p.slice(last)));
+  story.appendChild(p);
+}
+
+// ---------- the satchel ----------
+document.getElementById('satchelBtn').onclick = () => document.getElementById('bag').classList.add('open');
+document.getElementById('bagClose').onclick = () => document.getElementById('bag').classList.remove('open');
+
+// ---------- palette ----------
+for (const [n, c] of [['loam', '#120f0b'], ['bark', '#3a2b1e'], ['bark, lit', '#5c4631'], ['moss', '#4b5e2f'], ['fern', '#6f8f3c'], ['birch', '#e6dcc6'], ['old paper', '#d8c9a3'], ['amber light', '#d39b45'], ['berry', '#8e1f2b'], ['sap / blood', '#a8321f'], ['charcoal', '#1a1510']]) {
+  const d = document.createElement('div'); const i = document.createElement('i'); i.style.background = c; d.append(i, document.createTextNode(n + ' ' + c)); document.getElementById('pal').appendChild(d);
+}
+</script>
+</body>
+</html>

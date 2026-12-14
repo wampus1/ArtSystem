@@ -6,6 +6,9 @@ Draft 2, December 14 2026. For the Voyage world **From The Forest** and its Voya
 **Changed in v0.2.0:** sound is taken out. Enhanced Combat tags show as chips in the strip, with a hover card for each.
 The card designs are in `preview/cards.html` (section 2.1). Section 7 is about rebuilding Voyage's UI.
 
+**Changed in v0.2.1:** the strip's chips, notes and buttons follow the forest style of section 8: torn paper,
+charcoal glyphs, scratches for turns, and a wooden Camp plank. No emoji, glows or pills.
+
 Sources: the Voyage+ module guides (agent guide and reference r5), the Voyage+ 1.0.2 extension itself,
 the unofficial wiki (wiki.unofficial.voyage, read via api.unofficial.voyage/wiki.md), help.voyage.io.
 voyage.io itself could not be inspected: its game screen needs a sign-in, and the app loads from hosts
@@ -438,3 +441,37 @@ off as Voyage.
 
 My recommendation is **1 now, and 2 through the Voyage+ team**. A rebuild (3) would cost far more than everything in
 this document put together.
+
+## 8. The forest style: the whole screen, redesigned
+
+**See `preview/redesign.html`**: Voyage's game screen redrawn as a forest clearing, with an audit table of what breaks
+the immersion now and what replaces it, and the palette. Every part keeps its job; only its look changes.
+
+| Voyage now | In the forest |
+| :- | :- |
+| flat slate panels | trunks at both edges, a branch across the top with leaves, roots and leaf litter at the bottom, moving dappled light, dark corners |
+| location label | a carved board hung on twine from the branch |
+| nearby names | creatures in hanging seed pods; an unknown one shows only its eyes |
+| story box | text on the forest floor with no box; a drop cap opens a scene; your actions are marked with a paw print and your creature's name in hand |
+| Enhanced Combat tags | torn paper scraps tied into the line, a charcoal glyph and one scratch per turn left; hover: a note pinned with a thorn |
+| played card | the card's corner tucked into the line |
+| health bar | berries on a twig, one per point; lost ones are husks; a bleeding one drips |
+| (morale) | a fern frond that curls as morale falls |
+| skill, ability and item buttons | pebbles with the name scratched on |
+| action box and send button | a strip of birch bark you write on; an acorn you drop |
+| Character, Journal, Map | one satchel: pockets for items, the card hand, tabs for you, the journal and the map |
+| chat panel | whispers in the hollow of a tree, on scraps and leaves |
+
+Style rules for everything new:
+
+- **Type:** an old cut serif for the story (IM Fell English), a hand for what creatures write (Caveat). No
+  sans-serif on the game screen. A shipped module brings its own font files (both are open licence) and adds them
+  under its own font names, so Voyage's page is untouched.
+- **Colour:** loam, bark, moss, birch, old paper, amber light. Saturated red only for blood and danger.
+- **Shape:** nothing machine-straight: clipped torn edges, wobbled outlines, slight rotations. No glows, no pills,
+  no glossy shadows.
+- **Icons:** hand-drawn glyphs in charcoal and sap, never emoji or an icon font.
+
+What can ship as a module today: the styles of the strip and the window (scraps, berries, fern, satchel, pebbles,
+planks). The full screen needs Voyage's page restyled: either through the Voyage+ team, or with an extension of
+your own (section 7).
