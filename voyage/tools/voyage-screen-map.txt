@@ -1,0 +1,951 @@
+=== Voyage screen map (548 lines) ===
+body.t_dark {fixed} bg:rgb(0,0,0)
+ div {absolute}
+  div#__next {relative}
+   div
+    div {relative z0}
+     span.t_dark
+      span.t_dark
+       span.font_body
+        span.t_sub_theme.t_voyageShell
+         div
+          div {relative}
+           div [data-platform-shell-content-frame="true"] [data-inset-transitions-enabled="true"] {relative z1}
+            span.t_voyage
+             div {absolute}
+              canvas
+             div [role="status"] {absolute}
+             div [role="status"] {absolute}
+             div {relative}
+              div [data-voyage-scene="true"] {relative} bg:rgb(26,26,26)
+               div [data-voyage-foreground="true"] {relative}
+                div {relative z1} bg:rgb(25,30,33)
+                 div#voyage-left-panel {relative}
+                  div {relative} bg:rgb(21,25,28)
+                   div {relative}
+                    div
+                    div {relative}
+                     h3.font-voyage-primary.font-semibold [data-slot="voyage-heading"] "Character" color:rgb(249,247,244) font:adelle-sans, sans-serif 18px
+                    button [data-slot="voyage-icon-button"] [aria-label="Close left panel"] {relative} bg:rgb(50,49,49) border:rgba(0,0,0,0)
+                     span [data-slot="voyage-icon"]
+                      span.font-icons.font-normal "w_close" color:rgb(255,255,255) font:VoyageIcons 12px
+                   div {relative}
+                    div {relative}
+                     div [role="region"] [aria-label="Character"] {relative}
+                      div [data-side-panel-swipe-ignore="true"] {relative}
+                       div {relative}
+                        div [data-slot="line-header-menu"] [role="tablist"] {relative}
+                         button [data-slot="line-header-menu-item"] [role="tab"] {relative}
+                          span.font-tamagui-voyage-primary [data-slot="line-header-menu-text"] "Stats" color:rgb(255,255,255) font:adelle-sans, sans-serif 14px
+                          div {absolute} bg:rgb(249,247,244)
+                         button [data-slot="line-header-menu-item"] [role="tab"] {relative}
+                          span.font-tamagui-voyage-primary [data-slot="line-header-menu-text"] "Inventory" color:rgb(255,255,255) font:adelle-sans, sans-serif 14px
+                          div {absolute} bg:rgb(249,247,244)
+… and 3 more like it
+                      div {relative}
+                       div {relative}
+                        div {relative}
+                         div {relative}
+                          div {relative}
+                           button [data-slot="voyage-sound-button"] [aria-label="Open portrait for Shard"] {absolute}
+                            div {relative} bg:rgb(56,56,56)
+                             img {relative}
+                           div {absolute}
+                           div {absolute}
+                            h2.font-heading "Shard" color:rgb(249,247,244) font:IBMPlexSerif, -apple-system, s… 24px
+                            span.font-voyage-primary "Construct · Fighter" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                        div {relative}
+                         div {relative}
+                          h2.font-voyage-primary(+6) [data-slot="voyage-section-heading"] "Level 2" color:rgb(188,188,188) font:adelle-sans, sans-serif 13px
+                          div {relative} bg:rgba(249,247,244,0.1)
+                          span.font-voyage-primary [data-slot="voyage-text"] "428 / 1,320 XP" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                         div {relative} bg:rgb(50,49,49)
+                          div {relative} bg:rgb(47,182,255)
+                        div {relative}
+                         div {relative}
+                          h2.font-voyage-primary(+6) [data-slot="voyage-section-heading"] "Resources" color:rgb(188,188,188) font:adelle-sans, sans-serif 13px
+                          div {relative}
+                         div {relative}
+                          div {relative} border:rgba(249,247,244,0.1)
+                           div
+                            span "Health" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                           div {relative}
+                            div {relative}
+                             div {relative} bg:rgb(50,49,49)
+                              div {relative} bg:rgb(245,158,11)
+                           span "163 / 209 (+5)" color:rgb(249,247,244) font:adelle-sans, sans-serif 16px
+                          div {relative} border:rgba(249,247,244,0.1)
+                           div
+                            span "Mana" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                           div {relative}
+                            div {relative} bg:rgb(50,49,49)
+                             div {relative} bg:rgb(77,150,255)
+                           span "31 / 37" color:rgb(249,247,244) font:adelle-sans, sans-serif 16px
+… and 2 more like it
+                        div {relative}
+                         div {relative}
+                          h2.font-voyage-primary(+6) [data-slot="voyage-section-heading"] "Attributes" color:rgb(188,188,188) font:adelle-sans, sans-serif 13px
+                          div {relative}
+                         div {relative}
+                          div {relative} border:rgba(249,247,244,0.1)
+                           div {relative}
+                            span.font-tamagui-voyage-primary(+6) "constitution" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                            div {relative}
+                             span.font-voyage-primary "18" color:rgb(249,247,244) font:adelle-sans, sans-serif 16px
+                          div {relative} border:rgba(249,247,244,0.1)
+                           div {relative}
+                            span.font-tamagui-voyage-primary(+6) "strength" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                            div {relative}
+                             span.font-voyage-primary "17" color:rgb(249,247,244) font:adelle-sans, sans-serif 16px
+                          div {relative} border:rgba(249,247,244,0.1)
+                           div {relative}
+                            span.font-tamagui-voyage-primary(+6) "dexterity" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                            div {relative}
+                             span.font-voyage-primary "(-2)" color:rgb(255,154,139) font:adelle-sans, sans-serif 14px
+                             span.font-voyage-primary "9" color:rgb(249,247,244) font:adelle-sans, sans-serif 16px
+                          div {relative} border:rgba(249,247,244,0.1)
+                           div {relative}
+                            span.font-tamagui-voyage-primary(+6) "intelligence" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                            div {relative}
+                             span.font-voyage-primary "11" color:rgb(249,247,244) font:adelle-sans, sans-serif 16px
+                          div {relative} border:rgba(249,247,244,0.1)
+                           div {relative}
+                            span.font-tamagui-voyage-primary(+6) "wisdom" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                            div {relative}
+                             span.font-voyage-primary "10" color:rgb(249,247,244) font:adelle-sans, sans-serif 16px
+                          div {relative} border:rgba(249,247,244,0.1)
+                           div {relative}
+                            span.font-tamagui-voyage-primary(+6) "charisma" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                            div {relative}
+                             span.font-voyage-primary "10" color:rgb(249,247,244) font:adelle-sans, sans-serif 16px
+                          div {relative} border:rgba(249,247,244,0.1)
+                           div {relative}
+                            span.font-tamagui-voyage-primary(+6) "attunement" color:rgb(188,188,188) font:adelle-sans, sans-serif 11px
+                            div {relative}
+                             span.font-voyage-primary "(-5)" color:rgb(255,154,139) font:adelle-sans, sans-serif 14px
+                             span.font-voyage-primary "4" color:rgb(249,247,244) font:adelle-sans, sans-serif 16px
+                        div {relative}
+                         div {relative}
+                          h2.font-voyage-primary(+6) [data-slot="voyage-section-heading"] "Background" color:rgb(188,188,188) font:adelle-sans, sans-serif 13px
+                          div {relative}
+                         div {relative}
+                          span.font-voyage-primary [data-slot="voyage-text"] "A stone construct built to guard a gate …" color:rgb(188,188,188) font:adelle-sans, sans-serif 13px
+                 div [data-voyage-center-column] {relative} bg:rgb(25,30,33)
+                  div {relative}
+                   div {relative}
+                    button#voyage-character-panel-trigger [data-fs-element="Voyage Character"] [aria-label="Character"] [data-slot="voyage-button"] [data-size="sm"] {relative} bg:rgb(254,253,253) border:rgba(0,0,0,0)
+                     span {relative}
+                      svg
+                      span "Character" color:rgb(13,13,13) font:adelle-sans, sans-serif 12px
+                    button#voyage-journal-panel-trigger [data-fs-element="Voyage Journal"] [aria-label="Journal"] [data-slot="voyage-button"] [data-size="sm"] {relative} bg:color(srgb0.05098040.05098040.0509804/0.42) border:rgba(255,255,255,0.1)
+                     span {relative}
+                      svg
+                      span "Journal" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                   div
+                   div {relative}
+                    button#voyage-settings-trigger [data-fs-element="Voyage Settings"] [aria-label="Settings"] [data-slot="voyage-button"] [data-size="sm"] {relative} bg:color(srgb0.05098040.05098040.0509804/0.42) border:rgba(255,255,255,0.1)
+                     span {relative}
+                      svg
+                      span "Settings" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                    button#voyage-map-panel-trigger [data-fs-element="Voyage Map"] [aria-label="Map"] [data-slot="voyage-button"] [data-size="sm"] {relative} bg:color(srgb0.05098040.05098040.0509804/0.42) border:rgba(255,255,255,0.1)
+                     span {relative}
+                      svg
+                      span "Map" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+… and 1 more like it
+                  div {relative}
+                   div {relative}
+                    div {absolute z4}
+                     div {relative} bg:rgb(25,30,33)
+                      div {relative}
+                       div
+                        button {relative}
+                         span.font-voyage-primary.font-normal [data-slot="voyage-text"] "Day 1 - Noon" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                         span bg:rgb(249,247,244)
+                         span.font-voyage-primary.font-normal [data-slot="voyage-text"] "The Field of Valor — The Tournament Grou…" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                       button [data-fs-element="Voyage Unmute audio"] [aria-label="Unmute audio"] [data-slot="voyage-button"] [data-size="sm"] {relative} bg:color(srgb0.05098040.05098040.0509804/0.42) border:rgba(255,255,255,0.1)
+                        span {relative}
+                         span [data-slot="voyage-icon"]
+                          span.font-icons.font-normal "w_mute" color:rgb(188,188,188) font:VoyageIcons 13px
+                     div
+                      div [data-voyage-nearby-portraits] {relative} bg:rgb(25,30,33)
+                       div {relative}
+                        div {relative}
+                         div {relative}
+                          div {relative}
+                           button [aria-label="Shard"] [data-fs-element="Voyage nearby character"] {relative}
+                            div {absolute z1} bg:rgb(25,30,33)
+                             div {absolute}
+                              div
+                               div
+                                div
+                                 div {relative} bg:rgb(56,56,56)
+                                  div {absolute}
+                                   div [data-slot="voyage-cropped-image"] {relative}
+                                    img [data-slot="voyage-cropped-image-element"] {absolute}
+                                  div [data-slot="voyage-cropped-image"] {relative}
+                                   img [data-slot="voyage-cropped-image-element"] {absolute}
+                                  div {absolute}
+                              div {absolute}
+                               div {absolute}
+                             div {absolute z4}
+                              span [data-slot="voyage-icon"] bg:rgb(249,247,244)
+                             div {absolute}
+                              div {relative}
+                               div {relative} bg:rgb(56,56,56)
+                                div {relative} bg:rgb(245,158,11)
+                           div {relative}
+                            span.font-voyage-primary.font-normal [data-slot="voyage-text"] "Shard" color:rgb(249,247,244) font:adelle-sans, sans-serif 10px
+                          div {relative}
+                           button [aria-label="Iorwerth"] [data-fs-element="Voyage nearby character"] {relative}
+                            div {absolute z1} bg:rgb(25,30,33)
+                             div {absolute}
+                              div
+                               div
+                                div
+                                 div {relative} bg:rgb(56,56,56)
+                                  div {absolute}
+                                   img {relative}
+                                  img {relative}
+                                  div {absolute}
+                              div {absolute}
+                               div {absolute}
+                             div {absolute}
+                              div {relative}
+                               div {relative} bg:rgb(56,56,56)
+                                div {relative} bg:rgb(34,197,94)
+                           div {relative}
+                            span.font-voyage-primary.font-normal [data-slot="voyage-text"] "Iorwerth" color:rgb(249,247,244) font:adelle-sans, sans-serif 10px
+… and 4 more like it
+                        div {absolute z10}
+                        div [role="button"] [aria-label="Scroll portraits left"] {absolute z20} bg:rgba(19,20,20,0.75) border:rgba(0,0,0,0)
+                         div {absolute} bg:rgb(255,255,255)
+                         div
+                          span [data-slot="voyage-icon"]
+                           span.font-icons.font-normal "w_chevron_left" color:rgb(188,188,188) font:VoyageIcons 16px
+                        div [role="button"] [aria-label="Scroll portraits right"] {absolute z20} bg:rgba(19,20,20,0.75) border:rgba(0,0,0,0)
+                         div {absolute} bg:rgb(255,255,255)
+                         div
+                          span [data-slot="voyage-icon"]
+                           span.font-icons.font-normal "w_chevron_right" color:rgb(188,188,188) font:VoyageIcons 16px
+                    div {absolute}
+                     div
+                      div {relative z3}
+                       div {relative} bg:rgb(25,30,33)
+                        div [role="region"] [aria-label="Story"]
+                         div {sticky z10}
+                          span "↑↓ Story" {hidden} bg:rgb(26,26,26) color:rgb(249,247,244) font:adelle-sans, sans-serif 12px
+                         div
+                          div [data-voyage-story-narrative]
+                           div
+                            div
+                            div
+                             div
+                              div
+                               div [data-slot="voyage-story-reaction-paragraph"] {relative}
+                                div {relative}
+                                 span.font-tamagui-gameplay(+8) [data-slot="voyage-text"] "Long ago, in the world of LARION, the op…" color:rgb(249,247,244) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                                button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-gutter-butto…"] [data-state="closed"] {absolute} bg:oklab(0.231199-0.0055207-0.0076474/0.8) border:rgba(0,0,0,0)
+                                 svg
+                                div [data-slot="voyage-story-reaction-reveal"]
+                                 div
+                                  button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-reveal-butto…"] [data-state="closed"] {relative} border:rgba(0,0,0,0)
+                                   svg
+                                span [data-slot="voyage-popover-anchor"] {absolute}
+                             div
+                              div
+                               div [data-slot="voyage-story-reaction-paragraph"] {relative}
+                                div {relative}
+                                 span.font-tamagui-gameplay(+8) [data-slot="voyage-text"] "A stone construct built to guard a gate …" color:rgb(249,247,244) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                                button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-gutter-butto…"] [data-state="closed"] {absolute} bg:oklab(0.231199-0.0055207-0.0076474/0.8) border:rgba(0,0,0,0)
+                                 svg
+                                div [data-slot="voyage-story-reaction-reveal"]
+                                 div
+                                  button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-reveal-butto…"] [data-state="closed"] {relative} border:rgba(0,0,0,0)
+                                   svg
+                                span [data-slot="voyage-popover-anchor"] {absolute}
+… and 20 more like it
+                            div.voyage-gameplay-glass-turn {relative}
+                             div.voyage-gameplay-glass-turn-separator {relative z3}
+                              div.voyage-gameplay-glass-turn-rule bg:rgba(255,255,255,0.1)
+                              button.voyage-gameplay-glass-material.voyage-gameplay-glass-turn-tab {relative z4} bg:color(srgb0.05098040.05098040.0509804/0.48) border:rgba(255,255,255,0.1)
+                               div
+                                span.font-voyage-primary [data-slot="voyage-text"] "Turn 0" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                                div
+                                 span [data-slot="voyage-icon"]
+                                  span.font-icons.font-normal "w_chevron_right" color:rgb(188,188,188) font:VoyageIcons 12px
+                              div.voyage-gameplay-glass-turn-rule bg:rgba(255,255,255,0.1)
+                             div {relative z1} {hidden}
+                              button [aria-label="Collapse turn 0"] {absolute}
+                              div.voyage-gameplay-glass-turn-sections {relative}
+                               div
+                                div
+                                 div
+                                  div
+                                   span [data-slot="voyage-icon"]
+                                    span.font-icons.font-normal "w_compass" color:rgb(249,247,244) font:VoyageIcons 14px
+                                 button
+                                  h4.font-voyage-primary.font-semibold [data-slot="voyage-heading"] "The Field of Valor" color:rgb(250,249,246) font:adelle-sans, sans-serif 14px
+                                div
+                                 div
+                                  div
+                                   button [aria-label="Open The Field of Valor image"] bg:rgb(50,49,49)
+                                    div [data-slot="voyage-cropped-image"] {relative}
+                                     img [data-slot="voyage-cropped-image-element"] {absolute}
+                                   button
+                                    span.font-voyage-primary.font-normal(+10) [data-slot="voyage-text"] "Open ground west of Ardan's Watch where …" color:rgb(188,188,188) font:adelle-sans, sans-serif 14px
+                           div
+                            div [data-story-input-turn="1"] bg:color(srgb0.05098040.05098040.0509804/0.68) border:rgba(255,255,255,0.1)
+                             div [data-player-name="5WXsnz6X"] [data-input-status="recorded"]
+                              span.font-tamagui-gameplay [data-slot="voyage-text"]
+                               span.font-tamagui-gameplay(+7) [data-slot="voyage-text"] "Shard" color:rgb(125,195,248) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                               span.font-tamagui-gameplay(+8) [data-slot="voyage-text"] ": Once the battle starts, I use Earthfis…" color:rgb(249,247,244) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                             div
+                              div
+                               div
+                                div {relative}
+                                 div
+                                  div
+                                   p
+                                    span.font-normal "(Earth Magic · Medium)" color:rgb(122,122,122) font:adelle-sans, sans-serif 12px
+                                   p "Success" color:rgb(37,145,86) font:adelle-sans, sans-serif 13px
+                                   p "Attunement -7, Earth Magic +2, Earthfist…" color:rgb(122,122,122) font:adelle-sans, sans-serif 11px
+                            div
+                            div
+                             div
+                              div
+                               div [data-slot="voyage-story-reaction-paragraph"] {relative}
+                                div {relative}
+                                 span.font-tamagui-gameplay(+8) [data-slot="voyage-text"] "The dwarf herald draws a deep breath and…" color:rgb(249,247,244) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                                button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-gutter-butto…"] [data-state="closed"] {absolute} bg:oklab(0.231199-0.0055207-0.0076474/0.8) border:rgba(0,0,0,0)
+                                 svg
+                                div [data-slot="voyage-story-reaction-reveal"]
+                                 div
+                                  button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-reveal-butto…"] [data-state="closed"] {relative} border:rgba(0,0,0,0)
+                                   svg
+                                span [data-slot="voyage-popover-anchor"] {absolute}
+                             div
+                              div
+                               div [data-slot="voyage-story-reaction-paragraph"] {relative}
+                                div {relative}
+                                 span.font-tamagui-gameplay(+8) [data-slot="voyage-text"] "Its clear, brassy blast cuts across the …" color:rgb(249,247,244) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                                button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-gutter-butto…"] [data-state="closed"] {absolute} bg:oklab(0.231199-0.0055207-0.0076474/0.8) border:rgba(0,0,0,0)
+                                 svg
+                                div [data-slot="voyage-story-reaction-reveal"]
+                                 div
+                                  button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-reveal-butto…"] [data-state="closed"] {relative} border:rgba(0,0,0,0)
+                                   svg
+                                span [data-slot="voyage-popover-anchor"] {absolute}
+… and 10 more like it
+                            div.voyage-gameplay-glass-turn {relative}
+                             div.voyage-gameplay-glass-turn-separator {relative z3}
+                              div.voyage-gameplay-glass-turn-rule bg:rgba(255,255,255,0.1)
+                              button.voyage-gameplay-glass-material.voyage-gameplay-glass-turn-tab {relative z4} bg:color(srgb0.05098040.05098040.0509804/0.48) border:rgba(255,255,255,0.1)
+                               div
+                                span.font-voyage-primary [data-slot="voyage-text"] "Turn 1" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                                div
+                                 span [data-slot="voyage-icon"]
+                                  span.font-icons.font-normal "w_chevron_right" color:rgb(188,188,188) font:VoyageIcons 12px
+                              div.voyage-gameplay-glass-turn-rule bg:rgba(255,255,255,0.1)
+                             div {relative z1} {hidden}
+                              button [aria-label="Collapse turn 1"] {absolute}
+                              div.voyage-gameplay-glass-turn-sections {relative}
+… and 4 more like it
+                           div
+                            div [data-story-input-turn="6"] bg:color(srgb0.05098040.05098040.0509804/0.68) border:rgba(255,255,255,0.1)
+                             div [data-player-name="5WXsnz6X"] [data-input-status="recorded"]
+                              span.font-tamagui-gameplay [data-slot="voyage-text"]
+                               span.font-tamagui-gameplay(+7) [data-slot="voyage-text"] "Shard" color:rgb(125,195,248) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                               span.font-tamagui-gameplay(+8) [data-slot="voyage-text"] ": I do a cool finishing move that doesn'…" color:rgb(249,247,244) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                             div
+                              div
+                               div
+                                div {relative}
+                                 div
+                                  div
+                                   p
+                                    span.font-normal "(Performance · Medium)" color:rgb(122,122,122) font:adelle-sans, sans-serif 12px
+                                   p "Mixed Results" color:rgb(188,188,188) font:adelle-sans, sans-serif 13px
+                                   p "Performance +1, Friendly Crowd +10" color:rgb(122,122,122) font:adelle-sans, sans-serif 11px
+                            div
+                            div
+                             div
+                              div
+                               div [data-slot="voyage-story-reaction-paragraph"] {relative}
+                                div {relative}
+                                 span.font-tamagui-gameplay(+8) [data-slot="voyage-text"] "Shard steps forward, their heavy boots g…" color:rgb(249,247,244) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                                button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-gutter-butto…"] [data-state="closed"] {absolute} bg:oklab(0.231199-0.0055207-0.0076474/0.8) border:rgba(0,0,0,0)
+                                 svg
+                                div [data-slot="voyage-story-reaction-reveal"]
+                                 div
+                                  button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-reveal-butto…"] [data-state="closed"] {relative} border:rgba(0,0,0,0)
+                                   svg
+                                span [data-slot="voyage-popover-anchor"] {absolute}
+                             div
+                              div
+                               div [data-slot="voyage-story-reaction-paragraph"] {relative}
+                                div {relative}
+                                 span.font-tamagui-gameplay(+8) [data-slot="voyage-text"] "They lift their remaining arm, the stone…" color:rgb(249,247,244) font:IBMPlexSerifGameplay, IBMPlexS… 16px
+                                button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-gutter-butto…"] [data-state="closed"] {absolute} bg:oklab(0.231199-0.0055207-0.0076474/0.8) border:rgba(0,0,0,0)
+                                 svg
+                                div [data-slot="voyage-story-reaction-reveal"]
+                                 div
+                                  button [aria-label="More actions"] [data-slot="voyage-story-paragraph-menu-reveal-butto…"] [data-state="closed"] {relative} border:rgba(0,0,0,0)
+                                   svg
+                                span [data-slot="voyage-popover-anchor"] {absolute}
+… and 18 more like it
+                            div
+                             span [data-state="closed"] [data-slot="voyage-tooltip-trigger"]
+                              button.font-inherit(+28) [data-slot="voyage-icon-button"] [aria-label="Replay this scene"] {relative}
+                               span [data-slot="voyage-icon"]
+                                span.font-icons.font-normal "w_play" color:rgb(188,188,188) font:VoyageIcons 16px
+                             span [data-state="closed"] [data-slot="voyage-tooltip-trigger"]
+                              button.font-inherit(+31) [data-slot="voyage-icon-button"] [aria-label="Give positive feedback for this turn"] {relative}
+                               span [data-slot="voyage-icon"]
+                                span.font-icons.font-normal "w_thumbsup" color:rgb(188,188,188) font:VoyageIcons 16px
+… and 2 more like it
+                            div.voyage-gameplay-glass-turn {relative}
+                             div.voyage-gameplay-glass-material.voyage-gameplay-glass-turn-surface {absolute} bg:color(srgb0.05098040.05098040.0509804/0.48) border:rgba(255,255,255,0.1)
+                             div.voyage-gameplay-glass-turn-separator {relative z3}
+                              div.voyage-gameplay-glass-turn-rule
+                              button.voyage-gameplay-glass-material.voyage-gameplay-glass-turn-tab {relative z4} bg:color(srgb0.05098040.05098040.0509804/0.48) border:rgba(255,255,255,0.1)
+                               div
+                                span.font-voyage-primary [data-slot="voyage-text"] "Turn 6" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                                div
+                                 span [data-slot="voyage-icon"]
+                                  span.font-icons.font-normal "w_chevron_down" color:rgb(188,188,188) font:VoyageIcons 12px
+                              div.voyage-gameplay-glass-turn-rule
+                             div {relative z1}
+                              button [aria-label="Collapse turn 6"] {absolute}
+                              div.voyage-gameplay-glass-turn-sections {relative}
+                               div
+                                div
+                                 div
+                                  div
+                                   span [data-slot="voyage-icon"]
+                                    span.font-icons.font-normal "w_chest" color:rgb(249,247,244) font:VoyageIcons 14px
+                                 h4.font-voyage-primary.font-semibold [data-slot="voyage-heading"] "Inventory Update" color:rgb(250,249,246) font:adelle-sans, sans-serif 14px
+                                div
+                                 div.font-voyage-primary(+6)
+                                  p
+                                   button
+                                    span "Open" {absolute} color:rgb(188,188,188) font:adelle-sans, sans-serif 14px
+                                    span "in your inventory" {absolute} color:rgb(188,188,188) font:adelle-sans, sans-serif 14px
+                               div border:rgba(255,255,255,0.1)
+                                div
+                                 div
+                                  div
+                                   span [data-slot="voyage-icon"]
+                                    span.font-icons.font-normal "w_group" color:rgb(249,247,244) font:VoyageIcons 14px
+                                 h4.font-voyage-primary.font-semibold [data-slot="voyage-heading"] "Relationship Update" color:rgb(250,249,246) font:adelle-sans, sans-serif 14px
+                                div
+                                 span.font-voyage-primary.font-normal(+7) [data-slot="voyage-text"] "Relationship with Rurk +5 (now at -45)." color:rgb(188,188,188) font:adelle-sans, sans-serif 14px
+… and 4 more like it
+                               div border:rgba(255,255,255,0.1)
+                                div
+                                 div
+                                  div
+                                   div
+                                    div
+                                     div
+                                      div
+                                       div
+                                        svg [role="img"] [aria-label="Quest location"]
+                                     h4.font-voyage-primary.font-semibold [data-slot="voyage-heading"] "New Quest: Become a Proven Contender" color:rgb(250,249,246) font:adelle-sans, sans-serif 14px
+                                   div
+                                    div
+                                     span.font-voyage-primary.font-normal(+5) [data-slot="voyage-text"] "Authored Quest - Source: The Grand Arena…" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                                     span.font-voyage-primary.font-normal(+7) [data-slot="voyage-text"] "Earn three further recognized arena perf…" color:rgb(188,188,188) font:adelle-sans, sans-serif 14px
+                                     div
+                                      h5.font-voyage-primary.font-semibold [data-slot="voyage-heading"] "Objective" color:rgb(249,247,244) font:adelle-sans, sans-serif 13px
+                                      span.font-voyage-primary.font-normal(+7) [data-slot="voyage-text"] "Earn three recognized performances and b…" color:rgb(188,188,188) font:adelle-sans, sans-serif 14px
+                                div
+                                 div
+                                  div
+                                   button [data-slot="voyage-button"] [data-size="default"] {relative} border:rgb(153,52,37)
+                                    span "Reject" color:rgb(255,86,62) font:adelle-sans, sans-serif 14px
+                                   button [data-slot="voyage-button"] [data-size="default"] {relative} border:rgb(100,99,98)
+                                    span "View details" color:rgb(188,188,188) font:adelle-sans, sans-serif 14px
+                                   button [data-slot="voyage-button"] [data-size="default"] {relative} bg:rgb(47,182,255) border:rgba(0,0,0,0)
+                                    span "Accept" color:rgb(7,7,7) font:adelle-sans, sans-serif 14px
+                               div
+                           div
+                            span [role="status"] {absolute}
+                            div
+                            div
+                           div
+                          div [data-story-scroll-footer="true"]
+                           div [aria-label="Action input"] [data-voyage-save-loading-focus-target] [role="group"]
+                            div {relative}
+                             div
+                              span [role="status"] {absolute}
+                              div {relative z30}
+                               div [data-voyage-input-area-panel-anchor="true"] {relative}
+                                div
+                                 div {relative}
+                                  div [data-voyage-leading-panel-menu] {relative}
+                                   div {relative}
+                                    button [aria-label="Abilities"] [data-slot="voyage-button"] [data-size="sm"] {relative} bg:color(srgb0.05098040.05098040.0509804/0.42) border:rgba(0,0,0,0)
+                                     span [data-slot="voyage-button-icon"]
+                                      span.font-icons.font-normal [data-slot="voyage-button-icon-glyph"] "w_wand" color:rgb(188,188,188) font:VoyageIcons 12px
+                                    button [aria-label="Skills"] [data-slot="voyage-button"] [data-size="sm"] {relative} bg:color(srgb0.05098040.05098040.0509804/0.42) border:rgba(0,0,0,0)
+                                     span [data-slot="voyage-button-icon"]
+                                      span.font-icons.font-normal [data-slot="voyage-button-icon-glyph"] "w_hammer" color:rgb(188,188,188) font:VoyageIcons 12px
+… and 1 more like it
+                                div [data-voyage-input-area="true"] {relative} bg:color(srgb0.05098040.05098040.0509804/0.42) border:rgba(255,255,255,0.1)
+                                 div {relative}
+                                  div [data-slot="voyage-textarea"]
+                                   textarea [data-1p-ignore] [data-lpignore="true"] [data-form-type="other"] [aria-label="What do you do?"] [role="combobox"]
+                                 div {relative}
+                                  div
+                                   span [role="status"] {absolute}
+                                   div {relative}
+                                    button [data-slot="voyage-tooltip-trigger"] [data-voyage-imagination-cloud-trigger] [aria-label="Want ideas on what to do?"] [data-state="closed"]
+                                     svg [data-slot="voyage-sparkles-icon"]
+                                      title "AI sparkle" color:rgb(47,182,255) font:IBMPlexSans 16px
+                                 button [data-slot="voyage-icon-button"] [aria-label="Submit"] {relative} bg:rgb(254,253,253) border:rgba(0,0,0,0)
+                                  div {relative}
+                                   span [data-slot="voyage-icon"]
+                                    span.font-icons.font-normal "w_arrow_right" color:rgb(13,13,13) font:VoyageIcons 12px
+                        div {absolute z20}
+                         button [aria-label="Jump to bottom"] [data-slot="voyage-button"] [data-size="sm"] {relative} bg:rgba(20,20,20,0.75) border:rgba(249,247,244,0.1)
+                          span [data-slot="voyage-button-icon"]
+                           span.font-icons.font-normal [data-slot="voyage-button-icon-glyph"] "w_arrow_down" color:rgb(188,188,188) font:VoyageIcons 12px
+                          span "Jump to bottom" color:rgb(188,188,188) font:adelle-sans, sans-serif 12px
+                  div {relative}
+                   div {relative}
+                    div [role="button"] [aria-label="Advance dialogue"] [data-voyage-dialogue-box="true"] {relative} bg:rgb(59,68,73)
+                     div {relative z20}
+                      div {relative} bg:rgb(50,49,49)
+                       div
+                        div {relative} bg:rgb(56,56,56)
+                         span.font-voyage-primary.font-normal [data-slot="voyage-text"] "??" color:rgb(249,247,244) font:adelle-sans, sans-serif 12px
+                     div {relative}
+                      div {relative}
+                       div {relative}
+                        div {relative}
+                         div {relative}
+                          span [data-slot="voyage-text"]
+                      div
+                       div {relative z11}
+                        button [aria-label="Turn narration voices on. Consumes Usage…"] {relative} border:rgba(0,0,0,0)
+                         svg
+                       div
+                        span.font-voyage-primary.font-normal [data-slot="voyage-text"]
+                         kbd [data-slot="kbd"] "Space" border:rgb(72,72,72) color:rgb(166,166,166) font:IBMPlexMono, monospace 11px
+                         span "to finish" color:rgb(166,166,166) font:adelle-sans, sans-serif 12px
+                       span
+                     div {absolute z10}
+               div [data-voyage-navigation="true"] {absolute z0}
+        div
+ next
+  p#__next-route-announcer__ [role="alert"] "/play/save?saveId=0000000" {absolute} color:rgb(255,255,255)
+ div
+  section [aria-label="Notifications alt+T"]
+ div {absolute}
+  div [role="alert"]
+  div [role="alert"]
+  div
+  div
+ div [data-slot="dialogue-box-combat-events-status"] [role="status"] {absolute}
+=== colour names (400 of 2054) ===
+--tamagui-color-bar-tint  :root = #0c0f10bf
+--color-aid-primary-l2  :where(.t_voyage, .t_voyageShe = var(--color-voyage-token-astral-300)
+--color-aid-primary-l1  :where(.t_voyage, .t_voyageShe = var(--color-voyage-token-astral-400)
+--color-aid-primary  :where(.t_voyage, .t_voyageShe = var(--color-voyage-token-astral-500)
+--color-aid-primary-d1  :where(.t_voyage, .t_voyageShe = var(--color-voyage-token-astral-600)
+--color-aid-primary-d2  :where(.t_voyage, .t_voyageShe = var(--color-voyage-token-astral-700)
+--color-aid-primary-a0  :where(.t_voyage, .t_voyageShe = #2fb6ff00
+--color-aid-primary-a1  :where(.t_voyage, .t_voyageShe = #2fb6ff1a
+--color-aid-primary-a2  :where(.t_voyage, .t_voyageShe = #2fb6ff33
+--color-aid-primary-a3  :where(.t_voyage, .t_voyageShe = #2fb6ff4d
+--color-aid-primary-a4  :where(.t_voyage, .t_voyageShe = #2fb6ff66
+--color-aid-primary-a5  :where(.t_voyage, .t_voyageShe = #2fb6ff80
+--color-aid-primary-a6  :where(.t_voyage, .t_voyageShe = #2fb6ff99
+--color-aid-primary-a7  :where(.t_voyage, .t_voyageShe = #2fb6ffb3
+--color-aid-primary-a8  :where(.t_voyage, .t_voyageShe = #2fb6ffcc
+--color-aid-primary-a9  :where(.t_voyage, .t_voyageShe = #2fb6ffe6
+--color-voyage-input-border  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-input-border-hover  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-input-border-press  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-input-border-focus  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-text-accent  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-accent-primary  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-accent-primary-hover  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-600)
+--color-voyage-accent-primary-press  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-400)
+--color-voyage-switch-track-checked  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-switch-track-checked-disabled  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-800)
+--color-voyage-switch-thumb-border-checked  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-600)
+--color-voyage-switch-thumb-border-checked-disabled  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-700)
+--color-voyage-button-primary-bg  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-button-primary-bg-hover  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-600)
+--color-voyage-button-primary-bg-press  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-400)
+--color-voyage-button-primary-bg-focus  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-button-primary-bg-disabled  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-800)
+--color-voyage-radio-button-border-selected  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-radio-button-border-hover  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-radio-button-border-press  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-radio-button-border-focus  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-text-card-border-selected  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-text-card-border-hover  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-text-card-text-selected  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-text-card-border-press  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-text-card-border-focus  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-checkmark-checked-bg  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-info-sheet-subheading  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-review-card-accent  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--color-voyage-status-active  :where(.t_voyage_astral, [data = var(--color-voyage-token-astral-500)
+--tw-border-spacing-x  .border-spacing-0 = calc(var(--spacing) * 0)
+--tw-border-spacing-y  .border-spacing-0 = calc(var(--spacing) * 0)
+--tw-border-style  :where(.divide-solid > :not(:l = solid
+--tw-shadow-color  .shadow-black\/25 = #00000040
+--tw-ring-color  .ring-\[\#080808\] = #080808
+--tw-ring-offset-color  .ring-offset-background = #171717
+--aid-gameplay-enter-y  .\[--aid-gameplay-enter-y\:-16 = -16px
+--aid-glass-control-background  .aid-glass-control = var(--color-aid-glass-control-background
+--aid-glass-control-background-hover  .aid-glass-control = var(--color-aid-black-a5)
+--aid-glass-control-background-pressed  .aid-glass-control = var(--color-aid-black-a6)
+--aid-glass-control-border  .aid-glass-control = var(--color-aid-core-a2)
+--aid-glass-control-border-hover  .aid-glass-control = var(--color-aid-core-a4)
+--aid-glass-control-highlight  .aid-glass-control = var(--color-aid-core-a2)
+--aid-glass-control-shadow  .aid-glass-control = var(--color-aid-black-a3)
+--card-menu-glass-background  .card-menu-glass-trigger = #00000070
+--card-menu-glass-background-hover  .card-menu-glass-trigger = var(--color-aid-black-a5)
+--card-menu-glass-background-press  .card-menu-glass-trigger = var(--color-aid-black-a6)
+--card-menu-glass-border  .card-menu-glass-trigger = #ffffff1a
+--card-menu-glass-border-hover  .card-menu-glass-trigger = #fff3
+--voyage-gameplay-glass-background  .voyage-gameplay-glass-context = #0d0d0d6b
+--voyage-gameplay-glass-border  .voyage-gameplay-glass-materia = #ffffff1a
+--voyage-gameplay-bottom-menu-overscroll-color  .voyage-gameplay-bottom-menu-o = var(--color-voyage-bottom-menu-bg)
+--voyage-gameplay-glass-player-action-background  :root .voyage-gameplay-glass-m = #0d0d0dad
+--voyage-gameplay-glass-turn-background  :root .voyage-gameplay-glass-t = #0d0d0d7a
+--voyage-gameplay-glass-turn-tab-height  :root .voyage-gameplay-glass-t = 26px
+--voyage-gameplay-glass-turn-tab-width  :root .voyage-gameplay-glass-t = 116px
+--voyage-cinematic-chip-background  .voyage-cinematic-chip = #0707078c
+--c-barBorder  :root = rgba(199,231,255,0.05)
+--c-desktopSearchBorder  :root = #1E3237
+--c-outlineColor  :root = rgba(199,231,255,0)
+--c-surfaceDark  :root = #131313
+--c-voyageBackground  :root = #131414
+--c-voyageBlack  :root = rgba(9,9,9,1)
+--c-voyageBlackA75  :root = rgba(19,20,20,0.75)
+--c-voyageDifficultyAdventure  :root = #FF9139
+--c-voyageDifficultyCozy  :root = #FFB93D
+--c-voyageDifficultyExtreme  :root = #FE6735
+--c-voyageDifficultyHardcore  :root = #FF3F32
+--c-voyageFontPrimary  :root = #AFAFAF
+--c-voyageFontTitlePrimary  :root = #F9F7F4
+--c-voyageGray  :root = #484848
+--c-voyageGray2  :root = #212121
+--c-voyageGrayL1  :root = #5C5C5C
+--c-voyageGrayL2  :root = #AFAFAF
+--c-voyageOnyx  :root = #9B9B9B
+--c-voyageOrange  :root = #F8AE2C
+--c-voyageRed  :root = rgb(255,86,62)
+--c-voyageRedA0  :root = rgba(255,86,62,0)
+--c-voyageRedA1  :root = rgba(255,86,62,0.1)
+--c-voyageRedA2  :root = rgba(255,86,62,0.2)
+--c-voyageRedA3  :root = rgba(255,86,62,0.3)
+--c-voyageRedA4  :root = rgba(255,86,62,0.4)
+--c-voyageRedA5  :root = rgba(255,86,62,0.5)
+--c-voyageRedA6  :root = rgba(255,86,62,0.6)
+--c-voyageRedA7  :root = rgba(255,86,62,0.7)
+--c-voyageRedA8  :root = rgba(255,86,62,0.8)
+--c-voyageRedA9  :root = rgba(255,86,62,0.9)
+--c-voyageTransparent  :root = transparent
+--c-voyageWhite  :root = #FFFFFF
+--barBorder  .tm_xxt, :root .t_dark, :root  = var(--c-barBorder)
+--outlineColor  .tm_xxt, :root .t_dark, :root  = var(--c-outlineColor)
+--voyageOrange  .tm_xxt, :root .t_dark, :root  = var(--c-voyageOrange)
+--voyageOnyx  .tm_xxt, :root .t_dark, :root  = var(--c-voyageOnyx)
+--voyageFontTitlePrimary  .tm_xxt, :root .t_dark, :root  = var(--c-voyageFontTitlePrimary)
+--voyageFontPrimary  .tm_xxt, :root .t_dark, :root  = var(--c-voyageGrayL2)
+--voyageRed  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRed)
+--voyageRedA0  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA0)
+--voyageRedA1  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA1)
+--voyageRedA2  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA2)
+--voyageRedA3  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA3)
+--voyageRedA4  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA4)
+--voyageRedA5  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA5)
+--voyageRedA6  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA6)
+--voyageRedA7  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA7)
+--voyageRedA8  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA8)
+--voyageRedA9  .tm_xxt, :root .t_dark, :root  = var(--c-voyageRedA9)
+--voyageGrayL2  .tm_xxt, :root .t_dark, :root  = var(--c-voyageGrayL2)
+--voyageGrayL1  .tm_xxt, :root .t_dark, :root  = var(--c-voyageGrayL1)
+--voyageGray  .tm_xxt, :root .t_dark, :root  = var(--c-voyageGray)
+--voyageGray2  .tm_xxt, :root .t_dark, :root  = var(--c-voyageGray2)
+--voyageBlack  .tm_xxt, :root .t_dark, :root  = var(--c-voyageBlack)
+--voyageBlackA75  .tm_xxt, :root .t_dark, :root  = var(--c-voyageBlackA75)
+--voyageBackground  .tm_xxt, :root .t_dark, :root  = var(--c-voyageBackground)
+--voyageDifficultyCozy  .tm_xxt, :root .t_dark, :root  = var(--c-voyageDifficultyCozy)
+--voyageDifficultyAdventure  .tm_xxt, :root .t_dark, :root  = var(--c-voyageDifficultyAdventure)
+--voyageDifficultyExtreme  .tm_xxt, :root .t_dark, :root  = var(--c-voyageDifficultyExtreme)
+--voyageDifficultyHardcore  .tm_xxt, :root .t_dark, :root  = var(--c-voyageDifficultyHardcore)
+--voyageTransparent  .tm_xxt, :root .t_dark, :root  = var(--c-voyageTransparent)
+--voyageWhite  .tm_xxt, :root .t_dark, :root  = var(--c-voyageWhite)
+--surfaceDark  .tm_xxt, :root .t_dark, :root  = var(--c-surfaceDark)
+--desktopSearchBorder  .tm_xxt, :root .t_dark, :root  = var(--c-desktopSearchBorder)
+--background  .tm_xxt, :root .t_dark, :root  = var(--c-core0)
+--backgroundHover  .tm_xxt, :root .t_dark, :root  = var(--c-core2)
+--backgroundPress  .tm_xxt, :root .t_dark, :root  = var(--c-core1)
+--backgroundFocus  .tm_xxt, :root .t_dark, :root  = var(--c-core2)
+--backgroundTransparent  .tm_xxt, :root .t_dark, :root  = var(--c-blackA0)
+--borderColor  .tm_xxt, :root .t_dark, :root  = var(--c-coreA1)
+--borderColorHover  .tm_xxt, :root .t_dark, :root  = var(--c-coreA3)
+--borderColorPress  .tm_xxt, :root .t_dark, :root  = var(--c-coreA2)
+--borderColorFocus  .tm_xxt, :root .t_dark, :root  = var(--c-coreA2)
+--color  .tm_xxt, :root .t_dark, :root  = var(--c-voyageWhite)
+--colorHover  .tm_xxt, :root .t_dark, :root  = var(--c-wanderer)
+--colorPress  .tm_xxt, :root .t_dark, :root  = var(--c-core7)
+--colorFocus  .tm_xxt, :root .t_dark, :root  = var(--c-wanderer)
+--shadowColor  .tm_xxt, :root .t_dark, :root  = var(--c-blackA2)
+--shadowColorHover  .tm_xxt, :root .t_dark, :root  = var(--c-blackA3)
+--shadowColorPress  .tm_xxt, :root .t_dark, :root  = var(--c-blackA1)
+--shadowColorFocus  .tm_xxt, :root .t_dark, :root  = var(--c-blackA3)
+--placeholderColor  .tm_xxt, :root .t_dark, :root  = var(--c-coreA8)
+--textAccent  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--textOnAccent  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx900)
+--surfaceBase  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx600)
+--surfaceStory  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx800)
+--surfacePanel  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx700)
+--surfaceRaised  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray2)
+--surfaceOverlay  .tm_xxt, :root .t_dark .t_voya = var(--c-veil900)
+--surfaceHover  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--surfaceMedia  .tm_xxt, :root .t_dark .t_voya = var(--t11)
+--surfaceCard  .tm_xxt, :root .t_dark .t_voya = var(--t12)
+--surfaceSubtleHover  .tm_xxt, :root .t_dark .t_voya = var(--t16)
+--borderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-veil500A10)
+--borderMedium  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray)
+--studioSurfaceRaised  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray2)
+--studioBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--t31)
+--studioBorderFaint  .tm_xxt, :root .t_dark .t_voya = var(--t20)
+--studioBorderStrong  .tm_xxt, :root .t_dark .t_voya = var(--t32)
+--studioAccent  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--studioAccentEdge  .tm_xxt, :root .t_dark .t_voya = var(--t33)
+--studioAccentHalo  .tm_xxt, :root .t_dark .t_voya = var(--t34)
+--studioAccentHover  .tm_xxt, :root .t_dark .t_voya = var(--t35)
+--studioAccentPress  .tm_xxt, :root .t_dark .t_voya = var(--c-astral300)
+--studioOnAccent  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx900)
+--accentPrimary  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--accentPrimaryHover  .tm_xxt, :root .t_dark .t_voya = var(--c-astral600)
+--accentPrimaryPress  .tm_xxt, :root .t_dark .t_voya = var(--c-astral400)
+--switchThumbBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx300)
+--switchThumbBorderChecked  .tm_xxt, :root .t_dark .t_voya = var(--c-astral600)
+--switchThumbBorderDisabled  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray2)
+--switchThumbBorderCheckedDisabled  .tm_xxt, :root .t_dark .t_voya = var(--c-astral700)
+--buttonOutlinedBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-veil800)
+--buttonOutlinedBorderDisabled  .tm_xxt, :root .t_dark .t_voya = var(--c-veil500A10)
+--buttonDestructiveBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-rift700)
+--buttonDestructiveBorderHover  .tm_xxt, :root .t_dark .t_voya = var(--c-rift500)
+--buttonDestructiveBorderDisabled  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray2)
+--radioButtonBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageTransparent)
+--radioButtonBorderSelected  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--radioButtonBorderHover  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--radioButtonBorderPress  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--radioButtonBorderFocus  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--textCardBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageTransparent)
+--textCardBorderSelected  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--textCardBorderHover  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--textCardBorderPress  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--textCardBorderFocus  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--voyageCheckboxBg  .tm_xxt, :root .t_dark .t_voya = var(--t42)
+--voyageCheckboxBgHover  .tm_xxt, :root .t_dark .t_voya = var(--t16)
+--voyageCheckboxBgChecked  .tm_xxt, :root .t_dark .t_voya = var(--t13)
+--voyageCheckboxBgCheckedHover  .tm_xxt, :root .t_dark .t_voya = var(--c-mutedAstral900)
+--voyageCheckboxBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-mutedAstral900)
+--voyageCheckboxIcon  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageFontTitlePrimary)
+--reviewCardAccent  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--voyageInputBg  .tm_xxt, :root .t_dark .t_voya = var(--t12)
+--voyageInputBgHover  .tm_xxt, :root .t_dark .t_voya = var(--t12)
+--voyageInputBgPress  .tm_xxt, :root .t_dark .t_voya = var(--t12)
+--voyageInputBgFocus  .tm_xxt, :root .t_dark .t_voya = var(--t12)
+--voyageInputBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--voyageInputBorderHover  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--voyageInputBorderPress  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--voyageInputBorderFocus  .tm_xxt, :root .t_dark .t_voya = var(--c-astral500)
+--voyageInputText  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageFontTitlePrimary)
+--voyageInputTextPlaceholder  .tm_xxt, :root .t_dark .t_voya = var(--c-veil800)
+--voyageModalBg  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx600)
+--voyageModalBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray)
+--voyageModalBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--experimentTagBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-bloom700)
+--surfaceBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray)
+--surfaceBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--surfaceMutedText  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx300)
+--voyageCharacterPortraitBg  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx700)
+--voyageAvatarBg  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx700)
+--voyageAvatarBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-veil800)
+--voyagePlayScreenBg  .tm_xxt, :root .t_dark .t_voya = var(--t16)
+--voyageCollapsibleSectionBgHover  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--voyageCollapsibleSectionBg  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx700A75)
+--voyageCharacterAbilitiesBg  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx600)
+--voyageTagBg  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray2)
+--voyageSelectBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--voyageSelectBgHover  .tm_xxt, :root .t_dark .t_voya = var(--t16)
+--voyageSelectOptionBgHover  .tm_xxt, :root .t_dark .t_voya = var(--c-mutedAstral900)
+--voyageSelectBg  .tm_xxt, :root .t_dark .t_voya = var(--t13)
+--voyageSelectBgSecondary  .tm_xxt, :root .t_dark .t_voya = var(--t42)
+--voyageSelectBgTertiary  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx600)
+--storySeparatorBorder  .tm_xxt, :root .t_dark .t_voya = var(--t42)
+--voyageChatPanelBg  .tm_xxt, :root .t_dark .t_voya = var(--c-veil900)
+--voyageInventoryViewBg  .tm_xxt, :root .t_dark .t_voya = var(--t46)
+--voyageInputAreaBg  .tm_xxt, :root .t_dark .t_voya = var(--t46)
+--voyageInputAreaBgDisabled  .tm_xxt, :root .t_dark .t_voya = var(--c-veil900)
+--voyageInputAreaBgLeadingPanelOpen  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx800)
+--voyageInputAreaLeadingPanelBg  .tm_xxt, :root .t_dark .t_voya = var(--t42)
+--voyageInputAreaLeadingPanelBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--lineHeaderMenuBorder  .tm_xxt, :root .t_dark .t_voya = var(--t47)
+--lineHeaderMenuSelectedBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageFontTitlePrimary)
+--voyageInputAreaSubmitButtonBgDisabled  .tm_xxt, :root .t_dark .t_voya = var(--t47)
+--storyEntryGameMessageBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray)
+--menuStackModalDesktopBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--voyagePanelCardBg  .tm_xxt, :root .t_dark .t_voya = var(--t12)
+--autoCompleteBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--menuStackModalMobileBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--defaultMenuHeaderBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--gameMenuHeaderBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--storyBoxBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray)
+--actionBarSelectBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--nearbyPortraitBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--actionBarBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--feedbackViewerBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--partyPanelBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--audioDebugPanelBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--modalBorder  .tm_xxt, :root .t_dark .t_voya = var(--c-voyageGray)
+--modalBorderSubtle  .tm_xxt, :root .t_dark .t_voya = var(--c-onyx450)
+--border-radius  [data-sonner-toaster] = 8px
+--normal-border  [data-sonner-toaster][data-son = var(--gray4)
+--success-border  [data-sonner-toaster][data-son = hsl(145, 92%, 87%)
+--info-border  [data-sonner-toaster][data-son = hsl(221, 91%, 93%)
+--warning-border  [data-sonner-toaster][data-son = hsl(49, 91%, 84%)
+--error-border  [data-sonner-toaster][data-son = hsl(359, 100%, 94%)
+--normal-border-hover  [data-sonner-toaster][data-son = hsl(0, 0%, 25%)
+--guide-color  .monaco-editor .bracket-indent = rgba(255, 215, 0, 0.3)
+--guide-color-active  .monaco-editor .bracket-indent = #ffd700
+--indent-color  .monaco-editor .lines-content  = rgba(227, 228, 226, 0.16)
+--indent-color-active  .monaco-editor .lines-content  = rgba(227, 228, 226, 0.16)
+--vscode-focusBorder  .monaco-editor, .monaco-diff-e = #007fd4
+--vscode-textBlockQuote-background  .monaco-editor, .monaco-diff-e = rgba(127, 127, 127, 0.1)
+--vscode-textBlockQuote-border  .monaco-editor, .monaco-diff-e = rgba(0, 122, 204, 0.5)
+--vscode-textCodeBlock-background  .monaco-editor, .monaco-diff-e = rgba(10, 10, 10, 0.4)
+--vscode-input-background  .monaco-editor, .monaco-diff-e = #3c3c3c
+--vscode-inputOption-activeBorder  .monaco-editor, .monaco-diff-e = #007acc
+--vscode-inputOption-hoverBackground  .monaco-editor, .monaco-diff-e = rgba(90, 93, 94, 0.5)
+--vscode-inputOption-activeBackground  .monaco-editor, .monaco-diff-e = rgba(0, 127, 212, 0.4)
+--vscode-inputValidation-infoBackground  .monaco-editor, .monaco-diff-e = #063b49
+--vscode-inputValidation-infoBorder  .monaco-editor, .monaco-diff-e = #007acc
+--vscode-inputValidation-warningBackground  .monaco-editor, .monaco-diff-e = #352a05
+--vscode-inputValidation-warningBorder  .monaco-editor, .monaco-diff-e = #b89500
+--vscode-inputValidation-errorBackground  .monaco-editor, .monaco-diff-e = #5a1d1d
+--vscode-inputValidation-errorBorder  .monaco-editor, .monaco-diff-e = #be1100
+--vscode-dropdown-background  .monaco-editor, .monaco-diff-e = #3c3c3c
+--vscode-dropdown-border  .monaco-editor, .monaco-diff-e = #3c3c3c
+--vscode-button-background  .monaco-editor, .monaco-diff-e = #0e639c
+--vscode-button-hoverBackground  .monaco-editor, .monaco-diff-e = #1177bb
+--vscode-button-secondaryBackground  .monaco-editor, .monaco-diff-e = #3a3d41
+--vscode-button-secondaryHoverBackground  .monaco-editor, .monaco-diff-e = #45494e
+--vscode-badge-background  .monaco-editor, .monaco-diff-e = #4d4d4d
+--vscode-scrollbarSlider-background  .monaco-editor, .monaco-diff-e = rgba(121, 121, 121, 0.4)
+--vscode-scrollbarSlider-hoverBackground  .monaco-editor, .monaco-diff-e = rgba(100, 100, 100, 0.7)
+--vscode-scrollbarSlider-activeBackground  .monaco-editor, .monaco-diff-e = rgba(191, 191, 191, 0.4)
+--vscode-progressBar-background  .monaco-editor, .monaco-diff-e = #0e70c0
+--vscode-sash-hoverBorder  .monaco-editor, .monaco-diff-e = #007fd4
+--vscode-editor-background  .monaco-editor, .monaco-diff-e = #0d0d0d
+--vscode-editorStickyScroll-background  .monaco-editor, .monaco-diff-e = #0d0d0d
+--vscode-editorStickyScrollHover-background  .monaco-editor, .monaco-diff-e = #2a2d2e
+--vscode-editorWidget-background  .monaco-editor, .monaco-diff-e = #252526
+--vscode-editorWidget-border  .monaco-editor, .monaco-diff-e = #454545
+--vscode-quickInput-background  .monaco-editor, .monaco-diff-e = #252526
+--vscode-quickInputTitle-background  .monaco-editor, .monaco-diff-e = rgba(255, 255, 255, 0.1)
+--vscode-pickerGroup-border  .monaco-editor, .monaco-diff-e = #3f3f46
+--vscode-keybindingLabel-background  .monaco-editor, .monaco-diff-e = rgba(128, 128, 128, 0.17)
+--vscode-keybindingLabel-border  .monaco-editor, .monaco-diff-e = rgba(51, 51, 51, 0.6)
+--vscode-keybindingLabel-bottomBorder  .monaco-editor, .monaco-diff-e = rgba(68, 68, 68, 0.6)
+--vscode-editor-selectionBackground  .monaco-editor, .monaco-diff-e = #3e4451
+--vscode-editor-inactiveSelectionBackground  .monaco-editor, .monaco-diff-e = rgba(62, 68, 81, 0.5)
+--vscode-editor-selectionHighlightBackground  .monaco-editor, .monaco-diff-e = rgba(45, 49, 58, 0.6)
+--vscode-editor-findMatchBackground  .monaco-editor, .monaco-diff-e = #515c6a
+--vscode-editor-findMatchHighlightBackground  .monaco-editor, .monaco-diff-e = rgba(234, 92, 0, 0.33)
+--vscode-editor-findRangeHighlightBackground  .monaco-editor, .monaco-diff-e = rgba(58, 61, 65, 0.4)
+--vscode-searchEditor-findMatchBackground  .monaco-editor, .monaco-diff-e = rgba(234, 92, 0, 0.22)
+--vscode-editor-hoverHighlightBackground  .monaco-editor, .monaco-diff-e = rgba(38, 79, 120, 0.25)
+--vscode-editorHoverWidget-background  .monaco-editor, .monaco-diff-e = #252526
+--vscode-editorHoverWidget-border  .monaco-editor, .monaco-diff-e = #454545
+--vscode-editorHoverWidget-statusBarBackground  .monaco-editor, .monaco-diff-e = #2c2c2d
+--vscode-editorInlayHint-background  .monaco-editor, .monaco-diff-e = rgba(77, 77, 77, 0.1)
+--vscode-editorInlayHint-typeBackground  .monaco-editor, .monaco-diff-e = rgba(77, 77, 77, 0.1)
+--vscode-editorInlayHint-parameterBackground  .monaco-editor, .monaco-diff-e = rgba(77, 77, 77, 0.1)
+--vscode-diffEditor-insertedTextBackground  .monaco-editor, .monaco-diff-e = rgba(156, 204, 44, 0.2)
+--vscode-diffEditor-removedTextBackground  .monaco-editor, .monaco-diff-e = rgba(255, 0, 0, 0.2)
+--vscode-diffEditor-insertedLineBackground  .monaco-editor, .monaco-diff-e = rgba(155, 185, 85, 0.2)
+--vscode-diffEditor-removedLineBackground  .monaco-editor, .monaco-diff-e = rgba(255, 0, 0, 0.2)
+--vscode-diffEditor-unchangedRegionBackground  .monaco-editor, .monaco-diff-e = #3e3e3e
+--vscode-diffEditor-unchangedCodeBackground  .monaco-editor, .monaco-diff-e = rgba(116, 116, 116, 0.16)
+--vscode-list-activeSelectionBackground  .monaco-editor, .monaco-diff-e = #04395e
+--vscode-list-inactiveSelectionBackground  .monaco-editor, .monaco-diff-e = #37373d
+--vscode-list-hoverBackground  .monaco-editor, .monaco-diff-e = #2a2d2e
+--vscode-list-dropBackground  .monaco-editor, .monaco-diff-e = #062f4a
+--vscode-listFilterWidget-background  .monaco-editor, .monaco-diff-e = #252526
+--vscode-list-filterMatchBackground  .monaco-editor, .monaco-diff-e = rgba(234, 92, 0, 0.33)
+--vscode-tree-tableColumnsBorder  .monaco-editor, .monaco-diff-e = rgba(204, 204, 204, 0.13)
+--vscode-tree-tableOddRowsBackground  .monaco-editor, .monaco-diff-e = rgba(204, 204, 204, 0.04)
+--vscode-checkbox-background  .monaco-editor, .monaco-diff-e = #3c3c3c
+--vscode-checkbox-selectBackground  .monaco-editor, .monaco-diff-e = #252526
+--vscode-checkbox-border  .monaco-editor, .monaco-diff-e = #3c3c3c
+--vscode-checkbox-selectBorder  .monaco-editor, .monaco-diff-e = #c5c5c5
+--vscode-quickInputList-focusBackground  .monaco-editor, .monaco-diff-e = #04395e
+--vscode-menu-background  .monaco-editor, .monaco-diff-e = #3c3c3c
+--vscode-menu-selectionBackground  .monaco-editor, .monaco-diff-e = #04395e
+--vscode-menu-separatorBackground  .monaco-editor, .monaco-diff-e = #606060
+--vscode-toolbar-hoverBackground  .monaco-editor, .monaco-diff-e = rgba(90, 93, 94, 0.31)
+--vscode-toolbar-activeBackground  .monaco-editor, .monaco-diff-e = rgba(99, 102, 103, 0.31)
+--vscode-editor-snippetTabstopHighlightBackground  .monaco-editor, .monaco-diff-e = rgba(124, 124, 124, 0.3)
+--vscode-editor-snippetFinalTabstopHighlightBorder  .monaco-editor, .monaco-diff-e = #525252
+--vscode-breadcrumb-background  .monaco-editor, .monaco-diff-e = #0d0d0d
+--vscode-breadcrumbPicker-background  .monaco-editor, .monaco-diff-e = #252526
+--vscode-merge-currentHeaderBackground  .monaco-editor, .monaco-diff-e = rgba(64, 200, 174, 0.5)
+--vscode-merge-currentContentBackground  .monaco-editor, .monaco-diff-e = rgba(64, 200, 174, 0.2)
+--vscode-merge-incomingHeaderBackground  .monaco-editor, .monaco-diff-e = rgba(64, 166, 255, 0.5)
+--vscode-merge-incomingContentBackground  .monaco-editor, .monaco-diff-e = rgba(64, 166, 255, 0.2)
+--vscode-merge-commonHeaderBackground  .monaco-editor, .monaco-diff-e = rgba(96, 96, 96, 0.4)
+--vscode-merge-commonContentBackground  .monaco-editor, .monaco-diff-e = rgba(96, 96, 96, 0.16)
+--vscode-minimapSlider-background  .monaco-editor, .monaco-diff-e = rgba(121, 121, 121, 0.2)
+--vscode-minimapSlider-hoverBackground  .monaco-editor, .monaco-diff-e = rgba(100, 100, 100, 0.35)
+--vscode-minimapSlider-activeBackground  .monaco-editor, .monaco-diff-e = rgba(191, 191, 191, 0.2)
+--vscode-diffEditor-move-border  .monaco-editor, .monaco-diff-e = rgba(139, 139, 139, 0.61)
+--vscode-diffEditor-moveActive-border  .monaco-editor, .monaco-diff-e = #ffa500
+--vscode-symbolIcon-colorForeground  .monaco-editor, .monaco-diff-e = #cccccc
+--vscode-actionBar-toggledBackground  .monaco-editor, .monaco-diff-e = rgba(0, 127, 212, 0.4)
+--vscode-editor-lineHighlightBackground  .monaco-editor, .monaco-diff-e = rgba(249, 247, 244, 0.05)
+--vscode-editor-lineHighlightBorder  .monaco-editor, .monaco-diff-e = #282828
+--vscode-editor-rangeHighlightBackground  .monaco-editor, .monaco-diff-e = rgba(255, 255, 255, 0.04)
+--vscode-editor-symbolHighlightBackground  .monaco-editor, .monaco-diff-e = rgba(234, 92, 0, 0.33)
+--vscode-editorIndentGuide-background  .monaco-editor, .monaco-diff-e = rgba(227, 228, 226, 0.16)
+--vscode-editorIndentGuide-activeBackground  .monaco-editor, .monaco-diff-e = rgba(227, 228, 226, 0.16)
+--vscode-editorIndentGuide-background1  .monaco-editor, .monaco-diff-e = rgba(227, 228, 226, 0.16)
+--vscode-editorIndentGuide-background2  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorIndentGuide-background3  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorIndentGuide-background4  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorIndentGuide-background5  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorIndentGuide-background6  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorIndentGuide-activeBackground1  .monaco-editor, .monaco-diff-e = rgba(227, 228, 226, 0.16)
+--vscode-editorIndentGuide-activeBackground2  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorIndentGuide-activeBackground3  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorIndentGuide-activeBackground4  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorIndentGuide-activeBackground5  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorIndentGuide-activeBackground6  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketMatch-background  .monaco-editor, .monaco-diff-e = rgba(0, 100, 0, 0.1)
+--vscode-editorBracketMatch-border  .monaco-editor, .monaco-diff-e = #888888
+--vscode-editorOverviewRuler-border  .monaco-editor, .monaco-diff-e = rgba(127, 127, 127, 0.3)
+--vscode-editorGutter-background  .monaco-editor, .monaco-diff-e = #0d0d0d
+--vscode-editorBracketPairGuide-background1  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketPairGuide-background2  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketPairGuide-background3  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketPairGuide-background4  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketPairGuide-background5  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketPairGuide-background6  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketPairGuide-activeBackground1  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketPairGuide-activeBackground2  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketPairGuide-activeBackground3  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+--vscode-editorBracketPairGuide-activeBackground4  .monaco-editor, .monaco-diff-e = rgba(0, 0, 0, 0)
+This is how Claude Code surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.

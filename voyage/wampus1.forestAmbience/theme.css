@@ -77,9 +77,18 @@ html[data-ftf-theme] [data-voyage-center-column] {
 html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-text"], [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], span, p, h2, h3, h4, h5, button, kbd):not(.ftf-chip):not(.ftf-chip *):not([class*="font-icons"]) {
   font-family: var(--ftf-story);
 }
-html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="line-header-menu-text"], [data-slot="voyage-button"], [data-slot="voyage-button"] span, .voyage-gameplay-glass-turn-tab span, kbd) {
+html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="line-header-menu-text"], [data-slot="voyage-button"], [data-slot="voyage-button"] span, .voyage-gameplay-glass-turn-tab span, kbd):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) {
   font-family: var(--ftf-letters) !important;
   letter-spacing: .03em;
+}
+
+/* Voyage's icons are words in its icon font (w_close, w_wand, w_arrow_down...): whatever the rules above
+   do to letters, an icon keeps its own font, or it would show as the word. */
+html[data-ftf-theme] [data-voyage-scene] :is(.font-icons, [class*="font-icons"], [data-slot$="icon-glyph"]) {
+  font-family: VoyageIcons !important;
+  letter-spacing: normal !important;
+  text-transform: none !important;
+  font-variant: normal !important;
 }
 
 /* ------------------------------------------------------------ inked tags: Voyage's small buttons */
@@ -307,8 +316,8 @@ html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]::after {
   position: absolute;
   inset: 0;
   background: var(--ftf-v0);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 19V5M5.5 11.5 12 5l6.5 6.5' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 58% no-repeat;
-          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 19V5M5.5 11.5 12 5l6.5 6.5' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 58% no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h14M12.5 5.5 19 12l-6.5 6.5' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 58% no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12h14M12.5 5.5 19 12l-6.5 6.5' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 58% no-repeat;
 }
 html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:hover { background: #fff !important; }
 html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:disabled { opacity: .55; }

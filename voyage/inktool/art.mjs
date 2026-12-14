@@ -10,17 +10,17 @@ const STYLE = {
   near: { fill: '{{v0}}', line: '{{k}}', groove: '{{v3}}', grooveOp: 0.85, outline: 6, grooves: 7, twist: 0.009, hatch: '{{k}}', knots: 2 },
 };
 
-function grad(ink, id, stops, x1 = 0, y1 = 0, x2 = 0, y2 = 1) {
+export function grad(ink, id, stops, x1 = 0, y1 = 0, x2 = 0, y2 = 1) {
   ink.def("<linearGradient id='" + id + "' x1='" + x1 + "' y1='" + y1 + "' x2='" + x2 + "' y2='" + y2 + "'>" +
     stops.map(([o, c, a]) => "<stop offset='" + o + "' stop-color='" + c + "' stop-opacity='" + a + "'/>").join('') + '</linearGradient>');
 }
-function rgrad(ink, id, cx, cy, r, stops) {
+export function rgrad(ink, id, cx, cy, r, stops) {
   ink.def("<radialGradient id='" + id + "' gradientUnits='userSpaceOnUse' cx='" + cx + "' cy='" + cy + "' r='" + r + "'>" +
     stops.map(([o, c, a]) => "<stop offset='" + o + "' stop-color='" + c + "' stop-opacity='" + a + "'/>").join('') + '</radialGradient>');
 }
 
 // ground: a lumpy silhouette with grass and brambles, from x0 to x1
-function ground(ink, r, o) {
+export function ground(ink, r, o) {
   const { y, amp = 24, fill = '{{k}}', W = ink.w, H = ink.h, tufts = 40, brambles = 8, bias = 0 } = o;
   const nz = noise1(Math.floor(r() * 1e6)), pts = [];
   for (let x = -20; x <= W + 20; x += 12) {
@@ -110,7 +110,7 @@ function mushroom(ink, r, o) {
   const lit = runs(spline(topEdge, 1.5).map((p) => [p[0] + (capC[0] - p[0]) * 0.12, p[1] + (capC[1] - p[1]) * 0.12]), (p) => toneAt(p, capC, capR, LIGHT) < 0.3, 4);
   for (const run of lit) ink.line(run, '#fff', { w: 1.2 * sc, taperIn: 0.4, taperOut: 0.4, seed, op: 0.35 });
 }
-function mushrooms(ink, r, x, y, n, scale = 1) {
+export function mushrooms(ink, r, x, y, n, scale = 1) {
   // a cluster: one tall, the rest smaller and leaning away; drawn back to front, small first
   const kinds = ['bell', 'dome', 'bell', 'shelf', 'dome'];
   const list = [];
@@ -375,8 +375,9 @@ export const IDENT = {
   drop: '#de3a3a', skull: '#8fd14f', flake: '#d3f0fb', flame: '#ff9d3e', knot: '#d6ab6c', spiral: '#ffd84a',
   shake: '#d9cbf6', eye: '#eadcc2', down: '#c4b08f', leaf: '#77b552', star: '#c4935a', crack: '#b3aca2', mark: '#efe6d3',
 };
-export function glyphs(lod = 'detail') {
-  const out = {}, K = '#050505', LIGHT = [-0.55, -0.85], small = lod === 'small';
+// the glyph hand: shaded bodies, carved cuts, glints. Shared by the icons and the cards.
+export function kit(lod = 'detail') {
+  const K = '#050505', LIGHT = [-0.55, -0.85], small = lod === 'small';
   const HALO = '#efe6d2';
   const closed = (ctrl, step = 1.2) => { const s = spline(ctrl.concat([ctrl[0]]), step); s.pop(); return s; };
   const OW = small ? 1.15 : 1;                         // ink weight
@@ -410,6 +411,12 @@ export function glyphs(lod = 'detail') {
   const glint = (ink, ctrl, w = 2) => { if (!small || w >= 2) ink.stroke(ctrl, '#fff', { w: small ? w * 1.2 : w, taperIn: 0.3, taperOut: 0.6, press: 0.2, op: 0.9 }); };
   const disc = (cx, cy, rx, ry = rx, n = 20, rot = 0) => { const p = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; const x = Math.cos(a) * rx, y = Math.sin(a) * ry; p.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]); } return p; };
   const star5 = (cx, cy, R, rot = 0, inner = 0.45) => { const p = []; for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * inner : R; p.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); } return p; };
+  return { K, LIGHT, small, HALO, closed, OW, MINCUT, KEY, g, crescent, body, carve, glint, disc, star5 };
+}
+
+export function glyphs(lod = 'detail') {
+  const out = {};
+  const { K, small, closed, OW, g, body, carve, glint, disc, star5 } = kit(lod);
   const C = IDENT;
 
   // BLEEDING: a fat drop and two following it: a clustered, falling silhouette

@@ -744,3 +744,73 @@ reduced motion; nothing drawn while the tab is hidden.
 hidden. Send is a plain arrow on a pale round button. Frames are the boxes' own border images, so they stay put
 while the content scrolls under them; scrolling boxes never scroll sideways, and their scrollbar is a faint
 thread until hovered.
+
+## 14. v0.7.0: a wood for every scene, cards redrawn, and checked against Voyage's real screen
+
+**A wood for every scene.** The wood behind the screen now has palettes of its own (`WOODS` in `inktool/palettes.mjs`), one per kind of scene. Each sits a hue away from the panels' palette, so the panels stand off the trees and still belong with them. The woods are low in saturation and darker than the panels.
+
+| Scene | Wood | Panels it sits under |
+|---|---|---|
+| day | sage green | violet-grey day |
+| night | deep blue | teal night |
+| hunted (danger 2 or more) | cold indigo | night |
+| wounded (health under 35%, or bleeding) | wine-dark | night |
+| dusk | amber-brown | rose dusk |
+| mist (rain or fog) | grey-blue | dusk |
+| dream | ink-blue | violet dream |
+| camp | dark olive | brown camp |
+| village | moss green | camp |
+
+`woodOf()` in `main.js` picks the wood from the scene. When the scene changes, the wood is redrawn in its new colours; on a turn, the new wood is drawn in them.
+
+**Checked against Voyage's real screen.** `preview/replica.mjs` rebuilds Voyage's game screen from the screen map (`tools/voyage-screen-map.txt`): its elements, classes, data attributes, colours and fonts, though not its layout. `preview/audit.cjs [preset]` runs the module on that replica and counts what is left of Voyage's look:
+
+- **ICON:** icon glyphs that lost their font.
+- **FONT:** Voyage fonts left.
+- **BG:** Voyage greys left.
+- **INK:** cyan text.
+- **HIDDEN:** what was hidden.
+
+It then stops the module and checks that nothing is left behind. It found two faults, both now fixed:
+
+- Voyage's icons are ligature words in the VoyageIcons font, so our letter font turned them into words such as `w_close`. Icons are now left out of the font rules, and a safety-net rule keeps them in VoyageIcons.
+- Portrait backings and some boxes in Voyage are neutral grey, not slate, so they were missed. `isSlate` now takes neutral greys too.
+
+All seven presets now read 0 / 0 / 0 / 0, with 2 hidden on purpose (the sound button and the ideas sparkles).
+
+**Voyage's page rules.** voyage.io's game pages send only `frame-ancestors 'none'; object-src 'none'; base-uri 'self'` (read December 14 2026). Nothing limits `data:` pictures, `blob:` workers, fonts or canvases, so the frame images, the wood's worker and the fonts all work there. The worker still falls back to the main thread.
+
+**Send.** The Send button's arrow now points right, as Voyage's own `w_arrow_right` does.
+
+**Cards, redrawn** (a design board only; not in the module yet). `inktool/cards.mjs` draws the cards with the same kit as the icons; `kit()` was taken out of `glyphs()` for this, and the icons come out byte for byte the same. It draws:
+
+- eight vignettes, 240 by 150;
+- the suit marks (claw, leaf, flame, knotted roots, stitches);
+- the boon (a sprout) and cost (a thorn) marks;
+- the card back.
+
+All of it is in the scene's colour tokens, so a card wears the scene it is played in. The vignettes share one plan: a dark field, a glow behind the subject, flat far trunks, the subject pale with heavy ink, and one touch of the accent.
+
+`preview/cards.build.mjs` builds `preview/cards.html`, with a scene switcher, the lashed frame and the Fell fonts. The strip and its satchel are gone, so the quick "ready a card" row is now drawn as a fourth **Cards** tab beside Abilities, Skills and Items. If adding a tab to Voyage's page is unwelcome, a button in the bar place could open the same row instead.
+
+### 14.1 An intro after character creation (feasibility, not built)
+
+It can be done.
+
+**When.** Voyage+ calls the `turn0` moment once character creation is done, on a new game, before the first action. With `env.late` false, that is the place. A module may make it wait up to 15 seconds, so the module answers at once and plays the intro on its own clock. Players who join a game in progress get `joinedStart` instead, and see no intro.
+
+**Where.** Either Voyage+'s window place, or a full-screen layer over the game, as the theme already restyles the page. The second needs the Voyage+ team's blessing, as the rest of the restyle does.
+
+**What.** Pictures and sound go in the module as text files (base64), or are drawn live, as the wood is. The player has clicked through character creation, so the browser lets sound play.
+
+**Quieting Voyage.** Voyage+ has no tool for Voyage's audio. The module would:
+
+1. press Voyage's own sound button (`Mute audio` / `Unmute audio`) and the narration-voices button in the dialogue box;
+2. pause any `audio` or `video` on the page;
+3. put all three back as they were when the intro ends or is skipped.
+
+This rests on Voyage's button labels, which may change, and it does not reach sound Voyage plays through Web Audio, if it does.
+
+**The first narration.** It still arrives while the intro plays; it waits on the screen, readable, when the intro ends.
+
+**A world-side alternative.** The world's `character-creation` music cue and the `music-track-set` trigger can set the mood with no module at all.

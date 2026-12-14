@@ -257,7 +257,7 @@
   // The layers are painted in the scene's palette, rasterised once, and drawn on one canvas behind the
   // screen, each rigged layer turned a hair about its pivot: trees and branches sway, moss swings.
   // The generator runs in a worker when the page allows one, else in a quiet moment on the page.
-  const WOOD = { cv: null, gen: null, worker: null, jobs: new Map(), job: 0, rig: null, cur: null, prev: null, fadeAt: 0, raf: 0, last: 0, seed: 0, busy: 0, motion: true };
+  const WOOD = { key: '', cv: null, gen: null, worker: null, jobs: new Map(), job: 0, rig: null, cur: null, prev: null, fadeAt: 0, raf: 0, last: 0, seed: 0, busy: 0, motion: true };
   const FADE = 2.2;                                       // seconds a new wood takes to come in
   const DARK = 0.34;                                      // how much the wood is darkened under the screen
   function woodGen(seed) {
@@ -309,7 +309,9 @@
     const job = ++WOOD.busy;
     try {
       if (seed != null || !WOOD.rig) { WOOD.seed = seed != null ? seed : WOOD.seed || 1 + Math.floor(Math.random() * 1e6); WOOD.rig = await woodGen(WOOD.seed); }
-      const pic = await woodRaster(WOOD.rig, palOf(S.palette), woodScale());
+      WOOD.key = woodOf();
+      const pic = await woodRaster(WOOD.rig, woodPal(WOOD.key), woodScale());
+      pic.pal = woodPal(WOOD.key);
       if (job !== WOOD.busy || !TH.on) return;                     // a newer one is on its way
       WOOD.prev = WOOD.cur; WOOD.cur = pic; WOOD.fadeAt = performance.now();
       woodLoop();
@@ -364,7 +366,7 @@
     if (cv.width !== Math.round(W0 * dpr) || cv.height !== Math.round(H0 * dpr)) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
     const g = cv.getContext('2d'), pal = palOf(S.palette);
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalAlpha = 1; g.fillStyle = pal.v0; g.fillRect(0, 0, cv.width, cv.height);
+    g.globalAlpha = 1; g.fillStyle = (WOOD.cur && WOOD.cur.pal ? WOOD.cur.pal : pal).v0; g.fillRect(0, 0, cv.width, cv.height);
     const fade = WOOD.prev ? Math.min(1, (now - WOOD.fadeAt) / (FADE * 1000)) : 1;
     if (fade >= 1) WOOD.prev = null;
     for (const [pic, alpha] of [[WOOD.prev, 1], [WOOD.cur, fade]]) {
@@ -1130,6 +1132,19 @@ function forest(seed = 3, W = 1920, H = 1080) {
 }
 const backdrop = (seed = 3, W = 1920, H = 1080) => forest(seed, W, H).svg(" preserveAspectRatio='xMidYMax slice'");
 const forestRig = (seed = 3, W = 1920, H = 1080) => forest(seed, W, H).rig();
+// the rig made visible, to tune it: the still picture dimmed, each bone a ring at its pivot (sized by
+// how far it sways) joined to its parent's; rings go pale to accent from trunks to moss
+function rigOverlay(seed = 3, W = 1920, H = 1080) {
+  const ink = forest(seed, W, H), B = ink.bones, depth = (b) => (b.parent == null ? 0 : 1 + depth(B[b.parent]));
+  const marks = B.map((b) => {
+    const d = depth(b), col = ['{{v4}}', '#ffd166', '#ff6b6b', '{{acc}}'][Math.min(3, d)], [x, y] = b.pivot;
+    const up = b.parent == null ? '' : "<line x1='" + B[b.parent].pivot[0] + "' y1='" + B[b.parent].pivot[1] + "' x2='" + x + "' y2='" + y + "' stroke='" + col + "' stroke-width='2' stroke-dasharray='6 4'/>";
+    return up + "<circle cx='" + x + "' cy='" + y + "' r='" + (6 + b.amp * 600).toFixed(1) + "' fill='none' stroke='" + col + "' stroke-width='3'/><circle cx='" + x + "' cy='" + y + "' r='3' fill='" + col + "'/>";
+  }).join('');
+  ink.raw("<rect width='" + W + "' height='" + H + "' fill='#000' fill-opacity='.45'/>" + marks +
+    "<text x='24' y='48' fill='#fff' font-family='Georgia' font-size='34'>seed " + seed + ': ' + B.length + ' bones, ' + ink.rig().layers.length + " layers</text>");
+  return ink.svg(" preserveAspectRatio='xMidYMax slice'");
+}
 
 // ------------------------------------------------------------------ the strip: a band of the same woods
 function band(seed = 5, W = 1600, H = 72) {
@@ -1283,8 +1298,9 @@ const IDENT = {
   drop: '#de3a3a', skull: '#8fd14f', flake: '#d3f0fb', flame: '#ff9d3e', knot: '#d6ab6c', spiral: '#ffd84a',
   shake: '#d9cbf6', eye: '#eadcc2', down: '#c4b08f', leaf: '#77b552', star: '#c4935a', crack: '#b3aca2', mark: '#efe6d3',
 };
-function glyphs(lod = 'detail') {
-  const out = {}, K = '#050505', LIGHT = [-0.55, -0.85], small = lod === 'small';
+// the glyph hand: shaded bodies, carved cuts, glints. Shared by the icons and the cards.
+function kit(lod = 'detail') {
+  const K = '#050505', LIGHT = [-0.55, -0.85], small = lod === 'small';
   const HALO = '#efe6d2';
   const closed = (ctrl, step = 1.2) => { const s = spline(ctrl.concat([ctrl[0]]), step); s.pop(); return s; };
   const OW = small ? 1.15 : 1;                         // ink weight
@@ -1318,6 +1334,12 @@ function glyphs(lod = 'detail') {
   const glint = (ink, ctrl, w = 2) => { if (!small || w >= 2) ink.stroke(ctrl, '#fff', { w: small ? w * 1.2 : w, taperIn: 0.3, taperOut: 0.6, press: 0.2, op: 0.9 }); };
   const disc = (cx, cy, rx, ry = rx, n = 20, rot = 0) => { const p = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; const x = Math.cos(a) * rx, y = Math.sin(a) * ry; p.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]); } return p; };
   const star5 = (cx, cy, R, rot = 0, inner = 0.45) => { const p = []; for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * inner : R; p.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); } return p; };
+  return { K, LIGHT, small, HALO, closed, OW, MINCUT, KEY, g, crescent, body, carve, glint, disc, star5 };
+}
+
+function glyphs(lod = 'detail') {
+  const out = {};
+  const { K, small, closed, OW, g, body, carve, glint, disc, star5 } = kit(lod);
   const C = IDENT;
 
   // BLEEDING: a fat drop and two following it: a clustered, falling silhouette
@@ -1760,14 +1782,27 @@ return { forestRig };
     setPalette();
     if (P.plain) document.documentElement.setAttribute('data-ftf-plain', '');
   }
-  function setPalette() {
-    const name = paletteOf();
+  // the wood's own colours: a hue apart from the screen's, chosen by the kind of scene (see inktool/palettes.mjs)
+  function woodOf() {
+    const h = hpFrac();
+    if (S.scene === 'dream') return 'dream';
+    if (S.scene === 'village') return 'village';
+    if (S.scene === 'camp') return 'camp';
+    if ((h != null && h < 0.35) || S.bleed) return 'wounded';
+    if (S.rain || S.fog) return 'mist';
+    if (paletteOf() === 'dusk') return 'dusk';
+    if (paletteOf() === 'day') return 'day';
+    return S.danger >= 2 ? 'hunted' : 'night';
+  }
+  const woodPal = (name) => (art().woods && art().woods[name]) || palOf(S.palette);
+  function setPalette(quiet) {
+    const name = paletteOf(), wood = woodOf();
     S.palette = name;
+    if (WOOD.rig && WOOD.key !== wood && !quiet) { WOOD.key = wood; woodRefresh(); }     // the same wood, in its new colours
     if (!TH.vars || TH.palette === name) return;
     TH.palette = name;
     TH.vars.textContent = artCss(name);
     document.documentElement.setAttribute('data-ftf-palette', name);
-    if (WOOD.rig) woodRefresh();                                    // the same wood, in the new colours
   }
   function removeBase() {
     if (TH.base) TH.base.remove(); if (TH.vars) TH.vars.remove();
@@ -1817,7 +1852,8 @@ return { forestRig };
   function isSlate(c) {
     const v = rgb(c); if (!v) return false;
     const [r, g, b] = v, mx = Math.max(r, g, b);
-    return mx > 12 && mx < 80 && b >= r + 4 && b - r < 40;
+    // a bluish slate, or a neutral grey (portrait backings, the dialogue box's portrait box)
+    return mx > 12 && mx < 80 && ((b >= r + 4 && b - r < 40) || mx - Math.min(r, g, b) < 6);
   }
   // Voyage paints its layout boxes an opaque near-black slate (rgb 25,30,33 and the like). Large ones
   // are cleared so the forest shows through; the story keeps a calm wash of its own (theme.css).
@@ -2070,7 +2106,7 @@ return { forestRig };
     async turnEnd(ctx, body) {
       try {
         await look(body);
-        setPalette();
+        setPalette(true);
         woodRefresh(1 + Math.floor(Math.random() * 1e6));       // a new stretch of wood every turn
         if (win) win.line.textContent = S.scene === 'dream' ? w('dreamLine', '') : w('campLine', '');
         redrawAll();

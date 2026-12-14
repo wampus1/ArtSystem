@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { all, specimens, backdrop, rigOverlay } from './art.mjs';
 import { readFileSync } from 'node:fs';
-import { PALETTES, paint } from './palettes.mjs';
+import { PALETTES, WOODS, paint } from './palettes.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Pictures go into the review page as blob: URLs (data: URLs stop at 2 MB in Chromium).
@@ -25,7 +25,7 @@ if (only === 'rig') art.rig = rigOverlay(Number(process.env.SEED || 3));
 
 if (cmd === 'build') {
   const file = join(here, '..', 'wampus1.forestAmbience', 'art.json');
-  writeFileSync(file, JSON.stringify({ note: 'Drawn by voyage/inktool. Colour tokens {{k}} {{v0}}..{{v4}} {{acc}} are filled from palettes.', palettes: PALETTES, art }));
+  writeFileSync(file, JSON.stringify({ note: 'Drawn by voyage/inktool. Colour tokens {{k}} {{v0}}..{{v4}} {{acc}} are filled from palettes.', palettes: PALETTES, woods: WOODS, art }));
   const kb = (s) => (s.length / 1024).toFixed(0) + ' KB';
   console.log('art.json ' + (statSync(file).size / 1024).toFixed(0) + ' KB: ' + Object.entries(art).map(([k, v]) => k + ' ' + kb(typeof v === 'string' ? v : JSON.stringify(v))).join(', '));
   // the generator: ink.mjs and art.mjs as one function, whose source main.js can also hand to a worker
