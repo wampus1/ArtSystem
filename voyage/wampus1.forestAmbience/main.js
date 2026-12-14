@@ -2237,28 +2237,7 @@ return { forestRig, wounds };
     hoverGrey(t);
     for (const ms of [40, 160, 420]) setTimeout(() => { if (TH.on && t.isConnected && t.matches(':hover')) hoverGrey(t); }, ms);
   }
-  // The nearby portraits: their arched tops (and rings) must not be cut by the box they scroll in. Each box
-  // between a portrait and the row that clips is given room above, as much as the portrait pokes out.
-  function fitPortraits() {
-    const card = document.querySelector('[data-fs-element="Voyage nearby character"] > div');
-    const rowEl = document.querySelector('[data-voyage-nearby-portraits]');
-    if (!card || !rowEl || !card.getClientRects().length) return;
-    const top = card.getBoundingClientRect().top - 7;      // the arch's rings
-    for (let el = card.parentElement; el; el = el.parentElement) {
-      const cs = getComputedStyle(el);
-      if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible' || el === rowEl) {
-        const need = Math.ceil(el.getBoundingClientRect().top + parseFloat(cs.borderTopWidth) - top);
-        if (need > 0) {
-          const pad = (parseFloat(el.style.paddingTop) || parseFloat(cs.paddingTop) || 0) + need;
-          el.style.setProperty('padding-top', pad + 'px', 'important');
-          el.style.setProperty('box-sizing', 'content-box', 'important');
-          if (!TH.inl.includes(el)) TH.inl.push(el);
-          return;                        // that moves the portraits; the next pass looks again
-        }
-      }
-      if (el === rowEl) return;
-    }
-  }
+
   function prepare() {
     document.querySelectorAll('[data-voyage-scene],[role="dialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]').forEach((el) => markAccents(el, true));
     for (const el of document.body.children) if (!el.contains(document.querySelector('[data-voyage-scene]'))) markAccents(el, true);
@@ -2424,7 +2403,7 @@ return { forestRig, wounds };
     if (!TH.on || TH.timer) return;
     TH.timer = setTimeout(() => {
       TH.timer = 0;
-      try { prepare(); tagPass(); markRows(); fitPortraits(); } catch (e) { T.log('look pass: ' + e.message); }
+      try { prepare(); tagPass(); markRows(); } catch (e) { T.log('look pass: ' + e.message); }
     }, 450);
   }
 
@@ -2444,7 +2423,7 @@ return { forestRig, wounds };
     document.addEventListener('pointermove', onPointer, { capture: true, passive: true });
     document.addEventListener('click', onClick, true);
     document.addEventListener('pointerover', onOver, { capture: true, passive: true });
-    prepare(); tagPass(); markOpen(); fitPortraits();
+    prepare(); tagPass(); markOpen();
     woodRefresh();
     probePage();
   }

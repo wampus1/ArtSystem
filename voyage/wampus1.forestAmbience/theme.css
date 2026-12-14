@@ -216,7 +216,18 @@ html[data-ftf-theme] [data-voyage-nearby-portraits] { padding-top: 9px !importan
 html[data-ftf-theme] [data-fs-element="Voyage nearby character"] > div:first-child {
   border-radius: 50% 50% 7px 7px / 34% 34% 7px 7px;
   overflow: hidden;
-  box-shadow: 0 0 0 2px #050505, 0 0 0 3.5px var(--ftf-v3), 0 0 0 5.5px #050505;
+  box-shadow: none;
+}
+/* the rings are drawn inside the arch, over the picture: nothing pokes out above the card, so the row that
+   holds the portraits (which clips at their tops) can never cut them */
+html[data-ftf-theme] [data-fs-element="Voyage nearby character"] > div:first-child::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px #050505, inset 0 0 0 3.5px var(--ftf-v3), inset 0 0 0 5px #050505;
+  pointer-events: none;
+  z-index: 5;
 }
 html[data-ftf-theme] [data-voyage-nearby-portraits] [data-slot="voyage-text"] { font-size: 13px; color: var(--ftf-text); text-shadow: 0 1px 2px #000; }
 
