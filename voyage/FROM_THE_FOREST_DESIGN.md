@@ -874,3 +874,7 @@ This rests on Voyage's button labels, which may change, and it does not reach so
 ### 14.7 v0.7.7: portraits, again
 
 `fitPortraits` (0.7.6) is gone. The portrait card is positioned absolutely, so the padding it added never moved the card. Every pass saw the same gap and added more, and the player's own portrait grew without end. The rings round each arch now sit inside the card instead: a `::after` overlay with inset rings over the picture. Nothing reaches above the card's own box, so the row that clips at the portraits' tops cannot cut them, whatever box does the clipping.
+
+### 14.8 v0.7.8: the first modifier, boxed for real
+
+0.7.6's `evenSiblings` only looked beside tags the module itself had marked `slate` or `line`, and never beside buttons. In the live page the first modifier stayed plain. `evenTags` replaces it and goes by what is drawn. For every row in a panel that holds two or more boxed tags (any background, border or image, whoever painted it), each plain short tag on the same line is given the boxed tag's computed look inline: background, borders, corners, padding and shadow. That covers a plain tag beside them, a tag in a wrapper, and a plain tag just before the boxes' own group. The same-line rule keeps headings above rows of boxed buttons plain, and filter rows are found first so they are never taken for tags.

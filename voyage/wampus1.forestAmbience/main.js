@@ -2115,6 +2115,7 @@ return { forestRig, wounds };
       if (!el.getClientRects().length) { unseenHidden.add(el); continue; }
       seen.add(el); n++;
       const cs = getComputedStyle(el), h = el.offsetHeight;
+      if (h < 48) fresh.push(el);               // every small thing newly seen: its row is checked for tags
       const bg = rgb(cs.backgroundColor);
       // a scrolling box: its scrollbar is kept faint, and it never scrolls sideways
       if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.tagName !== 'TEXTAREA') { el.setAttribute('data-ftf-scroll', ''); TH.marked.push(el); }
@@ -2138,28 +2139,41 @@ return { forestRig, wounds };
       else if (isAccent(cs.color) && el.childElementCount < 3) el.setAttribute('data-ftf-accent', 'ink');
       else continue;
       TH.marked.push(el);
-      if (h < 40) fresh.push(el);
     }
-    evenSiblings(fresh);
-    findRows(root);
+    const pars = new Set();
+    for (const e of fresh) if (e.parentElement && e.closest('#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"]')) { pars.add(e.parentElement); if (e.parentElement.parentElement) pars.add(e.parentElement.parentElement); }
+    findRows(root);                             // first: a row of filters is no row of tags
+    evenTags(pars);
   }
-  // A row of small tags (a trait's modifiers): Voyage may paint one of them differently (or too faintly to
-  // read), so it was left plain beside boxed ones. Every like sibling gets the same box.
-  function evenSiblings(list) {
-    for (const el of list) {
-      const role = el.getAttribute('data-ftf-accent'), par = el.parentElement;
-      if (!par || (role !== 'slate' && role !== 'line') || el.matches('button,[role="button"]') || el.closest('[data-ftf-segitem]')) continue;
-      const h = el.offsetHeight;
-      for (const sib of par.children) {
-        if (sib === el || sib.hasAttribute('data-ftf-accent') || sib.closest(OURS) || !sib.getClientRects().length) continue;
-        if (Math.abs(sib.offsetHeight - h) > 6 || sib.childElementCount > 4 || (sib.textContent || '').length > 48 || !(sib.textContent || '').trim()) continue;
-        sib.setAttribute('data-ftf-accent', role); TH.marked.push(sib);
-        // and the same shape: its padding, border and corners, if Voyage gave it none
-        const a = getComputedStyle(el), b = getComputedStyle(sib);
-        if (parseFloat(b.borderLeftWidth) === 0 && parseFloat(a.borderLeftWidth) > 0) {
-          for (const k of ['border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius', 'padding']) sib.style.setProperty(k, a.getPropertyValue(k));
-          TH.inl.push(sib);
-        } else if (parseFloat(b.paddingLeft) < parseFloat(a.paddingLeft)) { sib.style.setProperty('padding', a.getPropertyValue('padding')); TH.inl.push(sib); }
+  // A row of small tags (a trait's or item's modifiers): Voyage draws the first one plain, beside boxed ones.
+  // Whatever the boxes are (marked by the module or Voyage's own), when a row has two or more, each plain short
+  // tag beside them, or just before their group, is given their look, copied from what is drawn.
+  const TAGLOOK = ['background-color', 'background-image', 'border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius', 'padding', 'box-shadow'];
+  const boxed = (e) => { const c = getComputedStyle(e), v = rgba4(c.backgroundColor);
+    return (v && v[3] > 0.2) || parseFloat(c.borderLeftWidth) > 0 || parseFloat(c.borderTopWidth) > 0 || c.backgroundImage !== 'none'; };
+  const tagLike = (e, h) => { const r = e.getBoundingClientRect(), t = (e.textContent || '').trim();
+    return r.height > 0 && r.height < 48 && Math.abs(r.height - h) <= 8 && t.length > 0 && t.length <= 48 && e.childElementCount <= 4 && !e.closest(OURS); };
+  // a tag, or the one box inside its wrapper
+  const boxOf = (e) => { for (let x = e, k = 0; x && k < 3; x = x.childElementCount === 1 ? x.firstElementChild : null, k++) if (boxed(x)) return x; return null; };
+  function evenTags(parents) {
+    for (const par of parents) {
+      if (!par.isConnected || par.closest('[data-ftf-seg],[role="tablist"],[data-slot="line-header-menu-item"]') || par.childElementCount < 2) continue;
+      const kids = Array.from(par.children), boxes = kids.map((k) => (tagLike(k, k.getBoundingClientRect().height) ? boxOf(k) : null));
+      const ref = boxes.filter(Boolean);
+      if (ref.length < 2) continue;
+      const h = ref[0].getBoundingClientRect().height, look = getComputedStyle(ref[0]);
+      const tops = ref.map((x) => x.getBoundingClientRect().top + x.getBoundingClientRect().height / 2);
+      const onLine = (e) => { const r = e.getBoundingClientRect(), m = r.top + r.height / 2; return tops.some((t) => Math.abs(t - m) < 7); };
+      const plain = kids.filter((k, n) => !boxes[n] && tagLike(k, h) && onLine(k));
+      // their group may sit beside the plain tag: "Charisma (+2)" [ Constitution (+1) ][ Leadership (+5) ]
+      if (ref.length === kids.length && par.parentElement) {
+        const before = par.previousElementSibling;
+        if (before && !boxOf(before) && tagLike(before, h) && onLine(before)) plain.push(before);
+      }
+      for (const e of plain) {
+        if (e.hasAttribute('data-ftf-tag')) continue;
+        for (const k of TAGLOOK) e.style.setProperty(k, look.getPropertyValue(k), 'important');
+        e.setAttribute('data-ftf-tag', ''); TH.marked.push(e); TH.inl.push(e);
       }
     }
   }
@@ -2436,8 +2450,8 @@ return { forestRig, wounds };
     if (TH.timer) clearTimeout(TH.timer); TH.timer = 0;
     for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
-    for (const el of TH.marked) for (const a of ['data-ftf-accent', 'data-ftf-bar', 'data-ftf-scroll', 'data-ftf-open', 'data-ftf-seg', 'data-ftf-segitem', 'data-ftf-sel', 'data-ftf-hov']) el.removeAttribute(a);
-    for (const el of TH.inl) for (const k of ['border-top', 'border-right', 'border-bottom', 'border-left', 'border-radius', 'padding', 'padding-top', 'box-sizing']) el.style.removeProperty(k);
+    for (const el of TH.marked) for (const a of ['data-ftf-accent', 'data-ftf-bar', 'data-ftf-scroll', 'data-ftf-open', 'data-ftf-seg', 'data-ftf-segitem', 'data-ftf-sel', 'data-ftf-hov', 'data-ftf-tag']) el.removeAttribute(a);
+    for (const el of TH.inl) for (const k of TAGLOOK) el.style.removeProperty(k);
     TH.marked = []; TH.inl = []; seen = new WeakSet(); unseenHidden = new WeakSet(); rowsSeen = new WeakSet();
     TH.pos = [];
     if (TH.style) TH.style.remove(); TH.style = null;
