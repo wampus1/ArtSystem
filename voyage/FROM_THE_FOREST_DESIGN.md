@@ -826,3 +826,14 @@ This rests on Voyage's button labels, which may change, and it does not reach so
 - **Portraits** are arched windows, since Voyage's pictures are taller than wide. Before, they were ovals stretched by the pictures.
 - **The incoming text** has the same lashed frame as the input. Before, it was a box with a ring and a twig inside a second box.
 - **Hover notes on status tags** are found by where the pointer is, not by what the page says is under it, since something laid over the story text took the hover. Keyboard focus still shows them.
+
+### 14.3 v0.7.2: second live test
+
+- **Colours written as `color(srgb …)`** (what Voyage's mixed colours compute to) were not read at all, so those boxes were never seen as grey. That is how the item cards and the search field kept Voyage's grey. They are read now. Fields in panels take the cards' tint.
+- **Hurt, without the pulse.** The red throb is gone. A still stain of old blood lies at the screen's edges, with dried splashes near the sides. It deepens as health falls below 80%, and a little more while bleeding. It comes only from this player's own character: `me()`, or the only character in the save. Bleeding is no longer taken from any creature while `me()` is unknown, so a friend's wounds never stain your screen. The module draws only on the host's page, so joined players see none of the theme.
+- **Incoming text.** The frame is now the box's own border, with no outset. Voyage's fade at the bottom was a child laid over the box, and it covered the frame and rounded it off; a child cannot cover its parent's border. Fades and rounding inside the box are off.
+- **Portraits** are moved down 9px, so their arched tops clear the header. They are cheaper to draw while they move: no filter on the pictures, and no blurred shadow, just solid rings.
+- **Cheaper page watching.**
+  - The story is read again only when the story or the speech box changed, not on every change to the page.
+  - A box that is not drawn yet is looked at again only when something opens, or in the slow pass, so moving portraits never force a layout.
+  - Measured with portraits re-ordered every frame: about 0.7 ms a frame.

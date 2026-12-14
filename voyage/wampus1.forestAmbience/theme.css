@@ -188,9 +188,7 @@ html[data-ftf-theme] [data-slot="voyage-sound-button"] {
   border-radius: 2px !important;
   box-shadow: 0 0 0 2px #050505, 0 0 0 3.5px var(--ftf-v3), 0 0 0 6px #050505, 0 8px 20px rgba(0, 0, 0, .6);
 }
-html[data-ftf-theme] [data-slot="voyage-sound-button"] img,
-html[data-ftf-theme] [data-voyage-nearby-portraits] img,
-html[data-ftf-theme] [data-voyage-scene] [data-slot="voyage-cropped-image-element"] { filter: saturate(.55) contrast(1.08) brightness(.92); }
+html[data-ftf-theme] [data-slot="voyage-sound-button"] img { filter: saturate(.55) contrast(1.08) brightness(.92); }
 html[data-ftf-theme] #voyage-left-panel h2:not([data-slot]) { font-size: 26px; color: #fff; text-shadow: 0 2px 4px #000, 0 0 14px #000; }
 
 /* ------------------------------------------------------------ the top of the centre: the hour and place, the nearby creatures */
@@ -200,10 +198,13 @@ html[data-ftf-theme] [data-voyage-center-column] button:not([data-slot]) [data-s
   color: var(--ftf-v4);
   text-shadow: 0 1px 2px #000;
 }
+/* The portraits move when the scene changes, so they are kept cheap to draw: no filter, no blurred shadow,
+   just solid rings; and the row is moved down a little, so their arched tops and rings clear the header. */
+html[data-ftf-theme] [data-voyage-nearby-portraits] { padding-top: 9px !important; }
 html[data-ftf-theme] [data-fs-element="Voyage nearby character"] > div:first-child {
   border-radius: 50% 50% 7px 7px / 34% 34% 7px 7px;
   overflow: hidden;
-  box-shadow: 0 0 0 2px #050505, 0 0 0 3.5px var(--ftf-v3), 0 0 0 5.5px #050505, 0 6px 14px rgba(0, 0, 0, .6);
+  box-shadow: 0 0 0 2px #050505, 0 0 0 3.5px var(--ftf-v3), 0 0 0 5.5px #050505;
 }
 html[data-ftf-theme] [data-voyage-nearby-portraits] [data-slot="voyage-text"] { font-size: 13px; color: var(--ftf-text); text-shadow: 0 1px 2px #000; }
 
@@ -327,15 +328,16 @@ html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:disabled { o
 html[data-ftf-theme] [data-voyage-dialogue-box] {
   background-color: color-mix(in srgb, var(--ftf-v1) 88%, transparent) !important;
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 24%, transparent), transparent 70%) !important;
-  border-style: none !important;
-  border-image: var(--ftf-frame-img) 32 / 22px / 7px round !important;
+  border: 16px solid transparent !important;
+  border-image: var(--ftf-frame-img) 32 / 22px / 0 round !important;
   border-radius: 0 !important;
+  overflow: visible !important;
   color: var(--ftf-text);
   box-shadow: 0 10px 26px rgba(0, 0, 0, .55);
   margin-top: 8px;
 }
 html[data-ftf-theme] [data-voyage-dialogue-box] [data-slot="voyage-text"] { font-size: 17px; color: var(--ftf-text); }
-html[data-ftf-theme] [data-voyage-dialogue-box] :is(div, textarea) { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+html[data-ftf-theme] [data-voyage-dialogue-box] :is(div, textarea) { background-color: transparent !important; background-image: none !important; border-color: transparent !important; box-shadow: none !important; border-radius: 0 !important; }
 html[data-ftf-theme] [data-voyage-scene] kbd {
   font-size: 13px;
   color: var(--ftf-v4);
@@ -357,6 +359,11 @@ html[data-ftf-theme] [data-ftf-accent="panel"] {
 }
 html[data-ftf-theme] [data-ftf-accent="panel"] :is(span, p, div):not([class*="font-icons"]) { color: var(--ftf-text); }
 html[data-ftf-theme] [data-ftf-accent="panel"] :is(h1, h2, h3, h4, [data-slot="voyage-heading"], [data-slot="voyage-section-heading"]) { color: var(--ftf-v4); }
+html[data-ftf-theme] :is(#voyage-left-panel, [data-ftf-accent="panel"], [role="dialog"]) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
+  background-color: color-mix(in srgb, var(--ftf-v1) 90%, transparent) !important;
+  color: var(--ftf-text) !important;
+}
+html[data-ftf-theme] :is(#voyage-left-panel, [data-ftf-accent="panel"], [role="dialog"]) :is(input, textarea)::placeholder { color: color-mix(in srgb, var(--ftf-text) 50%, transparent); }
 html[data-ftf-theme] [data-ftf-accent="panel"] [class*="border"] { border-color: color-mix(in srgb, var(--ftf-v3) 28%, transparent) !important; }
 
 /* ------------------------------------------------------------ windows Voyage opens (sheets, menus) */

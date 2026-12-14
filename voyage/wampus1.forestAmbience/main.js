@@ -62,6 +62,16 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lc = (s) => String(s == null ? '' : s).toLowerCase();
   const has = (text, list) => list.some((k) => k && text.includes(lc(k)));
+  // where the dried blood lies: fixed for a screen size, near the left and right edges, in the order it shows
+  function stainsFor(W0, H0) {
+    const list = []; let s0 = 9;
+    const r = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
+    for (let i = 0; i < 26; i++) {
+      const left = i % 2 === 0, x = left ? r() * W0 * 0.13 : W0 - r() * W0 * 0.13, y = r() * H0, big = 6 + r() * 26;
+      list.push({ x, y, rx: big, ry: big * (0.45 + r() * 0.5), rot: r() * Math.PI, at: 0.15 + (i / 26) * 0.8, k: 0.35 + r() * 0.4, r: 70 + Math.round(r() * 30) });
+    }
+    return { w: W0, list };
+  }
   const hpFrac = () => (S.hp != null && S.hpMax ? clamp(S.hp / S.hpMax, 0, 1) : null);
   const moraleFrac = () => (S.morale != null && S.moraleMax ? clamp(S.morale / S.moraleMax, 0, 1) : null);
 
@@ -176,7 +186,7 @@
     raw = raw.slice(-60000);
     const text = lc(raw);
     S.conds = conditions(raw);
-    const mine = S.conds.filter((c) => !S.me || lc(c.who).includes(lc(S.me).split(' ')[0]));
+    const mine = S.me ? S.conds.filter((c) => lc(c.who).includes(lc(S.me).split(' ')[0])) : [];
     S.bleed = mine.some((c) => /bleed|blood/i.test(c.what + ' ' + c.effect));
     const where = lc([S.place, S.area, S.region].join(' '));
     const mood = lc(ps.musicMood || '');
@@ -424,14 +434,20 @@
       g.stroke();
     }
     const h = hpFrac();
-    if (h != null && h < 0.5) {
-      const rate = 0.8 + (0.5 - h) * 2.4, ph = (t * rate) % 1;
-      const beat = t ? Math.exp(-ph * 9) + 0.6 * Math.exp(-Math.max(0, ph - 0.18) * 9) * (ph > 0.18 ? 1 : 0) : 0.5;
-      const a = clamp(0.18 + (0.5 - h) * 1.1, 0, 0.6) * (0.45 + 0.55 * beat) * (S.bleed ? 1.25 : 1);
-      const lg = g.createLinearGradient(0, 0, W0, 0);
-      lg.addColorStop(0, 'rgba(150,10,10,' + a + ')'); lg.addColorStop(0.14, 'rgba(150,10,10,0)');
-      lg.addColorStop(0.86, 'rgba(150,10,10,0)'); lg.addColorStop(1, 'rgba(150,10,10,' + a + ')');
-      g.fillStyle = lg; g.fillRect(0, 0, W0, H0);
+    // Hurt: a still stain of old blood at the edges, more of it the more the creature is hurt. Only this
+    // player's own character counts (me(), or the only one), so a friend's wounds never stain your screen.
+    const hurt = h == null ? 0 : clamp((0.8 - h) / 0.8, 0, 1) + (S.bleed ? 0.15 : 0);
+    if (hurt > 0.01) {
+      const a = clamp(Math.pow(Math.min(1, hurt), 1.25) * 0.62, 0, 0.62);
+      const rg = g.createRadialGradient(W0 / 2, H0 * 0.48, Math.min(W0, H0) * 0.32, W0 / 2, H0 * 0.48, Math.hypot(W0, H0) * 0.62);
+      rg.addColorStop(0, 'rgba(70,4,8,0)'); rg.addColorStop(0.55, 'rgba(78,6,10,' + (a * 0.45).toFixed(3) + ')'); rg.addColorStop(1, 'rgba(60,2,6,' + a.toFixed(3) + ')');
+      g.fillStyle = rg; g.fillRect(0, 0, W0, H0);
+      if (!WOOD.stains || WOOD.stains.w !== W0) WOOD.stains = stainsFor(W0, H0);
+      for (const st of WOOD.stains.list) {                     // dried splashes near the edges, appearing one by one
+        if (st.at > hurt) continue;
+        g.fillStyle = 'rgba(' + st.r + ',6,10,' + (a * st.k).toFixed(3) + ')';
+        g.beginPath(); g.ellipse(st.x, st.y, st.rx, st.ry, st.rot, 0, Math.PI * 2); g.fill();
+      }
     }
     const m = moraleFrac();
     if (m != null && m < 0.4) { g.fillStyle = 'rgba(40,40,40,' + (0.4 - m) * 0.8 + ')'; g.fillRect(0, 0, W0, H0); }
@@ -1839,7 +1855,14 @@ return { forestRig };
   // Voyage's accent is a bright cyan. Rather than guess its class names, find what is painted cyan
   // and mark it, so theme.css can paint it ember instead. Each element is looked at once.
   let seen = new WeakSet();
-  const rgb = (c) => { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); return m && (m[4] === undefined || +m[4] > 0.25) ? [+m[1], +m[2], +m[3]] : null; };
+  const rgb = (c) => {
+    let m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || '');
+    if (m) return m[4] === undefined || +m[4] > 0.25 ? [+m[1], +m[2], +m[3]] : null;
+    m = /color\(srgb\s+([-\d.e]+)\s+([-\d.e]+)\s+([-\d.e]+)(?:\s*\/\s*([\d.]+%?))?/.exec(c || '');   // color-mix() and newer colours
+    if (!m) return null;
+    const a = m[4] === undefined ? 1 : /%$/.test(m[4]) ? parseFloat(m[4]) / 100 : +m[4];
+    return a > 0.25 ? [m[1], m[2], m[3]].map((v) => Math.round(clamp(+v, 0, 1) * 255)) : null;
+  };
   function isAccent(c) {
     const v = rgb(c); if (!v) return false;
     const [r, g, b] = v.map((x) => x / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
@@ -1892,15 +1915,16 @@ return { forestRig };
     const sc = document.querySelector('[data-voyage-scene]');
     return !!sc && !top.contains(sc);       // a layer at the end of the page, beside the game: a popup's
   }
-  function markAccents(root) {
+  let unseenHidden = new WeakSet();
+  function markAccents(root, retry = false) {
     if (!root || root.nodeType !== 1 || root.closest(OURS) || !inGame(root)) return;
     const list = root.querySelectorAll('*'), els = [root];
     for (let i = 0; i < list.length; i++) els.push(list[i]);
     for (let i = 0, n = 0; i < els.length && n < 6000; i++) {
       const el = els[i];
-      if (seen.has(el) || el.closest(OURS)) continue;
+      if (seen.has(el) || (!retry && unseenHidden.has(el)) || el.closest(OURS)) continue;
       // not drawn yet (a closed tab, a folded list): look again when it shows, or its size reads as 0
-      if (!el.getClientRects().length) continue;
+      if (!el.getClientRects().length) { unseenHidden.add(el); continue; }
       seen.add(el); n++;
       const cs = getComputedStyle(el), h = el.offsetHeight;
       const bg = rgb(cs.backgroundColor);
@@ -1927,8 +1951,8 @@ return { forestRig };
     }
   }
   function prepare() {
-    document.querySelectorAll('[data-voyage-scene],[role="dialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]').forEach(markAccents);
-    for (const el of document.body.children) if (!el.contains(document.querySelector('[data-voyage-scene]'))) markAccents(el);
+    document.querySelectorAll('[data-voyage-scene],[role="dialog"],[role="menu"],[role="listbox"],[data-radix-popper-content-wrapper]').forEach((el) => markAccents(el, true));
+    for (const el of document.body.children) if (!el.contains(document.querySelector('[data-voyage-scene]'))) markAccents(el, true);
     document.querySelectorAll('[data-voyage-scene]').forEach((sc) => {
       makePositioned(sc);
       for (const ch of sc.children) if (ch !== WOOD.cv) makePositioned(ch);
@@ -2059,14 +2083,18 @@ return { forestRig };
   function onMutations(recs) {
     if (!TH.on) return;
     try {
-      const roots = new Set(); let text = false;
+      const roots = new Set(), opened = new Set(); let story = false;
+      const inStory = (n) => { const e = n.nodeType === 1 ? n : n.parentElement; return !!(e && e.closest('[data-voyage-story-narrative],[data-voyage-dialogue-box]')); };
       for (const r of recs) {
-        if (r.type === 'childList') { for (const n of r.addedNodes) { if (n.nodeType === 1) roots.add(n); else if (n.nodeType === 3) text = true; } }
-        else if (r.type === 'characterData') text = true;
-        else if (r.type === 'attributes' && r.target.nodeType === 1) roots.add(r.target);   // something opened or showed
+        if (r.type === 'childList') {
+          for (const n of r.addedNodes) if (n.nodeType === 1) roots.add(n);
+          if (!story && (r.addedNodes.length || r.removedNodes.length) && inStory(r.target)) story = true;
+        } else if (r.type === 'characterData') { if (!story && inStory(r.target)) story = true; }
+        else if (r.type === 'attributes' && r.target.nodeType === 1) opened.add(r.target);   // something opened or showed
       }
       for (const el of roots) if (el.isConnected && !el.closest(OURS)) markAccents(el);
-      if (text || roots.size) tagPass();
+      for (const el of opened) if (el.isConnected && !el.closest(OURS)) markAccents(el, true);
+      if (story) tagPass();
     } catch (e) { T.log('look now: ' + e.message); }
     schedule();
   }
@@ -2104,7 +2132,7 @@ return { forestRig };
     for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
     for (const el of TH.marked) { el.removeAttribute('data-ftf-accent'); el.removeAttribute('data-ftf-bar'); el.removeAttribute('data-ftf-scroll'); }
-    TH.marked = []; seen = new WeakSet();
+    TH.marked = []; seen = new WeakSet(); unseenHidden = new WeakSet();
     TH.pos = [];
     if (TH.style) TH.style.remove(); TH.style = null;
     woodUnmount();
