@@ -698,3 +698,16 @@ What goes where, written against the real screen map (`voyage/tools/voyage-dom-m
 Voyage's colour names (`--color-aid-primary*`, `--color-voyage-*`, the glass backgrounds) are retuned to the palette,
 so parts the theme does not name follow along. Nothing is moved or hidden; stop takes away every mark, style,
 font and URL. Amatic SC is gone (Fell SC carries the capitals), which pays for some of the art's size.
+
+### 12.1 Less clutter (after a second look at *Moss & Bone*)
+
+Moss & Bone frames one thing, the bottom tray; everything else floats on the drawing, and its top row is a few faint
+marks. Disco Elysium's story column works the same way: no boxes, only a rule beside what you said. So in 0.5.1:
+
+- Two frames only: the character panel and the action box. The dialogue box is an unframed slate with the vine along its top.
+- Quests and your turns lose their boxes: a soft wash and a single rule at the left (your turns in the accent).
+- Turn tabs are plain spaced capitals on the vine. The top buttons and Abilities / Skills / Items are quiet
+  letters with an underline on hover or when open (the pebbles read as wonky); the open panel's button is underlined, not white.
+- The character panel loses the lines between rows.
+- The strip drops its place and hour (Voyage's header already shows them) and lines its tags up on the left.
+- The hover note's slate now runs under the frame's branches, so no gap shows at its edges.

@@ -248,6 +248,7 @@
     right.style.cssText = 'position:absolute;right:6px;top:0;bottom:0;display:flex;align-items:center';
     // the conditions rack: Enhanced Combat tags as chips, between the place and the buttons
     const rack = document.createElement('div');
+    rack.className = 'ftf-rack';
     rack.style.cssText = 'position:absolute;left:38%;right:80px;top:0;bottom:0;display:flex;align-items:center;' +
       'gap:5px;overflow:hidden;justify-content:flex-end';
     const campBtn = makeButton(w('barCamp', 'Camp'), () => openWindow());

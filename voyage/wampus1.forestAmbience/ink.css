@@ -56,12 +56,12 @@ html[data-ftf-palette][data-ftf-plain] {
   z-index: 2147483001;
   width: 290px;
   padding: 10px 14px 12px;
-  background: color-mix(in srgb, var(--ftf-v0, #111) 97%, transparent);
+  /* the slate runs under the branches to their middle, so no gap shows between the frame and the slate */
+  background: linear-gradient(color-mix(in srgb, var(--ftf-v0, #111) 97%, transparent), color-mix(in srgb, var(--ftf-v0, #111) 97%, transparent)) center / calc(100% - 22px) calc(100% - 22px) no-repeat border-box;
   color: var(--ftf-text, #e8e4ea);
   font: 16px/1.4 var(--ftf-story, Georgia, serif);
   border: 22px solid transparent;
-  border-image: var(--ftf-frame-img, none) 32 / 22px / 2px round;
-  background-clip: padding-box;
+  border-image: var(--ftf-frame-img, none) 32 / 22px / 0 round;
   filter: drop-shadow(0 12px 18px rgba(0, 0, 0, .8));
   pointer-events: none;
 }

@@ -3,7 +3,7 @@
   "title": "From The Forest: Ambience",
   "about": "Gives Voyage's game screen an inked forest look: a forest drawn in ink behind the story, each scene washed in one colour, lashed-branch frames, a thorned vine between turns, an acorn to send, old printed letters. Enhanced Combat tags become inked tags with drawn icons. Adds a living forest strip above the action box and a campfire window.",
   "author": "wampus1",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "api": 1,
   "uses": [
     "save.read",

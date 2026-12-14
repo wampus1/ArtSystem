@@ -87,13 +87,24 @@ html[data-ftf-theme] [data-voyage-scene] :is([data-slot="voyage-button"], [data-
   box-shadow: inset 0 0 0 1px var(--ftf-v4), 0 2px 0 rgba(0, 0, 0, .6);
 }
 html[data-ftf-theme] [data-voyage-scene] [data-slot="voyage-button"][data-size="sm"] { font-size: 14px; }
+html[data-ftf-theme] [data-voyage-center-column] > [class] [data-slot="voyage-button"][data-size="sm"]:not([data-ftf-accent="white"]),
+html[data-ftf-theme] [id$="-panel-trigger"]:not([data-ftf-accent="white"]), html[data-ftf-theme] #voyage-settings-trigger {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: color-mix(in srgb, var(--ftf-v4) 85%, transparent) !important;
+  text-shadow: 0 1px 2px #000;
+}
+html[data-ftf-theme] :is([id$="-panel-trigger"], #voyage-settings-trigger):hover { color: #fff !important; box-shadow: inset 0 -1.5px 0 var(--ftf-v4) !important; }
 /* the open panel's button, white in Voyage: a pale tag, inked */
 html[data-ftf-theme] [data-voyage-scene] [data-ftf-accent="white"]:not([aria-label="Submit"]) {
-  background-color: var(--ftf-v4) !important;
-  color: var(--ftf-k) !important;
-  box-shadow: inset 0 0 0 1px #fff8, 0 2px 0 rgba(0, 0, 0, .6) !important;
+  background-color: transparent !important;
+  border-color: transparent !important;
+  color: #fff !important;
+  box-shadow: inset 0 -2px 0 var(--ftf-acc) !important;
+  text-shadow: 0 1px 2px #000;
 }
-html[data-ftf-theme] [data-voyage-scene] [data-ftf-accent="white"]:not([aria-label="Submit"]) * { color: var(--ftf-k) !important; }
+html[data-ftf-theme] [data-voyage-scene] [data-ftf-accent="white"]:not([aria-label="Submit"]) * { color: #fff !important; }
 /* Voyage's cyan buttons (Accept and the like): the scene's accent, inked */
 html[data-ftf-theme] [data-voyage-scene] [data-ftf-accent="bg"] {
   background-color: var(--ftf-acc) !important;
@@ -131,7 +142,7 @@ html[data-ftf-theme] #voyage-left-panel > div {
   color: var(--ftf-text);
 }
 html[data-ftf-theme] #voyage-left-panel > div::after,
-html[data-ftf-theme] :is([data-voyage-dialogue-box], [data-voyage-input-area])::after {
+html[data-ftf-theme] [data-voyage-input-area]::after {
   content: '';
   position: absolute;
   inset: -7px;
@@ -148,7 +159,8 @@ html[data-ftf-theme] #voyage-left-panel [data-slot="voyage-section-heading"] {
   background: var(--ftf-divider-img) left bottom / 100% 9px no-repeat;
 }
 html[data-ftf-theme] #voyage-left-panel :is(span, p) { color: color-mix(in srgb, var(--ftf-text) 82%, transparent); }
-html[data-ftf-theme] #voyage-left-panel [class*="border"], html[data-ftf-theme] #voyage-left-panel [role="tablist"] { border-color: color-mix(in srgb, var(--ftf-v3) 35%, transparent) !important; }
+html[data-ftf-theme] #voyage-left-panel [class*="border"] { border-color: transparent !important; }
+html[data-ftf-theme] #voyage-left-panel [role="tablist"] { border-color: color-mix(in srgb, var(--ftf-v3) 30%, transparent) !important; }
 html[data-ftf-theme] #voyage-left-panel [data-slot="line-header-menu-text"] { font-size: 15px; color: var(--ftf-v4); }
 html[data-ftf-theme] #voyage-left-panel [data-slot="line-header-menu-item"] > div { background-color: var(--ftf-acc) !important; height: 2px; }
 /* the portrait: a pale, gaunt picture in a frame */
@@ -191,27 +203,28 @@ html[data-ftf-theme] .voyage-gameplay-glass-turn-rule {
   opacity: .9;
 }
 html[data-ftf-theme] .voyage-gameplay-glass-turn-tab {
-  background-color: var(--ftf-v1) !important;
-  border: 1.5px solid #050505 !important;
-  border-radius: 3px 6px 2px 5px !important;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 80%, transparent), 0 2px 0 rgba(0, 0, 0, .6) !important;
+  background: radial-gradient(closest-side, var(--ftf-v0) 60%, transparent) !important;
+  border: 0 !important;
+  box-shadow: none !important;
   backdrop-filter: none !important;
 }
-html[data-ftf-theme] .voyage-gameplay-glass-turn-tab span { color: var(--ftf-v4) !important; font-size: 14px; }
+html[data-ftf-theme] .voyage-gameplay-glass-turn-tab span { color: color-mix(in srgb, var(--ftf-v4) 70%, transparent) !important; font-size: 13px; letter-spacing: .12em; }
 html[data-ftf-theme] :is(.voyage-gameplay-glass-turn-sections, .voyage-gameplay-glass-turn-surface) {
-  background-color: color-mix(in srgb, var(--ftf-v0) 88%, transparent) !important;
-  border: 1.5px solid #050505 !important;
-  border-radius: 4px !important;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 40%, transparent), 0 8px 20px rgba(0, 0, 0, .45) !important;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ftf-v1) 55%, transparent), transparent 85%) !important;
+  border: 0 !important;
+  border-left: 2px solid color-mix(in srgb, var(--ftf-v3) 70%, transparent) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   backdrop-filter: none !important;
 }
 html[data-ftf-theme] .voyage-gameplay-glass-turn-sections :is(h4, h5) { font-size: 17px; color: var(--ftf-v4); }
 /* what your creature did: a scrap of bark, a paw print, the name in hand */
 html[data-ftf-theme] [data-story-input-turn] {
-  background-color: color-mix(in srgb, var(--ftf-v1) 78%, transparent) !important;
-  border: 1.5px solid #050505 !important;
-  border-radius: 3px 8px 4px 6px !important;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 45%, transparent), 0 6px 16px rgba(0, 0, 0, .4) !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-left: 2px solid color-mix(in srgb, var(--ftf-acc) 55%, transparent) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
   backdrop-filter: none !important;
 }
 html[data-ftf-theme] [data-player-name] > [data-slot="voyage-text"]::before {
@@ -232,14 +245,19 @@ html[data-ftf-theme] [data-story-input-turn] p { color: color-mix(in srgb, var(-
 
 /* ------------------------------------------------------------ the action tray: pebbles, a framed slate, an acorn to send */
 html[data-ftf-theme] [data-voyage-leading-panel-menu] [data-slot="voyage-button"] {
-  border-radius: 46% 54% 42% 58% / 58% 52% 48% 42% !important;
-  background-color: transparent !important;
-  background-image: radial-gradient(120% 120% at 30% 25%, var(--ftf-v3), var(--ftf-v1) 70%) !important;
-  border: 1.5px solid #050505 !important;
-  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .45), 0 2px 0 rgba(0, 0, 0, .6) !important;
-  padding-inline: 12px;
-  color: var(--ftf-text) !important;
-  text-shadow: 0 1px 1px #000;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  padding-inline: 10px;
+  color: color-mix(in srgb, var(--ftf-v4) 90%, transparent) !important;
+  text-shadow: 0 1px 2px #000;
+}
+html[data-ftf-theme] [data-voyage-leading-panel-menu] [data-slot="voyage-button"]:hover,
+html[data-ftf-theme] [data-voyage-leading-panel-menu] [data-slot="voyage-button"][aria-expanded="true"] {
+  color: #fff !important;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--ftf-v2) 55%, transparent), transparent) !important;
+  box-shadow: inset 0 -2px 0 var(--ftf-acc) !important;
 }
 html[data-ftf-theme] [data-voyage-input-area] {
   background-color: color-mix(in srgb, var(--ftf-v0) 94%, transparent) !important;
@@ -275,22 +293,16 @@ html[data-ftf-theme] [data-voyage-input-area] [aria-label="Submit"]:active { tra
 
 /* ------------------------------------------------------------ someone speaking: a framed slate with a twig across the top */
 html[data-ftf-theme] [data-voyage-dialogue-box] {
-  background-color: color-mix(in srgb, var(--ftf-v1) 94%, transparent) !important;
-  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 30%, transparent), transparent 75%) !important;
-  border-radius: 4px !important;
+  background-color: color-mix(in srgb, var(--ftf-v1) 88%, transparent) !important;
+  background-image: var(--ftf-divider-img), linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 28%, transparent), transparent 75%) !important;
+  background-repeat: no-repeat !important;
+  background-size: 100% 12px, auto !important;
+  background-position: top center, center !important;
+  border: 0 !important;
+  border-radius: 3px !important;
   color: var(--ftf-text);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, .6);
-  margin-top: 10px;
-}
-html[data-ftf-theme] [data-voyage-dialogue-box]::before {
-  content: '';
-  position: absolute;
-  right: 34px; top: -22px;
-  width: 200px; height: 38px;
-  background: var(--ftf-twig-img) no-repeat 0 0 / 100% 100%;
-  filter: drop-shadow(0 0 1px var(--ftf-v4)) drop-shadow(0 2px 2px #000);
-  pointer-events: none;
-  z-index: 31;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .55);
+  margin-top: 8px;
 }
 html[data-ftf-theme] [data-voyage-dialogue-box] [data-slot="voyage-text"] { font-size: 17px; color: var(--ftf-text); }
 html[data-ftf-theme] [data-voyage-dialogue-box] > div > div:first-child { border-radius: 2px; box-shadow: 0 0 0 2px #050505, 0 0 0 3.5px var(--ftf-v3), 0 0 0 5px #050505; background-color: var(--ftf-v0) !important; }
@@ -301,6 +313,10 @@ html[data-ftf-theme] [data-voyage-scene] kbd {
   border-color: color-mix(in srgb, var(--ftf-v3) 80%, transparent) !important;
   border-radius: 2px;
 }
+
+/* ------------------------------------------------------------ the module's strip: Voyage's header already says where and when */
+html[data-ftf-theme] .ftf-bar-label { display: none !important; }
+html[data-ftf-theme] .ftf-rack { left: 10px !important; justify-content: flex-start !important; }
 
 /* ------------------------------------------------------------ windows Voyage opens (sheets, menus) */
 html[data-ftf-theme] [role="dialog"][data-state="open"]:not([data-ftf-skip]) {
