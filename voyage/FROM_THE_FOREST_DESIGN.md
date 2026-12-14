@@ -1,7 +1,14 @@
 # From The Forest: UI, mechanics and ambience design
 
-Draft 2, December 14 2026. For the Voyage world **From The Forest** and its Voyage+ module
-`wampus1.forestAmbience` (v0.2.0, in `wampus1.forestAmbience/`).
+Draft 3, December 14 2026. For the Voyage world **From The Forest** and its Voyage+ module
+`wampus1.forestAmbience` (v0.3.0, in `wampus1.forestAmbience/`).
+
+**Changed in v0.3.0:** the module now restyles Voyage's own game screen (section 9). Bark trunks and a branch
+frame the scene, the action box becomes a stitched leather satchel, and the story is set in an old printed face.
+Voyage's cyan becomes ember, and its slate panels become dark wood. Enhanced Combat tags in the story become paper
+scraps with a note on hover. Players can switch back to Voyage's own look, or to plain letters, from the card.
+This goes past the guide's rule against restyling Voyage's page (§0, row 2), at the world maker's request. The
+strip's drawing code, lost in 0.2.1, is back.
 
 **Changed in v0.2.0:** sound is taken out. Enhanced Combat tags show as chips in the strip, with a hover card for each.
 The card designs are in `preview/cards.html` (section 2.1). Section 7 is about rebuilding Voyage's UI.
@@ -475,3 +482,63 @@ Style rules for everything new:
 What can ship as a module today: the styles of the strip and the window (scraps, berries, fern, satchel, pebbles,
 planks). The full screen needs Voyage's page restyled: either through the Voyage+ team, or with an extension of
 your own (section 7).
+
+---
+
+## 9. v0.3.0: the forest look on Voyage's own screen
+
+The aim: keep Voyage's structure, so every part sits where players expect it and works as before, and change the
+look moderately. The module changes colours, letters, edges and textures. It moves, hides and resizes nothing.
+
+### 9.1 What the guides say, and how this follows them
+
+| Guidance | Source | What the theme does |
+| :- | :- | :- |
+| UI parts are diegetic (in the world), non-diegetic, spatial or meta. Diegetic UI can deepen immersion, especially in RPGs, but too much of it costs clarity. | [Toptal: game UI](https://www.toptal.com/designers/ui/game-ui), [Educative](https://www.educative.io/answers/game-ui-design-principles-and-component-types), [IEEE study](https://ieeexplore.ieee.org/document/9616732) | The *frame* turns diegetic: bark, branch, satchel and paper scraps. The *text* stays plain and calm. Nothing that carries rules is hidden in a picture. |
+| Keep one consistent style: a fantasy game should not wear a futuristic UI. | [Educative](https://www.educative.io/answers/game-ui-design-principles-and-component-types), [Wayline: UI killing immersion](https://www.wayline.io/blog/your-ui-is-killing-immersion-fix-it) | Voyage's cyan and slate (a "tech" look) become ember and wood. One accent only, used for what can be pressed or has focus. |
+| Balance immersion with readability. Accessibility is not an afterthought. Let players choose. | [Unity: immersion and UI](https://unity.com/blog/games/how-to-immerse-your-players-through-effective-ui-and-game-design) | A "Plain Voyage look" switch and a "Plain letters" switch on the card, saved per player. Motion respects `prefers-reduced-motion`. |
+| Measure text contrast against the worst part of a busy background; give text a plain backdrop. | [Xbox Accessibility Guideline 102](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/102), [Game Accessibility Guidelines](https://gameaccessibilityguidelines.com/use-simple-clear-text-formatting/) | Texture lives only on frame edges and the satchel leather. Text sits on calm dark panels: story ink #ece2c8 on #100c08 is about 15:1, labels about 8:1. |
+| WCAG AA: 4.5:1 for body text, 3:1 for large text. Very high contrast can halo for some readers. | [Visa design: accessibility](https://design.visa.com/base-elements/typography/accessibility/), [WebAIM: fonts](https://webaim.org/techniques/fonts/) | Ink is parchment, not pure white, to soften halos. |
+| Body lines of about 50–80 characters, line height of 130–150% or more. | [indieklem: typography in game UI](https://indieklem.substack.com/p/13-the-basics-of-typography-in-game), [Xbox XAG 101](https://learn.microsoft.com/da-dk/gaming/accessibility/xbox-accessibility-guidelines/101) | The story is 1.12× size with a line height of 1.62. Voyage's column width is kept, at about 70 characters. |
+
+### 9.2 What changes, part by part
+
+| Voyage part (its own name for it) | Forest look |
+| :- | :- |
+| `data-voyage-scene` (the whole game) | A dark forest floor with faint grain. A bark trunk at each edge and a leafy branch across the top, drawn in SVG behind everything and never taking a click. |
+| `data-voyage-story-narrative` | IM Fell English (an old printed face), parchment ink, a soft shadow. |
+| `data-voyage-dialogue-box` (someone speaking) | A dark bark panel with uneven corners and a small twig with leaves on its top edge. |
+| `data-voyage-input-area` (the action box) | Stitched leather, like the player's satchel. A dark-stained writing field with a hand-written "What do you do?". Buttons in small capitals. |
+| Anything painted Voyage's cyan | Found by its colour (not by class names, which change) and painted ember. Buttons become amber wood, lines and text ember. |
+| Slate panels and pill buttons | Found by their cool grey-blue colour and painted dark wood. |
+| `data-voyage-navigation` | Fades into dark soil. |
+| Voyage's windows (`role=dialog`) and lists | Dark wood, a warm edge, headings in IM Fell SC. |
+| Enhanced Combat tags in the story | Paper scraps (glyph, who and what, one scratch for each turn left). The hover or focus note gives the effect and how long it lasts. When the look is off, the tag text comes back. |
+
+The letters ship inside the module (`fonts.json`, about 330 KB: IM Fell English, Fell SC and Caveat, all under the
+SIL Open Font License, see `OFL.txt`). Nothing is loaded from the internet.
+
+### 9.3 How it stays safe for Voyage
+
+- Everything hangs on `html[data-ftf-theme]`. Stopping the module, or the "Plain Voyage look" button, removes the
+  style sheets, the attributes it set and the scraps, and puts each tag's text back.
+- The tag scraps never re-cut Voyage's text. The module changes the text of the one text node a tag was in, and
+  puts the scraps right after it. When Voyage (React) rewrites that text (the story streams in), the module notices
+  the change and starts that line again. So a scrap sits at the end of the text run its tag was in, not mid-sentence.
+- Layers that are not positioned get `position: relative`, so they paint above the backdrop. Layers Voyage
+  positioned are left alone.
+- A watcher (MutationObserver, run at most every 450 ms) handles parts Voyage adds later. Each element's colour is
+  checked once.
+
+### 9.4 What is not known yet, and how to find out
+
+The mock in `preview/index.html` copies Voyage's `data-voyage-*` names from your page dump. Voyage's deeper parts
+are not mapped yet: the portrait row, the Character panel, and the action chips' own names. On the first game
+start the module logs which screen parts it found and Voyage's colour names. To map the rest:
+
+1. Turn the forest look off (card: "Plain Voyage look"), so the map shows Voyage's own colours.
+2. On a game page, open the console (F12, Console), paste `tools/voyage-dom-map.js`, and press Enter. It reads
+   the page only. It copies a map with no depth limit, repeated lines folded, colours and the page's colour names.
+3. Paste the map back. With it, the Character panel, portraits and chips can get their own forest treatment
+   (bark-framed portraits, a knothole for the character, berries for health, as in `preview/redesign.html`).
+

@@ -1,11 +1,23 @@
 {
   "id": "wampus1.forestAmbience",
   "title": "From The Forest: Ambience",
-  "about": "A living forest strip above the action box with the scene's conditions, and a campfire window. It follows the danger, the hour and your wounds.",
+  "about": "Gives Voyage's game screen a forest look (bark, leather, old letters) and turns Enhanced Combat tags into paper scraps. Adds a living forest strip above the action box and a campfire window.",
   "author": "wampus1",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "api": 1,
-  "uses": ["save.read", "panel", "action", "slots.bar", "slots.window"],
+  "uses": [
+    "save.read",
+    "panel",
+    "action",
+    "slots.bar",
+    "slots.window"
+  ],
   "entry": "main.js",
-  "files": ["main.js", "words.json"]
+  "files": [
+    "main.js",
+    "words.json",
+    "theme.css",
+    "fonts.json",
+    "OFL.txt"
+  ]
 }

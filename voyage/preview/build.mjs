@@ -11,11 +11,14 @@ const manifest = JSON.parse(readFileSync(join(mod, 'module.json'), 'utf8'));
 const main = readFileSync(join(mod, 'main.js'), 'utf8');
 const words = readFileSync(join(mod, 'words.json'), 'utf8');
 const shell = readFileSync(join(here, 'shell.html'), 'utf8');
+const files = {};
+for (const f of manifest.files) if (f !== manifest.entry && f !== 'words.json') files[f] = readFileSync(join(mod, f), 'utf8');
 
 const safe = (s) => s.replace(/<\/script/gi, '<\\/script');
 const out = shell
   .replace('/*MANIFEST*/', () => safe(JSON.stringify(manifest)))
   .replace('/*WORDS*/', () => safe(JSON.stringify(words)))
+  .replace('/*FILES*/', () => safe(JSON.stringify(files)))
   .replace('/*MAIN*/', () => safe(main));
 writeFileSync(join(here, 'index.html'), out);
 console.log('wrote preview/index.html (' + out.length + ' chars), module ' + manifest.id + ' ' + manifest.version);

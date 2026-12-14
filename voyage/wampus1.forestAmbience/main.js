@@ -24,6 +24,8 @@
     rain: ['rain', 'storm', 'downpour', 'drizzle', 'thunder'],
     fog: ['fog', 'mist', 'haze'],
     danger: {},                   // place-name word -> base danger 0..3, e.g. {"Thornwood": 2}
+    theme: true,                  // the forest look on Voyage's own screen (players can still turn it off)
+    inlineTags: true,             // Enhanced Combat tags in the story become paper scraps
   };
   let CFG = Object.assign({}, DEFAULTS);
   function readConfig(config) {
@@ -52,7 +54,7 @@
     probed: false,
     me: null,
   };
-  const P = { bar: true }; // player settings, every save
+  const P = { bar: true, theme: true, plain: false }; // player settings, every save
   let bar = null, win = null;   // the DOM we drew in our places
   let raf = 0, last = 0, tick = 0;
 
@@ -221,7 +223,7 @@
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = text;
-    b.style.cssText = 'font:16px/1 ' + "'Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive" + ';color:#f0dcb5;' +
+    b.style.cssText = 'font:16px/1 ' + "'FTF Hand','Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive" + ';color:#f0dcb5;' +
       'background:linear-gradient(#6b5033,#4b3622);border:0;border-radius:4px 7px 5px 8px;padding:4px 12px 5px;margin-left:6px;' +
       'cursor:pointer;box-shadow:inset 0 1px 0 #8a6a45,inset 0 -2px 0 #2c1e12,0 2px 4px #000a;text-shadow:0 1px 0 #2c1e12';
     b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); try { onClick(); } catch (e) { T.log('click: ' + e.message); } });
@@ -252,7 +254,7 @@
       'gap:5px;overflow:hidden;justify-content:flex-end';
     const tip = document.createElement('div');
     tip.style.cssText = 'position:fixed;z-index:2147483001;display:none;width:260px;padding:14px 16px 12px;' +
-      'background:#e2d5b4;color:#2a1f14;font:19px/1.15 ' + "'Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive" + ';' +
+      'background:#e2d5b4;color:#2a1f14;font:19px/1.15 ' + "'FTF Hand','Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive" + ';' +
       'box-shadow:0 10px 24px #000c;transform:rotate(-1deg);pointer-events:none;' +
       'clip-path:polygon(0 3%,12% 0,40% 2%,70% 0,100% 3%,98% 40%,100% 97%,75% 100%,45% 97%,18% 100%,0 97%,2% 50%)';
     const campBtn = makeButton(w('barCamp', 'Camp'), () => openWindow());
@@ -316,7 +318,7 @@
     svg.appendChild(path);
     return svg;
   }
-  const HAND = "'Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive";
+  const HAND = "'FTF Hand','Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive";
   const SCRAP = 'polygon(0 12%,7% 0,30% 6%,55% 0,80% 5%,100% 0,97% 45%,100% 100%,70% 94%,40% 100%,15% 93%,0 100%,3% 55%)';
   const turnsLeft = (c) => { const m = /(\d+)\s*turns?/i.exec(c.left); return m ? Number(m[1]) : null; };
 
@@ -337,13 +339,12 @@
         no.textContent = '|'.repeat(Math.min(n, 5));
         chip.appendChild(no);
       }
-      chip.addEventListener('mouseenter', () => showTip(chip, c, k));
+      chip.addEventListener('mouseenter', () => showTip(chip, c, k, bar.tip));
       chip.addEventListener('mouseleave', () => { bar.tip.style.display = 'none'; });
       bar.rack.appendChild(chip);
     });
   }
-  function showTip(chip, c, k) {
-    const tip = bar.tip;
+  function showTip(chip, c, k, tip) {
     tip.textContent = '';
     const thorn = document.createElement('div');
     thorn.style.cssText = 'position:absolute;left:50%;top:4px;width:4px;height:15px;border-radius:2px;background:linear-gradient(#5b3b1f,#2a1a0c);transform:rotate(18deg)';
@@ -360,6 +361,135 @@
     const r = chip.getBoundingClientRect();
     tip.style.left = Math.max(8, Math.min(window.innerWidth - 290, r.left - 10)) + 'px';
     tip.style.top = Math.max(8, r.top - tip.offsetHeight - 10) + 'px';
+  }
+
+  function paintBar(t) {
+    const cv = bar.cv, dpr = window.devicePixelRatio || 1;
+    const W0 = cv.clientWidth, H0 = cv.clientHeight;
+    if (!W0 || !H0) return;
+    if (cv.width !== Math.round(W0 * dpr) || cv.height !== Math.round(H0 * dpr)) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const [top, bot] = sky();
+    g.fillStyle = grad(g, H0, top, bot); g.fillRect(0, 0, W0, H0);
+
+    // warm glow of a fire on the left at camp; violet bloom in a dream
+    if (S.scene === 'camp' || S.scene === 'dream') {
+      const fl = 0.75 + 0.25 * Math.sin(t * 9) * Math.sin(t * 3.7);
+      const rg = g.createRadialGradient(40, H0, 2, 40, H0, 160);
+      rg.addColorStop(0, S.scene === 'dream' ? 'rgba(200,140,255,' + 0.5 * fl + ')' : 'rgba(255,150,60,' + 0.55 * fl + ')');
+      rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg; g.fillRect(0, 0, W0, H0);
+    }
+
+    // trunks and stalks, giant to a mouse: scattered, of many widths, two depths, swaying a little
+    for (let layer = 0; layer < 2; layer++) {
+      const n = Math.ceil(W0 / (layer ? 70 : 45));
+      for (let i = 0; i < n; i++) {
+        const seed = i * 13.7 + layer * 101;
+        const x = hash(seed) * (W0 + 40) - 20;
+        const tw = layer ? 6 + hash(seed + 1) * 20 : 3 + hash(seed + 1) * 10;
+        const lean = Math.sin(t * 0.3 + seed) * (layer ? 1.2 : 0.6) + (hash(seed + 2) - 0.5) * 8;
+        g.fillStyle = layer ? 'rgba(5,10,7,' + (0.75 + hash(seed + 3) * 0.2) + ')' : 'rgba(14,26,19,' + (0.35 + hash(seed + 3) * 0.35) + ')';
+        g.beginPath(); g.moveTo(x, H0); g.lineTo(x + lean, 0); g.lineTo(x + lean + tw * 0.8, 0); g.lineTo(x + tw, H0); g.fill();
+      }
+    }
+
+    // drifting fog
+    const fogA = (S.fog ? 0.22 : 0.08) + (S.scene === 'dream' ? 0.1 : 0);
+    for (let i = 0; i < 6; i++) {
+      const x = ((t * (6 + i * 2) + i * 173) % (W0 + 300)) - 150;
+      const y = H0 * (0.45 + 0.3 * hash(i + 3));
+      const eg = g.createRadialGradient(x, y, 1, x, y, 120);
+      eg.addColorStop(0, S.scene === 'dream' ? 'rgba(190,160,230,' + fogA + ')' : 'rgba(170,190,175,' + fogA + ')');
+      eg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = eg; g.fillRect(x - 120, 0, 240, H0);
+    }
+
+    // eyes in the dark when the woods feel hunted
+    if (S.danger >= 2 && dark()) {
+      const pairs = S.danger >= 3 ? 3 : 1;
+      for (let i = 0; i < pairs; i++) {
+        const cyc = (t * 0.17 + i * 0.37) % 1;          // each pair lives a while, then moves
+        const k = Math.floor(t * 0.17 + i * 0.37);
+        const blink = Math.sin(t * 2.3 + i) > 0.96 ? 0 : 1;
+        const a = Math.sin(cyc * Math.PI) * blink * 0.9;
+        if (a < 0.05) continue;
+        const x = 180 + hash(k * 7 + i) * Math.max(10, W0 - 380), y = 9 + hash(k * 3 + i) * 12;
+        g.fillStyle = 'rgba(255,' + (S.danger >= 3 ? 60 : 190) + ',60,' + a + ')';
+        g.beginPath(); g.ellipse(x, y, 1.8, 1.1, 0, 0, 7); g.ellipse(x + 7, y, 1.8, 1.1, 0, 0, 7); g.fill();
+      }
+    }
+
+    // fireflies at dusk and night, pollen and dust by day, spores in a dream
+    const motes = S.scene === 'dream' ? 40 : dark() ? (S.danger >= 2 ? 6 : 22) : 14;
+    for (let i = 0; i < motes; i++) {
+      const sx = hash(i * 9.1), sy = hash(i * 4.3);
+      const x = (sx * W0 + Math.sin(t * 0.4 + i) * 30 + t * 4) % W0;
+      const y = S.scene === 'dream' ? (H0 - ((t * (4 + sy * 6) + sy * H0) % H0)) : sy * H0 + Math.sin(t * 0.9 + i * 2) * 4;
+      if (dark() && S.scene !== 'dream') {
+        const glow = Math.max(0, Math.sin(t * (1 + sx) + i * 5));
+        g.fillStyle = 'rgba(220,250,140,' + glow * 0.9 + ')';
+        g.beginPath(); g.arc(x, y, 1.2 + glow, 0, 7); g.fill();
+        g.fillStyle = 'rgba(220,250,140,' + glow * 0.15 + ')';
+        g.beginPath(); g.arc(x, y, 5, 0, 7); g.fill();
+      } else {
+        g.fillStyle = S.scene === 'dream' ? 'rgba(230,200,255,.7)' : 'rgba(255,245,200,.35)';
+        g.fillRect(x, y, 1.2, 1.2);
+      }
+    }
+
+    // rain
+    if (S.rain) {
+      g.strokeStyle = 'rgba(180,200,220,.35)'; g.lineWidth = 1; g.beginPath();
+      for (let i = 0; i < W0 / 6; i++) {
+        const x = (hash(i) * W0 + t * 40) % W0, y = (hash(i + 50) * H0 + t * 260) % (H0 + 10) - 10;
+        g.moveTo(x, y); g.lineTo(x - 2, y + 7);
+      }
+      g.stroke();
+    }
+
+    // grass blades along the bottom, tall as trees to a beetle
+    const n = Math.ceil(W0 / 4);
+    for (let i = 0; i < n; i++) {
+      const x = i * 4 + hash(i) * 3;
+      const hgt = 8 + hash(i + 7) * 18;
+      const sway = Math.sin(t * 1.3 + i * 0.25) * (2 + S.danger) + Math.sin(t * 0.37 + i) * 1.5;
+      g.strokeStyle = hash(i + 2) > 0.5 ? '#07100b' : '#0d1b12';
+      g.lineWidth = 1.6;
+      g.beginPath(); g.moveTo(x, H0); g.quadraticCurveTo(x + sway * 0.3, H0 - hgt * 0.6, x + sway, H0 - hgt); g.stroke();
+    }
+
+    // a vignette so the text reads
+    const vg = g.createLinearGradient(0, 0, W0, 0);
+    vg.addColorStop(0, 'rgba(0,0,0,.55)'); vg.addColorStop(0.45, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.35)');
+    g.fillStyle = vg; g.fillRect(0, 0, W0, H0);
+    // wounds: a red pulse at the edges in time with the heartbeat
+    const h = hpFrac();
+    if (h != null && h < 0.5) {
+      const rate = 1 + (0.5 - h) * 3;               // beats per second
+      const ph = (t * rate) % 1;
+      const beat = Math.exp(-ph * 9) + 0.6 * Math.exp(-Math.max(0, ph - 0.18) * 9) * (ph > 0.18 ? 1 : 0);
+      const a = clamp(0.25 + (0.5 - h) * 1.6, 0, 0.85) * (0.45 + 0.55 * beat);
+      const lg = g.createLinearGradient(0, 0, W0, 0);
+      lg.addColorStop(0, 'rgba(150,10,10,' + a + ')'); lg.addColorStop(0.22, 'rgba(150,10,10,0)');
+      lg.addColorStop(0.82, 'rgba(150,10,10,0)'); lg.addColorStop(1, 'rgba(150,10,10,' + a + ')');
+      g.fillStyle = lg; g.fillRect(0, 0, W0, H0);
+    }
+    // bleeding: drops run down both edges of the strip
+    if (S.bleed) {
+      for (let i = 0; i < 6; i++) {
+        const x = i < 3 ? 4 + i * 7 : W0 - 6 - (i - 3) * 7;
+        const ph = (t * (0.35 + hash(i) * 0.25) + hash(i + 4)) % 1;
+        const y = ph * (H0 + 8) - 4;
+        g.fillStyle = 'rgba(215,25,30,' + (1 - ph * 0.4) + ')';
+        g.beginPath(); g.arc(x, y, 2.6, 0, 7); g.moveTo(x - 2.6, y); g.lineTo(x, y - 7); g.lineTo(x + 2.6, y); g.fill();
+        g.fillStyle = 'rgba(160,15,20,.6)'; g.fillRect(x - 0.7, 0, 1.4, Math.max(0, y - 4));
+      }
+    }
+    // low morale greys the strip
+    const m = moraleFrac();
+    if (m != null && m < 0.4) { g.fillStyle = 'rgba(40,40,40,' + (0.4 - m) * 0.9 + ')'; g.fillRect(0, 0, W0, H0); }
   }
 
   // ---------------------------------------------------------------- the campfire window
@@ -539,7 +669,308 @@
     raf = requestAnimationFrame(step);
   }
 
-  function saveSettings() { T.settings.save({ bar: P.bar }).catch((e) => T.log('settings: ' + e.message)); }
+  function saveSettings() { T.settings.save({ bar: P.bar, theme: P.theme, plain: P.plain }).catch((e) => T.log('settings: ' + e.message)); }
+
+  // ---------------------------------------------------------------- the forest look on Voyage's own screen
+  // theme.css restyles Voyage's game screen through the data-voyage-* names Voyage gives its parts.
+  // Nothing is moved, hidden or resized; every change hangs on html[data-ftf-theme] and goes at stop.
+  // The only text change: Enhanced Combat tags in the story become paper scraps (the tag's words go
+  // into the scrap and its note, and come back when the look is turned off).
+  const TH = { marked: [], on: false, style: null, vars: null, fonts: [], obs: null, timer: 0, tagged: new Map(), note: null, pos: [], told: false };
+  const HOOKS = ['[data-voyage-scene]', '[data-voyage-foreground]', '[data-voyage-navigation]', '[data-voyage-center-column]',
+    '[data-voyage-story-narrative]', '[data-voyage-dialogue-box]', '[data-voyage-input-area]', '[data-voyage-input-area] textarea'];
+
+  const svgUrl = (wd, ht, body, extra) => 'url("data:image/svg+xml,' + encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='" + wd + "' height='" + ht + "' viewBox='0 0 " + wd + ' ' + ht + "'" + (extra || '') + '>' + body + '</svg>') + '")';
+  function leafPath(x, y, len, ang, col) {
+    const r = ang * Math.PI / 180, ex = x + Math.cos(r) * len, ey = y + Math.sin(r) * len;
+    const nx = -Math.sin(r) * len * 0.32, ny = Math.cos(r) * len * 0.32;
+    const mx = (x + ex) / 2, my = (y + ey) / 2;
+    const f = (n) => n.toFixed(1);
+    return "<path d='M" + f(x) + ' ' + f(y) + ' Q' + f(mx + nx) + ' ' + f(my + ny) + ' ' + f(ex) + ' ' + f(ey) + ' Q' + f(mx - nx) + ' ' + f(my - ny) + ' ' + f(x) + ' ' + f(y) +
+      "Z' fill='" + col + "'/><path d='M" + f(x) + ' ' + f(y) + ' L' + f(ex) + ' ' + f(ey) + "' stroke='rgba(0,0,0,.35)' stroke-width='.7'/>";
+  }
+  const LEAF = ['#3f5a2c', '#4d6b33', '#5b7a3a', '#35502a', '#6b7f3c', '#7a5f2e'];
+  function trunk(wd, ht, flip, seed) {
+    const g = "<linearGradient id='g' x1='0' x2='1'><stop offset='0' stop-color='#0b0705'/><stop offset='.4' stop-color='#33241a'/>" +
+      "<stop offset='.78' stop-color='#52402b'/><stop offset='.9' stop-color='#2a1c10'/><stop offset='1' stop-color='#120b06' stop-opacity='0'/></linearGradient>";
+    const f = "<filter id='b' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='.22 .011' numOctaves='3' seed='" + seed +
+      "' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .05  0 0 0 0 .03  0 0 0 0 .01  0 0 0 -2.4 1.35'/></filter>";
+    const moss = "<filter id='m'><feTurbulence type='fractalNoise' baseFrequency='.08' numOctaves='2' seed='" + (seed + 3) +
+      "' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .3  0 0 0 0 .42  0 0 0 0 .18  0 0 0 -3 1.2'/></filter>";
+    const knotY = Math.round(ht * (0.3 + hash(seed) * 0.4));
+    const body = '<defs>' + g + f + moss + "<clipPath id='c'><rect width='" + wd * 0.95 + "' height='" + ht + "'/></clipPath></defs>" +
+      "<g clip-path='url(#c)'" + (flip ? " transform='translate(" + wd + ",0) scale(-1,1)'" : '') + '>' +
+      "<rect width='" + wd + "' height='" + ht + "' fill='url(#g)'/>" +
+      "<rect width='" + wd + "' height='" + ht + "' filter='url(#b)' opacity='.8'/>" +
+      "<rect x='" + wd * 0.5 + "' width='" + wd * 0.4 + "' height='" + ht + "' filter='url(#m)' opacity='.55'/>" +
+      "<ellipse cx='" + wd * 0.62 + "' cy='" + knotY + "' rx='" + wd * 0.16 + "' ry='" + wd * 0.3 + "' fill='#140c07' stroke='#5b452c' stroke-width='1.5'/>" +
+      "<ellipse cx='" + wd * 0.62 + "' cy='" + knotY + "' rx='" + wd * 0.06 + "' ry='" + wd * 0.14 + "' fill='#050302'/></g>";
+    return svgUrl(wd, ht, body, " preserveAspectRatio='none'");
+  }
+  function branch() {
+    const W2 = 1100, H2 = 74;
+    let leaves = '';
+    for (let i = 0; i < 46; i++) {
+      const x = 30 + hash(i + 1) * (W2 - 60);
+      const y = 16 + Math.sin(x / 170) * 6 + hash(i + 9) * 4;
+      const len = 13 + hash(i + 4) * 12;
+      const ang = 60 + hash(i + 7) * 70;
+      leaves += leafPath(x, y, len, ang, LEAF[Math.floor(hash(i + 2) * LEAF.length)]);
+    }
+    let twigs = '';
+    for (let i = 0; i < 9; i++) {
+      const x = 80 + i * 118 + hash(i + 30) * 40, y = 18 + Math.sin(x / 170) * 6;
+      twigs += "<path d='M" + x.toFixed(0) + ' ' + y.toFixed(0) + ' q' + (14 + hash(i) * 10).toFixed(0) + ' ' + (10 + hash(i + 5) * 14).toFixed(0) + ' ' +
+        (26 + hash(i + 3) * 20).toFixed(0) + ' ' + (18 + hash(i + 6) * 18).toFixed(0) + "' stroke='#24170d' stroke-width='2.4' fill='none' stroke-linecap='round'/>";
+    }
+    const main = "<path d='M-10 14 C 180 30 330 4 550 20 S 900 32 1110 12' stroke='#1d130b' stroke-width='11' fill='none' stroke-linecap='round'/>" +
+      "<path d='M-10 11 C 180 27 330 1 550 17 S 900 29 1110 9' stroke='#4a3622' stroke-width='3' fill='none' opacity='.8'/>";
+    return svgUrl(W2, H2, main + twigs + leaves, " preserveAspectRatio='none'");
+  }
+  function twig() {
+    const body = "<path d='M2 15 C 30 8 60 16 96 9 S 124 6 130 8' stroke='#24170d' stroke-width='3.2' fill='none' stroke-linecap='round'/>" +
+      "<path d='M2 14 C 30 7 60 15 96 8' stroke='#5a4129' stroke-width='1' fill='none'/>" +
+      "<path d='M60 13 l7 7' stroke='#24170d' stroke-width='1.6'/>" +
+      leafPath(96, 9, 17, 25, '#4d6b33') + leafPath(112, 7, 14, -20, '#5b7a3a') + leafPath(40, 11, 12, 120, '#3f5a2c');
+    return svgUrl(132, 22, body);
+  }
+  function noise(size, freq, rgba, alpha) {
+    const body = "<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='" + freq + "' numOctaves='2' stitchTiles='stitch'/>" +
+      "<feColorMatrix values='0 0 0 0 " + rgba[0] + '  0 0 0 0 ' + rgba[1] + '  0 0 0 0 ' + rgba[2] + '  0 0 0 ' + alpha + " 0'/></filter>" +
+      "<rect width='100%' height='100%' filter='url(#n)'/>";
+    return svgUrl(size, size, body);
+  }
+  function themeVars() {
+    return 'html[data-ftf-theme]{' +
+      '--ftf-floor-img:' + noise(260, '.85', [0.36, 0.27, 0.15], 0.11) + ';' +
+      '--ftf-leather-img:' + noise(180, '.6 .9', [0.08, 0.04, 0.02], 0.28) + ';' +
+      '--ftf-trunk-l-img:' + trunk(46, 420, false, 7) + ';' +
+      '--ftf-trunk-r-img:' + trunk(40, 380, true, 11) + ';' +
+      '--ftf-branch-img:' + branch() + ';' +
+      '--ftf-twig-img:' + twig() + ';}';
+  }
+
+  function loadFonts() {
+    if (TH.fonts.length || typeof FontFace === 'undefined') return;
+    let F = null;
+    try { F = JSON.parse(VP.file('fonts.json') || 'null'); } catch (e) { F = null; }
+    if (!F) return;
+    const list = [['FTF Fell', F.fell, {}], ['FTF Fell', F.fellItalic, { style: 'italic' }], ['FTF Fell SC', F.fellSC, {}], ['FTF Hand', F.hand, { weight: '400 700' }]];
+    for (const [name, b64, desc] of list) {
+      if (!b64) continue;
+      try {
+        const bin = atob(b64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const ff = new FontFace(name, bytes.buffer, desc);
+        TH.fonts.push(ff);
+        ff.load().then(() => { if (TH.fonts.includes(ff)) document.fonts.add(ff); }).catch((e) => T.log('font ' + name + ': ' + e.message));
+      } catch (e) { T.log('font ' + name + ': ' + e.message); }
+    }
+  }
+
+  // A layer that is not positioned paints under the backdrop picture: give it position: relative.
+  // Only layers that have none, so nothing Voyage placed moves.
+  function makePositioned(el) {
+    if (!el || el.hasAttribute('data-ftf-pos')) return;
+    if (getComputedStyle(el).position === 'static') { el.setAttribute('data-ftf-pos', ''); TH.pos.push(el); }
+  }
+  // Voyage's accent is a bright cyan. Rather than guess its class names, find what is painted cyan
+  // and mark it, so theme.css can paint it ember instead. Each element is looked at once.
+  let seen = new WeakSet();
+  const rgb = (c) => { const m = /rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/.exec(c || ''); return m && (m[4] === undefined || +m[4] > 0.25) ? [+m[1], +m[2], +m[3]] : null; };
+  function isAccent(c) {
+    const v = rgb(c); if (!v) return false;
+    const [r, g, b] = v.map((x) => x / 255), mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (mx < 0.35 || d / mx < 0.45) return false;               // dark or grey: not the accent
+    let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+    return h >= 175 && h <= 225;                                // cyan to sky blue
+  }
+  // Voyage's panels are a cool slate grey-blue; in the forest they are warm, dark wood.
+  function isSlate(c) {
+    const v = rgb(c); if (!v) return false;
+    const [r, g, b] = v, mx = Math.max(r, g, b);
+    return mx > 12 && mx < 80 && b >= r + 4 && b - r < 40;
+  }
+  function markAccents(root) {
+    const els = root.querySelectorAll('*');
+    for (let i = 0, n = 0; i < els.length && n < 600; i++) {
+      const el = els[i];
+      if (seen.has(el) || el.closest('.ftf-chip,[data-vpx-slot]')) continue;
+      seen.add(el); n++;
+      const cs = getComputedStyle(el);
+      if (isAccent(cs.backgroundColor)) el.setAttribute('data-ftf-accent', 'bg');
+      else if (isSlate(cs.backgroundColor) && !el.matches('[data-voyage-input-area],[data-voyage-dialogue-box],textarea,input'))
+        el.setAttribute('data-ftf-accent', el.matches('button,[role="button"]') ? 'wood' : 'slate');
+      else if (isAccent(cs.borderTopColor) && parseFloat(cs.borderTopWidth) > 0) el.setAttribute('data-ftf-accent', 'line');
+      else if (isAccent(cs.color) && el.childElementCount < 3) el.setAttribute('data-ftf-accent', 'ink');
+      else continue;
+      TH.marked.push(el);
+    }
+  }
+  function prepare() {
+    document.querySelectorAll('[data-voyage-scene],[role="dialog"][data-state="open"]').forEach(markAccents);
+    document.querySelectorAll('[data-voyage-scene]').forEach((sc) => {
+      makePositioned(sc);
+      for (const ch of sc.children) makePositioned(ch);
+    });
+    document.querySelectorAll('[data-voyage-dialogue-box]').forEach(makePositioned);
+  }
+
+  function probePage() {
+    if (TH.told) return;
+    TH.told = true;
+    T.log('screen parts found: ' + HOOKS.map((s) => s.replace(/\[data-voyage-|\]/g, '') + ' ' + document.querySelectorAll(s).length).join(', '));
+    const names = new Set();
+    for (const sh of Array.from(document.styleSheets)) {
+      let rules; try { rules = sh.cssRules; } catch (e) { continue; }
+      for (const r of Array.from(rules || [])) {
+        if (!r.style || !r.selectorText || !/:root|t_voyage|t_dark|html/.test(r.selectorText)) continue;
+        for (let i = 0; i < r.style.length; i++) if (r.style[i].startsWith('--')) names.add(r.style[i]);
+      }
+    }
+    const all = Array.from(names);
+    const ours = all.filter((n) => /voyage|aid|surface|accent|primary/i.test(n));
+    T.log('page colour names: ' + all.length + ', voyage ones: ' + ours.join(' ').slice(0, 440));
+  }
+
+  // ---- Enhanced Combat tags, in the story text
+  function noteEl() {
+    if (TH.note && TH.note.isConnected) return TH.note;
+    TH.note = document.createElement('div');
+    TH.note.className = 'ftf-note';
+    TH.note.style.display = 'none';
+    TH.note.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(TH.note);
+    return TH.note;
+  }
+  function chipFor(c, i) {
+    const k = kindOf(c), n = turnsLeft(c);
+    const ended = /^0 turns?|ended|over|gone|removed/i.test(c.left);
+    const chip = document.createElement('span');
+    chip.className = 'ftf-chip';
+    chip.tabIndex = 0;
+    chip.setAttribute('role', 'note');
+    chip.setAttribute('aria-label', c.who + ', ' + c.what + ': ' + c.effect + ' (' + c.left + ')');
+    chip.style.setProperty('--ftf-paper', k.paper);
+    chip.style.setProperty('--ftf-tilt', (i % 2 ? 1.3 : -1.3) + 'deg');
+    if (ended) chip.style.opacity = '.55';
+    chip.appendChild(glyphEl(k.g, 14));
+    const tx = document.createElement('span');
+    tx.textContent = c.who.split(' ')[0] + ', ' + lc(c.what);
+    if (ended) tx.style.textDecoration = 'line-through';
+    chip.appendChild(tx);
+    if (n != null && !ended) {
+      const no = document.createElement('span'); no.className = 'ftf-left'; no.textContent = '|'.repeat(Math.min(n, 5)); chip.appendChild(no);
+    }
+    const show = () => { const t = noteEl(); showNote(chip, c, k, t); };
+    const hide = () => { if (TH.note) TH.note.style.display = 'none'; };
+    chip.addEventListener('mouseenter', show); chip.addEventListener('focus', show);
+    chip.addEventListener('mouseleave', hide); chip.addEventListener('blur', hide);
+    return chip;
+  }
+  function showNote(chip, c, k, tip) {
+    tip.textContent = '';
+    const thorn = document.createElement('div'); thorn.className = 'ftf-thorn';
+    const h = document.createElement('div'); h.className = 'ftf-h';
+    h.appendChild(glyphEl(k.g, 18)); h.appendChild(document.createTextNode(lc(c.what)));
+    const who = document.createElement('div'); who.className = 'ftf-who'; who.textContent = c.who;
+    const eff = document.createElement('div'); eff.textContent = c.effect;
+    const left = document.createElement('div'); left.className = 'ftf-for'; left.textContent = c.left;
+    tip.append(thorn, h, who, eff, left);
+    tip.style.display = 'block';
+    const r = chip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - 300, r.left - 10)) + 'px';
+    const above = r.top - tip.offsetHeight - 10;
+    tip.style.top = (above > 8 ? above : r.bottom + 10) + 'px';
+  }
+  function untag(node, rec) {
+    rec.chips.forEach((ch) => ch.remove());
+    if (node.isConnected && node.nodeValue === rec.stripped) node.nodeValue = rec.original;
+    TH.tagged.delete(node);
+  }
+  function tagPass() {
+    // Voyage rewrote a line we changed (the story streams in): start that line again.
+    for (const [node, rec] of Array.from(TH.tagged)) {
+      if (!node.isConnected) { rec.chips.forEach((ch) => ch.remove()); TH.tagged.delete(node); }
+      else if (node.nodeValue !== rec.stripped) { rec.chips.forEach((ch) => ch.remove()); TH.tagged.delete(node); }
+    }
+    if (!CFG.inlineTags) return;
+    const todo = [];
+    document.querySelectorAll('[data-voyage-story-narrative],[data-voyage-dialogue-box]').forEach((root) => {
+      const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = tw.nextNode())) {
+        const v = n.nodeValue;
+        if (!v || v.indexOf('|') < 0 || TH.tagged.has(n)) continue;
+        const p = n.parentElement;
+        if (!p || p.closest('textarea,[contenteditable="true"],.ftf-chip')) continue;
+        TAG.lastIndex = 0;
+        if (TAG.test(v)) todo.push(n);
+      }
+    });
+    for (const node of todo) {
+      const original = node.nodeValue, found = [];
+      TAG.lastIndex = 0;
+      const stripped = original.replace(TAG, (m, a, b, c, d) => { found.push({ who: a.trim(), what: b.trim(), effect: c.trim(), left: d.trim() }); return ' '; })
+        .replace(/[ \t]{2,}/g, ' ').replace(/ +([.,;:!?])/g, '$1').replace(/[ \t]+$/, ' ');
+      node.nodeValue = stripped;
+      const ref = node.nextSibling, chips = found.map(chipFor);
+      for (const ch of chips) node.parentNode.insertBefore(ch, ref);
+      TH.tagged.set(node, { original, stripped, chips });
+    }
+  }
+  function schedule() {
+    if (!TH.on || TH.timer) return;
+    TH.timer = setTimeout(() => {
+      TH.timer = 0;
+      try { prepare(); tagPass(); } catch (e) { T.log('look pass: ' + e.message); }
+    }, 450);
+  }
+
+  function applyTheme() {
+    if (TH.on || !CFG.theme || !P.theme) return;
+    TH.on = true;
+    loadFonts();
+    const css = VP.file('theme.css') || '';
+    TH.style = document.createElement('style');
+    TH.style.id = 'ftf-theme';
+    TH.style.textContent = css;
+    TH.vars = document.createElement('style');
+    TH.vars.id = 'ftf-theme-pictures';
+    TH.vars.textContent = themeVars();
+    document.head.append(TH.style, TH.vars);
+    document.documentElement.setAttribute('data-ftf-theme', '');
+    if (P.plain) document.documentElement.setAttribute('data-ftf-plain', '');
+    TH.obs = new MutationObserver(schedule);
+    TH.obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+    prepare(); tagPass();
+    probePage();
+  }
+  function removeTheme(stopping) {
+    if (TH.obs) TH.obs.disconnect(); TH.obs = null;
+    if (TH.timer) clearTimeout(TH.timer); TH.timer = 0;
+    for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
+    for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
+    for (const el of TH.marked) el.removeAttribute('data-ftf-accent');
+    TH.marked = []; seen = new WeakSet();
+    TH.pos = [];
+    if (TH.note) TH.note.remove(); TH.note = null;
+    if (TH.style) TH.style.remove(); if (TH.vars) TH.vars.remove(); TH.style = TH.vars = null;
+    if (stopping) {                     // the strip and window use the letters too: they go only at stop
+      for (const ff of TH.fonts) { try { document.fonts.delete(ff); } catch (e) { /* gone */ } }
+      TH.fonts = [];
+    }
+    document.documentElement.removeAttribute('data-ftf-theme');
+    document.documentElement.removeAttribute('data-ftf-plain');
+    TH.on = false;
+  }
+  function setPlain(on) {
+    P.plain = on;
+    if (on) document.documentElement.setAttribute('data-ftf-plain', '');
+    else document.documentElement.removeAttribute('data-ftf-plain');
+  }
 
   // ---------------------------------------------------------------- the side panel card
   function card() {
@@ -568,7 +999,9 @@
         { id: 'camp', text: w('btnCamp', 'Campfire') },
         { id: 'bar', text: P.bar ? w('btnBarHide', 'Hide strip') : w('btnBarShow', 'Show strip') },
         { id: 'look', text: w('btnRefresh', 'Look around') },
-      ],
+      ].concat(CFG.theme ? [
+        { id: 'theme', text: P.theme ? w('btnThemeOff', 'Plain Voyage look') : w('btnThemeOn', 'Forest look') },
+      ].concat(P.theme ? [{ id: 'letters', text: P.plain ? w('btnLettersOld', 'Old letters') : w('btnLettersPlain', 'Plain letters') }] : []) : []),
     };
   }
   const draw = () => T.show(card()).catch((e) => T.log('card: ' + e.message));
@@ -583,7 +1016,11 @@
         try {
           const st = (await T.settings.load()) || {};
           if (typeof st.bar === 'boolean') P.bar = st.bar;
+          if (typeof st.theme === 'boolean') P.theme = st.theme;
+          if (typeof st.plain === 'boolean') P.plain = st.plain;
         } catch (e) { T.log('settings: ' + e.message); }
+        loadFonts();
+        try { applyTheme(); } catch (e) { T.log('look: ' + e.message); }
         draw();
         await openBar();
       } catch (e) { T.log('gameStart: ' + e.message); }
@@ -595,6 +1032,7 @@
         if (P.bar && !bar) await openBar();
         if (win) win.line.textContent = S.scene === 'dream' ? w('dreamLine', '') : w('campLine', '');
         redrawAll();
+        schedule();
       } catch (e) { T.log('turnEnd: ' + e.message); }
     },
 
@@ -604,6 +1042,8 @@
         if (b === 'camp') await openWindow();
         else if (b === 'bar') { P.bar = !P.bar; saveSettings(); if (P.bar) await openBar(); else closeBar(); }
         else if (b === 'look') await look(null);
+        else if (b === 'theme') { P.theme = !P.theme; saveSettings(); if (P.theme) applyTheme(); else removeTheme(); }
+        else if (b === 'letters') { setPlain(!P.plain); saveSettings(); }
         drawBarText();
       } catch (e) { T.log('panel: ' + e.message); }
       return card();
@@ -619,6 +1059,7 @@
     stop() {
       try {
         if (raf) cancelAnimationFrame(raf); raf = 0;
+        removeTheme(true);
         bar = null; win = null;
         S.known = false; S.probed = false;
       } catch (e) { /* closing anyway */ }

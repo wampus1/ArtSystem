@@ -9,18 +9,27 @@
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #0e0f12; color: #e6e6e6; }
   .wrap { display: grid; grid-template-columns: 1fr 320px; min-height: 100vh; }
-  .game { display: flex; flex-direction: column; border-right: 1px solid #23252b; min-width: 0; }
-  .top { padding: 10px 18px; border-bottom: 1px solid #23252b; font-size: 13px; color: #aab; display: flex; gap: 18px; }
-  .top b { color: #e8e8ea; }
-  .feed { flex: 1; padding: 22px 28px; overflow: auto; max-width: 760px; }
-  .feed p { margin: 0 0 14px; color: #d9d9dc; font-family: Georgia, serif; font-size: 16px; }
-  .feed .you { color: #9fb7ff; font-family: system-ui, sans-serif; font-size: 14px; }
-  .bottom { padding: 10px 18px 16px; border-top: 1px solid #23252b; }
-  .chips { display: flex; gap: 8px; margin: 8px 0; }
-  .chips span { font-size: 12px; background: #1c1e24; border: 1px solid #2c2f37; border-radius: 999px; padding: 4px 10px; color: #bbc; }
+  /* the mock game screen: shaped and coloured like Voyage's (dark slate, cyan accent), with Voyage's data-voyage-* names */
+  .game { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 100vh; background: #121418; border-right: 1px solid #23252b; overflow: hidden; }
+  .fg { display: flex; flex-direction: column; flex: 1; min-height: 0; padding-bottom: 46px; }
+  .top { padding: 12px 22px; display: flex; gap: 14px; align-items: center; font-size: 13px; color: #9aa3b2; }
+  .top b { color: #e8ecf2; font-weight: 600; }
+  .ports { margin-left: auto; display: flex; gap: 6px; }
+  .ports i { width: 30px; height: 30px; border-radius: 50%; background: #2a2f3a; border: 2px solid #38bdf8; display: block; }
+  .col { flex: 1; overflow: auto; padding: 8px 0 12px; }
+    .story { max-width: 720px; margin: 0 auto; padding: 0 24px; font: 16px/1.55 system-ui, sans-serif; color: #d9dde5; }
+  .story p { margin: 0 0 14px; }
+  .story .you { color: #7dd3fc; font-size: 14px; }
+  .dlg { max-width: 672px; margin: 6px auto 0; padding: 12px 16px; background: #1b1f27; border: 1px solid #2c3340; border-radius: 12px; color: #d9dde5; font: 15px/1.5 system-ui, sans-serif; }
+  .dlg .who { font-size: 12px; letter-spacing: .08em; color: #38bdf8; margin-bottom: 4px; }
+  .bottom { padding: 6px 22px 12px; max-width: 760px; width: 100%; margin: 0 auto; }
+  .inp { background: #1b1f27; border: 1px solid #2c3340; border-radius: 16px; padding: 10px; }
+  .chips { display: flex; gap: 6px; margin: 0 0 8px; flex-wrap: wrap; }
+  .chips button { font: 13px system-ui, sans-serif; background: #232935; border: 1px solid #323a49; border-radius: 999px; padding: 5px 12px; color: #c9d1de; cursor: pointer; }
   .input { display: flex; gap: 8px; }
-  .input textarea { flex: 1; height: 54px; resize: none; background: #16171c; color: #eee; border: 1px solid #2c2f37; border-radius: 10px; padding: 10px; font: inherit; }
-  .input button { width: 54px; border-radius: 10px; border: 0; background: #3b5bdb; color: white; font-size: 20px; }
+  .input textarea { flex: 1; height: 54px; resize: none; background: #14171d; color: #eee; border: 1px solid #2c3340; border-radius: 10px; padding: 10px; font: 15px system-ui, sans-serif; }
+  .input .send { width: 54px; border-radius: 10px; border: 0; background: #38bdf8; color: #0b1220; font-size: 20px; cursor: pointer; }
+  .nav { position: absolute; left: 0; right: 0; bottom: 0; z-index: 0; display: flex; gap: 18px; justify-content: center; padding: 12px; font-size: 13px; color: #9aa3b2; }
   .note { font-size: 11px; color: #667; margin-top: 6px; }
   .side { background: #121318; padding: 14px; font-size: 13px; }
   .side h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #889; }
@@ -42,15 +51,23 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="game">
-    <div class="top"><span>Location <b id="loc">-</b></span><span>Nearby <b>Thistle, Old Gnarl</b></span></div>
-    <div class="feed" id="feed"></div>
-    <div class="bottom">
-      <div id="vpx-bar-host"></div>
-      <div class="chips"><span>Character</span><span>Journal</span><span>Map</span><span>Chat</span></div>
-      <div class="input"><textarea id="action" placeholder="What do you do?"></textarea><button title="Send">&#10148;</button></div>
-      <div class="note">A mock of Voyage's game screen. The strip above the chips is the module's bar place; the window opens over the game.</div>
+  <div class="game" data-voyage-scene="true">
+    <div class="fg" data-voyage-foreground="true">
+      <div class="top"><span>Day 3 - <b id="hour">-</b></span><span><b id="loc">-</b></span><span class="ports"><i></i><i></i><i></i></span></div>
+      <div class="col" data-voyage-center-column="true">
+        <div id="feed" class="story" data-voyage-story-narrative="true"></div>
+        <div class="dlg" data-voyage-dialogue-box="true"><div class="who">THISTLE - <i>worried</i></div><div id="dlgText">Stay close. Something is moving in the ferns.</div></div>
+      </div>
+      <div class="bottom">
+        <div id="vpx-bar-host"></div>
+        <div class="inp" data-voyage-input-area="true">
+          <div class="chips"><button>Attack</button><button>Abilities</button><button>Check</button><button>Items 2</button><button>Rest</button></div>
+          <div class="input"><textarea id="action" placeholder="What do you do?"></textarea><button class="send" title="Send">&#10148;</button></div>
+        </div>
+        <div class="note">A mock of Voyage's game screen, with the data-voyage-* names Voyage gives its parts. The strip above the action box is the module's bar place.</div>
+      </div>
     </div>
+    <div class="nav" data-voyage-navigation="true"><span>Character</span><span>Journal</span><span>Help</span><span>Settings</span><span>Map</span><span>Chat</span></div>
   </div>
   <div class="side">
     <h3>Voyage+ side panel</h3>
@@ -65,6 +82,7 @@
 // ----- a mock of the Voyage+ module kernel (tools version 1), only what this module uses -----
 const MANIFEST = /*MANIFEST*/;
 const WORDS = /*WORDS*/;
+const FILES = /*FILES*/;
 const $ = (id) => document.getElementById(id);
 const logLine = (s) => { const el = $('log'); el.textContent += '[' + MANIFEST.id + '] ' + s + '\n'; el.scrollTop = 1e9; };
 let SAVE = null, MOMENTS = null, SETTINGS = {};
@@ -121,7 +139,7 @@ let CONFIG = { danger: { Thornwood: 2, 'Owl Hollow': 3 }, safe: ['Hearthroot'] }
 const ctx = () => Object.assign({ config: CONFIG, env: { layout: 38, host: true, world: 'preview', joined: false, late: false }, info: VP.info }, tools);
 window.VP = {
   tools, info: { id: MANIFEST.id, title: MANIFEST.title, version: MANIFEST.version, fp: 'preview' },
-  file: (n) => (n === 'words.json' ? WORDS : null),
+  file: (n) => (n === 'words.json' ? WORDS : (n !== MANIFEST.entry && MANIFEST.files.includes(n) && n in FILES ? FILES[n] : null)),
   define: (m) => { if (MOMENTS) throw new Error('VP.define can be called only once.'); MOMENTS = m; },
 };
 window.addEventListener('error', (e) => logLine('error: ' + e.message));
@@ -152,11 +170,21 @@ function turn(pr, btn) {
     parties: { party1: { partyState: { currentLocation: pr.loc, currentLocationArea: '', currentRegion: 'The Deepwood', timeOfDay: pr.time, musicMood: pr.mood, day: 3 } } },
     characters: { Bramble: { name: 'Bramble', resources: { health: { current: pr.hp[0], max: pr.hp[1] }, morale: { current: pr.mo[0], max: pr.mo[1] } } } },
   };
-  $('loc').textContent = pr.loc;
+  $('loc').textContent = pr.loc; $('hour').textContent = pr.time;
   $('feed').innerHTML = '';
-  for (const t of ['> You press on.', pr.story]) { const el = document.createElement('p'); if (t[0] === '>') el.className = 'you'; el.textContent = t; $('feed').appendChild(el); }
+  const you = document.createElement('p'); you.className = 'you'; you.textContent = '> You press on.'; $('feed').appendChild(you);
+  // The story streams in like Voyage's: one text node whose text grows (as React writes it).
+  const el = document.createElement('p'); const tn = document.createTextNode(''); el.appendChild(tn); $('feed').appendChild(el);
   document.querySelectorAll('#presets button').forEach((b) => b.classList.toggle('on', b === btn));
-  return MOMENTS.turnEnd(ctx(), { story: pr.story });
+  clearInterval(window._stream);
+  return new Promise((done) => {
+    let i = 0;
+    window._stream = setInterval(() => {
+      i = Math.min(pr.story.length, i + 9);
+      tn.nodeValue = pr.story.slice(0, i);
+      if (i >= pr.story.length) { clearInterval(window._stream); MOMENTS.turnEnd(ctx(), { story: pr.story }).then(done); }
+    }, 16);
+  });
 }
 window.PREVIEW = { turn: (i) => turn(PRESETS[i], document.querySelectorAll('#presets button')[i]), presets: PRESETS };
 PRESETS.forEach((pr, i) => { const b = document.createElement('button'); b.textContent = pr.name; b.onclick = () => turn(pr, b); $('presets').appendChild(b); });

@@ -49,5 +49,9 @@
       "action": "I lie down beside the strange glowing flower and let sleep take me."
     }
   ],
-  "conditionsTitle": "Conditions in the scene:"
+  "conditionsTitle": "Conditions in the scene:",
+  "btnThemeOff": "Plain Voyage look",
+  "btnThemeOn": "Forest look",
+  "btnLettersPlain": "Plain letters",
+  "btnLettersOld": "Old letters"
 }
