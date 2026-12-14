@@ -579,3 +579,42 @@ icon, font or layout of theirs is copied: every shape here is drawn in code, and
 - **Image prompts for the world** (section 4): "dark fairy-tale ink illustration, thick wobbly black outlines,
   swirling wood grain, monochrome <hue> wash with one <accent> highlight, charcoal grain, fog, gaunt pale faces".
 
+
+## 11. The ink tool (voyage/inktool)
+
+Hand-placing SVG paths gave flat, clip-art pictures. `inktool` is a small drawing engine plus the
+module's pictures, written as code so every asset shares one hand and one light.
+
+- `ink.mjs`: the engine. Every mark is a filled, tapered brush shape, never an SVG stroke. It provides:
+  - limbs that grow and coil (`growLimb`, `drawLimb`, `tree`);
+  - form shading, from the pen-and-ink research below:
+    - `shadeHatch`: straight tonal hatching clipped to a shape;
+    - `shadeContour`: hatching that follows the contour;
+    - `stipple`;
+    - `outline`: heavy in shadow, broken where light hits;
+    - `gouge`: linocut-style pale cuts on a dark surface.
+- `art.mjs`: the pictures. It draws:
+  - the backdrop, the band, the frame, the twig and the divider;
+  - 13 condition icons;
+  - a `specimens` sheet for close study of the mushrooms.
+- `palettes.mjs`: the five scene palettes. Pictures use colour tokens (`{{k}}`, `{{v0}}`..`{{v4}}`, `{{acc}}`), so one drawing serves every palette.
+- `render.mjs`: run `build` to write `wampus1.forestAmbience/art.json`. Run `review OUT.png [asset] [palettes]` to render a sheet in Chromium for a hard look. Always look before shipping.
+
+What the research gave, and where it is used:
+
+| Source idea | In the tool |
+|---|---|
+| Prioritised stroke textures (Winkenbach & Salesin, SIGGRAPH 1994): strokes added in priority order until the tone is reached; "indication" leaves lit areas bare | `priority()`, used by every shading function |
+| Contour hatching follows the form; patch hatching is for texture | Mushroom caps hatch from the rim toward the crown; stems hatch across |
+| Lost and found edges | `outline()`: weight follows the edge's normal against the light; the stroke breaks at the most lit point |
+| Rough.js: bowing and a second, offset pass | `handLine()` bows; `outline()` adds a faint second pass |
+| Linocut and white-line woodcut gouges | `gouge()`: pale lit cuts along the frame's sticks |
+| Cel-style value under the ink (Don't Starve, Moss & Bone) | The icons' shadow crescent: the shape lit again, offset toward the light, clipped to itself |
+| Render-in-the-loop (2026 work on LLM SVG drawing: models draw blind unless they see the result) | `render.mjs review` plus a zoom script; every change is looked at, at 1× and magnified |
+
+Lessons from the critique passes:
+- Shade by the edge's facing, not by distance from the centre. Otherwise a tall stem goes dark at the bottom, not on its shadow side.
+- Hatch lines must be long enough to read as strokes, or they float like fish.
+- Outlined dots on a cap read as eyes. A horizontal contour line under them reads as a mouth.
+- A 9-slice edge must not hold a feature that repeats every tile (knots made it look like a bead chain). Grain runs as continuous periodic lines, and features go in the corners.
+- Icons are objects (icicles, a bound stick, eyes in the dark), not symbols. They keep bold silhouettes so they still read at 18 px.
