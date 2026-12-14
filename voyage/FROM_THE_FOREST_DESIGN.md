@@ -837,3 +837,22 @@ This rests on Voyage's button labels, which may change, and it does not reach so
   - The story is read again only when the story or the speech box changed, not on every change to the page.
   - A box that is not drawn yet is looked at again only when something opens, or in the slow pass, so moving portraits never force a layout.
   - Measured with portraits re-ordered every frame: about 0.7 ms a frame.
+
+### 14.4 v0.7.3: grafted wood, drawn wounds, gliding colours, depth
+
+- **Grafts** (`graft()` and `exitIndex()` in `ink.mjs`).
+  - Before, a branch began as a full-width, flat-ended shape at its parent's centre line, and the join showed as the parent's outline cut straight across it.
+  - Now, once the parent is drawn, each branch gets a collar over the join. The collar starts just inside the parent's edge, so it covers the seam and not the parent's grain, and flares wide to meet it. Two grain lines run across the join, and the branch's outline grows out of nothing where it leaves the parent's edge.
+  - The great arches lie over their trunks, so they skip their outline and body inside the trunk (`drawLimb` `from` and `bodyFrom`) and take a graft too.
+- **Moss** is drawn before its limb, starting inside it, so the strands come out from under the limb's edge, as hanging moss does, with no join to hide.
+- **Trees on the ground.** Far trees stood at 0.78H on a ground at 0.8H ± 14, and middle trees at 0.88H above the near ground, so where the ground dipped, their feet hung in the air. Each now roots below the lowest dip of the ground in front of it.
+- **Parallax.** The wood is in three depths: far, middle and near. Each hangs from a still bone with a parallax factor `par` (0.22, 0.5 and 1), and each depth's ground moves with its trees.
+  - The pointer slides the depths by up to `PAR` (16) px times `par` across, and less up and down, eased each frame toward the pointer.
+  - The wood leans away from the pointer, as if seen from there. It is off with reduced motion.
+- **Wounds, drawn** (`wounds()` in `art.mjs`, bundled with the forest generator).
+  - One strip a side, in four levels that come in one after another as health falls below 85% (a little sooner while bleeding). There is no pulse.
+  - The marks: inked blots with broken rims, dark hearts and a wet glint; drips that run and bead; flecks; and, from the second level, claw scratches.
+  - They are drawn once, the first time they are needed, at the screen's height. The right strip is mirrored. As before, only this player's own character counts.
+- **Colours glide.** The colour names are registered (`@property … syntax "<color>"`), so the browser can blend them; they change over the same FADE (2.2 s) as the wood.
+  - When the wood is being redrawn, the screen waits for it (at most 4 s) and starts its change in the same moment the new wood starts to come in, so both glide together. Measured: they start together and finish together.
+  - The framed pictures (frame, twig, divider) cannot blend, so they swap halfway, when the old and new colours are closest.

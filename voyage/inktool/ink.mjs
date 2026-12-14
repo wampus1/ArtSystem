@@ -122,7 +122,7 @@ export class Ink {
   // ink.svg() still gives the still picture; ink.rig() gives the layers and bones for an animator.
   bone(o) {
     const b = { id: this.bones.length, parent: o.parent === undefined ? this.cur : o.parent, pivot: o.pivot.map((v) => +v.toFixed(1)),
-      amp: o.amp ?? 0.01, freq: o.freq ?? 0.15, phase: o.phase ?? 0, gust: o.gust ?? 1 };
+      amp: o.amp ?? 0.01, freq: o.freq ?? 0.15, phase: o.phase ?? 0, gust: o.gust ?? 1, par: o.par ?? 0 };
     this.bones.push(b); return b.id;
   }
   on(bone, fn) { const prev = this.cur; this.cur = bone; this.layer(bone); fn(); this.cur = prev; this.layer(prev); return this; }
@@ -208,11 +208,11 @@ export function ribbon(pts, widths, prec = 1) {
 //   hatching on the shadow side, and a heavy brush outline that is thicker in shadow.
 // light: direction the light comes from, -1 = from the left, 1 = from the right.
 export function drawLimb(ink, r, limb, o) {
-  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, hatch = '{{k}}', outline = 3, grooves = 4, twist = 0.012, light = 1, hatchOn = true, grain = true } = o;
+  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, hatch = '{{k}}', outline = 3, grooves = 4, twist = 0.012, light = 1, hatchOn = true, grain = true, from = 0, bodyFrom = 0 } = o;
   const { pts, widths } = limb;
   const { left, right, N } = ribbon(pts, widths, ink.prec);
   // the body, with a round tip
-  ink.poly(left.concat(right.slice().reverse()), fill);
+  ink.poly(left.slice(bodyFrom).concat(right.slice(bodyFrom).reverse()), fill);
   const L = lengths(pts);
   // grooves: each is a line at a phase around the trunk; it shows while it faces us (cos > 0)
   if (grain) {
@@ -223,7 +223,7 @@ export function drawLimb(ink, r, limb, o) {
         if (seg.length > 5) ink.line(seg, groove, { w: r.range(0.9, 1.9) * Math.max(1, outline / 3), taperIn: 0.3, taperOut: 0.3, press: 0.5, seed: Math.floor(r() * 1e5), op: grooveOp });
         seg = [];
       };
-      for (let i = 0; i < pts.length; i++) {
+      for (let i = from; i < pts.length; i++) {
         const a = ph + L[i] * tw, u = Math.sin(a);
         if (Math.cos(a) > 0.15 && widths[i] > 5) {
           seg.push([pts[i][0] + N[i][0] * u * widths[i] * 0.42, pts[i][1] + N[i][1] * u * widths[i] * 0.42]);
@@ -235,7 +235,7 @@ export function drawLimb(ink, r, limb, o) {
   // hatching: short strokes from the shadow edge inward
   if (hatchOn) {
     const edge = light > 0 ? right : left, sgn = light > 0 ? 1 : -1;
-    for (let i = 4; i < pts.length - 3; i += 2) {
+    for (let i = Math.max(4, from); i < pts.length - 3; i += 2) {
       if (widths[i] < 6 || r() < 0.35) continue;
       const e = edge[i], n = N[i], ln = widths[i] * r.range(0.18, 0.38);
       const tx = pts[i + 1][0] - pts[i][0], ty = pts[i + 1][1] - pts[i][1];
@@ -245,8 +245,54 @@ export function drawLimb(ink, r, limb, o) {
   }
   // the outline: the shadow side heavier, both thinning at the tip
   const wl = light > 0 ? outline * 0.65 : outline * 1.35, wr = light > 0 ? outline * 1.35 : outline * 0.65;
-  ink.line(left, line, { w: wl, taperIn: 0.02, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
-  ink.line(right, line, { w: wr, taperIn: 0.02, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
+  const tin = from ? 0.12 : 0.02;
+  ink.line(left.slice(from), line, { w: wl, taperIn: tin, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
+  ink.line(right.slice(from), line, { w: wr, taperIn: tin, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
+}
+
+// Where a limb leaves its parent: the first point of the limb outside the parent's body
+export function exitIndex(child, parent) {
+  const { pts } = child;
+  for (let j = 0; j < pts.length; j++) {
+    let inside = false;
+    for (let i = 0; i < parent.pts.length; i++) {
+      const q = parent.pts[i];
+      if (Math.hypot(pts[j][0] - q[0], pts[j][1] - q[1]) < parent.widths[i] * 0.5) { inside = true; break; }
+    }
+    if (!inside) return j;
+  }
+  return pts.length - 1;
+}
+// where a graft's collar starts: a little inside the parent's edge, so it covers the seam and not the parent's grain
+export function graftStart(child, parent) {
+  const L = lengths(child.pts), ex = exitIndex(child, parent), back = L[ex] - child.widths[0] * 0.55;
+  let s = 0; while (s < ex && L[s] < back) s++;
+  return s;
+}
+// A graft: where a limb grows out of its parent, a collar of wood that flares into the parent and covers the
+// seam, with the limb's outline flowing out of the parent's edge and a little grain crossing the join.
+// Drawn after (over) the parent.
+export function graft(ink, r, child, parent, o) {
+  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, outline = 3, light = 1 } = o;
+  const { pts, widths } = child, L = lengths(pts);
+  const ex = exitIndex(child, parent), s = graftStart(child, parent);
+  const L0 = L[s], Lc = Math.min(L[L.length - 1] * 0.45, L[ex] + widths[0] * 1.3) - L0;   // the collar runs from just inside the parent's edge
+  let m = L.findIndex((v) => v >= L0 + Lc); if (m < s + 3) m = Math.min(pts.length - 1, s + 3);
+  const cp = pts.slice(s, m + 1), cw = cp.map((_, j) => widths[s + j] * (1 + 0.85 * (1 - Math.min(1, (L[s + j] - L0) / Lc)) ** 2));
+  const { left, right } = ribbon(cp, cw);
+  ink.poly(left.concat(right.slice().reverse()), fill);
+  // grain carried across the join, fading in from inside the parent
+  for (const v of [-0.22, 0.18]) {
+    const g = cp.map((p, j) => { const N = normals(cp)[j]; return [p[0] + N[0] * v * cw[j], p[1] + N[1] * v * cw[j]]; });
+    if (g.length > 3) ink.line(g, groove, { w: Math.max(1, outline * 0.45), taperIn: 0.6, taperOut: 0.2, press: 0.4, seed: Math.floor(r() * 1e5), op: grooveOp });
+  }
+  // the outline from where it leaves the parent's edge, swelling in from nothing so it joins the parent's line
+  const wl = light > 0 ? outline * 0.65 : outline * 1.35, wr = light > 0 ? outline * 1.35 : outline * 0.65;
+  const s0 = Math.max(0, ex - s - 1);
+  for (const [edge, w] of [[left, wl], [right, wr]]) {
+    const seg = edge.slice(s0);
+    if (seg.length > 1) ink.line(seg, line, { w, taperIn: 0.55, taperOut: 0, press: 0.3, rough: 0.2, seed: Math.floor(r() * 1e5) });
+  }
 }
 
 // A whole tree: trunk, roots, branches that coil; drawn back to front.
@@ -272,6 +318,7 @@ export function tree(ink, r, o) {
       child.bone = rig && rank <= (rig.levels ?? 1)
         ? ink.bone({ pivot: p, parent: parent.bone, amp: rig.amp * (rig.reach ?? 2.6) ** rank, freq: r.range(0.12, 0.2) * (1 + rank * 0.25), phase: r() * 6.28 })
         : parent.bone;
+      child.parent = parent;
       limbs.push({ limb: child, lvl });
       grow(child, lvl - 1);
     }
@@ -308,6 +355,11 @@ export function tree(ink, r, o) {
     const i = Math.floor(trunk.pts.length * r.range(0.25, 0.6)), p = trunk.pts[i], rr = trunk.widths[i] * r.range(0.14, 0.22);
     ink.line(spiralPts(p[0] + r.range(-0.15, 0.15) * trunk.widths[i], p[1], rr, 2.3, r() * 6, 1.6), style.line || '{{k}}', { w: Math.max(1.4, style.outline * 0.7), taperIn: 0.1, taperOut: 0.5, press: 0.3, seed: i });
   }
+  });
+  // grafts, outermost first: each branch's collar over its parent, on the branch's own bone
+  limbs.slice().sort((a, b) => b.lvl - a.lvl).forEach(({ limb }) => {
+    const w = limb.parent === trunk ? style.outline : style.outline * 0.8;
+    on(limb.bone, () => graft(ink, r, limb, limb.parent, { ...style, outline: w }));
   });
   return { trunk, limbs, rootLimbs };
 }

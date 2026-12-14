@@ -62,15 +62,27 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lc = (s) => String(s == null ? '' : s).toLowerCase();
   const has = (text, list) => list.some((k) => k && text.includes(lc(k)));
-  // where the dried blood lies: fixed for a screen size, near the left and right edges, in the order it shows
-  function stainsFor(W0, H0) {
-    const list = []; let s0 = 9;
-    const r = () => { s0 = (s0 * 16807) % 2147483647; return s0 / 2147483647; };
-    for (let i = 0; i < 26; i++) {
-      const left = i % 2 === 0, x = left ? r() * W0 * 0.13 : W0 - r() * W0 * 0.13, y = r() * H0, big = 6 + r() * 26;
-      list.push({ x, y, rx: big, ry: big * (0.45 + r() * 0.5), rot: r() * Math.PI, at: 0.15 + (i / 26) * 0.8, k: 0.35 + r() * 0.4, r: 70 + Math.round(r() * 30) });
-    }
-    return { w: W0, list };
+  // the wound pictures: drawn once (the first time they are needed), rasterised for the screen's height
+  function woundArt(H0) {
+    const want = Math.max(240, Math.round(Math.min(1080, H0 * Math.min(1.5, window.devicePixelRatio || 1))));
+    if (WOOD.wnd && (WOOD.wnd.size === want || WOOD.wnd.busy)) return WOOD.wnd.ready ? WOOD.wnd : null;
+    const prev = WOOD.wnd && WOOD.wnd.ready ? WOOD.wnd : null;
+    WOOD.wnd = { size: want, busy: true, ready: false };
+    const job = WOOD.wnd;
+    setTimeout(async () => {
+      try {
+        if (!WOOD.gen) WOOD.gen = FOREST_GEN();
+        const art = WOOD.gen.wounds(), k = want / art.h;
+        const one = async (svg) => {
+          const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+          try { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement('canvas'); c.width = Math.ceil(art.w * k); c.height = want; c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c; }
+          finally { URL.revokeObjectURL(url); }
+        };
+        const left = await Promise.all(art.left.map(one)), right = await Promise.all(art.right.map(one));
+        if (WOOD.wnd === job) Object.assign(job, { w: art.w, h: art.h, left, right, ready: true, busy: false });
+      } catch (e) { T.log('wounds: ' + e.message); if (WOOD.wnd === job) WOOD.wnd = prev; }
+    }, 30);
+    return prev;
   }
   const hpFrac = () => (S.hp != null && S.hpMax ? clamp(S.hp / S.hpMax, 0, 1) : null);
   const moraleFrac = () => (S.morale != null && S.moraleMax ? clamp(S.morale / S.moraleMax, 0, 1) : null);
@@ -270,6 +282,10 @@
   const WOOD = { key: '', cv: null, gen: null, worker: null, jobs: new Map(), job: 0, rig: null, cur: null, prev: null, fadeAt: 0, raf: 0, last: 0, seed: 0, busy: 0, motion: true };
   const FADE = 2.2;                                       // seconds a new wood takes to come in
   const DARK = 0.34;                                      // how much the wood is darkened under the screen
+  const PAR = 16;                                         // how far (px) the nearest trees move with the pointer
+  WOOD.px = WOOD.py = WOOD.tx = WOOD.ty = 0;
+  // the pointer, as -1..1 from the middle of the window; the wood leans the other way, as if seen from there
+  const woodPointer = (e) => { WOOD.tx = -(e.clientX / innerWidth - 0.5) * 2; WOOD.ty = -(e.clientY / innerHeight - 0.5) * 2; };
   function woodGen(seed) {
     if (typeof FOREST_GEN !== 'function') return Promise.reject(new Error('no generator'));
     if (WOOD.worker === null) {
@@ -324,6 +340,7 @@
       pic.pal = woodPal(WOOD.key);
       if (job !== WOOD.busy || !TH.on) return;                     // a newer one is on its way
       WOOD.prev = WOOD.cur; WOOD.cur = pic; WOOD.fadeAt = performance.now();
+      applyPalette();                                              // the screen's colours start with the wood
       woodLoop();
     } catch (e) { T.log('wood: ' + e.message); }
   }
@@ -333,11 +350,14 @@
     if (WOOD.cv && WOOD.cv.parentElement === sc) return;
     if (!WOOD.cv) { WOOD.cv = document.createElement('canvas'); WOOD.cv.className = 'ftf-wood'; WOOD.cv.setAttribute('aria-hidden', 'true'); }
     sc.prepend(WOOD.cv);
+    document.addEventListener('pointermove', woodPointer, { passive: true });
     woodLoop();
   }
   function woodUnmount() {
     if (WOOD.raf) cancelAnimationFrame(WOOD.raf); WOOD.raf = 0;
     if (WOOD.cv) WOOD.cv.remove(); WOOD.cv = null;
+    document.removeEventListener('pointermove', woodPointer);
+    WOOD.wnd = null;
     if (WOOD.worker) WOOD.worker.terminate(); WOOD.worker = null;
     WOOD.jobs.clear(); WOOD.cur = WOOD.prev = WOOD.rig = WOOD.gen = null; WOOD.busy++;
   }
@@ -356,13 +376,13 @@
     WOOD.raf = requestAnimationFrame(step);
   }
   // each bone's turn: a slow sway of its own, a faster flutter, and gusts that roll across the wood
-  function boneMats(bones, t) {
+  function boneMats(bones, t, pdx = 0, pdy = 0) {
     const M = [];
     for (const b of bones) {
       const gust = 0.55 + 0.45 * Math.sin(t * 0.23 - b.pivot[0] / 650) * Math.sin(t * 0.071 + 1.3);
       const a = t ? b.amp * (Math.sin(6.283 * b.freq * t + b.phase) * (0.7 + 0.5 * gust * b.gust) + 0.25 * Math.sin(6.283 * b.freq * 2.7 * t + b.phase * 2)) : 0;
       const c = Math.cos(a), s = Math.sin(a), [px, py] = b.pivot;
-      const own = [c, s, -s, c, px - c * px + s * py, py - s * px - c * py];        // turn about the pivot
+      const own = [c, s, -s, c, px - c * px + s * py + (b.par || 0) * pdx, py - s * px - c * py + (b.par || 0) * pdy];   // turn about the pivot; slide with the pointer
       M.push(b.parent == null ? own : mul(M[b.parent], own));
     }
     return M;
@@ -375,6 +395,7 @@
     if (!W0 || !H0) return;
     if (cv.width !== Math.round(W0 * dpr) || cv.height !== Math.round(H0 * dpr)) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
     const g = cv.getContext('2d'), pal = palOf(S.palette);
+    WOOD.px += (WOOD.tx - WOOD.px) * 0.07; WOOD.py += (WOOD.ty - WOOD.py) * 0.07;   // ease toward the pointer
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.globalAlpha = 1; g.fillStyle = (WOOD.cur && WOOD.cur.pal ? WOOD.cur.pal : pal).v0; g.fillRect(0, 0, cv.width, cv.height);
     const fade = WOOD.prev ? Math.min(1, (now - WOOD.fadeAt) / (FADE * 1000)) : 1;
@@ -382,7 +403,8 @@
     for (const [pic, alpha] of [[WOOD.prev, 1], [WOOD.cur, fade]]) {
       if (!pic || alpha <= 0) continue;
       const k = Math.max(W0 / pic.W, H0 / pic.H) * dpr, ox = (W0 * dpr - pic.W * k) / 2, oy = H0 * dpr - pic.H * k;   // cover, kept to the ground
-      const view = [k, 0, 0, k, ox, oy], M = boneMats(pic.bones, t);
+      // parallax: the nearest depth moves up to PAR px (in picture units, so divide by the scale), the far ones less
+      const view = [k, 0, 0, k, ox, oy], M = boneMats(pic.bones, t, WOOD.px * PAR * dpr / k, WOOD.py * PAR * 0.45 * dpr / k);
       g.globalAlpha = alpha * alpha * (3 - 2 * alpha);
       for (const l of pic.layers) {
         const m = l.bone == null ? view : mul(view, M[l.bone]);
@@ -434,20 +456,21 @@
       g.stroke();
     }
     const h = hpFrac();
-    // Hurt: a still stain of old blood at the edges, more of it the more the creature is hurt. Only this
-    // player's own character counts (me(), or the only one), so a friend's wounds never stain your screen.
-    const hurt = h == null ? 0 : clamp((0.8 - h) / 0.8, 0, 1) + (S.bleed ? 0.15 : 0);
-    if (hurt > 0.01) {
-      const a = clamp(Math.pow(Math.min(1, hurt), 1.25) * 0.62, 0, 0.62);
-      const rg = g.createRadialGradient(W0 / 2, H0 * 0.48, Math.min(W0, H0) * 0.32, W0 / 2, H0 * 0.48, Math.hypot(W0, H0) * 0.62);
-      rg.addColorStop(0, 'rgba(70,4,8,0)'); rg.addColorStop(0.55, 'rgba(78,6,10,' + (a * 0.45).toFixed(3) + ')'); rg.addColorStop(1, 'rgba(60,2,6,' + a.toFixed(3) + ')');
-      g.fillStyle = rg; g.fillRect(0, 0, W0, H0);
-      if (!WOOD.stains || WOOD.stains.w !== W0) WOOD.stains = stainsFor(W0, H0);
-      for (const st of WOOD.stains.list) {                     // dried splashes near the edges, appearing one by one
-        if (st.at > hurt) continue;
-        g.fillStyle = 'rgba(' + st.r + ',6,10,' + (a * st.k).toFixed(3) + ')';
-        g.beginPath(); g.ellipse(st.x, st.y, st.rx, st.ry, st.rot, 0, Math.PI * 2); g.fill();
+    // Hurt: blood drawn in ink at the screen's edges, in four levels that come in one after another as the
+    // creature is hurt more; still, no pulse. Only this player's own character counts (me(), or the only one),
+    // so a friend's wounds never mark your screen.
+    const hurt = h == null ? 0 : clamp((0.85 - h) / 0.85, 0, 1) + (S.bleed ? 0.12 : 0);
+    if (hurt > 0.02) {
+      const wd = woundArt(H0);
+      if (wd) for (let lv = 0; lv < 4; lv++) {
+        const a = clamp((hurt - lv * 0.22) / 0.2, 0, 1) * 0.85;
+        if (a <= 0) continue;
+        const sw = wd.w * H0 / wd.h;
+        g.globalAlpha = a;
+        g.drawImage(wd.left[lv], 0, 0, sw, H0);
+        g.save(); g.translate(W0, 0); g.scale(-1, 1); g.drawImage(wd.right[lv], 0, 0, sw, H0); g.restore();
       }
+      g.globalAlpha = 1;
     }
     const m = moraleFrac();
     if (m != null && m < 0.4) { g.fillStyle = 'rgba(40,40,40,' + (0.4 - m) * 0.8 + ')'; g.fillRect(0, 0, W0, H0); }
@@ -579,7 +602,7 @@ class Ink {
   // ink.svg() still gives the still picture; ink.rig() gives the layers and bones for an animator.
   bone(o) {
     const b = { id: this.bones.length, parent: o.parent === undefined ? this.cur : o.parent, pivot: o.pivot.map((v) => +v.toFixed(1)),
-      amp: o.amp ?? 0.01, freq: o.freq ?? 0.15, phase: o.phase ?? 0, gust: o.gust ?? 1 };
+      amp: o.amp ?? 0.01, freq: o.freq ?? 0.15, phase: o.phase ?? 0, gust: o.gust ?? 1, par: o.par ?? 0 };
     this.bones.push(b); return b.id;
   }
   on(bone, fn) { const prev = this.cur; this.cur = bone; this.layer(bone); fn(); this.cur = prev; this.layer(prev); return this; }
@@ -665,11 +688,11 @@ function ribbon(pts, widths, prec = 1) {
 //   hatching on the shadow side, and a heavy brush outline that is thicker in shadow.
 // light: direction the light comes from, -1 = from the left, 1 = from the right.
 function drawLimb(ink, r, limb, o) {
-  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, hatch = '{{k}}', outline = 3, grooves = 4, twist = 0.012, light = 1, hatchOn = true, grain = true } = o;
+  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, hatch = '{{k}}', outline = 3, grooves = 4, twist = 0.012, light = 1, hatchOn = true, grain = true, from = 0, bodyFrom = 0 } = o;
   const { pts, widths } = limb;
   const { left, right, N } = ribbon(pts, widths, ink.prec);
   // the body, with a round tip
-  ink.poly(left.concat(right.slice().reverse()), fill);
+  ink.poly(left.slice(bodyFrom).concat(right.slice(bodyFrom).reverse()), fill);
   const L = lengths(pts);
   // grooves: each is a line at a phase around the trunk; it shows while it faces us (cos > 0)
   if (grain) {
@@ -680,7 +703,7 @@ function drawLimb(ink, r, limb, o) {
         if (seg.length > 5) ink.line(seg, groove, { w: r.range(0.9, 1.9) * Math.max(1, outline / 3), taperIn: 0.3, taperOut: 0.3, press: 0.5, seed: Math.floor(r() * 1e5), op: grooveOp });
         seg = [];
       };
-      for (let i = 0; i < pts.length; i++) {
+      for (let i = from; i < pts.length; i++) {
         const a = ph + L[i] * tw, u = Math.sin(a);
         if (Math.cos(a) > 0.15 && widths[i] > 5) {
           seg.push([pts[i][0] + N[i][0] * u * widths[i] * 0.42, pts[i][1] + N[i][1] * u * widths[i] * 0.42]);
@@ -692,7 +715,7 @@ function drawLimb(ink, r, limb, o) {
   // hatching: short strokes from the shadow edge inward
   if (hatchOn) {
     const edge = light > 0 ? right : left, sgn = light > 0 ? 1 : -1;
-    for (let i = 4; i < pts.length - 3; i += 2) {
+    for (let i = Math.max(4, from); i < pts.length - 3; i += 2) {
       if (widths[i] < 6 || r() < 0.35) continue;
       const e = edge[i], n = N[i], ln = widths[i] * r.range(0.18, 0.38);
       const tx = pts[i + 1][0] - pts[i][0], ty = pts[i + 1][1] - pts[i][1];
@@ -702,8 +725,54 @@ function drawLimb(ink, r, limb, o) {
   }
   // the outline: the shadow side heavier, both thinning at the tip
   const wl = light > 0 ? outline * 0.65 : outline * 1.35, wr = light > 0 ? outline * 1.35 : outline * 0.65;
-  ink.line(left, line, { w: wl, taperIn: 0.02, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
-  ink.line(right, line, { w: wr, taperIn: 0.02, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
+  const tin = from ? 0.12 : 0.02;
+  ink.line(left.slice(from), line, { w: wl, taperIn: tin, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
+  ink.line(right.slice(from), line, { w: wr, taperIn: tin, taperOut: 0.25, press: 0.35, rough: 0.2, seed: Math.floor(r() * 1e5) });
+}
+
+// Where a limb leaves its parent: the first point of the limb outside the parent's body
+function exitIndex(child, parent) {
+  const { pts } = child;
+  for (let j = 0; j < pts.length; j++) {
+    let inside = false;
+    for (let i = 0; i < parent.pts.length; i++) {
+      const q = parent.pts[i];
+      if (Math.hypot(pts[j][0] - q[0], pts[j][1] - q[1]) < parent.widths[i] * 0.5) { inside = true; break; }
+    }
+    if (!inside) return j;
+  }
+  return pts.length - 1;
+}
+// where a graft's collar starts: a little inside the parent's edge, so it covers the seam and not the parent's grain
+function graftStart(child, parent) {
+  const L = lengths(child.pts), ex = exitIndex(child, parent), back = L[ex] - child.widths[0] * 0.55;
+  let s = 0; while (s < ex && L[s] < back) s++;
+  return s;
+}
+// A graft: where a limb grows out of its parent, a collar of wood that flares into the parent and covers the
+// seam, with the limb's outline flowing out of the parent's edge and a little grain crossing the join.
+// Drawn after (over) the parent.
+function graft(ink, r, child, parent, o) {
+  const { fill, line = '{{k}}', groove = '{{v3}}', grooveOp = 0.75, outline = 3, light = 1 } = o;
+  const { pts, widths } = child, L = lengths(pts);
+  const ex = exitIndex(child, parent), s = graftStart(child, parent);
+  const L0 = L[s], Lc = Math.min(L[L.length - 1] * 0.45, L[ex] + widths[0] * 1.3) - L0;   // the collar runs from just inside the parent's edge
+  let m = L.findIndex((v) => v >= L0 + Lc); if (m < s + 3) m = Math.min(pts.length - 1, s + 3);
+  const cp = pts.slice(s, m + 1), cw = cp.map((_, j) => widths[s + j] * (1 + 0.85 * (1 - Math.min(1, (L[s + j] - L0) / Lc)) ** 2));
+  const { left, right } = ribbon(cp, cw);
+  ink.poly(left.concat(right.slice().reverse()), fill);
+  // grain carried across the join, fading in from inside the parent
+  for (const v of [-0.22, 0.18]) {
+    const g = cp.map((p, j) => { const N = normals(cp)[j]; return [p[0] + N[0] * v * cw[j], p[1] + N[1] * v * cw[j]]; });
+    if (g.length > 3) ink.line(g, groove, { w: Math.max(1, outline * 0.45), taperIn: 0.6, taperOut: 0.2, press: 0.4, seed: Math.floor(r() * 1e5), op: grooveOp });
+  }
+  // the outline from where it leaves the parent's edge, swelling in from nothing so it joins the parent's line
+  const wl = light > 0 ? outline * 0.65 : outline * 1.35, wr = light > 0 ? outline * 1.35 : outline * 0.65;
+  const s0 = Math.max(0, ex - s - 1);
+  for (const [edge, w] of [[left, wl], [right, wr]]) {
+    const seg = edge.slice(s0);
+    if (seg.length > 1) ink.line(seg, line, { w, taperIn: 0.55, taperOut: 0, press: 0.3, rough: 0.2, seed: Math.floor(r() * 1e5) });
+  }
 }
 
 // A whole tree: trunk, roots, branches that coil; drawn back to front.
@@ -729,6 +798,7 @@ function tree(ink, r, o) {
       child.bone = rig && rank <= (rig.levels ?? 1)
         ? ink.bone({ pivot: p, parent: parent.bone, amp: rig.amp * (rig.reach ?? 2.6) ** rank, freq: r.range(0.12, 0.2) * (1 + rank * 0.25), phase: r() * 6.28 })
         : parent.bone;
+      child.parent = parent;
       limbs.push({ limb: child, lvl });
       grow(child, lvl - 1);
     }
@@ -765,6 +835,11 @@ function tree(ink, r, o) {
     const i = Math.floor(trunk.pts.length * r.range(0.25, 0.6)), p = trunk.pts[i], rr = trunk.widths[i] * r.range(0.14, 0.22);
     ink.line(spiralPts(p[0] + r.range(-0.15, 0.15) * trunk.widths[i], p[1], rr, 2.3, r() * 6, 1.6), style.line || '{{k}}', { w: Math.max(1.4, style.outline * 0.7), taperIn: 0.1, taperOut: 0.5, press: 0.3, seed: i });
   }
+  });
+  // grafts, outermost first: each branch's collar over its parent, on the branch's own bone
+  limbs.slice().sort((a, b) => b.lvl - a.lvl).forEach(({ limb }) => {
+    const w = limb.parent === trunk ? style.outline : style.outline * 0.8;
+    on(limb.bone, () => graft(ink, r, limb, limb.parent, { ...style, outline: w }));
   });
   return { trunk, limbs, rootLimbs };
 }
@@ -1072,13 +1147,15 @@ function mushrooms(ink, r, x, y, n, scale = 1) {
 function hangMoss(ink, r, limb, n, fill = '{{v2}}', bone = null) {
   // clumps of strands: a few thick ones and hairlines, swaying together, darker where they bunch
   for (let c = 0; c < Math.ceil(n / 4); c++) {
-    const p = limb.pts[Math.floor(r.range(0.15, 0.9) * limb.pts.length)], sway = r.range(-14, 14), len0 = r.range(40, 120);
+    // the strands start inside the limb and the limb is drawn over them, so they come out from under its edge
+    const at = Math.floor(r.range(0.15, 0.9) * limb.pts.length), p = limb.pts[at], lw = limb.widths[at] || 10;
+    const sway = r.range(-16, 16), len0 = r.range(70, 160) + lw * 0.5;
     const k = 3 + Math.floor(r() * 4);
     const draw = () => {
       for (let i = 0; i < k; i++) {
-        const dx = r.range(-7, 7), len = len0 * r.range(0.5, 1.05), thick = i < 2;
-        const pts = [[p[0] + dx, p[1] - 2], [p[0] + dx + sway * 0.25, p[1] + len * 0.35], [p[0] + dx + sway * 0.7 + r.range(-4, 4), p[1] + len * 0.7], [p[0] + dx + sway, p[1] + len]];
-        ink.stroke(pts, thick ? '{{k}}' : fill, { w: thick ? r.range(3, 5) : r.range(1.2, 2.2), taperIn: 0.05, taperOut: 0.85, press: 0.5, rough: 0.3, seed: c * 10 + i });
+        const dx = r.range(-lw * 0.45, lw * 0.45), len = len0 * r.range(0.5, 1.05), thick = i < 2;
+        const pts = [[p[0] + dx, p[1]], [p[0] + dx + sway * 0.25, p[1] + len * 0.35], [p[0] + dx + sway * 0.7 + r.range(-4, 4), p[1] + len * 0.7], [p[0] + dx + sway, p[1] + len]];
+        ink.stroke(pts, thick ? '{{k}}' : fill, { w: thick ? r.range(3.5, 5.5) : r.range(1.4, 2.4), taperIn: 0, taperOut: 0.85, press: 0.5, rough: 0.3, seed: c * 10 + i });
       }
     };
     if (bone === null) draw();
@@ -1098,25 +1175,34 @@ function forest(seed = 3, W = 1920, H = 1080) {
   rgrad(ink, 'calm', W / 2, H * 0.58, W * 0.34, [[0, '{{v0}}', 0.55], [1, '{{v0}}', 0]]);
   rgrad(ink, 'vig', W / 2, H / 2, W * 0.75, [[0.55, '#000', 0], [1, '#000', 0.75]]);
   ink.raw("<rect width='" + W + "' height='" + H + "' fill='{{v1}}'/><rect width='" + W + "' height='" + H + "' fill='url(#glow)'/>");
-  // far: thin pale trees in the glow, each one bone
+  // Three depths, each hung from a still bone: the pointer slides them by different amounts (par), so the
+  // wood has depth. A depth's trees and its ground move together, so no tree ever lifts off its ground.
+  const FAR = ink.bone({ pivot: [W / 2, H], parent: null, amp: 0, par: 0.22 });
+  const MID = ink.bone({ pivot: [W / 2, H], parent: null, amp: 0, par: 0.5 });
+  const NEAR = ink.bone({ pivot: [W / 2, H], parent: null, amp: 0, par: 1 });
+  // far: thin pale trees in the glow, each one bone, rooted well under the far ground's lowest dip
   const nFar = 8 + Math.floor(r() * 6);
-  for (let i = 0; i < nFar; i++) {
-    const x = lerp(120, W - 120, i / (nFar - 1)) + r.range(-60, 60);
-    tree(ink, r, { x, base: H * 0.78, height: r.range(H * 0.5, H * 0.8), w: r.range(12, 26), lean: r.range(-0.1, 0.1), depth: 3, roots: 2, style: STYLE.far, branchiness: 1, bend: r.range(0.1, 0.4), twigScale: 0.8,
-      rig: { amp: 0.004, levels: 0 } });
-  }
+  ink.on(FAR, () => {
+    for (let i = 0; i < nFar; i++) {
+      const x = lerp(120, W - 120, i / (nFar - 1)) + r.range(-60, 60);
+      tree(ink, r, { x, base: H * 0.8 + 26, height: r.range(H * 0.52, H * 0.82), w: r.range(12, 26), lean: r.range(-0.1, 0.1), depth: 3, roots: 2, style: STYLE.far, branchiness: 1, bend: r.range(0.1, 0.4), twigScale: 0.8,
+        rig: { amp: 0.004, levels: 0, parent: FAR } });
+    }
+  });
   ink.raw("<rect y='" + H * 0.35 + "' width='" + W + "' height='" + H * 0.5 + "' fill='url(#fogA)'/>");
-  ground(ink, r, { y: H * 0.8, amp: 14, fill: '{{v2}}', tufts: 30, brambles: 0 });
+  ink.on(FAR, () => ground(ink, r, { y: H * 0.8, amp: 14, fill: '{{v2}}', tufts: 30, brambles: 0 }));
   // middle: darker trees, kept out of the middle third so the story has calm behind it
   const nMid = 2 + Math.floor(r() * 2);
   const midX = [];
   for (let i = 0; i < nMid; i++) { midX.push(lerp(150, 560, (i + r.range(0.1, 0.9)) / nMid)); midX.push(W - lerp(150, 560, (i + r.range(0.1, 0.9)) / nMid)); }
-  midX.forEach((x0) => tree(ink, r, { x: x0, base: H * 0.88, height: r.range(H * 0.7, H * 1.0), w: r.range(36, 70), lean: r.range(-0.15, 0.15), depth: 3, roots: 3, style: STYLE.mid, bend: r.range(0.15, 0.5),
-    rig: { amp: 0.0025, levels: 1 } }));
+  // their feet go below the near ground (its highest bump is about 0.965H - 22), which hides them
+  ink.on(MID, () => midX.forEach((x0) => tree(ink, r, { x: x0, base: H + 10, height: r.range(H * 0.8, H * 1.1), w: r.range(36, 70), lean: r.range(-0.15, 0.15), depth: 3, roots: 3, style: STYLE.mid, bend: r.range(0.15, 0.5),
+    rig: { amp: 0.0025, levels: 1, parent: MID } })));
   ink.raw("<rect y='" + H * 0.5 + "' width='" + W + "' height='" + H * 0.5 + "' fill='url(#fogB)'/>");
   ink.raw("<rect width='" + W + "' height='" + H + "' fill='url(#calm)'/>");
   // near: two great twisted trunks framing the screen, branches arching in over the top
-  const near = { depth: 2, roots: 4, style: STYLE.near, branchiness: 1, twigScale: 1.6, rig: { amp: 0.0012, levels: 1, reach: 3 } };
+  const near = { depth: 2, roots: 4, style: STYLE.near, branchiness: 1, twigScale: 1.6, rig: { amp: 0.0012, levels: 1, reach: 3, parent: NEAR } };
+  ink.on(NEAR, () => {
   const L = tree(ink, r, { ...near, x: r.range(40, 130), base: H + 30, height: H * r.range(1.15, 1.3), w: r.range(170, 230), lean: r.range(0.02, 0.1), bend: r.range(0.2, 0.5) });
   const R = tree(ink, r, { ...near, x: W - r.range(40, 130), base: H + 30, height: H * r.range(1.15, 1.3), w: r.range(160, 220), lean: -r.range(0.02, 0.1), bend: r.range(0.2, 0.5) });
   // arching limbs from each trunk toward the middle, coiling at the ends; each arch a bone, its moss clumps too
@@ -1127,15 +1213,17 @@ function forest(seed = 3, W = 1920, H = 1080) {
       const limb = growLimb(r, { x: p[0], y: p[1], ang: side > 0 ? -0.3 - k * 0.25 : Math.PI + 0.3 + k * 0.25, len: W * r.range(0.24, 0.36), w: 62 - k * 16,
         curl: r.range(0.5, 1.1), curlDir: side, wander: 0.6, step: 7, tipW: 0.03, taperPow: 1.3 });
       const bone = ink.bone({ pivot: p, parent: T.trunk.bone, amp: r.range(0.004, 0.006), freq: r.range(0.1, 0.16), phase: r() * 6.28 });
+      hangMoss(ink, r, limb, 12 + Math.floor(r() * 8), '{{v3}}', bone);
       ink.on(bone, () => {
-        drawLimb(ink, r, limb, { ...STYLE.near, outline: 4.5, grooves: 4 });
+        // the arch lies over its trunk: no outline inside the trunk, and a graft where it leaves it
+        drawLimb(ink, r, limb, { ...STYLE.near, outline: 4.5, grooves: 4, from: exitIndex(limb, T.trunk), bodyFrom: graftStart(limb, T.trunk) });
+        graft(ink, r, limb, T.trunk, { ...STYLE.near, outline: 4.5 });
         for (let j = 0; j < 5; j++) {               // twigs off the arch
           const q = limb.pts[Math.floor(limb.pts.length * r.range(0.35, 0.95))];
           const t = growLimb(r, { x: q[0], y: q[1], ang: r.range(-2.6, -0.5), len: r.range(30, 90), w: r.range(4, 9), curl: r.range(0.4, 1.4), wander: 1.2, step: 4, tipW: 0.08, taperPow: 1.3 });
           ink.line(t.pts, '{{k}}', { w: t.widths[0], taperIn: 0, taperOut: 0.9, press: 0.3, seed: j });
         }
       });
-      hangMoss(ink, r, limb, 12 + Math.floor(r() * 8), '{{v3}}', bone);
     }
   }
   const yAt = ground(ink, r, { y: H * 0.965, amp: 22, fill: '{{k}}', tufts: 70, brambles: 16, bias: 80 });
@@ -1143,9 +1231,70 @@ function forest(seed = 3, W = 1920, H = 1080) {
   mushrooms(ink, r, mx[0], yAt(mx[0]) + 6, 3 + Math.floor(r() * 2), r.range(1.9, 2.4));
   mushrooms(ink, r, mx[1], yAt(mx[1]) + 6, 2 + Math.floor(r() * 2), r.range(1.7, 2.1));
   if (r() < 0.7) mushrooms(ink, r, mx[2], yAt(mx[2]) + 8, 2, 1.2);
+  });
   ink.raw("<rect width='" + W + "' height='" + H + "' fill='url(#vig)'/>");
   return ink;
 }
+// ------------------------------------------------------------------ wounds: blood at the screen's edges
+// Drawn like everything else: inked blots with broken outlines, drips that run and bead, flecks, and claw
+// scratches. One strip a side (480 by 1080, the screen edge at x 0), in four levels that appear in turn as
+// the creature is hurt more. Colours are fixed (blood is blood in every scene).
+function wounds(seed = 13) {
+  const Wd = 480, Hd = 1080, BLOOD = '#6e0b12', DEEP = '#3a0207', WET = '#b3242c', K = '#120104';
+  const side = (sd) => {
+    const r = rng(seed * 10 + sd), levels = [];
+    for (let lv = 0; lv < 4; lv++) {
+      const ink = new Ink(Wd, Hd, 1);
+      const reach = 70 + lv * 55;                                            // more hurt, further in
+      // blots: a lumpy body pressed against the edge, a darker heart, a wet glint, a broken inked rim
+      const nb = 2 + lv;
+      for (let i = 0; i < nb; i++) {
+        const cy = r.range(40, Hd - 40), cx = r.range(-30, reach * 0.55), R = r.range(28, 60) * (1 + lv * 0.18);
+        const pts = [], n = 22, ph = r() * 6;
+        for (let j = 0; j < n; j++) {
+          const a = j / n * Math.PI * 2, wob = 1 + 0.22 * Math.sin(a * 3 + ph) + 0.12 * Math.sin(a * 7 + ph * 2) + r.range(-0.08, 0.08);
+          pts.push([cx + Math.cos(a) * R * wob * 0.8, cy + Math.sin(a) * R * wob]);
+        }
+        ink.poly(pts, BLOOD);
+        ink.poly(pts.map(([x, y]) => [cx + (x - cx) * 0.55 + R * 0.08, cy + (y - cy) * 0.55 + R * 0.1]), DEEP, " fill-opacity='0.8'");
+        const rim = runs(pts.concat([pts[0]]), (k) => (k + i) % 9 > 2);
+        rim.forEach((seg, k) => ink.line(seg, K, { w: r.range(2, 3.6), taperIn: 0.3, taperOut: 0.3, press: 0.4, rough: 0.35, seed: i * 10 + k }));
+        ink.stroke([[cx - R * 0.35, cy - R * 0.45], [cx - R * 0.1, cy - R * 0.6]], WET, { w: 3.2, taperIn: 0.4, taperOut: 0.7, press: 0.2, op: 0.8 });
+        // drips: run down from the blot's lower edge and end in a bead
+        for (let d = 0; d < 1 + Math.floor(r() * 3); d++) {
+          const x = cx + r.range(-R * 0.5, R * 0.5), y0 = cy + R * 0.6, len = r.range(40, 160) * (1 + lv * 0.25), wd = r.range(5, 9);
+          const run = [[x, y0], [x + r.range(-4, 4), y0 + len * 0.4], [x + r.range(-6, 6), y0 + len * 0.8], [x + r.range(-5, 5), y0 + len]];
+          ink.stroke(run, K, { w: wd + 3, taperIn: 0.05, taperOut: 0.25, press: 0.2, seed: d + i });
+          ink.stroke(run, BLOOD, { w: wd, taperIn: 0.05, taperOut: 0.3, press: 0.2, seed: d + i + 5 });
+          const [bx, by] = run[3]; const bead = []; for (let j = 0; j < 14; j++) { const a = j / 14 * Math.PI * 2; bead.push([bx + Math.cos(a) * wd * 0.85, by + 2 + Math.sin(a) * wd * (a > 0 && a < Math.PI ? 1.15 : 0.8)]); }
+          ink.poly(bead, BLOOD); ink.line(bead.concat([bead[0]]).slice(2, 12), K, { w: 1.8, taperIn: 0.3, taperOut: 0.3, press: 0.3 });
+        }
+      }
+      // flecks flung inward
+      for (let i = 0; i < 14 + lv * 8; i++) {
+        const x = r.range(0, reach * 1.25), y = r.range(0, Hd), R = r.range(1.6, 5.5) * (1 - x / (reach * 1.6));
+        if (R < 1.2) continue;
+        const f = []; for (let j = 0; j < 9; j++) { const a = j / 9 * Math.PI * 2; f.push([x + Math.cos(a) * R * r.range(0.8, 1.2), y + Math.sin(a) * R * r.range(0.8, 1.2)]); }
+        ink.poly(f, i % 3 ? BLOOD : DEEP);
+      }
+      // from the second level: claw scratches, three tapered gashes with a dark edge
+      if (lv >= 1) for (let s2 = 0; s2 < lv; s2++) {
+        const y = r.range(120, Hd - 160), x = r.range(10, reach * 0.6), a = r.range(0.9, 1.35), l = r.range(90, 170);
+        for (let k = 0; k < 3; k++) {
+          const ox = x + k * 15, oy = y + k * 6;
+          const g = [[ox, oy], [ox + Math.cos(a) * l * 0.5 + 6, oy + Math.sin(a) * l * 0.5], [ox + Math.cos(a) * l, oy + Math.sin(a) * l]];
+          ink.stroke(g, K, { w: 9, taperIn: 0.2, taperOut: 0.6, press: 0.3, rough: 0.3, seed: k + s2 * 3 });
+          ink.stroke(g, WET, { w: 4.5, taperIn: 0.3, taperOut: 0.7, press: 0.3, seed: k + s2 * 3 + 1 });
+        }
+      }
+      const svg = ink.svg();
+      levels.push(svg);                                                  // the right strip is mirrored when drawn
+    }
+    return levels;
+  };
+  return { w: Wd, h: Hd, left: side(0), right: side(1) };
+}
+
 const backdrop = (seed = 3, W = 1920, H = 1080) => forest(seed, W, H).svg(" preserveAspectRatio='xMidYMax slice'");
 const forestRig = (seed = 3, W = 1920, H = 1080) => forest(seed, W, H).rig();
 // the rig made visible, to tune it: the still picture dimmed, each bone a ring at its pivot (sized by
@@ -1550,7 +1699,7 @@ function specimens() {
   return ink.svg();
 }
 
-return { forestRig };
+return { forestRig, wounds };
   };
   // </forest>
 
@@ -1776,10 +1925,14 @@ return { forestRig };
     return 'night';
   }
   // the colours of every palette, as CSS names (the old names kept for what still uses them)
+  const TOKENS = ['k', 'v0', 'v1', 'v2', 'v3', 'v4', 'acc', 'text'];
   function paletteCss() {
-    return Object.entries(art().palettes).map(([k, p]) => 'html[data-ftf-palette="' + k + '"]{' +
-      ['k', 'v0', 'v1', 'v2', 'v3', 'v4', 'acc', 'text'].map((t) => '--ftf-' + t + ':' + p[t] + ';').join('') +
-      '--ftf-ink:' + p.v0 + ';--ftf-mid:' + p.v2 + ';--ftf-light:' + p.v4 + '}').join('\n');
+    const reg = TOKENS.map((t) => '@property --ftf-' + t + '{syntax:"<color>";inherits:true;initial-value:#000}').join('\n');
+    const glide = 'html[data-ftf-palette]{transition:' + TOKENS.map((t) => '--ftf-' + t + ' ' + FADE + 's ease-in-out').join(',') +
+      ';--ftf-ink:var(--ftf-v0);--ftf-mid:var(--ftf-v2);--ftf-light:var(--ftf-v4)}\n' +
+      '@media (prefers-reduced-motion: reduce){html[data-ftf-palette]{transition:none}}';
+    return reg + '\n' + glide + '\n' + Object.entries(art().palettes).map(([k, p]) => 'html[data-ftf-palette="' + k + '"]{' +
+      TOKENS.map((t) => '--ftf-' + t + ':' + p[t] + ';').join('') + '}').join('\n');
   }
   function artCss(name) {
     const u = (n) => 'url("' + pic(n, name) + '")';
@@ -1811,18 +1964,36 @@ return { forestRig };
     return S.danger >= 2 ? 'hunted' : 'night';
   }
   const woodPal = (name) => (art().woods && art().woods[name]) || palOf(S.palette);
+  // A new palette for the screen. When the wood is being drawn anew too, the screen waits for it and changes
+  // in the same moment the new wood starts to come in, so both glide over the same FADE seconds: the colours
+  // by CSS transitions (registered colour properties, see paletteCss), the framed pictures (which cannot
+  // glide) swapped halfway, when old and new colours are closest. quiet: the caller draws the wood itself.
   function setPalette(quiet) {
     const name = paletteOf(), wood = woodOf();
-    S.palette = name;
-    if (WOOD.rig && WOOD.key !== wood && !quiet) { WOOD.key = wood; woodRefresh(); }     // the same wood, in its new colours
+    S.palette = name; TH.wantPal = name;
+    const redraw = WOOD.rig && WOOD.key !== wood && !quiet;
+    if (redraw) { WOOD.key = wood; woodRefresh(); }                                      // the same wood, in its new colours
     if (!TH.vars || TH.palette === name) return;
+    if (TH.palette && TH.on && WOOD.cv && (redraw || quiet)) {          // wait for the wood (but never long)
+      clearTimeout(TH.palTimer); TH.palTimer = setTimeout(applyPalette, 4000);
+      return;
+    }
+    applyPalette();
+  }
+  function applyPalette() {
+    clearTimeout(TH.palTimer); TH.palTimer = 0;
+    const name = TH.wantPal;
+    if (!TH.vars || !name || TH.palette === name) return;
+    const first = !TH.palette;
     TH.palette = name;
-    TH.vars.textContent = artCss(name);
     document.documentElement.setAttribute('data-ftf-palette', name);
+    clearTimeout(TH.imgTimer);
+    const swap = () => { if (TH.vars && TH.palette === name) TH.vars.textContent = artCss(name); };
+    if (first) swap(); else TH.imgTimer = setTimeout(swap, FADE * 500);
   }
   function removeBase() {
     if (TH.base) TH.base.remove(); if (TH.vars) TH.vars.remove();
-    TH.base = TH.vars = null; TH.palette = '';
+    TH.base = TH.vars = null; TH.palette = ''; clearTimeout(TH.palTimer); clearTimeout(TH.imgTimer);
     freeUrls();
     document.documentElement.removeAttribute('data-ftf-palette');
     document.documentElement.removeAttribute('data-ftf-plain');
@@ -2217,7 +2388,7 @@ return { forestRig };
       try {
         const b = msg && msg.button;
         if (b === 'camp') await openWindow();
-        else if (b === 'look') { await look(null); setPalette(); woodRefresh(1 + Math.floor(Math.random() * 1e6)); }
+        else if (b === 'look') { await look(null); setPalette(true); woodRefresh(1 + Math.floor(Math.random() * 1e6)); }
         else if (b === 'theme') { P.theme = !P.theme; saveSettings(); if (P.theme) applyTheme(); else removeTheme(); }
         else if (b === 'letters') { setPlain(!P.plain); saveSettings(); }
         hideNote();
