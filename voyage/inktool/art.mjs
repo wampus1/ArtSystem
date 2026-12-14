@@ -2,7 +2,7 @@
 // Each function returns an SVG string with colour tokens ({{k}}, {{v0}}..{{v4}}, {{acc}}).
 // Value plan (from the study of the style): far things light and flat, near things dark with heavy
 // lines and light grooves; fog between layers; the light comes from behind, high in the middle.
-import { Ink, rng, noise1, spline, spiralPts, brush, mark, growLimb, drawLimb, tree, bramble, lerp , ribbon, shadeHatch, shadeContour, stipple, outline, gouge, handLine, centroid, radius, toneAt, runs, extent, priority, pathOf } from './ink.mjs';
+import { Ink, rng, noise1, spline, spiralPts, normals, lengths, brush, mark, growLimb, drawLimb, tree, bramble, lerp , ribbon, shadeHatch, shadeContour, stipple, outline, gouge, handLine, centroid, radius, toneAt, runs, extent, priority, pathOf } from './ink.mjs';
 
 const STYLE = {
   far: { fill: '{{v3}}', line: '{{v2}}', groove: '{{v4}}', grooveOp: 0.35, outline: 1.6, grooves: 3, twist: 0.010, hatchOn: false, knots: 0 },
@@ -328,165 +328,216 @@ export function divider(seed = 6) {
 }
 
 // ------------------------------------------------------------------ icons for conditions
-// 48 x 48. Each is a small shaded OBJECT, not a flat symbol: fill, tone from the one light
-// (contour hatching on round things, straight hatching on flat ones), a lit catch, and a heavy
-// outline that breaks on the lit side. Silhouettes stay bold so they read at 18 px.
-// {{acc}} where the scene's colour belongs; blood is #b3121c in every palette; ink #050505.
-export function glyphs() {
-  const out = {}, K = '#050505', LIGHT = [-0.55, -0.85];
+// Rules (from a study of game-icons.net and small-icon guidance, checked by icontest.mjs):
+//   * SILHOUETTE FIRST: each concept has its own outline shape (round, tall, wide, scattered, comb),
+//     so no two icons overlap much even in solid black at 24 px;
+//   * one bold mass fitted to a keyline for its shape, so the set has one visual weight;
+//   * detail is CARVED: thick negative cuts (carve) rather than thin added lines; nothing thinner
+//     than the size it must survive at;
+//   * two levels of detail: 'detail' (48 px and up: hatching, catch lights) and 'small' (chips,
+//     18-24 px: no hatching, heavier ink, wider cuts);
+//   * light values on the dark story ground, a pale knock-out halo, and one identifying colour
+//     per family, so the set scans by hue too. Colour supports the shape; it never carries it.
+export const IDENT = {
+  drop: '#de3a3a', skull: '#8fd14f', flake: '#d3f0fb', flame: '#ff9d3e', knot: '#d6ab6c', spiral: '#ffd84a',
+  shake: '#d9cbf6', eye: '#eadcc2', down: '#c4b08f', leaf: '#77b552', star: '#c4935a', crack: '#b3aca2', mark: '#efe6d3',
+};
+export function glyphs(lod = 'detail') {
+  const out = {}, K = '#050505', LIGHT = [-0.55, -0.85], small = lod === 'small';
+  const HALO = '#efe6d2';
   const closed = (ctrl, step = 1.2) => { const s = spline(ctrl.concat([ctrl[0]]), step); s.pop(); return s; };
-  const g = (fn) => { const ink = new Ink(48, 48, 1); fn(ink, rng(7)); return ink.svg(); };
-  // a shaded body: fill, tone, outline
-  // the shadow crescent: the shape darkened, then lit again offset toward the light, both clipped to it
-  const crescent = (ink, poly, fill, k = 0.3, op = 0.5) => {
+  const OW = small ? 1.15 : 1;                         // ink weight
+  const MINCUT = small ? 3.2 : 2.2;                    // narrowest cut that survives the size
+  // keylines for optical size: a round shape sits smaller than a tall or wide one
+  const KEY = { round: [5, 5, 38, 38], tall: [7, 3, 34, 42], wide: [3, 7, 42, 34], square: [6, 6, 36, 36] };
+  const g = (shape, fn) => {
+    const ink = new Ink(48, 48, 1); fn(ink, rng(7)); ink.fit(...KEY[shape]);
+    ink.halo(small ? 1.1 : 0.9, K, 0.85);              // a thin dark knock-out, so it sits on any ground
+    return ink.svg();
+  };
+  const crescent = (ink, poly, fill, k = 0.38, op = 0.5) => {
     const id = ink.id('c'), c = centroid(poly), [ex, ey] = extent(poly, c);
     ink.def("<clipPath id='" + id + "'><path d='" + pathOf(poly, 1, 0.4) + "'/></clipPath>");
     const dx = LIGHT[0] * ex * k, dy = LIGHT[1] * ey * k;
     ink.group(() => {
-      ink.poly(poly, K, " fill-opacity='" + op + "'");
-      ink.poly(poly.map(([x, y]) => [c[0] + (x - c[0]) * 1.02 + dx, c[1] + (y - c[1]) * 1.02 + dy]), fill);
+      ink.path(pathOf(poly, 1, 0.4), K, " fill-opacity='" + op + "'");
+      ink.path(pathOf(poly.map(([x, y]) => [c[0] + (x - c[0]) * 1.02 + dx, c[1] + (y - c[1]) * 1.02 + dy]), 1, 0.4), fill);
     }, "clip-path='url(#" + id + ")'");
   };
+  // a shaded body: fill, shadow crescent, (detail) tone strokes, broken outline
   const body = (ink, r, poly, fill, o = {}) => {
     ink.poly(poly, fill);
-    if (o.crescent !== false) crescent(ink, poly, fill, o.k ?? 0.38);
-    if (o.contour !== false) shadeContour(ink, r, poly, { light: LIGHT, rings: o.rings || 4, w: o.hw || 1, fill: K, op: 0.85, bias: o.bias ?? 0, center: o.center, seed: o.seed || 1 });
-    if (o.hatch) shadeHatch(ink, r, poly, { light: LIGHT, angle: o.angle ?? 0.8, gap: 2.4, w: 0.9, fill: K, bias: o.bias ?? 0, cross: o.cross ?? 0.9, seed: o.seed || 1 });
-    outline(ink, r, poly, { light: LIGHT, w: o.w || 2.8, fill: K, lost: o.lost ?? 0.14, seed: o.seed || 1 });
+    if (o.crescent !== false) crescent(ink, poly, fill, o.k ?? 0.38, o.op ?? 0.5);
+    if (!small && o.contour) shadeContour(ink, r, poly, { light: LIGHT, rings: o.rings || 3, w: 0.9, fill: K, op: 0.8, center: o.center, seed: o.seed || 1 });
+    if (!small && o.hatch) shadeHatch(ink, r, poly, { light: LIGHT, angle: o.angle ?? 0.8, gap: 2.4, w: 0.85, fill: K, bias: o.bias ?? 0, cross: 0.92, seed: o.seed || 1 });
+    outline(ink, r, poly, { light: LIGHT, w: (o.w || 2.8) * OW, fill: K, lost: small ? 0.06 : (o.lost ?? 0.12), second: !small, seed: o.seed || 1, min: small ? 0.55 : 0.35 });
   };
-  const catchLight = (ink, ctrl, w = 1.8, op = 0.85) => ink.stroke(ctrl, '#fff', { w, taperIn: 0.3, taperOut: 0.6, press: 0.2, op });
-  // a rough line drawn twice, pale glow under it so it reads on dark ground
-  const scratch = (ink, r, ctrl, w, o = {}) => {
-    const pts = spline(ctrl, 1.5);
-    ink.line(pts, '{{v4}}', { w: w + 3, taperIn: 0.12, taperOut: 0.3, press: 0.15, rough: 0.2, seed: 2, op: o.glow ?? 0.9 });
-    ink.line(pts, K, { w, taperIn: 0.18, taperOut: 0.45, press: 0.35, rough: 0.25, seed: 3 });
-    ink.line(pts.map(([x, y], i) => [x + Math.sin(i / 5) * 0.8, y + Math.cos(i / 6) * 0.8]), K, { w: w * 0.35, taperIn: 0.3, taperOut: 0.3, seed: 4, op: 0.6 });
-  };
-  // bleeding: a fat drop, shaded round, with two flecks
-  out.drop = g((ink, r) => {
-    const d = closed([[24, 4], [29, 14], [35, 25], [35.5, 32], [31, 40], [24, 43], [17, 40], [12.5, 32], [13, 25], [19, 14]]);
-    body(ink, r, d, '#b3121c', { rings: 4, seed: 2, center: [21, 29] });
-    catchLight(ink, [[18, 26], [17, 31], [19, 36]], 2.4);
-    for (const [x, y, s] of [[39, 40, 2.6], [8, 42, 1.8]]) { ink.raw("<circle cx='" + x + "' cy='" + y + "' r='" + s + "' fill='#b3121c' stroke='" + K + "' stroke-width='1.2'/>"); }
+  // a carved cut: negative space, never thinner than survives
+  const carve = (ink, ctrl, w, o = {}) => ink.stroke(ctrl, K, { w: Math.max(w, MINCUT), taperIn: o.tin ?? 0.15, taperOut: o.tout ?? 0.4, press: 0.15, rough: 0.12, seed: o.seed || 3 });
+  const glint = (ink, ctrl, w = 2) => { if (!small || w >= 2) ink.stroke(ctrl, '#fff', { w: small ? w * 1.2 : w, taperIn: 0.3, taperOut: 0.6, press: 0.2, op: 0.9 }); };
+  const disc = (cx, cy, rx, ry = rx, n = 20, rot = 0) => { const p = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; const x = Math.cos(a) * rx, y = Math.sin(a) * ry; p.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]); } return p; };
+  const star5 = (cx, cy, R, rot = 0, inner = 0.45) => { const p = []; for (let i = 0; i < 10; i++) { const a = rot - Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? R * inner : R; p.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]); } return p; };
+  const C = IDENT;
+
+  // BLEEDING: a fat drop and two following it: a clustered, falling silhouette
+  out.drop = g('square', (ink, r) => {
+    const d = closed([[22, 1], [27, 10], [32, 18], [33, 25], [29.5, 31], [22, 33], [14.5, 31], [11, 25], [12, 18], [17, 10]]);
+    body(ink, r, d, C.drop, { contour: true, seed: 2, center: [19, 23] });
+    glint(ink, [[16, 17], [15, 23], [17, 27]], 2.6);
+    // the splash it lands in: a wide crown, low and flat
+    const sp = closed([[3, 44], [6, 40], [10, 41], [9, 36], [14, 39], [22, 38], [30, 39], [35, 35], [36, 40], [41, 39], [45, 43], [40, 46.5], [24, 47.5], [8, 46.5]], 1);
+    body(ink, r, sp, C.drop, { seed: 3, w: 2.4, k: 0.25 });
+    for (const [x, y, s] of [[40, 30, 2.6], [5, 31, 2]]) body(ink, r, disc(x, y, s, s, 12), C.drop, { seed: x, w: 1.8, crescent: false });
   });
-  // poison: a small creature's skull (long snout, big sockets), cracked
-  out.skull = g((ink, r) => {
-    const s = closed([[22, 6], [33, 8], [40, 16], [40, 25], [36, 30], [33, 38], [26, 43], [21, 43], [15, 38], [12, 30], [8, 25], [8, 15], [13, 8]]);
-    body(ink, r, s, '{{v4}}', { rings: 3, seed: 3, center: [20, 18] });
-    for (const [cx, sgn] of [[16.5, -1], [31.5, 1]]) ink.poly(closed([[cx - 4.5, 19], [cx + 4.5 * sgn * 0 + 4.5, 18], [cx + 4, 25], [cx, 27.5], [cx - 4, 25]]), K);
-    ink.stroke([[24, 27], [22, 32], [26, 32]], K, { w: 1.8, taperIn: 0, taperOut: 0.3 });
-    for (const x of [19.5, 24, 28.5]) ink.stroke([[x, 36], [x + 0.3, 42]], K, { w: 1.5, taperIn: 0, taperOut: 0.6 });
-    ink.stroke([[30, 8], [27, 12], [29, 15], [26, 17]], K, { w: 1.3, taperIn: 0, taperOut: 0.7 });                     // a crack
-    catchLight(ink, [[13, 12], [18, 9], [24, 8.5]], 1.6);
-    // poison dripping from the jaw, in the scene's colour
-    const drip = closed([[27.5, 41], [30, 43], [30.5, 46], [28.5, 47.5], [26.5, 46], [26.5, 43]], 0.8);
-    ink.poly(drip, '{{acc}}'); outline(ink, r, drip, { light: LIGHT, w: 1.3, fill: K, lost: 0.2, second: false, seed: 31 });
+  // POISONED: a flask, liquid glowing, bubbles leaving the neck: tall with a round foot
+  out.skull = g('tall', (ink, r) => {
+    const flask = closed([[19, 15], [19, 21], [10, 28], [8, 35], [12, 43], [24, 46], [36, 43], [40, 35], [38, 28], [29, 21], [29, 15]]);
+    ink.poly(flask, '#2a3a2e');
+    const liquid = closed([[9.5, 31], [16, 29.5], [24, 31.5], [32, 29.5], [38.5, 31], [39.5, 36], [36, 43], [24, 46], [12, 43], [8.5, 36]]);
+    body(ink, r, liquid, C.skull, { seed: 4, w: 1.2, crescent: true, k: 0.3 });
+    glint(ink, [[13, 28], [16, 24]], 2.2);
+    // a skull mark on the glass, big enough to read, carved as three holes
+    if (!small) { for (const [x, y] of [[21, 37], [27, 37]]) ink.poly(disc(x, y, 2.1), K); ink.poly(closed([[23, 41], [25, 41], [24, 43]]), K); }
+    outline(ink, r, flask, { light: LIGHT, w: 3 * OW, fill: K, lost: 0.04, second: !small, seed: 5, min: 0.6 });
+    const cork = closed([[17, 8], [31, 8], [30, 15], [18, 15]]);
+    body(ink, r, cork, '#b08a5a', { seed: 6, w: 2.2, hatch: true, angle: 0.4 });
+    for (const [x, y, s] of [[33, 6, 3.4], [38, 1.5, 2.4], [27, 1, 1.8]]) body(ink, r, disc(x, y, s, s, 14), C.skull, { seed: x, w: 1.6, crescent: false });
   });
-  // cold: three icicles hanging from a frosted ledge
-  out.flake = g((ink, r) => {
-    const ledge = closed([[4, 7], [44, 6], [44, 13], [4, 13]]);
-    body(ink, r, ledge, '{{v2}}', { contour: false, hatch: true, angle: 0.3, w: 2.4, seed: 4, crescent: false });
-    for (const [x, len, w] of [[13, 29, 8], [25, 36, 10], [36, 23, 7]]) {
-      const ice = closed([[x - w / 2, 12], [x + w / 2, 12], [x + w * 0.2, 12 + len * 0.6], [x + 0.6, 12 + len], [x - w * 0.25, 12 + len * 0.55]], 1);
-      body(ink, r, ice, '{{v4}}', { contour: false, hatch: true, angle: 1.5, bias: 0.1, w: 2.2, seed: x, k: 0.45 });
-      catchLight(ink, [[x - w * 0.25, 15], [x - w * 0.12, 12 + len * 0.45]], 1.3, 0.95);
+  // COLD: icicles under a snowy ledge: a comb
+  out.flake = g('wide', (ink, r) => {
+    const ledge = closed([[3, 8], [45, 7], [45, 14], [3, 14]]);
+    body(ink, r, ledge, '#6b8a96', { hatch: true, angle: 0.3, w: 2.4, seed: 4, crescent: false });
+    for (const [x, len, w] of [[11, 26, 9], [24, 36, 11], [37, 22, 8]]) {
+      const ice = closed([[x - w / 2, 13], [x + w / 2, 13], [x + w * 0.22, 13 + len * 0.6], [x + 0.6, 13 + len], [x - w * 0.25, 13 + len * 0.55]], 1);
+      body(ink, r, ice, C.flake, { hatch: true, angle: 1.5, bias: 0.1, w: 2.3, seed: x, k: 0.45 });
+      glint(ink, [[x - w * 0.22, 16], [x - w * 0.1, 13 + len * 0.42]], 1.8);
     }
-    // snow heaped on the ledge
-    const snow = closed([[3, 8], [8, 3.5], [15, 5], [21, 2.5], [30, 4.5], [37, 2.8], [45, 6], [44, 9], [4, 10]]);
-    body(ink, r, snow, '#f4fbff', { contour: false, w: 2, lost: 0.25, seed: 41, k: 0.5 });
-    for (const [x, y] of [[40, 22], [44, 30], [6, 26]]) ink.raw("<path d='M" + x + ' ' + (y - 3) + 'v6M' + (x - 3) + ' ' + y + "h6' stroke='{{acc}}' stroke-width='1.4' stroke-linecap='round'/>");
+    const snow = closed([[2, 9], [8, 3.5], [15, 5.5], [21, 2.5], [30, 5], [37, 3], [46, 6.5], [45, 10], [3, 11]]);
+    body(ink, r, snow, '#ffffff', { w: 2, seed: 41, k: 0.5, op: 0.3 });
   });
-  // burning: a flame with a tongue that curls, a hot core, hatched shadow
-  out.flame = g((ink, r) => {
-    const f = closed([[25, 3], [29, 12], [36, 19], [38, 30], [33, 40], [24, 44], [14, 41], [10, 31], [13, 21], [18, 26], [17, 16], [21, 11], [22, 17]]);
-    body(ink, r, f, '{{acc}}', { rings: 3, seed: 5, center: [22, 33] });
-    const core = closed([[24, 22], [29, 31], [27, 39], [21, 40], [18, 33], [21, 30]]);
-    ink.poly(core, '#fff8e0'); outline(ink, r, core, { light: LIGHT, w: 1.6, fill: K, lost: 0.3, second: false, seed: 6 });
-    ink.stroke([[38, 8], [36, 12]], K, { w: 1.6, taperOut: 0.8 }); ink.stroke([[9, 12], [10, 16]], K, { w: 1.4, taperOut: 0.8 });
+  // BURNING: a crown of three tongues around a hot core: wide at the base, ragged on top
+  out.flame = g('square', (ink, r) => {
+    const f = closed([[24, 2], [30, 12], [33, 20], [37, 10], [43, 22], [43, 33], [37, 42], [24, 46], [11, 42], [5, 33], [5, 22], [11, 12], [15, 21], [18, 12]]);
+    body(ink, r, f, C.flame, { contour: true, rings: 3, seed: 5, center: [24, 34] });
+    const core = closed([[24, 20], [30, 30], [30, 38], [24, 42], [18, 38], [18, 30]]);
+    body(ink, r, core, '#ffe9a6', { seed: 6, w: 1.8, crescent: false });
+    carve(ink, [[24, 41], [23.5, 34], [25, 28]], 2.4, { tin: 0, tout: 0.9 });
   });
-  // pinned / bound: a stick wrapped with cord
-  out.knot = g((ink, r) => {
-    const st = closed([[9, 41], [36, 6], [41, 10], [14, 45]]);
-    body(ink, r, st, '{{v3}}', { contour: false, hatch: true, angle: 2.2, seed: 7, w: 2.6 });
-    for (let k = 0; k < 4; k++) {
-      const t = 0.3 + k * 0.12, cx = lerp(11.5, 38.5, t), cy = lerp(43, 8, t);
-      const pts = handLine([cx - 7, cy - 4], [cx + 7, cy + 5], r, 0.2, 1);
-      ink.line(pts, K, { w: 4.6, taperIn: 0.1, taperOut: 0.1, press: 0.1, seed: k });
-      ink.line(pts, '{{acc}}', { w: 2.2, taperIn: 0.2, taperOut: 0.2, press: 0.2, seed: k + 5 });
+  // BOUND: a noose of rope: a tall line ending in a loop
+  out.knot = g('tall', (ink, r) => {
+    const ropeLine = (pts, w) => {
+      ink.line(pts, K, { w: w + 3.4 * OW, taperIn: 0, taperOut: 0, press: 0, rough: 0.08, seed: 1 });
+      ink.line(pts, C.knot, { w, taperIn: 0, taperOut: 0, press: 0.1, seed: 2 });
+      // the twist: short diagonal carved cuts along the rope
+      const L = lengths(pts), step = small ? 7 : 5;
+      for (let d = step / 2; d < L[L.length - 1] - 2; d += step) {
+        const i = L.findIndex((v) => v >= d), p = pts[i], q = pts[Math.min(pts.length - 1, i + 1)];
+        const tx = q[0] - p[0], ty = q[1] - p[1], tl = Math.hypot(tx, ty) || 1, nx = -ty / tl, ny = tx / tl;
+        ink.stroke([[p[0] + nx * w * 0.45 - tx / tl * 1.5, p[1] + ny * w * 0.45 - ty / tl * 1.5], [p[0] - nx * w * 0.45 + tx / tl * 1.5, p[1] - ny * w * 0.45 + ty / tl * 1.5]], K, { w: small ? 1.8 : 1.3, taperIn: 0.2, taperOut: 0.2, press: 0 });
+      }
+    };
+    ropeLine(spline([[24, 1], [24.5, 10], [24, 18]], 1), 7);
+    const loop = disc(24, 34.5, 12.5, 11.5, 48, 0); const k0 = 36; ropeLine(loop.slice(k0).concat(loop.slice(0, k0 + 1)), 7.5);   // the loop, open in the middle
+    const wraps = closed([[17, 15], [31, 15], [31.5, 25], [16.5, 25]]);
+    body(ink, r, wraps, C.knot, { seed: 9, w: 2.6, crescent: true });
+    for (const y of [18.3, 21.6]) carve(ink, [[17.5, y], [30.5, y + 0.4]], 1.8, { tin: 0.1, tout: 0.1 });
+  });
+  // STUNNED: stars on an orbit: wide and flat
+  out.spiral = g('wide', (ink, r) => {
+    const orbit = disc(24, 25, 20, 8.5, 48, -0.18); orbit.push(orbit[0]);
+    ink.line(orbit, K, { w: 6 * OW, taperIn: 0, taperOut: 0, press: 0, rough: 0.1 });
+    ink.line(orbit, C.spiral, { w: 2.6, taperIn: 0, taperOut: 0, press: 0.2, seed: 3 });
+    for (const [x, y, R] of [[24, 33, 9.5], [6, 25, 6], [41, 18, 6.5]]) body(ink, r, star5(x, y, R, (x - 24) * 0.02), C.spiral, { seed: x, w: 2.4, k: 0.3 });
+  });
+  // AFRAID: a long pale face, screaming: a tall egg with three holes, and shivers either side
+  out.shake = g('wide', (ink, r) => {
+    const face = closed([[24, 4], [33, 8], [36, 20], [34, 35], [29, 44], [24, 46], [19, 44], [14, 35], [12, 20], [15, 8]]);
+    body(ink, r, face, C.shake, { contour: true, seed: 7, center: [20, 16] });
+    for (const x of [19, 29]) ink.poly(closed([[x - 3, 15], [x + 3, 15.5], [x + 2.6, 22], [x, 24], [x - 2.6, 22]], 0.8), K);
+    ink.poly(closed([[24, 27], [28, 31], [27.5, 40], [24, 42], [20.5, 40], [20, 31]], 0.8), K);
+    for (const sx of [-1, 1]) for (const k of [0, 1]) {
+      const x = 24 + sx * (17 + k * 5);
+      ink.stroke([[x, 16 + k * 3], [x + sx * 2.2, 24], [x, 32 - k * 3]], K, { w: (small ? 3 : 2.4), taperIn: 0.2, taperOut: 0.2, press: 0 });
     }
-    scratch(ink, r, [[31, 15], [36, 22], [33, 30], [38, 36]], 2, { glow: 0.6 });   // the loose end
   });
-  // stunned: a swirl with a spark either side
-  out.spiral = g((ink, r) => {
-    const sp = spiralPts(24, 25, 17, 2.3, 3.4, 0.85, 1).reverse();
-    ink.line(sp, '{{v4}}', { w: 7.5, taperIn: 0.7, taperOut: 0.05, press: 0.2, seed: 1 });
-    ink.line(sp, K, { w: 4.4, taperIn: 0.7, taperOut: 0.05, press: 0.35, rough: 0.2, seed: 2 });
-    for (const [x, y, s] of [[40, 9, 5], [8, 40, 4]]) {
-      const p = []; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, rr = i % 2 ? s * 0.35 : s; p.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr]); }
-      ink.poly(p, '{{acc}}', " stroke='" + K + "' stroke-width='1.3' stroke-linejoin='round'");
+  // BLIND: an almond eye under a tied rag: wide, with tails
+  out.eye = g('wide', (ink, r) => {
+    const e = closed([[3, 24], [13, 13], [24, 10], [35, 13], [45, 24], [35, 35], [24, 38], [13, 35]]);
+    body(ink, r, e, C.eye, { seed: 9, crescent: true, k: 0.25 });
+    ink.poly(disc(24, 24, 8.5), '#6e8fa6'); ink.poly(disc(24, 24, 4), K);
+    glint(ink, [[20, 20.5], [22, 19.5]], 1.8);
+    // struck through: a carved slash with a pale lip on its lit side
+    ink.stroke([[7, 42], [41, 6]], '#f4efe4', { w: small ? 9.5 : 8.5, taperIn: 0.08, taperOut: 0.08, press: 0 });
+    ink.stroke([[7.5, 41.5], [40.5, 6.5]], K, { w: small ? 5.5 : 5, taperIn: 0.1, taperOut: 0.1, press: 0.1 });
+  });
+  // KNOCKED DOWN: a heavy arrow slamming onto a slab, dust kicked out: an anvil-like T upside down
+  out.down = g('square', (ink, r) => {
+    // a heavy arrow arcing over and down: the path of a fall, a diagonal shape no other icon has
+    const arc = spline([[4, 34], [7, 17], [18, 6], [30, 8], [34, 18]], 1);
+    const N = normals(arc), n = arc.length, ws = arc.map((_, i) => 3 + 6 * (i / (n - 1)));
+    const L = arc.map((p, i) => [p[0] + N[i][0] * ws[i] / 2, p[1] + N[i][1] * ws[i] / 2]);
+    const R = arc.map((p, i) => [p[0] - N[i][0] * ws[i] / 2, p[1] - N[i][1] * ws[i] / 2]);
+    const tip = arc[n - 1], dir = [tip[0] - arc[n - 4][0], tip[1] - arc[n - 4][1]], dl = Math.hypot(...dir), ux = dir[0] / dl, uy = dir[1] / dl;
+    const head = [[tip[0] - uy * 13, tip[1] + ux * 13], [tip[0] + ux * 17, tip[1] + uy * 17], [tip[0] + uy * 13, tip[1] - ux * 13]];
+    const shape = L.concat(head[0] && [head[2], head[1], head[0]], R.slice().reverse());
+    body(ink, r, shape, C.down, { hatch: true, angle: 0.8, seed: 11, w: 2.8, k: 0.3 });
+    const slab = closed([[18, 41], [46, 40], [46, 46.5], [18, 46.5]]);
+    body(ink, r, slab, '#7d6c55', { seed: 12, w: 2.4, crescent: false });
+    for (const [a, b] of [[[29, 38], [24, 33]], [[45, 36], [47, 30]]]) ink.stroke([a, b], K, { w: 2.6 * OW, taperIn: 0, taperOut: 0.8, press: 0 });
+  });
+  // HIDDEN: two eyes peering out of a bush: lumpy, wide, eyes as the only light
+  out.leaf = g('wide', (ink, r) => {
+    const bush = []; const lumps = [[6, 34, 6], [10, 22, 8], [20, 14, 9], [31, 14, 9], [40, 22, 8], [43, 34, 6]];
+    for (const [cx, cy, R] of lumps) for (let i = 0; i <= 8; i++) { const a = Math.PI * (1 + i / 8) - 0.6 + (cx - 24) * 0.02; bush.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]); }
+    bush.push([44, 42], [4, 42]);
+    const B = closed(bush.filter((_, i) => i % 2 === 0), 1);
+    body(ink, r, B, C.leaf, { hatch: true, angle: 2.4, seed: 12, bias: 0.05 });
+    // leaf cuts round the edge
+    if (!small) for (const [x, y, a] of [[12, 20, -0.8], [33, 14, 0.4], [40, 28, 1.2], [8, 33, -1.4]]) carve(ink, [[x, y], [x + Math.cos(a) * 4, y + Math.sin(a) * 4]], 1.4, { tin: 0, tout: 0.9 });
+    // the gap the eyes look out of
+    const gap = closed([[11, 28], [24, 24], [37, 28], [24, 34]], 1);
+    ink.poly(gap, K);
+    for (const x of [18.5, 29.5]) { ink.poly(closed([[x - 4, 29], [x, 26.6], [x + 4, 29], [x, 31.2]], 0.6), '#ffe266'); ink.poly(closed([[x - 0.9, 27.3], [x + 0.9, 27.3], [x + 0.9, 30.6], [x - 0.9, 30.6]], 0.5), K); }
+  });
+  // GUARDED: a heater shield: flat top, point below, iron rim, boss: tall, pointed
+  out.star = g('tall', (ink, r) => {
+    const s = closed([[5, 5], [24, 2], [43, 5], [42, 22], [35, 36], [24, 46], [13, 36], [6, 22]]);
+    body(ink, r, s, C.star, { hatch: true, angle: 1.57, seed: 13, k: 0.35 });
+    for (const x of [17, 31]) carve(ink, [[x, 5.5], [x + 0.4, 22], [x - 0.6 * Math.sign(x - 24), 36]], 1.5, { tin: 0.05, tout: 0.3 });
+    const rim = closed([[5, 5], [24, 2], [43, 5], [42, 22], [35, 36], [24, 46], [13, 36], [6, 22]]).map(([x, y]) => [x, y]);
+    rim.push(rim[0]);
+    ink.line(rim, '#d5dadb', { w: small ? 2.6 : 2.2, taperIn: 0, taperOut: 0, press: 0.1, op: 0.95 });
+    body(ink, r, disc(24, 20, 6.5, 6.5, 18), '#e6c25c', { seed: 14, w: 2.2, k: 0.4 });
+    glint(ink, [[21, 17.5], [23.5, 16]], 1.8);
+  });
+  // COLLAPSE: rocks falling, a big one landing: scattered
+  out.crack = g('square', (ink, r) => {
+    const big = closed([[4, 34], [10, 26], [21, 24], [28, 31], [27, 43], [15, 46], [5, 43]]);
+    const mid = closed([[27, 12], [36, 9], [42, 15], [40, 23], [31, 24], [26, 19]]);
+    const sm = closed([[33, 32], [40, 30], [44, 35], [41, 41], [34, 40]]);
+    for (const [p, s] of [[big, 15], [mid, 16], [sm, 17]]) body(ink, r, p, C.crack, { hatch: true, angle: 0.7, seed: s, k: 0.4 });
+    carve(ink, [[14, 26], [16, 34], [13, 40]], 1.6, { tin: 0.1, tout: 0.6 });
+    glint(ink, [[8, 31], [12, 27.5], [19, 26]], 1.8);
+    // fall lines behind the rocks
+    for (const [x, y, l] of [[24, 3, 7], [30, 1, 5], [43, 25, 4]]) ink.stroke([[x - l * 0.5, y], [x, y + l]], K, { w: 2.4 * OW, taperIn: 0, taperOut: 0.85, press: 0 });
+  });
+  // ANYTHING ELSE: three claw slashes, each a filled crescent
+  out.mark = g('square', (ink, r) => {
+    for (const k of [-1, 0, 1]) {
+      const x0 = 12 + k * 11, w = 6.5 - Math.abs(k) * 1.2;
+      const outer = spline([[x0, 3 + Math.abs(k) * 3], [x0 + 6, 18], [x0 + 9, 30], [x0 + 6, 45 - Math.abs(k) * 3]], 1);
+      const N = normals(outer), n = outer.length;
+      const ws = outer.map((_, i) => w * Math.sin(Math.PI * Math.min(1, (i + 1) / n)) ** 0.8);
+      const left = outer.map((p, i) => [p[0] + N[i][0] * ws[i] / 2, p[1] + N[i][1] * ws[i] / 2]);
+      const right = outer.map((p, i) => [p[0] - N[i][0] * ws[i] / 2, p[1] - N[i][1] * ws[i] / 2]);
+      body(ink, r, left.concat(right.reverse()), C.mark, { seed: k + 20, w: 2.4, k: 0.45 });
     }
-  });
-  // afraid: two wide pale eyes in a dark that shakes
-  out.shake = g((ink, r) => {
-    const dark = closed([[5, 22], [12, 10], [24, 7], [37, 10], [44, 22], [38, 36], [24, 41], [10, 36]]);
-    ink.poly(dark, K); stipple(ink, r, dark, { light: [0.6, 0.8], n: 40, size: 0.7, fill: '{{v2}}', op: 0.6 });
-    for (const cx of [16, 32]) {
-      ink.raw("<ellipse cx='" + cx + "' cy='24' rx='6.5' ry='7.5' fill='{{v4}}'/><circle cx='" + (cx + 0.6) + "' cy='25' r='1.7' fill='" + K + "'/>");
-      ink.stroke([[cx - 6, 15], [cx, 13], [cx + 6, 15.5]], '{{v4}}', { w: 1.4, taperIn: 0.3, taperOut: 0.5 });
-    }
-    for (const x of [3, 45]) ink.stroke([[x, 16], [x + (x < 24 ? -1.5 : 1.5), 24], [x, 32]], '{{v4}}', { w: 1.6, taperIn: 0.3, taperOut: 0.3, op: 0.8 });
-  });
-  // blind: an eye bound with a rag
-  out.eye = g((ink, r) => {
-    const e = closed([[4, 24], [13, 14], [24, 11], [35, 14], [44, 24], [35, 34], [24, 37], [13, 34]]);
-    body(ink, r, e, '{{v4}}', { rings: 2, seed: 9 });
-    ink.raw("<circle cx='24' cy='24' r='7.5' fill='{{acc}}' stroke='" + K + "' stroke-width='2'/><circle cx='24' cy='24' r='3' fill='" + K + "'/>");
-    const rag = closed([[2, 30], [44, 13], [46.5, 19], [4.5, 36.5]]);
-    ink.poly(rag, '{{v2}}'); shadeHatch(ink, r, rag, { light: LIGHT, angle: 1.4, gap: 2.4, w: 0.9, fill: K, bias: 0.25, seed: 9 });
-    outline(ink, r, rag, { light: LIGHT, w: 2.2, fill: K, lost: 0.1, seed: 10 });
-    ink.stroke([[45, 16], [42, 24], [45.5, 31]], K, { w: 2.2, taperIn: 0, taperOut: 0.8 }); ink.stroke([[45, 16], [46, 26], [43, 33]], '{{v2}}', { w: 1.4, taperIn: 0, taperOut: 0.8 });
-  });
-  // knocked down: a heavy arrow, hatched, pressing down onto a ground line
-  out.down = g((ink, r) => {
-    const a = closed([[19, 4], [29, 4], [29, 24], [38, 24], [24, 39], [10, 24], [19, 24]], 1);
-    body(ink, r, a, '{{v3}}', { contour: false, hatch: true, angle: 0.8, seed: 11, w: 2.6, lost: 0.1 });
-    catchLight(ink, [[21, 7], [21, 22]], 1.4);
-    scratch(ink, r, [[5, 44], [24, 43], [43, 44.5]], 2.4, { glow: 0.6 });
-  });
-  // hidden: a big leaf, veined, the near half in shadow
-  out.leaf = g((ink, r) => {
-    const l = closed([[6, 42], [7, 27], [15, 14], [29, 7], [43, 5], [41, 19], [34, 31], [20, 40]]);
-    body(ink, r, l, '{{acc}}', { contour: false, hatch: true, angle: 2.4, seed: 12, bias: 0.05 });
-    ink.stroke([[4, 45], [12, 36], [24, 23], [39, 9]], K, { w: 2.2, taperIn: 0, taperOut: 0.85 });
-    for (const t of [0.3, 0.5, 0.7]) { const x = lerp(10, 36, t), y = lerp(38, 12, t); ink.stroke([[x, y], [x + 9, y + 3]], K, { w: 1.2, taperOut: 0.9 }); ink.stroke([[x, y], [x - 2, y - 9]], K, { w: 1.2, taperOut: 0.9 }); }
-  });
-  // guarded / brave: a round wooden shield, rimmed, with a boss
-  out.star = g((ink, r) => {
-    const s = closed([[24, 4], [38, 9], [43, 22], [39, 36], [24, 44], [9, 36], [5, 22], [10, 9]]);
-    body(ink, r, s, '{{v3}}', { rings: 3, seed: 13, center: [20, 18] });
-    for (const x of [17, 31]) ink.stroke([[x, 7], [x + 0.5, 24], [x, 41]], K, { w: 1.1, taperIn: 0.2, taperOut: 0.2, op: 0.8 });   // planks
-    const boss = closed([[24, 16], [31, 20], [31, 28], [24, 32], [17, 28], [17, 20]]);
-    body(ink, r, boss, '{{acc}}', { rings: 2, seed: 14, w: 2.2, lost: 0.2 });
-    catchLight(ink, [[20, 19], [23, 17.5]], 1.6);
-  });
-  // collapse: a split stone, falling grit
-  out.crack = g((ink, r) => {
-    const a = closed([[6, 20], [14, 10], [24, 9], [22, 20], [26, 28], [20, 40], [8, 37]]);
-    const b = closed([[27, 8], [38, 10], [44, 22], [40, 36], [27, 41], [30, 28], [25, 19]]);
-    body(ink, r, a, '{{v3}}', { contour: false, hatch: true, angle: 0.7, seed: 15 });
-    body(ink, r, b, '{{v3}}', { contour: false, hatch: true, angle: 0.7, seed: 16, bias: 0.15 });
-    catchLight(ink, [[9, 19], [14, 12], [21, 11]], 1.4);
-    for (const [x, y] of [[24, 43], [27, 46], [21, 46.5]]) ink.raw("<circle cx='" + x + "' cy='" + y + "' r='1.1' fill='{{v4}}' stroke='" + K + "' stroke-width='.6'/>");
-  });
-  // anything else: three claw scratches
-  out.mark = g((ink, r) => {
-    for (const k of [-1, 0, 1]) scratch(ink, r, [[14 + k * 9, 6 + Math.abs(k) * 2], [20 + k * 9, 22], [30 + k * 8, 42 - Math.abs(k) * 2]], 3.6 - Math.abs(k) * 0.6);
   });
   return out;
 }
 
 export function all() {
-  return { backdrop: backdrop(), band: band(), frame: frame(), twig: twig(), divider: divider(), glyphs: glyphs() };
+  return { backdrop: backdrop(), band: band(), frame: frame(), twig: twig(), divider: divider(), glyphs: glyphs(), glyphsSmall: glyphs('small') };
 }
 
 // a sheet of specimens to judge the drawing helpers up close (not shipped)

@@ -104,20 +104,37 @@ export function mark(ctrl, o = {}) { return brush(spline(ctrl, o.step || 2.5), o
 
 // ------------------------------------------------------------------ an SVG being drawn
 export class Ink {
-  constructor(w, h, prec = 1) { this.w = w; this.h = h; this.prec = prec; this.parts = []; this.defs = []; this.ids = 0; }
+  constructor(w, h, prec = 1) { this.w = w; this.h = h; this.prec = prec; this.parts = []; this.defs = []; this.ids = 0; this.box = [Infinity, Infinity, -Infinity, -Infinity]; }
   id(p = 'i') { return p + (this.ids++).toString(36); }
+  // the drawing's extent, kept as marks are made, so a picture can be fitted to a keyline afterwards
+  track(pts, pad = 0) { const b = this.box; for (const [x, y] of pts) { b[0] = Math.min(b[0], x - pad); b[1] = Math.min(b[1], y - pad); b[2] = Math.max(b[2], x + pad); b[3] = Math.max(b[3], y + pad); } return this; }
   path(d, fill, extra = '') { if (d) this.parts.push("<path d='" + d + "' fill='" + fill + "'" + extra + '/>'); return this; }
   raw(s) { this.parts.push(s); return this; }
   def(s) { this.defs.push(s); return this; }
   group(fn, attrs = '') { this.parts.push('<g' + (attrs ? ' ' + attrs : '') + '>'); fn(); this.parts.push('</g>'); return this; }
-  stroke(ctrl, fill, o = {}) { return this.path(mark(ctrl, { prec: this.prec, ...o }), fill, o.op ? " fill-opacity='" + o.op + "'" : ''); }
-  line(pts, fill, o = {}) { return this.path(brush(pts, { prec: this.prec, ...o }), fill, o.op ? " fill-opacity='" + o.op + "'" : ''); }
-  poly(pts, fill, extra = '') { return this.path(pathOf(pts, this.prec, this.prec ? 0.5 : 1), fill, extra); }
+  stroke(ctrl, fill, o = {}) { this.track(ctrl, (o.w || 3) / 2); return this.path(mark(ctrl, { prec: this.prec, ...o }), fill, o.op ? " fill-opacity='" + o.op + "'" : ''); }
+  line(pts, fill, o = {}) { this.track(pts, (o.w || 3) / 2); return this.path(brush(pts, { prec: this.prec, ...o }), fill, o.op ? " fill-opacity='" + o.op + "'" : ''); }
+  poly(pts, fill, extra = '') { this.track(pts); return this.path(pathOf(pts, this.prec, this.prec ? 0.5 : 1), fill, extra); }
+  // wrap everything drawn so far in a transform that fits its extent into the box [x, y, w, h], centred
+  fit(x, y, w, h) {
+    const [x0, y0, x1, y1] = this.box; if (!isFinite(x0)) return this;
+    const k = Math.min(w / (x1 - x0), h / (y1 - y0)), tx = x + w / 2 - k * (x0 + x1) / 2, ty = y + h / 2 - k * (y0 + y1) / 2;
+    this.parts.unshift("<g transform='translate(" + tx.toFixed(2) + ' ' + ty.toFixed(2) + ') scale(' + k.toFixed(4) + ")'>"); this.parts.push('</g>');
+    this.scale = k; return this;
+  }
+  // a knock-out halo: the drawing's own shape, grown by r and filled with colour, under it
+  halo(r, colour, op = 1) {
+    const id = this.id('h');
+    this.def("<filter id='" + id + "' x='-20%' y='-20%' width='140%' height='140%'><feMorphology in='SourceAlpha' operator='dilate' radius='" + r + "'/><feComponentTransfer><feFuncA type='linear' slope='" + op + "'/></feComponentTransfer><feComponentTransfer><feFuncR type='discrete' tableValues='" + hexF(colour, 0) + "'/><feFuncG type='discrete' tableValues='" + hexF(colour, 1) + "'/><feFuncB type='discrete' tableValues='" + hexF(colour, 2) + "'/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in='SourceGraphic'/></feMerge></filter>");
+    this.parts.unshift("<g filter='url(#" + id + ")'>"); this.parts.push('</g>');
+    return this;
+  }
   svg(extra = '') {
     return "<svg xmlns='http://www.w3.org/2000/svg' width='" + this.w + "' height='" + this.h + "' viewBox='0 0 " + this.w + ' ' + this.h + "'" + extra + '>' +
       (this.defs.length ? '<defs>' + this.defs.join('') + '</defs>' : '') + this.parts.join('') + '</svg>';
   }
 }
+const hexF = (h, i) => (parseInt(h.slice(1 + i * 2, 3 + i * 2), 16) / 255).toFixed(3);
 
 // ------------------------------------------------------------------ limbs: trunks, branches, roots, vines
 // A limb grows from a point along a heading. Curl grows toward the tip, so ends coil like old wood.

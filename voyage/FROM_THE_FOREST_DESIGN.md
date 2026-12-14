@@ -618,3 +618,57 @@ Lessons from the critique passes:
 - Outlined dots on a cap read as eyes. A horizontal contour line under them reads as a mouth.
 - A 9-slice edge must not hold a feature that repeats every tile (knots made it look like a bead chain). Grain runs as continuous periodic lines, and features go in the corners.
 - Icons are objects (icicles, a bound stick, eyes in the dark), not symbols. They keep bold silhouettes so they still read at 18 px.
+
+### 11.1 Icons, second pass: measured, not eyeballed
+
+References: game-icons.net (CC BY 3.0; studied for shape language only, nothing copied). Read with small-icon guidance from Lucide, Figma, Wix, Streamline and Pixune.
+
+`inktool/icontest.mjs OUT.png [palette]` renders each icon three ways:
+- at 96 px;
+- at 24 and 18 px, on dark ground and on paper;
+- as a light-figure silhouette and as a blur test.
+
+It also measures four things:
+- **coverage**;
+- **ink weight**;
+- **contrast** of the light figure against the story ground;
+- **the nearest other icon** by overlap of light figures (IoU at 24 px). Measured the same way, the game-icons.net set scores 16–47%.
+
+| | First inked set | This set |
+|---|---|---|
+| Worst light-figure overlap | 72–86% (skull vs fear, shield vs stone, drop vs flame) | 25–57%, mostly under 45% |
+| Contrast on the dark ground | 2.1–7.4 (drop 2.1, stone 2.5) | 4.3–12.6 |
+| Coverage | 24–57% | 32–55% |
+
+Tool changes:
+- `Ink.track` and `Ink.fit`: every mark records its extent. Each icon is fitted to a keyline for its optical shape (round, tall, wide, square), so the set has one weight.
+- Two levels of detail, after Salisbury et al.'s scale-dependent rendering:
+  - `glyphs('detail')` keeps hatching, contour lines and catch lights;
+  - `glyphs('small')` is for chips. It drops hatching, sets a minimum ink weight and widens cuts.
+  - Both are in art.json (`glyphs`, `glyphsSmall`).
+- `carve()`: detail is cut into the mass as negative space, never narrower than survives the size, as in the references and white-line woodcut.
+- `Ink.halo`: a thin dark knock-out. A pale halo was tried and dropped: it grew every icon into the same blob, so overlaps rose to 70–86%.
+- `IDENT`: one fixed colour per condition family, so the set scans by hue (blood stays the only red). The shape carries the meaning; colour only confirms it.
+
+Redesigns, each with its own silhouette:
+
+| Condition | Now drawn as |
+|---|---|
+| Bleeding | A drop over a splash |
+| Poisoned | A flask with glowing liquid and rising bubbles |
+| Cold | Icicles under snow |
+| Burning | A three-tongued flame with a core |
+| Bound | A rope noose |
+| Stunned | Stars on an orbit |
+| Afraid | A long screaming face that shivers |
+| Blind | An eye struck through |
+| Knocked down | A fall arrow arcing onto the ground |
+| Hidden | Eyes peering from a bush |
+| Guarded | A heater shield with a boss |
+| Collapse | Falling rocks |
+| Anything else | Three claw slashes |
+
+Rejected along the way:
+- A blindfold: at 18 px it read as a hat, then a bun.
+- A down arrow on a slab: it overlapped the drop by 56%.
+- The first noose loop, a spiral that closed up: an open ring reads as a loop.
