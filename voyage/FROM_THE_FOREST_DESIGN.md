@@ -908,3 +908,16 @@ The map and chat panels went see-through. The 0.7.6 hover fix (`hoverGrey`) walk
 ### 14.11 v0.8.1: no stutter at the story's edge
 
 Scrolling boxes used to brighten their scrollbar on `:hover`. The story is one such box, so each time the pointer went in or out, the whole story was restyled and repainted. Over 40 crossings that was about 160 ms of style and paint, in bursts. The scrollbar now keeps one faint colour (a little stronger than the old resting one), and the same crossings cost about nothing.
+
+### 14.12 v0.8.2: no stutter on clicks and hovers
+
+`promotePanels` (0.7.9) read each floating box's own colour by taking the module's mark off, reading the colour and putting the mark back. Each of those made the browser restyle the whole page, once per floating box, after every page change. A click, or a part of Voyage that flips a state on hover, set it off. Measured on the replica with 14 clicks and a sweep of the pointer over the screen:
+
+| | 0.8.1 | 0.8.2 |
+|---|---|---|
+| style recalculation | 5,394 ms (481 times) | 30 ms (172 times) |
+| long tasks | 57, up to 162 ms | none |
+
+- **Floating boxes:** `promotePanels` uses the colour kept when each box was first seen (`firstBg`), and looks again only when the box's size has changed.
+- **Next frame:** only new things are marked at once, in the observer, so a popup never shows in Voyage's colours. Everything else waits for one gathered look in the next frame, before it is painted (`soon`): parts that showed, which panel and filter are chosen, boxes grown into panels. The same part is looked through again at most every 300 ms.
+- **Idle:** the full look over the page waits for an idle moment (`requestIdleCallback`).

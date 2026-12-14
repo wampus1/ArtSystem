@@ -2247,12 +2247,14 @@ return { forestRig, wounds };
   function promotePanels() {
     for (const el of floaters) {
       if (!el.isConnected) { floaters.delete(el); continue; }
-      if (el.getAttribute('data-ftf-accent') === 'panel' || !el.getClientRects().length) continue;
-      const was = el.getAttribute('data-ftf-accent');
-      el.removeAttribute('data-ftf-accent');                   // Voyage's own colour again, to read it (no paint between)
-      const role = greyRole(el, getComputedStyle(el));
-      el.setAttribute('data-ftf-accent', role === 'panel' ? 'panel' : was);
-      if (role === 'panel') { floaters.delete(el); markAccents(el, true); }
+      if (el.getAttribute('data-ftf-accent') === 'panel') { floaters.delete(el); continue; }
+      // only when its size has changed, and by its colour as first seen: the page is never restyled to read it
+      const w = el.offsetWidth, h = el.offsetHeight, key = w + 'x' + h;
+      if (el._ftfSize === key || !w || !h) continue;
+      el._ftfSize = key;
+      const bg = firstBg.get(el);
+      if (!bg || greyRole(el, { backgroundColor: bg }) !== 'panel') continue;
+      el.setAttribute('data-ftf-accent', 'panel'); floaters.delete(el); markAccents(el, true);
     }
   }
   // A row of small tags (a trait's or item's modifiers): Voyage draws the first one plain, beside boxed ones.
@@ -2515,7 +2517,31 @@ return { forestRig, wounds };
       if (open) { b.setAttribute('data-ftf-open', ''); TH.marked.push(b); } else b.removeAttribute('data-ftf-open');
     }
   }
-  function onClick() { for (const ms of [0, 120, 450]) setTimeout(() => { if (TH.on) { markOpen(); markRows(); } }, ms); }
+  // What follows a change on the page and is not needed before Voyage's next frame is drawn (which panel or
+  // filter is chosen, a box that has grown into a panel, a part that showed): gathered, and done once, in the
+  // next frame before it is painted. Many changes in one frame cost one look.
+  const SOON = { raf: 0, opened: new Set(), rows: false };
+  function soon(opened, rows) {
+    if (opened) for (const el of opened) SOON.opened.add(el);
+    if (rows) SOON.rows = true;
+    if (SOON.raf) return;
+    SOON.raf = requestAnimationFrame(() => {
+      SOON.raf = 0;
+      if (!TH.on) { SOON.opened.clear(); return; }
+      try {
+        const opened = Array.from(SOON.opened); SOON.opened.clear();
+        const now = performance.now();
+        for (const el of opened) {
+          // Voyage flips some states on hover; the same part is looked through again at most every 300 ms
+          if (!el.isConnected || now - (el._ftfLook || 0) < 300 || !el.getClientRects().length || el.closest(OURS)) continue;
+          el._ftfLook = now; markAccents(el, true);
+        }
+        markOpen();
+        if (SOON.rows || opened.length) { SOON.rows = false; if (floaters.size) promotePanels(); markRows(); }
+      } catch (e) { T.log('look soon: ' + e.message); }
+    });
+  }
+  function onClick() { for (const ms of [0, 120, 450]) setTimeout(() => soon(null, true), ms); }
   function onMutations(recs) {
     if (!TH.on) return;
     try {
@@ -2528,22 +2554,19 @@ return { forestRig, wounds };
         } else if (r.type === 'characterData') { if (!story && inStory(r.target)) story = true; }
         else if (r.type === 'attributes' && r.target.nodeType === 1) opened.add(r.target);   // something opened or showed
       }
+      // new things are marked at once (a popup must never show in Voyage's colours, not for one frame)
       for (const el of roots) if (el.isConnected && !el.closest(OURS)) markAccents(el);
-      for (const el of opened) if (el.isConnected && !el.closest(OURS)) markAccents(el, true);
       if (story) tagPass();
-      markOpen();
-      if (opened.size || Array.from(roots).some((n) => !inStory(n))) {   // not for each streamed word
-        if (floaters.size) promotePanels();
-        markRows();
-      }
+      soon(opened, Array.from(roots).some((n) => !inStory(n)));   // the rest in the next frame; not for each streamed word
     } catch (e) { T.log('look now: ' + e.message); }
     schedule();
   }
+  // the full look over the page: in a quiet moment, after the page has been still a little while
   function schedule() {
     if (!TH.on || TH.timer) return;
+    const run = () => { TH.timer = 0; if (!TH.on) return; try { prepare(); promotePanels(); tagPass(); markRows(); } catch (e) { T.log('look pass: ' + e.message); } };
     TH.timer = setTimeout(() => {
-      TH.timer = 0;
-      try { prepare(); promotePanels(); tagPass(); markRows(); } catch (e) { T.log('look pass: ' + e.message); }
+      if (window.requestIdleCallback) { TH.timer = -1; requestIdleCallback(run, { timeout: 1500 }); } else run();
     }, 450);
   }
 
@@ -2573,7 +2596,8 @@ return { forestRig, wounds };
     document.removeEventListener('click', onClick, true);
     document.removeEventListener('pointerover', onOver, { capture: true });
     TH.noteFor = null;
-    if (TH.timer) clearTimeout(TH.timer); TH.timer = 0;
+    if (TH.timer > 0) clearTimeout(TH.timer); TH.timer = 0;
+    if (SOON.raf) cancelAnimationFrame(SOON.raf); SOON.raf = 0; SOON.opened.clear();
     for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
     for (const el of TH.marked) for (const a of ['data-ftf-accent', 'data-ftf-bar', 'data-ftf-scroll', 'data-ftf-open', 'data-ftf-seg', 'data-ftf-segitem', 'data-ftf-sel', 'data-ftf-hov', 'data-ftf-tag']) el.removeAttribute(a);
