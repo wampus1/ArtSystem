@@ -267,7 +267,7 @@ export function wounds(seed = 13) {
     const r = rng(seed * 10 + sd), levels = [];
     for (let lv = 0; lv < 4; lv++) {
       const ink = new Ink(Wd, Hd, 1), reach = 34 + lv * 16;
-      const nb = 1 + Math.ceil(lv * 0.7);
+      const nb = 1 + Math.floor(lv * 0.5);                                               // 1,1,2,2: six a side at worst
       for (let i = 0; i < nb; i++) {
         const cy = lerp(90, Hd - 170, ((i + r.range(0.15, 0.85)) / nb + lv * 0.27) % 1), cx = r.range(-22, reach * 0.45), R = r.range(14, 30) * (1 + lv * 0.1);
         const body = blob(r, cx, cy, R);
@@ -285,7 +285,7 @@ export function wounds(seed = 13) {
           ink.poly(blob(r, run[3][0], run[3][1] + wd * 0.5, wd * 1.05, 0.9), BLOOD, " fill-opacity='0.85'");
         }
       }
-      for (let i = 0; i < 5 + lv * 4; i++) {                                                 // a few flecks
+      for (let i = 0; i < Math.round((5 + lv * 4) * 0.6); i++) {                                              // a few flecks
         const x = r.range(0, reach * 1.1), y = r.range(0, Hd), R = r.range(1.2, 3.2) * (1 - x / (reach * 1.5));
         if (R < 1) continue;
         ink.poly(blob(r, x, y, R, 1), i % 3 ? BLOOD : DEEP, " fill-opacity='0.7'");
