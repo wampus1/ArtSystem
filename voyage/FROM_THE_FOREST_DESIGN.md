@@ -672,3 +672,29 @@ Rejected along the way:
 - A blindfold: at 18 px it read as a hat, then a bun.
 - A down arrow on a slab: it overlapped the drop by 56%.
 - The first noose loop, a spiral that closed up: an open ring reads as a loop.
+
+## 12. v0.5.0: the drawn art on Voyage's own screen
+
+The inktool art now is the module's art. `art.json` (built by `node inktool/render.mjs build`, about 1.3 MB) holds the
+drawings as palette-token SVG; `main.js` paints them in the scene's palette and hands them to the page as blob: URLs
+(Chromium refuses data: URLs over 2 MB), freed again at stop or on a palette change.
+
+What goes where, written against the real screen map (`voyage/tools/voyage-dom-map.js`):
+
+| Voyage part | Forest look |
+|---|---|
+| `[data-voyage-scene]` | the inked forest backdrop, fog and a vignette; the opaque layout greys made see-through |
+| centre column | a calm wash under the story, fading to the trees at both sides |
+| `#voyage-left-panel` | a slate in a lashed-branch frame; Fell SC headings over a thorned-vine rule; framed portrait |
+| bars | black slots with a pale rim and hatched fills: health in the scene's accent, XP pale |
+| small buttons, turn tabs | inked wooden tags; Voyage's white and cyan buttons become pale and accent tags |
+| turn rule | the thorned vine |
+| quest sections, player turns | framed slates; a paw print before the player's name, the name in Caveat |
+| Abilities / Skills / Items | pebbles |
+| input area | a framed slate; the placeholder in hand; Submit is an acorn |
+| dialogue box | a framed slate with a twig laid across it |
+| Enhanced Combat tags, strip | the 13 drawn icons (detail version above 28px, small version below) |
+
+Voyage's colour names (`--color-aid-primary*`, `--color-voyage-*`, the glass backgrounds) are retuned to the palette,
+so parts the theme does not name follow along. Nothing is moved or hidden; stop takes away every mark, style,
+font and URL. Amatic SC is gone (Fell SC carries the capitals), which pays for some of the art's size.

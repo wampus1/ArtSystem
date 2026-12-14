@@ -533,6 +533,25 @@ export function glyphs(lod = 'detail') {
       body(ink, r, left.concat(right.reverse()), C.mark, { seed: k + 20, w: 2.4, k: 0.45 });
     }
   });
+  // ---- two pieces of the screen, drawn with the same hand (not conditions)
+  // a paw print: marks what your creature did
+  out.paw = g('round', (ink, r) => {
+    const pad = closed([[24, 24], [32, 28], [35, 36], [31, 43], [24, 41], [17, 43], [13, 36], [16, 28]]);
+    body(ink, r, pad, '#e9dfc8', { seed: 51, k: 0.3 });
+    for (const [x, y, rx, ry, a] of [[10, 22, 4.2, 5.6, -0.5], [18, 12, 4.4, 6, -0.2], [30, 12, 4.4, 6, 0.2], [38, 22, 4.2, 5.6, 0.5]])
+      body(ink, r, disc(x, y, rx, ry, 16, a), '#e9dfc8', { seed: x + 52, w: 2.2, k: 0.3 });
+  });
+  // an acorn: the send button
+  out.acorn = g('tall', (ink, r) => {
+    const nut = closed([[12, 20], [36, 20], [37, 30], [31, 41], [24, 46], [17, 41], [11, 30]]);
+    body(ink, r, nut, '#cf9a55', { contour: true, seed: 61, center: [19, 28] });
+    glint(ink, [[15, 25], [16, 33]], 2.2);
+    const cap = closed([[8, 21], [12, 12], [24, 8], [36, 12], [40, 21], [24, 24]]);
+    body(ink, r, cap, '#6e4a2a', { seed: 62, k: 0.3 });
+    if (!small) for (let i = 0; i < 5; i++) carve(ink, [[11 + i * 6, 12 + Math.abs(i - 2) * 1.5], [15 + i * 6, 21]], 1.2, { tin: 0.1, tout: 0.2 });
+    else for (let i = 0; i < 3; i++) carve(ink, [[13 + i * 9, 13 + Math.abs(i - 1) * 1.5], [17 + i * 9, 21]], 1.6, { tin: 0.1, tout: 0.2 });
+    ink.stroke([[24, 9], [25, 4], [29, 1.5]], K, { w: 3.6 * OW, taperIn: 0, taperOut: 0.5, press: 0 });
+  });
   return out;
 }
 

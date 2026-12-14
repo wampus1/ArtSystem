@@ -7,31 +7,86 @@
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #0e0f12; color: #e6e6e6; }
-  .wrap { display: grid; grid-template-columns: 1fr 320px; min-height: 100vh; }
-  /* the mock game screen: shaped and coloured like Voyage's (dark slate, cyan accent), with Voyage's data-voyage-* names */
-  .game { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 100vh; background: #121418; border-right: 1px solid #23252b; overflow: hidden; }
-  .fg { display: flex; flex-direction: column; flex: 1; min-height: 0; padding-bottom: 46px; }
-  .top { padding: 12px 22px; display: flex; gap: 14px; align-items: center; font-size: 13px; color: #9aa3b2; }
-  .top b { color: #e8ecf2; font-weight: 600; }
-  .ports { margin-left: auto; display: flex; gap: 6px; }
-  .ports i { width: 30px; height: 30px; border-radius: 50%; background: #2a2f3a; border: 2px solid #38bdf8; display: block; }
-  .col { flex: 1; overflow: auto; padding: 8px 0 12px; }
-    .story { max-width: 720px; margin: 0 auto; padding: 0 24px; font: 16px/1.55 system-ui, sans-serif; color: #d9dde5; }
-  .story p { margin: 0 0 14px; }
-  .story .you { color: #7dd3fc; font-size: 14px; }
-  .dlg { max-width: 672px; margin: 6px auto 0; padding: 12px 16px; background: #1b1f27; border: 1px solid #2c3340; border-radius: 12px; color: #d9dde5; font: 15px/1.5 system-ui, sans-serif; }
-  .dlg .who { font-size: 12px; letter-spacing: .08em; color: #38bdf8; margin-bottom: 4px; }
-  .bottom { padding: 6px 22px 12px; max-width: 760px; width: 100%; margin: 0 auto; }
-  .inp { background: #1b1f27; border: 1px solid #2c3340; border-radius: 16px; padding: 10px; }
-  .chips { display: flex; gap: 6px; margin: 0 0 8px; flex-wrap: wrap; }
-  .chips button { font: 13px system-ui, sans-serif; background: #232935; border: 1px solid #323a49; border-radius: 999px; padding: 5px 12px; color: #c9d1de; cursor: pointer; }
-  .input { display: flex; gap: 8px; }
-  .input textarea { flex: 1; height: 54px; resize: none; background: #14171d; color: #eee; border: 1px solid #2c3340; border-radius: 10px; padding: 10px; font: 15px system-ui, sans-serif; }
-  .input .send { width: 54px; border-radius: 10px; border: 0; background: #38bdf8; color: #0b1220; font-size: 20px; cursor: pointer; }
-  .nav { position: absolute; left: 0; right: 0; bottom: 0; z-index: 0; display: flex; gap: 18px; justify-content: center; padding: 12px; font-size: 13px; color: #9aa3b2; }
-  .note { font-size: 11px; color: #667; margin-top: 6px; }
-  .side { background: #121318; padding: 14px; font-size: 13px; }
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: #000; color: #e6e6e6; }
+  .wrap { display: grid; grid-template-columns: 1fr 300px; height: 100vh; }
+  /* ---- the mock game screen. Built from the real Voyage screen map: the same nesting, data-* names,
+     roles, labels and colours. Styled with one-class rules, as Voyage's Tailwind classes are, so the
+     module's theme meets the same specificity it will meet on voyage.io. */
+  .v-scene { position: relative; overflow: clip; min-height: 0; background: rgb(26,26,26); display: flex; }
+  .v-fg { position: relative; display: flex; flex: 1; min-height: 0; }
+  .v-frame { position: relative; z-index: 1; display: flex; flex: 1; gap: 8px; padding: 8px; background: rgb(25,30,33); }
+  .v-left { position: relative; width: 290px; flex: none; display: flex; }
+  .v-leftin { position: relative; flex: 1; display: flex; flex-direction: column; background: rgb(21,25,28); border-radius: 12px; padding: 10px 14px; overflow: auto; font-family: system-ui, sans-serif; }
+  .v-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .v-h3 { font: 600 18px system-ui, sans-serif; color: rgb(249,247,244); margin: 0; flex: 1; }
+  .v-ibtn { width: 28px; height: 28px; border-radius: 8px; background: rgb(50,49,49); border: 0; color: #fff; cursor: pointer; }
+  .v-tabs { display: flex; gap: 14px; border-bottom: 1px solid rgba(249,247,244,.1); margin-bottom: 12px; }
+  .v-tab { position: relative; background: none; border: 0; padding: 6px 0; color: #fff; font: 14px system-ui, sans-serif; cursor: pointer; }
+  .v-tabline { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: rgb(249,247,244); }
+  .v-port { position: relative; height: 150px; margin-bottom: 12px; }
+  .v-portbtn { position: absolute; inset: 0; border: 0; padding: 0; border-radius: 10px; overflow: hidden; cursor: pointer; background: none; }
+  .v-portbg { position: relative; width: 100%; height: 100%; background: rgb(56,56,56); }
+  .v-portbg img { position: relative; width: 100%; height: 100%; object-fit: cover; display: block; }
+  .v-portname { position: absolute; left: 12px; bottom: 10px; }
+  .v-h2 { font: 24px Georgia, serif; color: rgb(249,247,244); margin: 0; }
+  .v-sub { font: 11px system-ui, sans-serif; color: rgb(188,188,188); }
+  .v-sec { margin: 10px 0 6px; font: 13px system-ui, sans-serif; color: rgb(188,188,188); }
+  .v-xptrack { position: relative; height: 6px; border-radius: 3px; background: rgb(50,49,49); overflow: hidden; }
+  .v-fill { position: relative; height: 100%; border-radius: 3px; }
+  .v-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(249,247,244,.1); }
+  .v-lbl { width: 70px; font: 11px system-ui, sans-serif; color: rgb(188,188,188); }
+  .v-bar { flex: 1; height: 6px; border-radius: 3px; background: rgb(50,49,49); overflow: hidden; position: relative; }
+  .v-val { font: 16px system-ui, sans-serif; color: rgb(249,247,244); }
+  .v-small { font: 12px system-ui, sans-serif; color: rgb(188,188,188); }
+  .v-center { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: rgb(25,30,33); }
+  .v-top { display: flex; justify-content: space-between; padding: 4px 6px; }
+  .v-top > div { display: flex; gap: 6px; }
+  .v-btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 8px; font: 12px system-ui, sans-serif; color: rgb(188,188,188); background: rgba(13,13,13,.42); border: 1px solid rgba(255,255,255,.1); cursor: pointer; }
+  .v-btn.v-white { background: rgb(254,253,253); color: rgb(13,13,13); border-color: transparent; }
+  .v-hdr { position: relative; z-index: 4; background: rgb(25,30,33); display: flex; align-items: center; justify-content: space-between; padding: 4px 12px; }
+  .v-hdr .v-small span { margin: 0 6px; display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: rgb(249,247,244); vertical-align: middle; }
+  .v-near { position: relative; background: rgb(25,30,33); display: flex; gap: 14px; padding: 6px 16px 10px; justify-content: center; }
+  .v-nb { position: relative; width: 58px; height: 58px; border: 0; padding: 0; background: none; cursor: pointer; }
+  .v-nbin { position: absolute; inset: 0; z-index: 1; background: rgb(25,30,33); border-radius: 50%; overflow: hidden; }
+  .v-nbimg { position: relative; width: 100%; height: 100%; background: rgb(56,56,56); }
+  .v-nbimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .v-nbhp { position: absolute; left: 8px; right: 8px; bottom: -8px; z-index: 2; height: 4px; border-radius: 2px; background: rgb(56,56,56); overflow: hidden; }
+  .v-nbname { font: 10px system-ui, sans-serif; color: rgb(249,247,244); text-align: center; margin-top: 12px; }
+  .v-storywrap { position: relative; z-index: 3; flex: 1; min-height: 0; overflow: auto; background: rgb(25,30,33); }
+  .v-story { max-width: 720px; margin: 0 auto; padding: 8px 24px 20px; }
+  .v-para { position: relative; margin: 4px -6px; padding: 2px 6px; border-radius: 8px; }
+  .v-gt { font: 16px/1.6 Georgia, 'IBM Plex Serif', serif; color: rgb(249,247,244); white-space: break-spaces; }
+  .v-gutter { position: absolute; left: -30px; top: 2px; width: 24px; height: 24px; border-radius: 6px; border: 0; background: rgba(40,42,44,.8); opacity: 0; }
+  .v-para:hover .v-gutter { opacity: 1; }
+  .voyage-gameplay-glass-turn { position: relative; margin: 14px 0; }
+  .voyage-gameplay-glass-turn-separator { position: relative; z-index: 3; display: flex; align-items: center; gap: 10px; }
+  .voyage-gameplay-glass-turn-rule { flex: 1; height: 1px; background: rgba(255,255,255,.1); }
+  .voyage-gameplay-glass-turn-tab { position: relative; z-index: 4; width: 116px; height: 26px; border-radius: 13px; background: rgba(13,13,13,.48); border: 1px solid rgba(255,255,255,.1); color: rgb(188,188,188); font: 12px system-ui, sans-serif; cursor: pointer; }
+  .voyage-gameplay-glass-turn-sections { position: relative; margin-top: 8px; padding: 10px 14px; border-radius: 12px; background: rgba(13,13,13,.48); border: 1px solid rgba(255,255,255,.1); }
+  .v-h4 { font: 600 14px system-ui, sans-serif; color: rgb(250,249,246); margin: 0 0 2px; }
+  .v-qbtns { display: flex; gap: 8px; margin-top: 10px; }
+  .v-qb { height: 34px; padding: 0 14px; border-radius: 8px; font: 14px system-ui, sans-serif; background: none; cursor: pointer; }
+  .v-input { margin: 12px 0; padding: 10px 14px; border-radius: 12px; background: rgba(13,13,13,.68); border: 1px solid rgba(255,255,255,.1); }
+  .v-pn { font: 16px/1.6 Georgia, serif; color: rgb(125,195,248); }
+  .v-check p { margin: 2px 0; font: 12px system-ui, sans-serif; color: rgb(122,122,122); }
+  .v-check .v-ok { font-size: 13px; color: rgb(37,145,86); }
+  .v-foot { position: relative; max-width: 760px; width: 100%; margin: 0 auto; padding: 4px 18px 8px; }
+  .v-lead { position: relative; display: flex; gap: 6px; margin-bottom: 6px; }
+  .v-lead .v-btn { border-color: transparent; }
+  .v-ia { position: relative; display: flex; align-items: flex-end; gap: 8px; padding: 8px; border-radius: 16px; background: rgba(13,13,13,.42); border: 1px solid rgba(255,255,255,.1); }
+  .v-ta { flex: 1; position: relative; }
+  .v-ta textarea { width: 100%; height: 48px; resize: none; background: transparent; border: 0; color: rgb(249,247,244); font: 15px system-ui, sans-serif; padding: 6px; outline: none; }
+  .v-spark { position: absolute; right: 4px; top: 6px; width: 24px; height: 24px; border: 0; background: none; color: rgb(47,182,255); cursor: pointer; }
+  .v-submit { width: 36px; height: 36px; border-radius: 10px; background: rgb(254,253,253); color: rgb(13,13,13); border: 0; cursor: pointer; font-size: 16px; }
+  .v-jump { position: absolute; z-index: 20; left: 50%; top: -38px; transform: translateX(-50%); display: none; }
+  .v-dlg { position: relative; display: flex; gap: 12px; align-items: center; margin: 0 auto 8px; max-width: 720px; width: calc(100% - 36px); padding: 10px 14px; border-radius: 12px; background: rgb(59,68,73); cursor: pointer; }
+  .v-dlgp { position: relative; width: 44px; height: 44px; border-radius: 8px; background: rgb(50,49,49); display: grid; place-items: center; flex: none; }
+  .v-dlgp span { font: 12px system-ui, sans-serif; color: rgb(249,247,244); }
+  .v-dlgt { flex: 1; font: 15px/1.5 Georgia, serif; color: rgb(249,247,244); }
+  .v-kbd { font: 11px ui-monospace, monospace; color: rgb(166,166,166); border: 1px solid rgb(72,72,72); border-radius: 4px; padding: 0 4px; }
+  .v-nav { position: absolute; left: 0; right: 0; bottom: 0; z-index: 0; height: 0; }
+  /* ---- the Voyage+ side panel (not Voyage's page) */
+  .side { background: #121318; padding: 14px; font-size: 13px; overflow: auto; }
   .side h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #889; }
   .vpcard { background: #1a1b21; border: 1px solid #2b2d35; border-radius: 10px; padding: 12px; }
   .vpcard .t { font-weight: 700; font-size: 15px; }
@@ -46,30 +101,87 @@
   .presets button { display: block; width: 100%; text-align: left; margin-bottom: 5px; }
   .presets button.on { border-color: #7fae6a; color: #fff; }
   .log { margin-top: 14px; font: 11px/1.4 ui-monospace, monospace; color: #8a8; white-space: pre-wrap; max-height: 180px; overflow: auto; background: #0b0c0f; padding: 8px; border-radius: 6px; }
-  @media (max-width: 860px) { .wrap { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="game" data-voyage-scene="true">
-    <div class="fg" data-voyage-foreground="true">
-      <div class="top"><span>Day 3 - <b id="hour">-</b></span><span><b id="loc">-</b></span><span class="ports"><i></i><i></i><i></i></span></div>
-      <div class="col" data-voyage-center-column="true">
-        <div id="feed" class="story" data-voyage-story-narrative="true"></div>
-        <div class="dlg" data-voyage-dialogue-box="true"><div class="who">THISTLE - <i>worried</i></div><div id="dlgText">Stay close. Something is moving in the ferns.</div></div>
-      </div>
-      <div class="bottom">
-        <div id="vpx-bar-host"></div>
-        <div class="inp" data-voyage-input-area="true">
-          <div class="chips"><button>Attack</button><button>Abilities</button><button>Check</button><button>Items 2</button><button>Rest</button></div>
-          <div class="input"><textarea id="action" placeholder="What do you do?"></textarea><button class="send" title="Send">&#10148;</button></div>
+  <div class="v-scene" data-voyage-scene="true">
+    <div class="v-fg" data-voyage-foreground="true">
+      <div class="v-frame">
+        <div class="v-left" id="voyage-left-panel">
+          <div class="v-leftin">
+            <div class="v-head"><h3 class="v-h3" data-slot="voyage-heading">Character</h3><button class="v-ibtn" type="button" data-slot="voyage-icon-button" aria-label="Close left panel">&#x2715;</button></div>
+            <div role="region" aria-label="Character">
+              <div class="v-tabs" data-slot="line-header-menu" role="tablist">
+                <button class="v-tab" data-slot="line-header-menu-item" role="tab" aria-selected="true"><span data-slot="line-header-menu-text">Stats</span><div class="v-tabline"></div></button>
+                <button class="v-tab" data-slot="line-header-menu-item" role="tab"><span data-slot="line-header-menu-text">Inventory</span></button>
+                <button class="v-tab" data-slot="line-header-menu-item" role="tab"><span data-slot="line-header-menu-text">Abilities</span></button>
+              </div>
+              <div class="v-port"><button class="v-portbtn" data-slot="voyage-sound-button" aria-label="Open portrait for Bramble"><div class="v-portbg"><img alt="" src="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 60 60%27><rect width=%2760%27 height=%2760%27 fill=%27%233b3530%27/><ellipse cx=%2730%27 cy=%2744%27 rx=%2718%27 ry=%2716%27 fill=%27%238a7560%27/><circle cx=%2730%27 cy=%2726%27 r=%2712%27 fill=%27%238a7560%27/><circle cx=%2719%27 cy=%2715%27 r=%276%27 fill=%27%238a7560%27/><circle cx=%2741%27 cy=%2715%27 r=%276%27 fill=%27%238a7560%27/></svg>"></div></button>
+                <div class="v-portname"><h2 class="v-h2">Bramble</h2><span class="v-sub">Dormouse &middot; Scout</span></div></div>
+              <h2 class="v-sec" data-slot="voyage-section-heading">Level 2</h2>
+              <div class="v-xptrack"><div class="v-fill" style="width:32%;background:rgb(47,182,255)"></div></div>
+              <span class="v-small" data-slot="voyage-text">428 / 1,320 XP</span>
+              <h2 class="v-sec" data-slot="voyage-section-heading">Resources</h2>
+              <div class="v-row"><span class="v-lbl">Health</span><div class="v-bar"><div class="v-fill" id="hpfill" style="width:78%;background:rgb(245,158,11)"></div></div><span class="v-val" id="hpval">14 / 20</span></div>
+              <div class="v-row"><span class="v-lbl">Morale</span><div class="v-bar"><div class="v-fill" id="mofill" style="width:70%;background:rgb(77,150,255)"></div></div><span class="v-val" id="moval">7 / 10</span></div>
+              <h2 class="v-sec" data-slot="voyage-section-heading">Attributes</h2>
+              <div class="v-row"><span class="v-lbl">nimbleness</span><span class="v-val">16</span></div>
+              <div class="v-row"><span class="v-lbl">grit</span><span class="v-val" ><span style="color:rgb(255,154,139);font-size:14px">(-2) </span>9</span></div>
+              <div class="v-row"><span class="v-lbl">wits</span><span class="v-val">13</span></div>
+              <h2 class="v-sec" data-slot="voyage-section-heading">Background</h2>
+              <span class="v-small" data-slot="voyage-text">A dormouse scout from Hearthroot, small enough to hide in a boot and stubborn enough to walk out of it.</span>
+            </div>
+          </div>
         </div>
-        <div class="note">A mock of Voyage's game screen, with the data-voyage-* names Voyage gives its parts. The strip above the action box is the module's bar place.</div>
+        <div class="v-center" data-voyage-center-column="true">
+          <div class="v-top">
+            <div><button class="v-btn v-white" id="voyage-character-panel-trigger" data-slot="voyage-button" data-size="sm" aria-label="Character">&#9787; <span>Character</span></button>
+              <button class="v-btn" id="voyage-journal-panel-trigger" data-slot="voyage-button" data-size="sm" aria-label="Journal">&#9776; <span>Journal</span></button></div>
+            <div><button class="v-btn" id="voyage-settings-trigger" data-slot="voyage-button" data-size="sm" aria-label="Settings">&#9881; <span>Settings</span></button>
+              <button class="v-btn" id="voyage-map-panel-trigger" data-slot="voyage-button" data-size="sm" aria-label="Map">&#9873; <span>Map</span></button></div>
+          </div>
+          <div class="v-hdr"><button class="v-btn" style="background:none;border:0"><span class="v-small" data-slot="voyage-text" id="hour">Day 3 - Afternoon</span><span class="v-small"><span></span></span><span class="v-small" data-slot="voyage-text" id="loc">-</span></button>
+            <button class="v-btn" data-slot="voyage-button" data-size="sm" aria-label="Unmute audio">&#128263;</button></div>
+          <div class="v-near" data-voyage-nearby-portraits="true">
+            <div><button class="v-nb" aria-label="Bramble" data-fs-element="Voyage nearby character"><div class="v-nbin"><div class="v-nbimg"><div data-slot="voyage-cropped-image"><img data-slot="voyage-cropped-image-element" alt="" src="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 60 60%27><rect width=%2760%27 height=%2760%27 fill=%27%233b3530%27/><ellipse cx=%2730%27 cy=%2744%27 rx=%2718%27 ry=%2716%27 fill=%27%238a7560%27/><circle cx=%2730%27 cy=%2726%27 r=%2712%27 fill=%27%238a7560%27/><circle cx=%2719%27 cy=%2715%27 r=%276%27 fill=%27%238a7560%27/><circle cx=%2741%27 cy=%2715%27 r=%276%27 fill=%27%238a7560%27/></svg>"></div></div></div><div class="v-nbhp"><div class="v-fill" style="width:70%;background:rgb(245,158,11)"></div></div></button><div class="v-nbname"><span data-slot="voyage-text">Bramble</span></div></div>
+            <div><button class="v-nb" aria-label="Thistle" data-fs-element="Voyage nearby character"><div class="v-nbin"><div class="v-nbimg"><div data-slot="voyage-cropped-image"><img data-slot="voyage-cropped-image-element" alt="" src="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 60 60%27><rect width=%2760%27 height=%2760%27 fill=%27%232f3a33%27/><ellipse cx=%2730%27 cy=%2744%27 rx=%2718%27 ry=%2716%27 fill=%27%239c8a5a%27/><circle cx=%2730%27 cy=%2726%27 r=%2712%27 fill=%27%239c8a5a%27/><circle cx=%2719%27 cy=%2715%27 r=%276%27 fill=%27%239c8a5a%27/><circle cx=%2741%27 cy=%2715%27 r=%276%27 fill=%27%239c8a5a%27/></svg>"></div></div></div><div class="v-nbhp"><div class="v-fill" style="width:90%;background:rgb(34,197,94)"></div></div></button><div class="v-nbname"><span data-slot="voyage-text">Thistle</span></div></div>
+            <div><button class="v-nb" aria-label="Old Gnarl" data-fs-element="Voyage nearby character"><div class="v-nbin"><div class="v-nbimg"><div data-slot="voyage-cropped-image"><img data-slot="voyage-cropped-image-element" alt="" src="data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 60 60%27><rect width=%2760%27 height=%2760%27 fill=%27%2333302f%27/><ellipse cx=%2730%27 cy=%2744%27 rx=%2718%27 ry=%2716%27 fill=%27%236f6a66%27/><circle cx=%2730%27 cy=%2726%27 r=%2712%27 fill=%27%236f6a66%27/><circle cx=%2719%27 cy=%2715%27 r=%276%27 fill=%27%236f6a66%27/><circle cx=%2741%27 cy=%2715%27 r=%276%27 fill=%27%236f6a66%27/></svg>"></div></div></div><div class="v-nbhp"><div class="v-fill" style="width:55%;background:rgb(34,197,94)"></div></div></button><div class="v-nbname"><span data-slot="voyage-text">Old Gnarl</span></div></div>
+          </div>
+          <div class="v-storywrap">
+            <div role="region" aria-label="Story">
+              <div class="v-story" data-voyage-story-narrative="true" id="feed"></div>
+            </div>
+          </div>
+          <div class="v-foot" data-story-scroll-footer="true">
+            <div class="v-jump"><button class="v-btn" aria-label="Jump to bottom">Jump to bottom</button></div>
+            <div id="vpx-bar-host"></div>
+            <div aria-label="Action input" role="group">
+              <div data-voyage-input-area-panel-anchor="true">
+                <div class="v-lead" data-voyage-leading-panel-menu="true">
+                  <button class="v-btn" data-slot="voyage-button" data-size="sm" aria-label="Abilities">&#10022; Abilities</button>
+                  <button class="v-btn" data-slot="voyage-button" data-size="sm" aria-label="Skills">&#9874; Skills</button>
+                  <button class="v-btn" data-slot="voyage-button" data-size="sm" aria-label="Items">&#9673; Items</button>
+                </div>
+                <div class="v-ia" data-voyage-input-area="true">
+                  <div class="v-ta" data-slot="voyage-textarea"><textarea id="action" aria-label="What do you do?" placeholder="What do you do?"></textarea>
+                    <button class="v-spark" data-voyage-imagination-cloud-trigger="" aria-label="Want ideas on what to do?">&#10024;</button></div>
+                  <button class="v-submit" data-slot="voyage-icon-button" aria-label="Submit">&#10140;</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="v-dlg" role="button" aria-label="Advance dialogue" data-voyage-dialogue-box="true">
+            <div class="v-dlgp"><span data-slot="voyage-text">??</span></div>
+            <div class="v-dlgt" id="dlgText">Stay close. Something is moving in the ferns.</div>
+            <span><kbd class="v-kbd" data-slot="kbd">Space</kbd> <span class="v-small">to finish</span></span>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="nav" data-voyage-navigation="true"><span>Character</span><span>Journal</span><span>Help</span><span>Settings</span><span>Map</span><span>Chat</span></div>
+    <div class="v-nav" data-voyage-navigation="true"></div>
   </div>
-  <div class="side">
+<div class="side">
     <h3>Voyage+ side panel</h3>
     <div class="vpcard" id="card">(no card yet)</div>
     <div class="presets" id="presets"><h3>Try a scene (a fake turn)</h3></div>
@@ -170,11 +282,27 @@ function turn(pr, btn) {
     parties: { party1: { partyState: { currentLocation: pr.loc, currentLocationArea: '', currentRegion: 'The Deepwood', timeOfDay: pr.time, musicMood: pr.mood, day: 3 } } },
     characters: { Bramble: { name: 'Bramble', resources: { health: { current: pr.hp[0], max: pr.hp[1] }, morale: { current: pr.mo[0], max: pr.mo[1] } } } },
   };
-  $('loc').textContent = pr.loc; $('hour').textContent = pr.time;
-  $('feed').innerHTML = '';
-  const you = document.createElement('p'); you.className = 'you'; you.textContent = '> You press on.'; $('feed').appendChild(you);
+  $('loc').textContent = pr.loc; $('hour').textContent = 'Day 3 - ' + pr.time[0].toUpperCase() + pr.time.slice(1);
+  $('hpfill').style.width = (pr.hp[0] / pr.hp[1] * 100) + '%'; $('hpval').textContent = pr.hp[0] + ' / ' + pr.hp[1];
+  $('mofill').style.width = (pr.mo[0] / pr.mo[1] * 100) + '%'; $('moval').textContent = pr.mo[0] + ' / ' + pr.mo[1];
+  const feed = $('feed'); feed.innerHTML = '';
+  const para = (text) => { const d = document.createElement('div'); d.className = 'v-para'; d.setAttribute('data-slot', 'voyage-story-reaction-paragraph');
+    d.innerHTML = '<div style="position:relative"><span class="v-gt" data-slot="voyage-text"></span></div><button class="v-gutter" aria-label="More actions" data-slot="voyage-story-paragraph-menu-gutter-button"></button>';
+    d.querySelector('span').textContent = text; feed.appendChild(d); return d.querySelector('span'); };
+  const sep = (n, open) => { const t = document.createElement('div'); t.className = 'voyage-gameplay-glass-turn';
+    t.innerHTML = '<div class="voyage-gameplay-glass-turn-separator"><div class="voyage-gameplay-glass-turn-rule"></div><button class="voyage-gameplay-glass-material voyage-gameplay-glass-turn-tab"><span data-slot="voyage-text">Turn ' + n + '</span></button><div class="voyage-gameplay-glass-turn-rule"></div></div>' +
+      (open ? '<div class="voyage-gameplay-glass-turn-sections"><h4 class="v-h4" data-slot="voyage-heading">New Quest: Find the Lost Seed</h4><span class="v-small" data-slot="voyage-text">Old Gnarl swears the Dreambloom seed fell somewhere in the Thornwood.</span>' +
+        '<div class="v-qbtns"><button class="v-qb" data-slot="voyage-button" data-size="default" style="border:1px solid rgb(153,52,37);color:rgb(255,86,62)">Reject</button><button class="v-qb" data-slot="voyage-button" data-size="default" style="border:1px solid rgb(100,99,98);color:rgb(188,188,188)">View details</button><button class="v-qb" data-slot="voyage-button" data-size="default" style="background:rgb(47,182,255);color:rgb(7,7,7);border:0">Accept</button></div></div>' : '');
+    feed.appendChild(t); };
+  para('The path narrows between roots as thick as houses. Thistle walks ahead with the lantern-moth tied to her staff, and Old Gnarl mutters about the damp.');
+  sep(5, true);
+  const inp = document.createElement('div'); inp.className = 'v-input'; inp.setAttribute('data-story-input-turn', '6');
+  inp.innerHTML = '<div data-player-name="p1" data-input-status="recorded"><span class="v-gt" data-slot="voyage-text"><span class="v-pn" data-slot="voyage-text">Bramble</span><span data-slot="voyage-text">: I press on, keeping low under the ferns.</span></span></div>' +
+    '<div class="v-check"><p><span>(Stealth · Medium)</span></p><p class="v-ok">Success</p><p style="font-size:11px">Nimbleness +3, Small and Quiet +2</p></div>';
+  feed.appendChild(inp);
+  sep(6, false);
   // The story streams in like Voyage's: one text node whose text grows (as React writes it).
-  const el = document.createElement('p'); const tn = document.createTextNode(''); el.appendChild(tn); $('feed').appendChild(el);
+  const tn = document.createTextNode(''); para('').appendChild(tn);
   document.querySelectorAll('#presets button').forEach((b) => b.classList.toggle('on', b === btn));
   clearInterval(window._stream);
   return new Promise((done) => {
@@ -191,7 +319,7 @@ PRESETS.forEach((pr, i) => { const b = document.createElement('button'); b.textC
 (async () => {
   if (!MOMENTS) { logLine('its code did not load'); return; }
   await MOMENTS.gameStart(ctx());
-  $('feed').innerHTML = '<p>Pick a scene on the right. Click <b>Camp</b> on the strip to open the fire, and hover the condition chips.</p>';
+  await window.PREVIEW.turn(1);
 })();
 </script>
 </body>

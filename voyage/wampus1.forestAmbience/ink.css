@@ -1,91 +1,89 @@
 /* From The Forest: the module's own pieces (condition tags, their notes, the strip's letters).
    On whenever the module runs, with the forest look on Voyage's screen or without it.
-   The scene colours (--ftf-ink, --ftf-mid, --ftf-light, --ftf-text, --ftf-acc) are written by the module
-   for each palette, under html[data-ftf-palette="night|day|dusk|dream|camp"]. */
+   The scene colours are written by the module per palette under html[data-ftf-palette]:
+   --ftf-k (outline ink), --ftf-v0..--ftf-v4 (dark to light), --ftf-acc (the one accent), --ftf-text.
+   The pictures (--ftf-frame-img and the rest) are drawn by voyage/inktool and shipped in art.json. */
 
 html[data-ftf-palette] {
   --ftf-story: 'FTF Fell', 'IM Fell English', Georgia, 'Times New Roman', serif;
-  --ftf-letters: 'FTF Letters', 'Amatic SC', 'FTF Hand', 'Segoe Print', cursive;
+  --ftf-letters: 'FTF Fell SC', 'IM Fell English SC', 'FTF Fell', Georgia, serif;
+  --ftf-hand: 'FTF Hand', 'Caveat', 'Segoe Print', cursive;
   --ftf-plain: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
 }
 html[data-ftf-palette][data-ftf-plain] {
   --ftf-story: var(--ftf-plain);
+  --ftf-letters: var(--ftf-plain);
+  --ftf-hand: var(--ftf-plain);
 }
 
-/* ------------------------------------------------------------ a condition: an inked tag */
+/* ------------------------------------------------------------ a condition: an inked tag with its icon */
 .ftf-chip {
   display: inline-flex;
   align-items: center;
-  gap: .3em;
+  gap: .28em;
   margin: 0 .2em;
-  padding: .08em .45em .1em .35em;
-  vertical-align: .05em;
-  font: 700 1.08em/1.05 var(--ftf-letters);
-  letter-spacing: .05em;
+  padding: .06em .45em .08em .2em;
+  vertical-align: .02em;
+  font: .86em/1.15 var(--ftf-letters);
+  letter-spacing: .03em;
   color: var(--ftf-text, #e8e4ea);
   text-shadow: none;
-  background: color-mix(in srgb, var(--ftf-ink, #111) 88%, transparent);
-  border: 1.5px solid color-mix(in srgb, var(--ftf-light, #ccc) 70%, transparent);
-  border-radius: 3px 5px 2px 4px;
-  box-shadow: inset 0 0 0 2px #000, 0 1px 0 #000;
+  background: color-mix(in srgb, var(--ftf-v0, #111) 92%, transparent);
+  border: 1.5px solid #050505;
+  border-radius: 3px 6px 2px 5px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3, #777) 70%, transparent), 0 1px 0 #000;
   cursor: help;
   white-space: nowrap;
   user-select: none;
-  transition: transform .12s, border-color .12s;
+  transition: transform .12s, box-shadow .12s;
 }
-.ftf-chip:hover, .ftf-chip:focus-visible { border-color: var(--ftf-acc, #fff); transform: translateY(-1px); outline: none; }
-.ftf-chip svg { width: 1em; height: 1em; flex: none; }
-.ftf-chip svg path { stroke: var(--ftf-acc, #e44); fill: color-mix(in srgb, var(--ftf-acc, #e44) 75%, transparent); }
-.ftf-chip svg path[fill="none"] { fill: none; }
-.ftf-chip[data-kind="drop"] svg path { stroke: #4a0606; fill: #d3202a; }            /* blood stays red */
+.ftf-chip:hover, .ftf-chip:focus-visible { box-shadow: inset 0 0 0 1px var(--ftf-acc, #fff), 0 1px 0 #000; transform: translateY(-1px); outline: none; }
+.ftf-chip img { width: 1.45em; height: 1.45em; margin: -.2em 0; }
 .ftf-chip .ftf-left {                                                                  /* turns left, in a little box */
-  margin-left: .15em;
+  margin-left: .1em;
   padding: 0 .3em;
-  font-size: .9em;
-  border: 1px solid color-mix(in srgb, var(--ftf-light, #ccc) 60%, transparent);
+  font-size: .92em;
+  border: 1px solid color-mix(in srgb, var(--ftf-v3, #999) 80%, transparent);
   border-radius: 2px;
-  color: var(--ftf-light, #ccc);
+  color: var(--ftf-acc, #ccc);
 }
 .ftf-chip.ftf-ended { opacity: .5; }
 .ftf-chip.ftf-ended > span:not(.ftf-left) { text-decoration: line-through; }
 
-/* ------------------------------------------------------------ the note on hover: a framed slate */
+/* ------------------------------------------------------------ the note on hover: a slate in a lashed-branch frame */
 .ftf-note {
   position: fixed;
   z-index: 2147483001;
-  width: 280px;
-  padding: 14px 18px 14px;
-  background: color-mix(in srgb, var(--ftf-ink, #111) 96%, transparent);
-  background-image: var(--ftf-grain-img, none);
+  width: 290px;
+  padding: 10px 14px 12px;
+  background: color-mix(in srgb, var(--ftf-v0, #111) 97%, transparent);
   color: var(--ftf-text, #e8e4ea);
   font: 16px/1.4 var(--ftf-story, Georgia, serif);
-  border: 16px solid transparent;
-  border-image: var(--ftf-frame-img, none) 16 / 16px / 0 round;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, .85);
+  border: 22px solid transparent;
+  border-image: var(--ftf-frame-img, none) 32 / 22px / 2px round;
+  background-clip: padding-box;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, .8));
   pointer-events: none;
 }
-.ftf-note .ftf-h { display: flex; align-items: center; gap: 7px; margin: -6px 0 2px; font: 700 28px/1 var(--ftf-letters); letter-spacing: .05em; color: var(--ftf-light, #ddd); }
-.ftf-note .ftf-h svg { width: 20px; height: 20px; }
-.ftf-note .ftf-h svg path { stroke: var(--ftf-acc, #e44); fill: color-mix(in srgb, var(--ftf-acc, #e44) 75%, transparent); }
-.ftf-note .ftf-h svg path[fill="none"] { fill: none; }
-.ftf-note[data-kind="drop"] .ftf-h svg path { stroke: #4a0606; fill: #d3202a; }
-.ftf-note .ftf-who { font: italic 14px var(--ftf-story); color: color-mix(in srgb, var(--ftf-light, #ccc) 85%, transparent); margin-bottom: 6px; }
-.ftf-note .ftf-for { margin-top: 8px; font: 700 20px/1 var(--ftf-letters); letter-spacing: .05em; color: var(--ftf-acc, #e44); }
+.ftf-note .ftf-h { display: flex; align-items: center; gap: 8px; margin: -4px 0 4px; font: 22px/1 var(--ftf-letters); letter-spacing: .03em; color: var(--ftf-v4, #ddd); }
+.ftf-note .ftf-h img { width: 40px; height: 40px; }
+.ftf-note .ftf-who { font: italic 14px var(--ftf-story); color: color-mix(in srgb, var(--ftf-v4, #ccc) 85%, transparent); margin-bottom: 6px; }
+.ftf-note .ftf-for { margin-top: 8px; font: 17px/1 var(--ftf-letters); letter-spacing: .03em; color: var(--ftf-acc, #e44); }
 
 /* ------------------------------------------------------------ the strip's own letters and button */
-.ftf-bar-label { font: 700 22px/1 var(--ftf-letters); letter-spacing: .06em; color: var(--ftf-text, #eee); }
+.ftf-bar-label { font: 17px/1 var(--ftf-letters); letter-spacing: .04em; color: var(--ftf-text, #eee); }
 .ftf-btn {
-  font: 700 19px/1 var(--ftf-letters);
-  letter-spacing: .06em;
+  font: 15px/1 var(--ftf-letters);
+  letter-spacing: .04em;
   color: var(--ftf-text, #eee);
-  background: color-mix(in srgb, var(--ftf-ink, #111) 85%, transparent);
-  border: 1.5px solid color-mix(in srgb, var(--ftf-light, #ccc) 70%, transparent);
-  border-radius: 3px;
-  box-shadow: inset 0 0 0 2px #000;
-  padding: 4px 11px 3px;
+  background: color-mix(in srgb, var(--ftf-v1, #222) 90%, transparent);
+  border: 1.5px solid #050505;
+  border-radius: 3px 6px 2px 5px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3, #999) 80%, transparent);
+  padding: 5px 11px 4px;
   margin-left: 6px;
   cursor: pointer;
 }
-.ftf-btn:hover { border-color: var(--ftf-acc, #fff); color: #fff; }
+.ftf-btn:hover { box-shadow: inset 0 0 0 1px var(--ftf-acc, #fff); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) { .ftf-chip { transition: none; } }

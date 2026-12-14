@@ -268,24 +268,8 @@
     drawRack();
   }
 
-  // What a condition looks like: a torn paper scrap, a glyph drawn in charcoal, one scratch a turn.
-  // No emoji, no glow: it should look made by small hands, not by a screen.
-  const SVGNS = 'http://www.w3.org/2000/svg';
-  const GLYPH = {
-    drop: ['M10 2c3 6 6 8 6 12a6 6 0 0 1-12 0c0-4 3-6 6-12z', '#8e1f1b', '#3a0c08'],
-    skull: ['M4 9a6 6 0 0 1 12 0c0 3-2 4-2 6H6c0-2-2-3-2-6zM7.5 9.5h1M11.5 9.5h1M8 17h4', '#9aa36a', '#2c3214'],
-    flake: ['M10 2v16M3 6l14 8M3 14l14-8', 'none', '#2f5f78'],
-    flame: ['M10 18c-5-2-6-7-2-12 1 3 3 3 3 0 4 3 5 10-1 12z', '#c0601e', '#4a1e08'],
-    knot: ['M3 10c4-6 10-6 14 0M3 10c4 6 10 6 14 0M7 5c3 4 3 6 0 10M13 5c-3 4-3 6 0 10', 'none', '#3a3024'],
-    spiral: ['M10 10c0-2 3-2 3 0s-3 4-5 2-1-7 3-7 6 4 5 8', 'none', '#6b5a1a'],
-    eye: ['M2 10c4-5 12-5 16 0-4 5-12 5-16 0z', '#cfc6ae', '#2a2116'],
-    down: ['M10 3v12M5 10l5 6 5-6', 'none', '#4a3018'],
-    leaf: ['M3 17C3 8 9 3 17 3c0 8-5 14-14 14zM4 16 15 5', '#556b2a', '#243012'],
-    star: ['M10 2l2 6h6l-5 4 2 6-5-4-5 4 2-6-5-4h6z', '#c9a25a', '#5a4210'],
-    crack: ['M3 4l6 5-3 3 6 4M12 3l-2 6', 'none', '#5a3a12'],
-    shake: ['M4 6c3-2 5 2 8 0s4 2 4 2M4 11c3-2 5 2 8 0s4 2 4 2M4 16c3-2 5 2 8 0', 'none', '#4a3a6a'],
-    mark: ['M5 5l10 10M15 5 5 15', 'none', '#3a3024'],
-  };
+  // What a condition looks like: an inked tag with an icon drawn by voyage/inktool (art.json):
+  // a small object per condition (drop, flask, icicles, noose...), each with its own silhouette.
   const KINDS = [
     [/bleed|blood|wound|gash|cut/, 'drop', '#dcc3a4'], [/poison|venom|sick|toxin/, 'skull', '#c9cc9e'],
     [/frozen|freez|ice|cold|chill/, 'flake', '#c7d2cf'], [/burn|fire|flame|scorch/, 'flame', '#e0c09a'],
@@ -301,15 +285,11 @@
     return { g: 'mark', paper: '#d8c9a3' };
   }
   function glyphEl(name, size) {
-    const [d, fill, stroke] = GLYPH[name] || GLYPH.mark;
-    const svg = document.createElementNS(SVGNS, 'svg');
-    svg.setAttribute('viewBox', '0 0 20 20'); svg.setAttribute('width', size); svg.setAttribute('height', size);
-    svg.style.cssText = 'flex:none;display:block';
-    const path = document.createElementNS(SVGNS, 'path');
-    path.setAttribute('d', d); path.setAttribute('fill', fill); path.setAttribute('stroke', stroke);
-    path.setAttribute('stroke-width', '1.6'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
-    svg.appendChild(path);
-    return svg;
+    const im = document.createElement('img');
+    im.alt = ''; im.width = im.height = size; im.draggable = false;
+    im.src = glyphUrl(name, size);
+    im.style.cssText = 'flex:none;display:block';
+    return im;
   }
   const HAND = "'FTF Hand','Caveat','Segoe Print','Bradley Hand','Comic Neue',cursive";
   const SCRAP = 'polygon(0 12%,7% 0,30% 6%,55% 0,80% 5%,100% 0,97% 45%,100% 100%,70% 94%,40% 100%,15% 93%,0 100%,3% 55%)';
@@ -330,9 +310,8 @@
     if (cv.width !== Math.round(W0 * dpr) || cv.height !== Math.round(H0 * dpr)) { cv.width = Math.round(W0 * dpr); cv.height = Math.round(H0 * dpr); }
     const g = cv.getContext('2d');
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const [top, bot] = sky();
-    g.fillStyle = grad(g, H0, top, bot); g.fillRect(0, 0, W0, H0);
-
+    const pal = palOf(S.palette);
+    g.fillStyle = grad(g, H0, pal.v2, pal.v1); g.fillRect(0, 0, W0, H0);
     // warm glow of a fire on the left at camp; violet bloom in a dream
     if (S.scene === 'camp' || S.scene === 'dream') {
       const fl = 0.75 + 0.25 * Math.sin(t * 9) * Math.sin(t * 3.7);
@@ -342,35 +321,22 @@
       g.fillStyle = rg; g.fillRect(0, 0, W0, H0);
     }
 
-    // trunks and stalks, giant to a mouse: scattered, of many widths, two depths, swaying a little
-    for (let layer = 0; layer < 2; layer++) {
-      const n = Math.ceil(W0 / (layer ? 70 : 45));
-      for (let i = 0; i < n; i++) {
-        const seed = i * 13.7 + layer * 101;
-        const x = hash(seed) * (W0 + 40) - 20;
-        const tw = layer ? 6 + hash(seed + 1) * 20 : 3 + hash(seed + 1) * 10;
-        const lean = Math.sin(t * 0.3 + seed) * (layer ? 1.2 : 0.6) + (hash(seed + 2) - 0.5) * 8;
-        g.fillStyle = layer ? 'rgba(5,10,7,' + (0.75 + hash(seed + 3) * 0.2) + ')' : 'rgba(14,26,19,' + (0.35 + hash(seed + 3) * 0.35) + ')';
-        g.beginPath(); g.moveTo(x, H0); g.lineTo(x + lean, 0); g.lineTo(x + lean + tw * 0.8, 0); g.lineTo(x + tw, H0); g.fill();
-      }
+    // the band: stalks and grass drawn by inktool, in the scene's palette (fog goes over it)
+    const band = bandImage(S.palette);
+    if (band && band.complete && band.naturalWidth) {
+      const bw = band.naturalWidth * H0 / band.naturalHeight;
+      for (let x = 0; x < W0; x += bw) g.drawImage(band, x, 0, bw, H0);
     }
-
     // drifting fog
-    const fogA = (S.fog ? 0.22 : 0.08) + (S.scene === 'dream' ? 0.1 : 0);
+    const fogA = (S.fog ? 0.22 : 0.1) + (S.scene === 'dream' ? 0.1 : 0);
     for (let i = 0; i < 6; i++) {
       const x = ((t * (6 + i * 2) + i * 173) % (W0 + 300)) - 150;
       const y = H0 * (0.45 + 0.3 * hash(i + 3));
       const eg = g.createRadialGradient(x, y, 1, x, y, 120);
-      eg.addColorStop(0, S.scene === 'dream' ? 'rgba(190,160,230,' + fogA + ')' : 'rgba(170,190,175,' + fogA + ')');
-      eg.addColorStop(1, 'rgba(0,0,0,0)');
+      eg.addColorStop(0, hexA(pal.v4, fogA));
+      eg.addColorStop(1, hexA(pal.v4, 0));
       g.fillStyle = eg; g.fillRect(x - 120, 0, 240, H0);
     }
-
-    // one colour for the whole scene, like ink washed in a single hue: what follows keeps its own colour
-    const pal = PALS[S.palette] || PALS.night;
-    g.globalCompositeOperation = 'color'; g.globalAlpha = 0.9;
-    g.fillStyle = pal.mid; g.fillRect(0, 0, W0, H0);
-    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
 
     // eyes in the dark when the woods feel hunted
     if (S.danger >= 2 && dark()) {
@@ -414,17 +380,6 @@
         g.moveTo(x, y); g.lineTo(x - 2, y + 7);
       }
       g.stroke();
-    }
-
-    // grass blades along the bottom, tall as trees to a beetle
-    const n = Math.ceil(W0 / 4);
-    for (let i = 0; i < n; i++) {
-      const x = i * 4 + hash(i) * 3;
-      const hgt = 8 + hash(i + 7) * 18;
-      const sway = Math.sin(t * 1.3 + i * 0.25) * (2 + S.danger) + Math.sin(t * 0.37 + i) * 1.5;
-      g.strokeStyle = hash(i + 2) > 0.5 ? '#000' : pal.ink;
-      g.lineWidth = 1.6;
-      g.beginPath(); g.moveTo(x, H0); g.quadraticCurveTo(x + sway * 0.3, H0 - hgt * 0.6, x + sway, H0 - hgt); g.stroke();
     }
 
     // a vignette so the text reads
@@ -647,15 +602,38 @@
   const HOOKS = ['[data-voyage-scene]', '[data-voyage-foreground]', '[data-voyage-navigation]', '[data-voyage-center-column]',
     '[data-voyage-story-narrative]', '[data-voyage-dialogue-box]', '[data-voyage-input-area]', '[data-voyage-input-area] textarea'];
 
-  // ---- the scene colours. Each scene is washed in nearly one hue, with one bright accent.
-  // ink: darkest, mid: the wash, light: far fog and frame lines, text: story letters, acc: health, conditions.
-  const PALS = {
-    night: { ink: '#08131a', mid: '#2c5560', light: '#a6c8c2', text: '#dbe9e5', acc: '#a6e22e' },
-    day:   { ink: '#16111e', mid: '#6c6577', light: '#e2dee6', text: '#eeebf0', acc: '#ff4f8b' },
-    dusk:  { ink: '#1b0e12', mid: '#6b3e46', light: '#d9b1a6', text: '#f0dcd4', acc: '#ff5a3c' },
-    dream: { ink: '#120920', mid: '#503479', light: '#d0bdf0', text: '#e9e0f8', acc: '#e7c2ff' },
-    camp:  { ink: '#190f08', mid: '#6b4626', light: '#e6c9a0', text: '#f2e4cc', acc: '#ffb347' },
-  };
+  // ---- the pictures and colours, drawn by voyage/inktool and shipped in art.json.
+  // Each picture holds colour tokens ({{k}} outline ink, {{v0}}..{{v4}} dark to light, {{acc}} accent);
+  // a scene's palette fills them in, so one drawing serves every scene. Pictures become blob: URLs
+  // (a data: URL stops at 2 MB in some browsers, and blobs are decoded once).
+  let ART = null;
+  const NIGHT = { k: '#03080b', v0: '#071319', v1: '#0e2930', v2: '#1f4b53', v3: '#3f7672', v4: '#a2cdc2', acc: '#a6e22e', text: '#dbe9e5' };
+  function art() {
+    if (ART) return ART;
+    try { ART = JSON.parse(VP.file('art.json') || 'null'); } catch (e) { T.log('art: ' + e.message); }
+    if (!ART || !ART.palettes) ART = { palettes: { night: NIGHT }, art: {} };
+    return ART;
+  }
+  const palOf = (name) => art().palettes[name] || art().palettes.night || NIGHT;
+  const paint = (svg, p) => svg.replace(/\{\{(\w+)\}\}/g, (m, k) => p[k] || m);
+  const hexA = (h, a) => 'rgba(' + [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).join(',') + ',' + a + ')';
+  const URLS = new Map();
+  function blobUrl(key, make) {
+    if (!URLS.has(key)) { const svg = make(); URLS.set(key, svg ? URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })) : ''); }
+    return URLS.get(key);
+  }
+  function freeUrls() { for (const u of URLS.values()) if (u) URL.revokeObjectURL(u); URLS.clear(); BANDS.clear(); }
+  const pic = (name, pn) => blobUrl(name + '/' + pn, () => { const a = art().art[name]; return a ? paint(a, palOf(pn)) : ''; });
+  // icons: 'small' drawings for tags (heavier ink, no hatching), 'detail' ones for the note
+  function glyphUrl(kind, size) {
+    const big = size > 28, set = (big ? art().art.glyphs : art().art.glyphsSmall) || {};
+    return blobUrl('g/' + (big ? 'd/' : 's/') + kind, () => set[kind] || set.mark || '');
+  }
+  const BANDS = new Map();
+  function bandImage(pn) {
+    if (!BANDS.has(pn)) { const im = new Image(); im.src = pic('band', pn); BANDS.set(pn, im); }
+    return BANDS.get(pn);
+  }
   function paletteOf() {
     if (S.scene === 'dream') return 'dream';
     if (S.scene === 'camp' || S.scene === 'village') return 'camp';
@@ -663,111 +641,16 @@
     if (['morning', 'noon', 'afternoon'].includes(S.time)) return 'day';
     return 'night';
   }
+  // the colours of every palette, as CSS names (the old names kept for what still uses them)
   function paletteCss() {
-    return Object.keys(PALS).map((k) => {
-      const p = PALS[k];
-      return 'html[data-ftf-palette="' + k + '"]{--ftf-ink:' + p.ink + ';--ftf-mid:' + p.mid + ';--ftf-light:' + p.light +
-        ';--ftf-text:' + p.text + ';--ftf-acc:' + p.acc + '}';
-    }).join('\n');
-  }
-
-  // ---- pictures, drawn as ink: thick black lines made to wobble, spiral grain, cross-hatching.
-  const svgUrl = (wd, ht, body, extra) => 'url("data:image/svg+xml,' + encodeURIComponent(
-    "<svg xmlns='http://www.w3.org/2000/svg' width='" + wd + "' height='" + ht + "' viewBox='0 0 " + wd + ' ' + ht + "'" + (extra || '') + '>' + body + '</svg>') + '")';
-  const f1 = (n) => n.toFixed(1);
-  // the hand's wobble: every line drawn through this filter shakes a little, like a dip pen
-  const WOBBLE = (id, scale, seed) => "<filter id='" + id + "' x='-5%' y='-5%' width='110%' height='110%'><feTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='2' seed='" +
-    seed + "'/><feDisplacementMap in='SourceGraphic' scale='" + scale + "' xChannelSelector='R' yChannelSelector='G'/></filter>";
-  function spiral(cx, cy, r, turns, flat) {
-    let d = '';
-    const steps = Math.round(turns * 18);
-    for (let i = 0; i <= steps; i++) {
-      const a = i / 18 * Math.PI * 2, rr = r * i / steps;
-      d += (i ? ' L' : 'M') + f1(cx + Math.cos(a) * rr) + ' ' + f1(cy + Math.sin(a) * rr * flat);
-    }
-    return d;
-  }
-  function trunk(p, wd, ht, flip, seed) {
-    // grain: long lines that swell around two spiral knots; ends meet so the tile repeats
-    const k1 = ht * (0.25 + hash(seed) * 0.15), k2 = ht * (0.62 + hash(seed + 1) * 0.15);
-    let grain = '';
-    for (let i = 0; i < 6; i++) {
-      const x0 = wd * (0.12 + i * 0.13);
-      let d = 'M' + f1(x0) + ' -4';
-      for (let y = 0; y <= ht + 4; y += 8) {
-        const push = 7 * Math.exp(-Math.pow((y - k1) / 30, 2)) * (x0 < wd * 0.5 ? -1 : 1) + 6 * Math.exp(-Math.pow((y - k2) / 26, 2)) * (x0 < wd * 0.6 ? -1 : 1);
-        d += ' L' + f1(x0 + push + Math.sin(y / 33 + i) * 1.6) + ' ' + y;
-      }
-      grain += "<path d='" + d + "' stroke='" + (i % 2 ? '#000' : p.light) + "' stroke-opacity='" + (i % 2 ? 0.75 : 0.35) + "' stroke-width='" + (i % 2 ? 1.8 : 1) + "' fill='none'/>";
-    }
-    const knots = "<path d='" + spiral(wd * 0.42, k1, wd * 0.2, 2.6, 1.5) + "' stroke='#000' stroke-width='2' fill='none'/>" +
-      "<path d='" + spiral(wd * 0.6, k2, wd * 0.16, 2.2, 1.6) + "' stroke='" + p.light + "' stroke-opacity='.45' stroke-width='1.2' fill='none'/>";
-    // the trunk's own body: dark at the outer edge, the wash on the inside, an inked edge line
-    const body = '<defs>' + WOBBLE('w', 5, seed) + "<linearGradient id='g' x1='0' x2='1'><stop offset='0' stop-color='#000'/><stop offset='.55' stop-color='" + p.ink +
-      "'/><stop offset='.88' stop-color='" + p.mid + "'/><stop offset='1' stop-color='" + p.mid + "' stop-opacity='0'/></linearGradient></defs>" +
-      "<g" + (flip ? " transform='translate(" + wd + ",0) scale(-1,1)'" : '') + "><g filter='url(#w)'>" +
-      "<rect x='-6' y='-6' width='" + wd * 0.9 + "' height='" + (ht + 12) + "' fill='url(#g)'/>" + grain + knots +
-      "<path d='M" + f1(wd * 0.9) + " -6 L" + f1(wd * 0.9) + ' ' + (ht + 6) + "' stroke='#000' stroke-width='3.5'/></g></g>";
-    return svgUrl(wd, ht, body, " preserveAspectRatio='none'");
-  }
-  function branch(p) {
-    const W2 = 1200, H2 = 96;
-    const main = 'M-20 20 C 160 40 300 6 470 24 S 760 44 930 20 S 1130 12 1220 26';
-    let twigs = '', pods = '';
-    for (let i = 0; i < 13; i++) {
-      const x = 40 + i * 92 + hash(i + 30) * 40, y = 24 + Math.sin(x / 140) * 8;
-      const dx = (hash(i) - 0.5) * 60, dy = 22 + hash(i + 5) * 40;
-      twigs += "<path d='M" + f1(x) + ' ' + f1(y) + ' q' + f1(dx * 0.3) + ' ' + f1(dy * 0.6) + ' ' + f1(dx) + ' ' + f1(dy) + "' stroke='#000' stroke-width='" + f1(2 + hash(i + 2) * 2.5) + "' fill='none' stroke-linecap='round'/>";
-      if (i % 3 === 1) twigs += "<path d='" + spiral(x + dx, y + dy, 5, 1.6, 1) + "' stroke='#000' stroke-width='1.6' fill='none'/>";
-      if (i % 4 === 2) pods += "<ellipse cx='" + f1(x + dx * 0.6) + "' cy='" + f1(y + dy * 0.75) + "' rx='3.6' ry='5' fill='" + p.light + "' fill-opacity='.85' stroke='#000' stroke-width='1.4'/>";
-    }
-    let moss = '';                                     // strands of moss hanging from the branch
-    for (let i = 0; i < 18; i++) {
-      const x = 30 + hash(i + 60) * (W2 - 60), y = 22 + Math.sin(x / 140) * 8, len = 10 + hash(i + 70) * 26;
-      moss += "<path d='M" + f1(x) + ' ' + f1(y) + ' q2 ' + f1(len / 2) + ' -1 ' + f1(len) + "' stroke='" + p.mid + "' stroke-width='1.2' fill='none' stroke-opacity='.9'/>";
-    }
-    const body = '<defs>' + WOBBLE('w', 4, 9) + "</defs><g filter='url(#w)'>" + moss +
-      "<path d='" + main + "' stroke='#000' stroke-width='15' fill='none' stroke-linecap='round'/>" +
-      "<path d='" + main + "' stroke='" + p.ink + "' stroke-width='9' fill='none'/>" +
-      "<path d='" + main + "' stroke='" + p.light + "' stroke-opacity='.45' stroke-width='1.2' fill='none' transform='translate(0,-2)'/>" +
-      twigs + pods + '</g>';
-    return svgUrl(W2, H2, body, " preserveAspectRatio='none'");
-  }
-  function twig(p) {
-    const body = '<defs>' + WOBBLE('w', 2.5, 4) + "</defs><g filter='url(#w)'>" +
-      "<path d='M2 17 C 30 9 62 19 98 10 S 128 6 138 9' stroke='#000' stroke-width='4' fill='none' stroke-linecap='round'/>" +
-      "<path d='M2 16 C 30 8 62 18 98 9' stroke='" + p.light + "' stroke-opacity='.5' stroke-width='1' fill='none'/>" +
-      "<path d='M44 14 l-3 -9 M70 15 l5 -8 M104 9 l2 9' stroke='#000' stroke-width='1.8' stroke-linecap='round'/>" +
-      "<path d='" + spiral(128, 9, 5, 1.6, 1) + "' stroke='#000' stroke-width='1.6' fill='none'/></g>";
-    return svgUrl(140, 26, body);
-  }
-  // the frame of a carved panel: two inked lines, a spiral in each corner (cut into a 48 square, 16 a side)
-  function frame(p) {
-    const c = (x, y) => "<path d='" + spiral(x, y, 5.5, 1.8, 1) + "' stroke='" + p.light + "' stroke-width='1.6' fill='" + p.ink + "'/>";
-    const body = '<defs>' + WOBBLE('w', 2.2, 2) + "</defs><g filter='url(#w)' fill='none'>" +
-      "<rect x='4' y='4' width='40' height='40' stroke='#000' stroke-width='4'/>" +
-      "<rect x='4' y='4' width='40' height='40' stroke='" + p.light + "' stroke-width='1.8'/>" +
-      "<rect x='9.5' y='9.5' width='29' height='29' stroke='" + p.light + "' stroke-opacity='.45' stroke-width='1'/>" +
-      c(7, 7) + c(41, 7) + c(7, 41) + c(41, 41) + '</g>';
-    return svgUrl(48, 48, body);
-  }
-  function grain(size) {                               // charcoal grit and smudges, over any colour
-    const body = "<filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/>" +
-      "<feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.05'/></filter>" +
-      "<filter id='s'><feTurbulence type='fractalNoise' baseFrequency='.018' numOctaves='2' stitchTiles='stitch' seed='5'/>" +
-      "<feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.1'/></filter>" +
-      "<rect width='100%' height='100%' filter='url(#s)' opacity='.35'/><rect width='100%' height='100%' filter='url(#n)' opacity='.5'/>";
-    return svgUrl(size, size, body);
+    return Object.entries(art().palettes).map(([k, p]) => 'html[data-ftf-palette="' + k + '"]{' +
+      ['k', 'v0', 'v1', 'v2', 'v3', 'v4', 'acc', 'text'].map((t) => '--ftf-' + t + ':' + p[t] + ';').join('') +
+      '--ftf-ink:' + p.v0 + ';--ftf-mid:' + p.v2 + ';--ftf-light:' + p.v4 + '}').join('\n');
   }
   function artCss(name) {
-    const p = PALS[name] || PALS.night;
-    return 'html[data-ftf-palette]{' +
-      '--ftf-grain-img:' + grain(240) + ';' +
-      '--ftf-trunk-l-img:' + trunk(p, 64, 400, false, 7) + ';' +
-      '--ftf-trunk-r-img:' + trunk(p, 56, 400, true, 11) + ';' +
-      '--ftf-branch-img:' + branch(p) + ';' +
-      '--ftf-twig-img:' + twig(p) + ';' +
-      '--ftf-frame-img:' + frame(p) + ';}';
+    const u = (n) => 'url("' + pic(n, name) + '")';
+    return 'html[data-ftf-palette]{--ftf-backdrop-img:' + u('backdrop') + ';--ftf-frame-img:' + u('frame') + ';--ftf-twig-img:' + u('twig') +
+      ';--ftf-divider-img:' + u('divider') + ';--ftf-paw-img:url("' + glyphUrl('paw', 48) + '");--ftf-acorn-img:url("' + glyphUrl('acorn', 48) + '")}';
   }
   // The module's own pieces (tags, notes, the strip) are inked whether the forest look is on or not.
   function applyBase() {
@@ -792,6 +675,7 @@
   function removeBase() {
     if (TH.base) TH.base.remove(); if (TH.vars) TH.vars.remove();
     TH.base = TH.vars = null; TH.palette = '';
+    freeUrls();
     document.documentElement.removeAttribute('data-ftf-palette');
     document.documentElement.removeAttribute('data-ftf-plain');
   }
@@ -801,7 +685,7 @@
     let F = null;
     try { F = JSON.parse(VP.file('fonts.json') || 'null'); } catch (e) { F = null; }
     if (!F) return;
-    const list = [['FTF Fell', F.fell, {}], ['FTF Fell', F.fellItalic, { style: 'italic' }], ['FTF Fell SC', F.fellSC, {}], ['FTF Hand', F.hand, { weight: '400 700' }], ['FTF Letters', F.letters, { weight: '700' }]];
+    const list = [['FTF Fell', F.fell, {}], ['FTF Fell', F.fellItalic, { style: 'italic' }], ['FTF Fell SC', F.fellSC, {}], ['FTF Hand', F.hand, { weight: '400 700' }]];
     for (const [name, b64, desc] of list) {
       if (!b64) continue;
       try {
@@ -838,14 +722,31 @@
     const [r, g, b] = v, mx = Math.max(r, g, b);
     return mx > 12 && mx < 80 && b >= r + 4 && b - r < 40;
   }
+  // Voyage paints its layout boxes an opaque near-black slate (rgb 25,30,33 and the like). Large ones
+  // are cleared so the forest shows through; the story keeps a calm wash of its own (theme.css).
+  function isLayoutGrey(c, el) {
+    const v = rgb(c); if (!v) return false;
+    const mx = Math.max(...v);
+    return mx < 40 && Math.max(...v) - Math.min(...v) < 14 && el.offsetWidth > 120 && el.offsetHeight > 30;
+  }
   function markAccents(root) {
     const els = root.querySelectorAll('*');
-    for (let i = 0, n = 0; i < els.length && n < 600; i++) {
+    for (let i = 0, n = 0; i < els.length && n < 900; i++) {
       const el = els[i];
       if (seen.has(el) || el.closest('.ftf-chip,[data-vpx-slot]')) continue;
       seen.add(el); n++;
-      const cs = getComputedStyle(el);
-      if (isAccent(cs.backgroundColor)) el.setAttribute('data-ftf-accent', 'bg');
+      const cs = getComputedStyle(el), h = el.offsetHeight;
+      const bg = rgb(cs.backgroundColor);
+      // a thin coloured bar inside a track: health, mana, XP, a portrait's health
+      if (bg && h > 0 && h <= 12 && el.childElementCount === 0 && Math.max(...bg) > 90 && el.parentElement && el.parentElement.offsetHeight <= 14) {
+        el.setAttribute('data-ftf-accent', 'fill');
+        // which bar, by Voyage's colour: amber is health, green an ally's health, cyan experience, blue the rest
+        const [r0, g0, b0] = bg;
+        el.setAttribute('data-ftf-bar', r0 > 200 && g0 > 120 && b0 < 80 ? 'health' : g0 > 170 && r0 < 80 && b0 < 140 ? 'ally' : isAccent(cs.backgroundColor) && g0 > 160 ? 'xp' : 'other');
+        if (!el.parentElement.hasAttribute('data-ftf-accent')) { el.parentElement.setAttribute('data-ftf-accent', 'track'); TH.marked.push(el.parentElement); }
+      } else if (isAccent(cs.backgroundColor)) el.setAttribute('data-ftf-accent', 'bg');
+      else if (bg && Math.min(...bg) > 240 && el.matches('button')) el.setAttribute('data-ftf-accent', 'white');
+      else if (isLayoutGrey(cs.backgroundColor, el) && !el.matches('[data-voyage-input-area],[data-voyage-dialogue-box],textarea,input,button')) el.setAttribute('data-ftf-accent', 'clear');
       else if (isSlate(cs.backgroundColor) && !el.matches('[data-voyage-input-area],[data-voyage-dialogue-box],textarea,input'))
         el.setAttribute('data-ftf-accent', el.matches('button,[role="button"]') ? 'wood' : 'slate');
       else if (isAccent(cs.borderTopColor) && parseFloat(cs.borderTopWidth) > 0) el.setAttribute('data-ftf-accent', 'line');
@@ -994,7 +895,7 @@
     if (TH.timer) clearTimeout(TH.timer); TH.timer = 0;
     for (const [node, rec] of Array.from(TH.tagged)) untag(node, rec);
     for (const el of TH.pos) el.removeAttribute('data-ftf-pos');
-    for (const el of TH.marked) el.removeAttribute('data-ftf-accent');
+    for (const el of TH.marked) { el.removeAttribute('data-ftf-accent'); el.removeAttribute('data-ftf-bar'); }
     TH.marked = []; seen = new WeakSet();
     TH.pos = [];
     if (TH.style) TH.style.remove(); TH.style = null;
