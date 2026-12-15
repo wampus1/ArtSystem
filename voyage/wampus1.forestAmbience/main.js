@@ -2760,6 +2760,8 @@ return { forestRig, wounds };
     list.forEach((el, i) => { el.setAttribute('data-ftf-lchoice', ''); el.toggleAttribute('data-ftf-lsel', on[i]); });
   }
   // the picked half of a two-way switch follows the clicks: each half read again, with the module's look off it
+  const BACKWORD = /^\s*(back|cancel|previous|prev)\b/i;
+  function lobbyBack() { document.querySelectorAll('[data-ftf-laccent]').forEach((el) => { if (BACKWORD.test(el.textContent || '')) el.removeAttribute('data-ftf-laccent'); }); }
   function lobbyPick() {
     const groups = new Set(Array.from(document.querySelectorAll('[data-ftf-lpick]'), (el) => el.parentElement).filter(Boolean));
     const kids = []; groups.forEach((g) => kids.push(...g.children));
@@ -2770,7 +2772,7 @@ return { forestRig, wounds };
     });
     kids.forEach((el, i) => { if (on[i]) el.setAttribute('data-ftf-lpick', ''); });
   }
-  const lobbyClick = () => { LB.selT.forEach(clearTimeout); LB.selT = [0, 30, 200, 600].map((ms) => setTimeout(() => { if (LB.on) { lobbyMark(); lobbySel(); lobbyPick(); } }, ms)); };
+  const lobbyClick = () => { LB.selT.forEach(clearTimeout); LB.selT = [0, 30, 200, 600].map((ms) => setTimeout(() => { if (LB.on) { lobbyMark(); lobbySel(); lobbyPick(); lobbyBack(); } }, ms)); };
   // Voyage's icons are words drawn by a font of pictures (_checkmark, circle_question): kept in that font
   const ICONWORD = /^_?[a-z]+(?:_[a-z0-9]+)*$/;
   const isIconWord = (t) => ICONWORD.test(t) && (t.includes('_') || t.length <= 14);
@@ -2828,9 +2830,11 @@ return { forestRig, wounds };
     const full = r.width >= vw * 0.85 && r.height >= vh * 0.85;
     // a full-page layer: the wood shows through it only when nothing of the page lies behind it; one laid over
     // the page (a list that opens over the form, a step sliding over the last) stays solid
-    if (full && v[3] >= 0.3 && hi < 90) {
-      if (lobbyBehind(el, r)) el.setAttribute('data-ftf-lveil', '');
-      else if (v[3] >= 0.6 && hi < 70) el.setAttribute('data-ftf-lbg', '');
+    if (full) {
+      // a dimmer (Voyage's black at 45% that fades in under a sheet; it takes no clicks) is left as Voyage drew it
+      if (cs.pointerEvents === 'none' || v[3] < 0.6 || hi >= 70) return;
+      if (lobbyOver(el) || lobbyBehind(el, r)) el.setAttribute('data-ftf-lveil', '');
+      else el.setAttribute('data-ftf-lbg', '');
       return;
     }
     if (v[3] < 0.6) return;
@@ -2840,6 +2844,14 @@ return { forestRig, wounds };
     else if (r.width >= 220 && r.height >= 120) el.setAttribute('data-ftf-lpanel', '');
     else if (r.width >= 160 && r.height >= 36) el.setAttribute('data-ftf-lrow', '');
   }
+  // a layer inside a box laid over the page (a sheet that slides up from below: marked while it is still off
+  // the screen, when nothing is behind it yet): any box between it and the page's backdrop placed by hand
+  function lobbyOver(el) {
+    const bg = el.parentElement && el.parentElement.closest('[data-ftf-lbg]');
+    if (!bg) return false;
+    for (let e = el; e && e !== bg; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === 'absolute' || p === 'fixed') return true; }
+    return false;
+  }
   // is any of the page painted under this layer? (an earlier sibling of it, or of any box it sits in, that is
   // shown and covers a fair part of it)
   function lobbyBehind(el, r) {
@@ -2847,9 +2859,15 @@ return { forestRig, wounds };
     for (let e = el; e && e.parentElement && e !== document.body; e = e.parentElement) {
       for (let sib = e.previousElementSibling; sib; sib = sib.previousElementSibling) {
         if (sib === WOOD.cv || sib.matches('script,style,link,meta,template') || sib.closest(OURS)) continue;
-        const q = sib.getBoundingClientRect();
-        const w = Math.min(r.right, q.right) - Math.max(r.left, q.left), h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
-        if (w <= 0 || h <= 0 || w * h < area * 0.2) continue;
+        // a wrapper with no size of its own can hold a page placed by hand: its boxes a few levels down count
+        let box = sib, best = 0;
+        for (const c of [sib, ...sib.querySelectorAll(':scope > *, :scope > * > *, :scope > * > * > *')].slice(0, 60)) {
+          const q = c.getBoundingClientRect();
+          const w = Math.min(r.right, q.right) - Math.max(r.left, q.left), h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+          if (w > 0 && h > 0 && w * h > best) { best = w * h; box = c; }
+        }
+        if (best < area * 0.2) continue;
+        if (box !== sib && +getComputedStyle(box).opacity < 0.05) continue;
         const cs = getComputedStyle(sib);
         if (cs.visibility === 'hidden' || +cs.opacity < 0.05 || !(sib.textContent || '').trim() && !sib.querySelector('img,canvas,svg,video')) continue;
         return true;
@@ -2883,6 +2901,7 @@ return { forestRig, wounds };
     }
     if (!roots.size) return;
     lobbyMark(Array.from(roots));
+    lobbyBack();
     LB.follow = 20;
     if (!LB.raf) LB.raf = requestAnimationFrame(lobbyFollow);
     lobbySoon();

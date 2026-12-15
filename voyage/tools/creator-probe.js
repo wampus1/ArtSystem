@@ -89,16 +89,28 @@
   });
   mo2.observe(document.documentElement, { attributes: true });
   mo2.observe(document.head, { childList: true });
+  let lastSig = '', same = 0;
   function frame() {
     const t = Math.round(performance.now() - clickAt), r = raw();
     const all = document.getAnimations().filter((a) => a.effect && a.effect.target && !(a.effect.target.closest && a.effect.target.closest('.ftf-wood')));
-    const anims = all.filter((a) => a.effect.target !== document.documentElement), rootN = all.length - anims.length;
-    if (rootN) log.push('  (' + rootN + ' colour blends running on the page root)');
-    log.push('frame ' + frames + ' at ' + t + 'ms: ' + r.length + ' shown without the module look; ' + anims.length + ' animations' +
-      (anims.length ? ' (' + anims.slice(0, 4).map((a) => (a.animationName || a.transitionProperty || 'js') + ' on ' + desc(a.effect.target).slice(0, 60)).join('; ') + ')' : ''));
-    if (frames < 12 || frames % 10 === 0) r.slice(0, frames < 3 ? 25 : 8).forEach((el) => log.push('    ' + desc(el).slice(0, 200)));
+    const anims = all.filter((a) => a.effect.target !== document.documentElement && !(a.effect.target.matches && a.effect.target.matches('[data-slot="voyage-radio-button"],[data-slot="voyage-button"]')));
+    // what is on screen at three points, top first, with how see-through each layer is
+    const seen = [[VW / 2, VH * 0.45], [VW / 2, VH * 0.8], [VW * 0.2, VH * 0.25]].map(([x, y]) => document.elementsFromPoint(x, y).filter((e) => !e.closest('.ftf-wood')).slice(0, 4).map((e) => {
+      const cs = getComputedStyle(e); return e.tagName.toLowerCase() + (e.getAttribute('data-voyage-new-game-panel') ? '[' + e.getAttribute('data-voyage-new-game-panel') + ']' : '') + cls(e).slice(0, 20) + (marks(e) ? '<' + marks(e).replace('lmark', '').trim() + '>' : '') + (+cs.opacity < 1 ? ' op' + (+cs.opacity).toFixed(2) : '') + (rgb(cs.backgroundColor) ? ' ' + rgb(cs.backgroundColor) : '');
+    }).join(' / '));
+    const fades = Array.from(document.querySelectorAll('body *')).filter((e) => { if (skip(e)) return false; const q = e.getBoundingClientRect(); if (q.width < VW * 0.8 || q.height < VH * 0.6) return false; const o = +getComputedStyle(e).opacity; return o > 0 && o < 1; }).map((e) => desc(e).slice(0, 110));
+    const sig = r.length + '|' + anims.map((a) => (a.animationName || a.transitionProperty || 'js') + desc(a.effect.target).slice(0, 40)).join(',') + '|' + seen.join('||') + '|' + fades.join(',');
+    if (sig !== lastSig || frames < 2) {
+      if (same) log.push('  (' + same + ' frames the same)');
+      same = 0; lastSig = sig;
+      log.push('frame ' + frames + ' at ' + t + 'ms: ' + r.length + ' shown without the module look; ' + anims.length + ' animations' +
+        (anims.length ? ' (' + anims.slice(0, 5).map((a) => (a.animationName || a.transitionProperty || 'js') + ' on ' + desc(a.effect.target).slice(0, 70)).join('; ') + ')' : ''));
+      seen.forEach((x, i) => log.push('    at point ' + (i + 1) + ': ' + x));
+      fades.slice(0, 5).forEach((x) => log.push('    fading page-size layer: ' + x));
+      r.slice(0, 12).forEach((el) => log.push('    without the look: ' + desc(el).slice(0, 200)));
+    } else same++;
     frames++;
-    if (performance.now() - clickAt < 3000) requestAnimationFrame(frame); else finish();
+    if (performance.now() - clickAt < 3000) requestAnimationFrame(frame); else { if (same) log.push('  (' + same + ' frames the same)'); finish(); }
   }
   const before = { map: null, layers: null };
   function onClick(e) {

@@ -1015,3 +1015,12 @@ If cards should be used up when played, add: *Then remove that card item from th
 
 - If Voyage+ sends `stop` while the creation look is on, the teardown waits 1.5 s; a `lobby` in that time cancels it, so the look (and its scene) stays with no flash. The log notes each lobby moment and any such stop.
 - `voyage/tools/creator-probe.js`: a read-only console script for the creation page. It lists the full-page layers, then records a step change frame by frame (what shows without the module's marks, animations, Voyage's DOM changes, the module's own root attributes and style sheets) and copies the report.
+
+### 14.19 Version 0.11.4: from the first probe report
+
+The real creator (probe report): `[data-testid="voyage-new-game-setup"]` > a second full-size backdrop > header (portraits, progress line) + a box of step panels (`[data-voyage-new-game-panel="invite|gameModes|story|playerStoryStart|storyLocation|character|review|description"]`, all absolute, the inactive ones slid off to the side) + the footer buttons; then an absolute `z-100` layer holding a dimmer (`bg-black/45`, pointer-events none, opacity 0 until used) and a sheet parked below the screen (`translateY`), which slides up for the race and class lists and the review.
+
+- The sheet was marked while still below the screen, with nothing behind it, so it became a see-through backdrop. Now a full-page layer inside any absolute or fixed box under the page's backdrop is solid (`lveil`), whatever is behind it when it is first seen.
+- Full-page layers that take no clicks or are less than 60% opaque (the dimmer) are left as Voyage drew them (0.11.2 had made the dimmer solid, a likely flash when it fades in).
+- A wrapper with no size of its own (holding a fixed page) now counts as content behind a layer.
+- Voyage reuses the full-width Next button as Back when the second button appears; the accent is taken off any button whose words become Back.
