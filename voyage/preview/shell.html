@@ -298,13 +298,15 @@ function turn(pr, btn) {
   SAVE = {
     parties: { party1: { partyState: { currentLocation: pr.loc, currentLocationArea: '', currentRegion: 'The Deepwood', timeOfDay: pr.time, musicMood: pr.mood, day: 3 } } },
     characters: { Bramble: { name: 'Bramble', resources: { health: { current: pr.hp[0], max: pr.hp[1] }, morale: { current: pr.mo[0], max: pr.mo[1] } },
- id: 'ch_bramble' } },
-    entities: { inventoryItem: SAVE && SAVE.entities ? SAVE.entities.inventoryItem : {
-      ii1: { id: 'ii1', ownerId: 'ch_bramble', name: 'Kindle Card', description: '', quantity: 1, imageUrl: 'x.png' },
-      ii2: { id: 'ii2', ownerId: 'ch_bramble', name: 'Card of the Hidden Path', description: 'Slip past one watcher unseen; you leave something of yours behind.', quantity: 1 },
-      ii3: { id: 'ii3', ownerId: 'ch_bramble', name: 'Rope (20 ft)', description: 'Sturdy.', quantity: 1 },
-      ii4: { id: 'ii4', ownerId: 'ch_bramble', name: 'Reckless Lunge Card', description: '', quantity: 1 },
-      ii5: { id: 'ii5', ownerId: 'npc_thistle', name: 'Thistle\'s Seed Card', description: 'not mine', quantity: 1 } } },
+ inventory: SAVE && SAVE.characters && SAVE.characters.Bramble ? SAVE.characters.Bramble.inventory : {
+      Kq3fT9aZ: { uuid: 'Kq3fT9aZ', definitionId: 'it_kindle', name: 'Kindle Card', description: '', quantity: 1, imageUrl: 'x.png' },
+      p0Lm2Hx_: { uuid: 'p0Lm2Hx_', name: 'Card of the Hidden Path', description: 'Slip past one watcher unseen; you leave something of yours behind.', quantity: 1 },
+      R7ope20f: { uuid: 'R7ope20f', definitionId: 'it_rope', name: 'Rope (20 ft)', description: 'Sturdy.', quantity: 1, equippedSlot: 'pack' },
+      LnG3rcK1: { uuid: 'LnG3rcK1', name: 'Reckless Lunge Card', description: '', quantity: 1 } } },
+      Thistle: { name: 'Thistle', inventory: { Ts33dCrd: { uuid: 'Ts33dCrd', name: 'Thistle\'s Seed Card', description: 'not mine', quantity: 1 } } } },
+    // as Voyage+ shows a save to a module: sections keyed by name, no raw `entities`
+    itemTypes: { 'Kindle Card': { id: 'it_kindle', name: 'Kindle Card', description: 'Light: fireflies, a spark, glowmoss. The light carries.', category: 'Card' },
+      'Rope (20 ft)': { id: 'it_rope', name: 'Rope (20 ft)', description: 'Sturdy.', category: 'Gear' } },
   };
   $('loc').textContent = pr.loc; $('hour').textContent = 'Day 3 - ' + pr.time[0].toUpperCase() + pr.time.slice(1);
   $('hpfill').style.width = (pr.hp[0] / pr.hp[1] * 100) + '%'; $('hpval').textContent = pr.hp[0] + ' / ' + pr.hp[1];

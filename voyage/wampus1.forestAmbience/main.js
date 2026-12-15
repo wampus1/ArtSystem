@@ -3077,48 +3077,63 @@ return { forestRig, wounds };
       img(cardPic('marks', c.suit), 'ftf-suit'), cost, el('div', 'ftf-name', c.title), rules, el('div', 'ftf-flav', c.boon ? c.flav || '' : ''));
     return d;
   }
-  // ---- the inventory. Voyage keeps items as entities.inventoryItem (as the Voyage+ state editor shows them);
-  // which are this player's is found by a field that names the character (its id or its name). Older shapes,
-  // items inside the character, are read as before.
-  const OWNKEY = /owner|holder|character|carrier|entity|parent|player|actor|bearer/i;
+  // ---- the inventory, as Voyage+ shows it to a module (and as its own D&D module reads and writes it).
+  // Voyage+ never hands a module the raw `entities` store: a save reads as sections keyed by name. The player's
+  // items are `characters[me].inventory`, a map of item id -> the item ({name, description, quantity, uuid,
+  // equippedSlot, definitionId, ...}; `true` where the item could not be found). The world's item definitions
+  // are `itemTypes`, keyed by name. An older save (V37) keeps items inside the character in other shapes, which
+  // `itemsOf` still reads.
   const ITEMNAME = ['name', 'itemName', 'title', 'label'], ITEMDESC = ['description', 'desc', 'effect', 'effects', 'details', 'text'];
   const pick = (o, keys) => { for (const k of keys) if (o && typeof o[k] === 'string' && o[k].trim()) return o[k].trim(); return ''; };
-  function myIds(chars, me) {
-    const ch = chars && chars[me], ids = new Set([me]);
-    if (ch && typeof ch === 'object') for (const k of ['id', 'entityId', 'characterId', 'uid', 'key']) if (ch[k] != null) ids.add(String(ch[k]));
-    return ids;
+  const lcName = (v) => String(v || '').trim().toLowerCase();
+  // the world's definition of an item, by its definition id or its name
+  function typeFor(types, item) {
+    if (!types || typeof types !== 'object' || !item || typeof item !== 'object') return null;
+    if (item.name && types[item.name]) return types[item.name];
+    const n = lcName(item.name), id = item.definitionId;
+    for (const [k, t] of Object.entries(types)) {
+      if (!t || typeof t !== 'object') continue;
+      if ((id && (t.id === id || k === id)) || (n && (lcName(k) === n || lcName(t.name) === n))) return t;
+    }
+    return null;
   }
-  // [{key, item, name, desc}] of the inventoryItem entities, and which of them are mine
+  // who the player is: the key of their character in `characters` (Voyage+'s me())
+  function whoAmI(chars) {
+    const names = Object.keys(chars || {});
+    if (S.me && chars[S.me]) return S.me;
+    if (S.me) { const k = names.find((n) => lcName(n) === lcName(S.me) || lcName(chars[n] && chars[n].name) === lcName(S.me)); if (k) return k; }
+    return names.length === 1 ? names[0] : null;
+  }
+  // [{key, item, name, desc}] of the player's inventory, or null when the save keeps none in that shape
   function invOf(save, me) {
-    const inv = save && save.entities && save.entities.inventoryItem, chars = (save && save.characters) || {};
-    if (!inv || typeof inv !== 'object') return null;
-    const types = (save.entities && (save.entities.itemType || save.entities.itemTypes)) || save.itemTypes || {};
-    const all = (Array.isArray(inv) ? inv.map((it, k) => [k, it]) : Object.entries(inv)).filter(([, it]) => it && typeof it === 'object').map(([key, item]) => {
-      const t = types[item.itemTypeId || item.typeId || item.itemType] || null;
+    const ch = me && save && save.characters && save.characters[me];
+    const inv = ch && ch.inventory;
+    if (!inv || typeof inv !== 'object' || Array.isArray(inv)) return null;
+    const types = (save && save.itemTypes) || {};
+    return Object.entries(inv).filter(([, it]) => it && typeof it === 'object').map(([key, item]) => {
+      const t = typeFor(types, item);
       return { key, item, name: pick(item, ITEMNAME) || pick(t, ITEMNAME), desc: pick(item, ITEMDESC) || pick(t, ITEMDESC) };
     });
-    const ids = myIds(chars, me), ownedBy = (it) => Object.entries(it).some(([k, v]) => OWNKEY.test(k) && v != null && typeof v !== 'object' && ids.has(String(v)));
-    const linked = all.filter((e) => Object.keys(e.item).some((k) => OWNKEY.test(k)));
-    const mine = all.filter((e) => ownedBy(e.item));
-    // nothing names an owner (or one player's save): all of them are the player's
-    return { inv, all, mine: mine.length || linked.length ? mine : all, array: Array.isArray(inv), ids };
+  }
+  async function readSave(sections) {
+    if (!S.me) { try { S.me = await T.me(); } catch (e) { /* not known yet */ } }
+    return T.save.read(sections);
   }
   async function cardsRead() {
     if (!cardsOn()) return;
-    let save = null, items = null;
-    try { save = await T.save.read(['entities', 'characters', 'itemTypes']); } catch (e) {
-      try { save = await T.save.read(['characters']); } catch (e2) { return; }
+    let save = null;
+    try { save = await readSave(['characters', 'itemTypes']); } catch (e) {
+      try { save = await readSave(['characters']); } catch (e2) { if (!CS.told) { CS.told = true; T.log('inventory: the save could not be read: ' + (e2 && e2.message)); } return; }
     }
-    const chars = (save && save.characters) || {}, names = Object.keys(chars);
-    const me = S.me && chars[S.me] ? S.me : names.length === 1 ? names[0] : S.me;
-    const iv = invOf(save, me);
-    if (iv) items = iv.mine.map((e) => ({ name: e.name, desc: e.desc, key: String(e.key) })).filter((x) => x.name);
-    if (!items || !items.length) items = me && chars[me] ? itemsOf(chars[me], save.itemTypes) : [];
+    const chars = (save && save.characters) || {}, me = whoAmI(chars);
+    const inv = invOf(save, me);
+    const items = inv ? inv.map((e) => ({ name: e.name, desc: e.desc, key: String(e.key) })).filter((x) => x.name)
+      : me && chars[me] ? itemsOf(chars[me], save.itemTypes) : [];
     if (!CS.told) {
       CS.told = true;
-      T.log('inventory: ' + (iv ? 'entities.inventoryItem has ' + iv.all.length + ', mine ' + iv.mine.length : 'no entities.inventoryItem') +
-        '; items: ' + items.slice(0, 8).map((x) => x.name).join(', '));
-      if (iv && iv.all[0]) T.log('an inventoryItem: ' + JSON.stringify(iv.all[0].item).slice(0, 380));
+      T.log('inventory: me = ' + (me || '(not found among ' + Object.keys(chars).slice(0, 6).join(', ') + ')') + '; ' +
+        (inv ? 'characters[me].inventory has ' + inv.length : 'no characters[me].inventory') + '; items: ' + items.slice(0, 8).map((x) => x.name).join(', '));
+      if (inv && inv[0]) T.log('an inventory item: ' + JSON.stringify(inv[0].item).slice(0, 380));
     }
     const list = items.filter((it) => /\bcards?\b/i.test(it.name)).map(cardModel);
     const order = Array.isArray(P.cardOrder) ? P.cardOrder : [];
@@ -3128,34 +3143,42 @@ return { forestRig, wounds };
     if (CS.tray && CS.open) fanBuild(false);
     cardsUI();
   }
-  // ---- giving yourself a card (a button on the side panel): a copy of one of your own items, renamed, so it
-  // has every field Voyage expects of an item that is yours
+  // a new id for an item: 8 letters, digits, - or _ (the shape Voyage+ keeps as the item's id)
+  const newItemKey = (taken) => { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
+    for (;;) { let k = ''; for (let i = 0; i < 8; i++) k += A[Math.floor(Math.random() * 64)]; if (!taken[k]) return k; } };
+  // ---- giving yourself a card, the way Voyage+'s D&D module gives items: one more of it if it is carried
+  // already; else a copy of the world's item of that name (an item type "Kindle Card"), or of any card item
+  // the world defines, renamed; else a plain item. Written into characters[me].inventory under a new id.
   async function giveCard(name, desc) {
-    const save = await T.save.read(['entities', 'characters']);
-    const chars = (save && save.characters) || {}, names = Object.keys(chars);
-    const me = S.me && chars[S.me] ? S.me : names.length === 1 ? names[0] : S.me;
-    const iv = invOf(save, me);
-    if (!iv) return w('giveNoInv', 'This save has no entities.inventoryItem to add to.');
-    let item;
-    if (iv.mine.length) {
-      item = JSON.parse(JSON.stringify(iv.mine[0].item));
-      // a picture or a type of its own would show instead of the card's: those go
-      for (const k of Object.keys(item)) if (/image|icon|picture|portrait|url/i.test(k)) delete item[k];
+    const save = await readSave(['characters', 'itemTypes']);
+    const chars = (save && save.characters) || {}, me = whoAmI(chars);
+    if (!me) return w('giveNoMe', 'Your character was not found in the save. Take a turn first.');
+    const ch = chars[me], inv = ch.inventory && typeof ch.inventory === 'object' && !Array.isArray(ch.inventory) ? ch.inventory : null;
+    const types = (save && save.itemTypes) || {};
+    const path = ['characters', me, 'inventory'];
+    const edits = [];
+    if (!inv) edits.push({ op: 'merge', path, value: {} });
+    const have = inv && Object.keys(inv).find((k) => inv[k] && typeof inv[k] === 'object' && lcName(inv[k].name) === lcName(name));
+    if (have) {
+      const q = Math.round(+inv[have].quantity) || 1;
+      edits.push({ op: 'set', path: path.concat([have, 'quantity']), value: q + 1, expect: inv[have].quantity });
     } else {
-      // no item of my own to copy: the fields of anyone's, with the owner field pointed at me
-      const any = iv.all[0] && iv.all[0].item, ok = any && Object.keys(any).find((k) => OWNKEY.test(k));
-      if (!ok) return w('giveNoTemplate', 'Carry at least one item first: the card is made from it.');
-      item = { [ok]: Array.from(iv.ids).pop() };
+      const own = typeFor(types, { name });
+      const tpl = own || Object.entries(types).filter(([k, t]) => t && typeof t === 'object' && /\bcards?\b/i.test(k + ' ' + (t.name || ''))).map(([, t]) => t)[0] || null;
+      const key = newItemKey(inv || {});
+      const item = tpl ? JSON.parse(JSON.stringify(tpl)) : {};
+      delete item.id;
+      item.name = own ? item.name || name : name;
+      if (!own || !pick(item, ITEMDESC)) item.description = desc;
+      item.quantity = 1; item.uuid = key;
+      delete item.equippedSlot;
+      if (!tpl) T.log('give: the world has no item type "' + name + '" (nor any card item): a plain item is written; add card item types to the world if Voyage refuses it');
+      edits.push({ op: 'set', path: path.concat([key]), value: item });
     }
-    const nk = ITEMNAME.find((k) => k in item) || 'name', dk = ITEMDESC.find((k) => k in item) || 'description';
-    item[nk] = name; item[dk] = desc;
-    for (const k of ['quantity', 'count', 'amount', 'qty']) if (k in item) item[k] = 1;
-    for (const k of ['equipped', 'isEquipped']) if (k in item) item[k] = false;
-    const id = 'ftf-card-' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
-    if ('id' in item || !iv.array) item.id = id;
-    const edit = iv.array ? { op: 'push', path: ['entities', 'inventoryItem'], value: item } : { op: 'set', path: ['entities', 'inventoryItem', id], value: item };
-    const res = await T.save.edit(['entities'], [edit]);
-    if (res && res.ok === false) return res.error || 'refused';
+    let res;
+    try { res = await T.save.edit(['characters'], edits); } catch (e) { return e.message || String(e); }
+    if (res && res.ok === false) { T.log('give refused: ' + res.error); return res.error || 'refused'; }
+    T.log('give: ' + name + ' -> ' + me + (have ? ' (one more)' : ''));
     await cardsRead();
     return '';
   }

@@ -1062,3 +1062,26 @@ pattern, so its name, and sometimes the whole list row, got the green modifier b
 boxed when it holds a button, is 48 px or taller, or sits in a one-line row (up to four boxes out, under
 72 px) that has a button of its own: the entry's open arrow or its + button. `evenTags` no longer takes
 buttons as the tags whose look it copies, and it skips the same entry names.
+
+### 14.23 0.11.8: the inventory as Voyage+ really shows it
+Read from the Voyage+ 1.0.2 source (its save adapter, its own engine and its D&D module, deobfuscated) and the
+module reference r5:
+- **A module never sees `entities`.** Voyage+ turns a V38 save (one `entities` store of id -> components) into
+  sections keyed by name: `characters['Bramble']`, `npcs[...]`, `parties[id]`, `itemTypes['Kindle Card']`,
+  `locations`, `traits`, ... Asking `save.read(['entities'])` gets nothing, which is why 0.10–0.11.7 found no
+  inventory to add to. (The State editor module is Voyage+'s own raw view, not what a module gets.)
+- **Items:** `characters[me].inventory` is a map of item id -> the item: `{name, description, quantity, uuid,
+  definitionId, equippedSlot, slot, category, ...}`, or `true` where the item could not be found.
+- **Adding an item** (as the D&D module does): `save.edit(['characters'], [{op:'set', path:['characters', me,
+  'inventory', KEY], value: ITEM}])`. Here KEY is 8 characters of `A-Za-z0-9_-`, which Voyage+ keeps as the
+  item's id. ITEM is a copy of the world's item type of that name (its `id` taken out, and `uuid` set to KEY).
+  Voyage+ links it to the definition by its `definitionId` or its name. One more of an item carried already:
+  set its `quantity`, with `expect` as the old value. Voyage+'s own engine and the D&D module only give items the
+  world defines ("the world has no item called X").
+- **Removing:** `{op:'remove', path:['characters', me, 'inventory', KEY]}`, or lower `quantity`.
+- **Who I am:** `T.me()` gives the key of the player's character in `characters`.
+
+The card giver now gives one more of a card already carried. Otherwise it copies the world's item type of that
+name or, failing that, any card item type the world defines, renamed. As a last resort it writes a plain item
+and logs that the world should define card item types. **For the world:** add an item type for each deck card
+("Kindle Card", "Reckless Lunge Card", ...; category Card) so given cards link to a definition.
