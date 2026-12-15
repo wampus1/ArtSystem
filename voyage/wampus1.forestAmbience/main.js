@@ -2275,6 +2275,9 @@ return { forestRig, wounds };
   // same tag, uncoloured. The outermost element holding just that text is the tag.
   const MOD_RE = /^[^()\n]{1,34}\(\s*([+\-\u2212\u2013])\s*\d+(?:[.,]\d+)?\s*%?\s*\)$|^([+\-\u2212\u2013])\s*\d+(?:[.,]\d+)?\s*%?\s+[^\d\s()][^()\n]{0,30}$/;
   const MODSCOPE = '#voyage-left-panel,[data-ftf-accent="panel"],[role="dialog"],[role="tooltip"],[data-radix-popper-content-wrapper]';
+  const ENTRYBTN = 'button,[role="button"],[aria-expanded],[data-state="open"],[data-state="closed"]';
+  // up to four boxes out, while still one line high: does the row around it hold a button of its own?
+  const entryName = (e) => { for (let a = e.parentElement, k = 0; a && k < 4 && a.offsetHeight < 72; a = a.parentElement, k++) for (const b of a.querySelectorAll(ENTRYBTN)) if (!e.contains(b) && !b.contains(e)) return true; return false; };
   const modText = (e) => (e.textContent || '').replace(/\s+/g, ' ').trim();
   function markMods(list) {
     const rows = new Set();
@@ -2284,7 +2287,10 @@ return { forestRig, wounds };
       if (!m || !e0.closest(MODSCOPE) || e0.closest('[data-voyage-center-column],[data-ftf-seg],[role="tablist"],' + OURS)) continue;
       let e = e0;
       while (e.parentElement && e.parentElement.offsetHeight < 48 && modText(e.parentElement) === t) e = e.parentElement;
-      if (e.hasAttribute('data-ftf-mod')) continue;
+      if (e.hasAttribute('data-ftf-mod') || e.querySelector('[data-ftf-mod]') || e.closest('[data-ftf-mod]')) continue;
+      // the name of an entry in a list (an ability, skill, trait or item with one bonus: "Answer The Oath (+10)")
+      // is no modifier tag: it sits in a row with the entry's own buttons (open it, use it), or holds one itself
+      if (e.offsetHeight >= 48 || e.querySelector(ENTRYBTN) || entryName(e)) continue;
       // a parent that is itself a modifier wins (the walk above stops at the first that holds more text)
       const sign = m[1] || m[2];
       setMod(e, sign === '+' ? 'pos' : 'neg');
@@ -2338,7 +2344,7 @@ return { forestRig, wounds };
   function evenTags(parents) {
     for (const par of parents) {
       if (!par.isConnected || par.closest('[data-ftf-seg],[role="tablist"],[data-slot="line-header-menu-item"]') || par.childElementCount < 2) continue;
-      const kids = Array.from(par.children), boxes = kids.map((k) => (tagLike(k, k.getBoundingClientRect().height) ? boxOf(k) : null));
+      const kids = Array.from(par.children), boxes = kids.map((k) => (tagLike(k, k.getBoundingClientRect().height) && !k.matches(ENTRYBTN) && !k.querySelector(ENTRYBTN) ? boxOf(k) : null));   // buttons are no tags
       const ref = boxes.filter(Boolean);
       if (ref.length < 2) continue;
       const h = ref[0].getBoundingClientRect().height, look = getComputedStyle(ref[0]);
@@ -2351,7 +2357,7 @@ return { forestRig, wounds };
         if (before && !boxOf(before) && tagLike(before, h) && onLine(before)) plain.push(before);
       }
       for (const e of plain) {
-        if (e.hasAttribute('data-ftf-tag') || e.hasAttribute('data-ftf-mod') || e.querySelector('[data-ftf-mod]') || e.closest('[data-ftf-mod]')) continue;
+        if (e.hasAttribute('data-ftf-tag') || e.hasAttribute('data-ftf-mod') || e.querySelector('[data-ftf-mod]') || e.closest('[data-ftf-mod]') || e.querySelector(ENTRYBTN) || entryName(e)) continue;
         for (const k of TAGLOOK) e.style.setProperty(k, look.getPropertyValue(k), 'important');
         e.setAttribute('data-ftf-tag', ''); TH.marked.push(e); TH.inl.push(e);
       }

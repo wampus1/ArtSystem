@@ -1055,3 +1055,10 @@ they were darkened. Now:
 - choices and portrait images are kept at full opacity all the time (`data-ftf-lsolid`), lifted only while
   Voyage's own opacity is read;
 - the darkening of unpicked choices is instant, with no fade.
+
+### 14.22 0.11.7: entry names with a bonus are not modifier tags
+An ability, skill, trait or item whose name ends in one bonus ("Answer The Oath (+10)") matched the modifier
+pattern, so its name, and sometimes the whole list row, got the green modifier box. A modifier is now not
+boxed when it holds a button, is 48 px or taller, or sits in a one-line row (up to four boxes out, under
+72 px) that has a button of its own: the entry's open arrow or its + button. `evenTags` no longer takes
+buttons as the tags whose look it copies, and it skips the same entry names.
