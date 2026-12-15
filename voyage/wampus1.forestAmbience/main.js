@@ -2733,7 +2733,7 @@ return { forestRig, wounds };
   // colour names, the letters, the wood behind, and marks on what is found by size and colour, looked at again
   // as the steps of the form change: the full-page backdrops (made to show the wood), large boxes (slates), the
   // accent-coloured button, scrolling boxes.
-  const LB = { on: false, style: null, obs: null, timer: 0, pal: '', wood: '', selT: [] };
+  const LB = { on: false, style: null, obs: null, timer: 0, pal: '', wood: '', selT: [], follow: 0, raf: 0, chose: false };
   // each visit to character creation is a different scene: a palette (never the last one) and a wood for it
   const LOBBY_WOODS = { night: ['night', 'hunted', 'mist'], day: ['day', 'mist', 'village'], dusk: ['dusk'], dream: ['dream'], camp: ['camp', 'village'] };
   function lobbyScene() {
@@ -2819,42 +2819,79 @@ return { forestRig, wounds };
     // a choice (a starting scenario, a class, a place, an origin): a box you click, with words or a picture in it
     const words = (el.textContent || '').trim().length;
     if (clicky && r.width >= 220 && r.height >= 56 && r.height <= 420 && (words >= 12 || el.querySelector('img')) && (bw > 0 || (v && v[3] > 0.08) || el.querySelector('img')) &&
-        !el.matches('[data-slot="voyage-button"],textarea,input') && !el.parentElement.closest('[data-ftf-lchoice]')) { el.setAttribute('data-ftf-lchoice', ''); lobbyTitle(el); return; }
+        !el.matches('[data-slot="voyage-button"],textarea,input') && !el.parentElement.closest('[data-ftf-lchoice]')) { el.setAttribute('data-ftf-lchoice', ''); lobbyTitle(el); LB.chose = true; return; }
     // a portrait slot: about square, with a picture or a dashed edge
     if (r.width >= 80 && r.width <= 240 && Math.abs(r.width - r.height) < r.width * 0.25 && (bstyle === 'dashed' || el.querySelector(':scope > img, :scope > div > img'))) {
       el.setAttribute('data-ftf-lslot', bstyle === 'dashed' ? 'empty' : 'full'); return;
     }
-    if (!v || v[3] < 0.6 || el.matches('button,[role="button"],input,textarea,select,img,canvas,svg')) return;
+    if (!v || el.matches('button,[role="button"],input,textarea,select,img,canvas,svg')) return;
+    const full = r.width >= vw * 0.85 && r.height >= vh * 0.85;
+    // a full-page layer: the wood shows through it only when nothing of the page lies behind it; one laid over
+    // the page (a list that opens over the form, a step sliding over the last) stays solid
+    if (full && v[3] >= 0.3 && hi < 90) {
+      if (lobbyBehind(el, r)) el.setAttribute('data-ftf-lveil', '');
+      else if (v[3] >= 0.6 && hi < 70) el.setAttribute('data-ftf-lbg', '');
+      return;
+    }
+    if (v[3] < 0.6) return;
     const dark = hi < 70 && hi - lo < 22;
     if (!dark) return;
-    if (r.width >= vw * 0.85 && r.height >= vh * 0.85) {
-      // the first full-page backdrop lets the wood through; one laid over it later (a list that opens over the
-      // page) stays solid, or the page under it shows through
-      const first = document.querySelector('[data-ftf-lbg]');
-      if (first && first !== el && !el.contains(first) && (pos === 'fixed' || pos === 'absolute')) el.setAttribute('data-ftf-lveil', '');
-      else el.setAttribute('data-ftf-lbg', '');
-    } else if (r.width >= 220 && r.height >= 120) el.setAttribute('data-ftf-lpanel', '');
+    if (full) el.setAttribute('data-ftf-lbg', '');
+    else if (r.width >= 220 && r.height >= 120) el.setAttribute('data-ftf-lpanel', '');
     else if (r.width >= 160 && r.height >= 36) el.setAttribute('data-ftf-lrow', '');
   }
+  // is any of the page painted under this layer? (an earlier sibling of it, or of any box it sits in, that is
+  // shown and covers a fair part of it)
+  function lobbyBehind(el, r) {
+    const area = r.width * r.height;
+    for (let e = el; e && e.parentElement && e !== document.body; e = e.parentElement) {
+      for (let sib = e.previousElementSibling; sib; sib = sib.previousElementSibling) {
+        if (sib === WOOD.cv || sib.matches('script,style,link,meta,template') || sib.closest(OURS)) continue;
+        const q = sib.getBoundingClientRect();
+        const w = Math.min(r.right, q.right) - Math.max(r.left, q.left), h = Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top);
+        if (w <= 0 || h <= 0 || w * h < area * 0.2) continue;
+        const cs = getComputedStyle(sib);
+        if (cs.visibility === 'hidden' || +cs.opacity < 0.05 || !(sib.textContent || '').trim() && !sib.querySelector('img,canvas,svg,video')) continue;
+        return true;
+      }
+    }
+    return false;
+  }
+  const UNMARKED = '*:not([data-ftf-lmark]):not(.ftf-wood):not(.ftf-wood *)';
   function lobbyMark(roots) {
     if (!roots) LB.timer = 0;
     if (!LB.on) return;
     const vw = innerWidth, vh = innerHeight;
+    LB.chose = false;
     for (const root of roots || [document.body]) {
       if (!root.isConnected) continue;
-      if (root !== document.body) lobbyMarkOne(root, vw, vh);
-      const list = root.querySelectorAll('*');
+      if (root !== document.body && !root.hasAttribute('data-ftf-lmark')) lobbyMarkOne(root, vw, vh);
+      const list = root.querySelectorAll(UNMARKED);
       for (let i = 0; i < list.length && i < 8000; i++) lobbyMarkOne(list[i], vw, vh);
     }
+    if (LB.chose && roots) lobbySel();
   }
   const lobbySoon = () => { if (LB.on && !LB.timer) LB.timer = setTimeout(() => { lobbyMark(); lobbySel(); }, 250); };
-  // new parts of the form are dressed before they are first painted (no flash of Voyage's own look), and the
-  // whole page looked at again a moment later, for anything that was still opening
+  // new parts of the form, and parts shown by a change of class or style, are dressed before they are first
+  // painted (no flash of Voyage's own look); then looked at again each frame for a moment, for anything that
+  // was still opening (no size yet), and the whole page a little later
   function lobbyMut(recs) {
-    const roots = [];
-    for (const r of recs) for (const n of r.addedNodes) if (n.nodeType === 1 && !(n.closest && n.closest(OURS))) roots.push(n);
-    if (roots.length) { lobbyMark(roots); if (roots.some((n) => n.querySelector && n.querySelector('[data-ftf-lchoice]') || n.hasAttribute && n.hasAttribute('data-ftf-lchoice'))) lobbySel(); }
+    const roots = new Set();
+    for (const r of recs) {
+      if (r.type === 'childList') { for (const n of r.addedNodes) if (n.nodeType === 1 && !n.closest(OURS)) roots.add(n); }
+      else if (r.target.nodeType === 1 && r.target !== document.documentElement && !r.target.closest(OURS)) roots.add(r.target);
+    }
+    if (!roots.size) return;
+    lobbyMark(Array.from(roots));
+    LB.follow = 20;
+    if (!LB.raf) LB.raf = requestAnimationFrame(lobbyFollow);
     lobbySoon();
+  }
+  function lobbyFollow() {
+    LB.raf = 0;
+    if (!LB.on) return;
+    lobbyMark([document.body]);
+    if (--LB.follow > 0) LB.raf = requestAnimationFrame(lobbyFollow);
   }
   function lobbyOn() {
     if (LB.on || !CFG.theme || !P.theme) return;
@@ -2868,7 +2905,7 @@ return { forestRig, wounds };
     lobbyMark(); lobbySel();
     document.addEventListener('click', lobbyClick, true);
     LB.obs = new MutationObserver(lobbyMut);
-    LB.obs.observe(document.body, { childList: true, subtree: true });
+    LB.obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'data-state'] });
     addEventListener('resize', lobbySoon);
     // the wood behind the page: a still stretch at dusk, swaying
     if (!WOOD.cv) WOOD.cv = woodEl();
@@ -2881,7 +2918,7 @@ return { forestRig, wounds };
     if (!LB.on) return;
     LB.on = false;
     if (LB.obs) LB.obs.disconnect(); LB.obs = null;
-    clearTimeout(LB.timer); LB.timer = 0;
+    clearTimeout(LB.timer); LB.timer = 0; cancelAnimationFrame(LB.raf); LB.raf = 0;
     removeEventListener('resize', lobbySoon);
     document.removeEventListener('click', lobbyClick, true);
     LB.selT.forEach(clearTimeout); LB.selT = [];

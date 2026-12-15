@@ -1005,3 +1005,8 @@ If cards should be used up when played, add: *Then remove that card item from th
 - **No flash.** New parts of the form are marked in the MutationObserver callback, before they are painted; the full pass still runs 250 ms later.
 - **Overlays.** Only the first full-page backdrop lets the wood through; a full-page box laid over it later (the race list, the summary) is solid (`data-ftf-lveil`).
 - **More of the form.** Smaller dark boxes become slates (`lrow`); the picked half of a two-way switch is the accent (`lpick`, re-read after clicks); switches are restyled; choices with a picture but few words (starting locations) are choices; modifiers ("Dexterity +2") get the game's coloured boxes.
+
+### 14.17 Version 0.11.2: no see-through, no flash
+
+- **Layers.** A full-page layer lets the wood through only when nothing of the page is painted behind it (no shown earlier sibling of it or of its boxes covers a fifth of it). Any full-page layer over content, translucent ones too, is solid (`lveil`). Choices, panels, rows and buttons are fully opaque.
+- **Flash.** The observer also watches `class`, `style`, `hidden`, `aria-hidden` and `data-state`, so a step shown by a change of class is dressed before its first paint; for 20 frames after any change, unmarked elements are looked at again each frame (only `:not([data-ftf-lmark])`, so it is cheap), for parts still opening.

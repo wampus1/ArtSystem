@@ -24,7 +24,7 @@ html[data-ftf-lobby] body > .ftf-wood {
 html[data-ftf-lobby] [data-ftf-lbg] { background-color: color-mix(in srgb, var(--ftf-v0) 55%, transparent) !important; background-image: none !important; }
 /* a large box (a step of the form): the game's floating panel, wood and the lashed-branch frame */
 html[data-ftf-lobby] [data-ftf-lpanel] {
-  background-color: color-mix(in srgb, var(--ftf-v0) 94%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ftf-v0) 100%, transparent) !important;
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 22%, transparent), transparent 40%) !important;
   border-color: #050505 !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 45%, transparent), 0 14px 34px rgba(0, 0, 0, .6) !important;
@@ -45,7 +45,7 @@ html[data-ftf-lobby] :is(.font-icons, [class*="font-icons"], [class*="font_icons
    frame, its name in the accent. The frame's room is kept on all of them, so nothing moves when one is chosen. */
 html[data-ftf-lobby] [data-ftf-lchoice] {
   position: relative;
-  background-color: color-mix(in srgb, var(--ftf-v1) 86%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ftf-v1) 100%, transparent) !important;
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 26%, transparent), transparent 70%) !important;
   border: 9px solid transparent !important;
   border-image: none !important;
@@ -57,7 +57,7 @@ html[data-ftf-lobby] [data-ftf-lchoice] {
   transition: box-shadow .15s, background-color .15s;
 }
 html[data-ftf-lobby] [data-ftf-lchoice]:hover {
-  background-color: color-mix(in srgb, var(--ftf-v2) 70%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ftf-v2) 100%, transparent) !important;
   box-shadow: 0 0 0 1px var(--ftf-v4), 0 6px 16px rgba(0, 0, 0, .5) !important;
 }
 html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] {
@@ -99,20 +99,20 @@ html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark] {
   text-shadow: none;
   transition: box-shadow .15s, background-color .15s;
 }
-html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark]:not([data-ftf-laccent]) { background-color: color-mix(in srgb, var(--ftf-v1) 90%, transparent) !important; color: var(--ftf-text) !important; }
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark]:not([data-ftf-laccent]) { background-color: color-mix(in srgb, var(--ftf-v1) 100%, transparent) !important; color: var(--ftf-text) !important; }
 html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark]:not([data-ftf-laccent]) * { color: inherit !important; }
 html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-laccent] { background-color: var(--ftf-acc) !important; color: var(--ftf-k) !important; box-shadow: inset 0 0 0 1px #fff6, 0 2px 0 rgba(0, 0, 0, .6) !important; }
 html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-laccent] * { color: var(--ftf-k) !important; }
-html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark]:hover { background-color: color-mix(in srgb, var(--ftf-v2) 92%, transparent) !important; box-shadow: inset 0 0 0 1px var(--ftf-v4), 0 2px 0 rgba(0, 0, 0, .6) !important; color: #fff !important; }
+html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-lmark]:hover { background-color: color-mix(in srgb, var(--ftf-v2) 100%, transparent) !important; box-shadow: inset 0 0 0 1px var(--ftf-v4), 0 2px 0 rgba(0, 0, 0, .6) !important; color: #fff !important; }
 html[data-ftf-lobby] [data-slot="voyage-button"][data-ftf-laccent]:hover { background-color: color-mix(in srgb, var(--ftf-acc) 85%, #fff) !important; color: var(--ftf-k) !important; }
 html[data-ftf-lobby] [data-slot="voyage-icon-button"] {
-  background-color: color-mix(in srgb, var(--ftf-v1) 90%, transparent) !important; color: var(--ftf-v4) !important;
+  background-color: color-mix(in srgb, var(--ftf-v1) 100%, transparent) !important; color: var(--ftf-v4) !important;
   box-shadow: inset 0 0 0 1.5px #050505, inset 0 0 0 2.5px color-mix(in srgb, var(--ftf-v3) 65%, transparent), 0 2px 0 rgba(0, 0, 0, .6) !important;
 }
-html[data-ftf-lobby] [data-slot="voyage-icon-button"]:hover { background-color: color-mix(in srgb, var(--ftf-v2) 92%, transparent) !important; color: #fff !important; }
+html[data-ftf-lobby] [data-slot="voyage-icon-button"]:hover { background-color: color-mix(in srgb, var(--ftf-v2) 100%, transparent) !important; color: #fff !important; }
 /* fields: a dark slate with a pale thread round it */
 html[data-ftf-lobby] :is(textarea, input[type="text"], input:not([type]), [data-slot="voyage-textarea"], [data-slot="voyage-input"]) {
-  background-color: color-mix(in srgb, var(--ftf-v1) 90%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ftf-v1) 100%, transparent) !important;
   color: var(--ftf-text) !important;
   border-color: color-mix(in srgb, var(--ftf-v3) 70%, transparent) !important;
   caret-color: var(--ftf-acc);
@@ -126,7 +126,7 @@ html[data-ftf-lobby] [data-ftf-lveil] {
 }
 /* a smaller dark box (a row: the invite link, a switch's row, a set of choices): a slate with a thread round it */
 html[data-ftf-lobby] [data-ftf-lrow] {
-  background-color: color-mix(in srgb, var(--ftf-v1) 88%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ftf-v1) 100%, transparent) !important;
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 18%, transparent), transparent 70%) !important;
   border-color: #050505 !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 40%, transparent) !important;
