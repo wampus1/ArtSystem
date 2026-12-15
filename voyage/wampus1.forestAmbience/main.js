@@ -2745,19 +2745,45 @@ return { forestRig, wounds };
   }
   // which choice is picked: Voyage edges it (or colours its title) in its accent. Read with the module's look
   // lifted for that moment, all at once (one restyle), after a click.
+  // Voyage's own look, read with the module's marks lifted: transitions are held off on those parts while
+  // they are read, so lifting and putting back the marks never shows (it had faded every card through
+  // Voyage's grey and back on each click: the flash between steps)
+  function lobbyRaw(els, attrs, read) {
+    els.forEach((el) => el.setAttribute('data-ftf-lraw', ''));
+    const lift = els.map((el) => (typeof attrs === 'function' ? attrs(el) : attrs));
+    const kept = els.map((el, i) => lift[i].map((a) => el.getAttribute(a)));
+    els.forEach((el, i) => lift[i].forEach((a) => el.removeAttribute(a)));
+    const out = els.map(read);
+    els.forEach((el, i) => lift[i].forEach((a, j) => { if (kept[i][j] !== null) el.setAttribute(a, kept[i][j]); }));
+    els.forEach((el) => void getComputedStyle(el).backgroundColor);
+    els.forEach((el) => el.removeAttribute('data-ftf-lraw'));
+    return out;
+  }
+  const STATE = '[aria-checked],[aria-selected],[aria-pressed],[data-selected],[data-state]';
+  const STATE_ON = '[aria-checked="true"],[aria-selected="true"],[aria-pressed="true"],[data-state="checked"],[data-state="on"],[data-state="active"],[data-selected="true"]';
+  const DIMS = '[data-ftf-lchoice],[data-slot="voyage-character-portrait"] button > div';
   function lobbySel() {
     const list = Array.from(document.querySelectorAll('[data-ftf-lchoice]'));
-    if (!list.length) return;
-    list.forEach((el) => el.removeAttribute('data-ftf-lchoice'));
-    const on = list.map((el) => {
+    const dims = Array.from(document.querySelectorAll(DIMS));
+    if (!list.length && !dims.length) return;
+    // a choice that says whether it is picked is taken at its word; the rest are read with the marks lifted
+    const told = new Map();
+    list.forEach((el) => { if (el.matches(STATE)) told.set(el, el.matches(STATE_ON)); });
+    const ask = list.filter((el) => !told.has(el));
+    const read = lobbyRaw(Array.from(new Set([...ask, ...dims])), (el) => (ask.includes(el) ? ['data-ftf-lchoice', 'data-ftf-lsel', 'data-ftf-ldim'] : ['data-ftf-ldim']), (el) => {
       const cs = getComputedStyle(el);
-      if (isAccent(cs.borderTopColor) && parseFloat(cs.borderTopWidth) > 0) return true;
-      if (el.matches('[aria-checked="true"],[aria-selected="true"],[aria-pressed="true"],[data-state="checked"],[data-state="on"],[data-selected="true"]')) return true;
-      const kids = el.querySelectorAll('*');
-      for (let i = 0; i < kids.length && i < 8; i++) if (isAccent(getComputedStyle(kids[i]).color)) return true;
-      return false;
+      let on = false;
+      if (ask.includes(el)) {
+        if (isAccent(cs.borderTopColor) && parseFloat(cs.borderTopWidth) > 0) on = true;
+        else {
+          const kids = el.querySelectorAll('*');
+          for (let i = 0; i < kids.length && i < 8; i++) if (isAccent(getComputedStyle(kids[i]).color)) { on = true; break; }
+        }
+      }
+      return { el, on, dim: parseFloat(cs.opacity) < 0.9 };
     });
-    list.forEach((el, i) => { el.setAttribute('data-ftf-lchoice', ''); el.toggleAttribute('data-ftf-lsel', on[i]); });
+    read.forEach((r) => { if (!told.has(r.el)) told.set(r.el, r.on); r.el.toggleAttribute('data-ftf-ldim', r.dim); });
+    list.forEach((el) => el.toggleAttribute('data-ftf-lsel', !!told.get(el)));
   }
   // the picked half of a two-way switch follows the clicks: each half read again, with the module's look off it
   const BACKWORD = /^\s*(back|cancel|previous|prev)\b/i;
@@ -2765,12 +2791,11 @@ return { forestRig, wounds };
   function lobbyPick() {
     const groups = new Set(Array.from(document.querySelectorAll('[data-ftf-lpick]'), (el) => el.parentElement).filter(Boolean));
     const kids = []; groups.forEach((g) => kids.push(...g.children));
-    kids.forEach((el) => el.removeAttribute('data-ftf-lpick'));
-    const on = kids.map((el) => {
+    const on = lobbyRaw(kids, ['data-ftf-lpick'], (el) => {
       const cs = getComputedStyle(el), gv = /gradient/.test(cs.backgroundImage) ? rgbIn(cs.backgroundImage) : null, v = gv && gv[3] > 0.5 ? gv : rgba4(cs.backgroundColor);
       return !!v && v[3] > 0.5 && Math.max(v[0], v[1], v[2]) > 95 && Math.max(v[0], v[1], v[2]) - Math.min(v[0], v[1], v[2]) < 30;
     });
-    kids.forEach((el, i) => { if (on[i]) el.setAttribute('data-ftf-lpick', ''); });
+    kids.forEach((el, i) => el.toggleAttribute('data-ftf-lpick', on[i]));
   }
   const lobbyClick = () => { LB.selT.forEach(clearTimeout); LB.selT = [0, 30, 200, 600].map((ms) => setTimeout(() => { if (LB.on) { lobbyMark(); lobbySel(); lobbyPick(); lobbyBack(); } }, ms)); };
   // Voyage's icons are words drawn by a font of pictures (_checkmark, circle_question): kept in that font
@@ -2925,7 +2950,7 @@ return { forestRig, wounds };
     lobbyMark(); lobbySel();
     document.addEventListener('click', lobbyClick, true);
     LB.obs = new MutationObserver(lobbyMut);
-    LB.obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'data-state'] });
+    LB.obs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'data-state', 'data-selected', 'aria-pressed'] });
     addEventListener('resize', lobbySoon);
     // the wood behind the page: a still stretch at dusk, swaying
     if (!WOOD.cv) WOOD.cv = woodEl();
@@ -2945,7 +2970,7 @@ return { forestRig, wounds };
     LB.selT.forEach(clearTimeout); LB.selT = [];
     if (LB.style) LB.style.remove(); LB.style = null;
     document.querySelectorAll('[data-ftf-lmark][data-ftf-mod]').forEach((el) => el.removeAttribute('data-ftf-mod'));
-    for (const a of ['data-ftf-lmark', 'data-ftf-lbg', 'data-ftf-lpanel', 'data-ftf-laccent', 'data-ftf-lchoice', 'data-ftf-lsel', 'data-ftf-lslot', 'data-ftf-lbar', 'data-ftf-ltrack', 'data-ftf-licon', 'data-ftf-ltitle', 'data-ftf-lveil', 'data-ftf-lrow', 'data-ftf-lpick']) document.querySelectorAll('[' + a + ']').forEach((el) => el.removeAttribute(a));
+    for (const a of ['data-ftf-lmark', 'data-ftf-lbg', 'data-ftf-lpanel', 'data-ftf-laccent', 'data-ftf-lchoice', 'data-ftf-lsel', 'data-ftf-lslot', 'data-ftf-lbar', 'data-ftf-ltrack', 'data-ftf-licon', 'data-ftf-ltitle', 'data-ftf-lveil', 'data-ftf-lrow', 'data-ftf-lpick', 'data-ftf-ldim', 'data-ftf-lraw']) document.querySelectorAll('[' + a + ']').forEach((el) => el.removeAttribute(a));
     document.querySelectorAll('[data-ftf-scroll]').forEach((el) => { if (!TH.on) el.removeAttribute('data-ftf-scroll'); });
     document.documentElement.removeAttribute('data-ftf-lobby');
     if (!TH.on) woodUnmount(); else if (WOOD.cv && WOOD.cv.parentElement === document.body) WOOD.cv.remove();

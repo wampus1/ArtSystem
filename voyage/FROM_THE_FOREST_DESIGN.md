@@ -1024,3 +1024,22 @@ The real creator (probe report): `[data-testid="voyage-new-game-setup"]` > a sec
 - Full-page layers that take no clicks or are less than 60% opaque (the dimmer) are left as Voyage drew them (0.11.2 had made the dimmer solid, a likely flash when it fades in).
 - A wrapper with no size of its own (holding a fixed page) now counts as content behind a layer.
 - Voyage reuses the full-width Next button as Back when the second button appears; the accent is taken off any button whose words become Back.
+
+### 14.20 0.11.5: the flash between steps, and dimmed choices
+
+The creator probe (on 0.11.4, picking a race) showed no part without the module's look in any frame, but it
+showed every choice card in a background-colour and shadow transition after each click, its colour passing
+through Voyage's own grey for about a second. The cause was the module itself: to find the chosen card,
+`lobbySel` lifted its marks off every card, read Voyage's style, and put them back, four times per click, and
+Voyage's own transitions turned each lift into a visible fade.
+
+- `lobbyRaw(els, attrs, read)` now does every such read. It marks the parts `data-ftf-lraw` first, which holds
+  all transitions off on them and inside them, so the lift is never painted.
+- Choices that carry their own state (`data-selected`, `aria-pressed`, `aria-checked`, `aria-selected`,
+  `data-state`) are taken at their word and are not lifted at all. The real creator's cards all do.
+- The segmented-control read (`lobbyPick`) goes through the same helper.
+
+The probe also showed Voyage dims the other choices to opacity 0.4 once the pick is full (race cards, and
+the portrait pictures). With the module's backdrop behind them the page showed through: the see-through
+boxes. A dimmed choice is now marked `data-ftf-ldim` and darkened with a filter instead, at full opacity.
+The observer also watches `data-selected` and `aria-pressed`.

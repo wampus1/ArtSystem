@@ -160,3 +160,10 @@ html[data-ftf-lobby] [data-ftf-mod][data-ftf-mod][data-ftf-mod] {
   text-shadow: 0 1px 1px #000; white-space: nowrap;
 }
 html[data-ftf-lobby] [data-ftf-mod] * { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: inherit !important; }
+
+/* a part read with the module's marks lifted for a moment: nothing in it fades, so the lift never shows */
+html[data-ftf-lobby] [data-ftf-lraw], html[data-ftf-lobby] [data-ftf-lraw] *,
+html[data-ftf-lobby] [data-ftf-lraw]::before, html[data-ftf-lobby] [data-ftf-lraw]::after { transition: none !important; }
+/* a choice Voyage dims (the others once the pick is made): darkened instead of faded, so the page never shows
+   through it */
+html[data-ftf-lobby] [data-ftf-ldim] { opacity: 1 !important; filter: brightness(.5) saturate(.6); transition: filter .2s; }
