@@ -2762,6 +2762,7 @@ return { forestRig, wounds };
   const STATE = '[aria-checked],[aria-selected],[aria-pressed],[data-selected],[data-state]';
   const STATE_ON = '[aria-checked="true"],[aria-selected="true"],[aria-pressed="true"],[data-state="checked"],[data-state="on"],[data-state="active"],[data-selected="true"]';
   const DIMS = '[data-ftf-lchoice],[data-slot="voyage-character-portrait"] button > div';
+  const PICKED = '[data-ftf-lchoice],[data-slot="voyage-character-portrait"]';
   function lobbySel() {
     const list = Array.from(document.querySelectorAll('[data-ftf-lchoice]'));
     const dims = Array.from(document.querySelectorAll(DIMS));
@@ -2770,7 +2771,7 @@ return { forestRig, wounds };
     const told = new Map();
     list.forEach((el) => { if (el.matches(STATE)) told.set(el, el.matches(STATE_ON)); });
     const ask = list.filter((el) => !told.has(el));
-    const read = lobbyRaw(Array.from(new Set([...ask, ...dims])), (el) => (ask.includes(el) ? ['data-ftf-lchoice', 'data-ftf-lsel', 'data-ftf-ldim'] : ['data-ftf-ldim']), (el) => {
+    const read = lobbyRaw(Array.from(new Set([...ask, ...dims])), (el) => (ask.includes(el) ? ['data-ftf-lchoice', 'data-ftf-lsel', 'data-ftf-ldim', 'data-ftf-lsolid'] : ['data-ftf-ldim', 'data-ftf-lsolid']), (el) => {
       const cs = getComputedStyle(el);
       let on = false;
       if (ask.includes(el)) {
@@ -2782,7 +2783,7 @@ return { forestRig, wounds };
       }
       return { el, on, dim: parseFloat(cs.opacity) < 0.9 };
     });
-    read.forEach((r) => { if (!told.has(r.el)) told.set(r.el, r.on); r.el.toggleAttribute('data-ftf-ldim', r.dim); });
+    read.forEach((r) => { if (!told.has(r.el)) told.set(r.el, r.on); r.el.toggleAttribute('data-ftf-ldim', r.dim); if (dims.includes(r.el)) r.el.setAttribute('data-ftf-lsolid', ''); });
     list.forEach((el) => el.toggleAttribute('data-ftf-lsel', !!told.get(el)));
   }
   // the picked half of a two-way switch follows the clicks: each half read again, with the module's look off it
@@ -2926,6 +2927,9 @@ return { forestRig, wounds };
     }
     if (!roots.size) return;
     lobbyMark(Array.from(roots));
+    // a pick changed (or choices came in): read it now, before the browser paints, so no frame shows the
+    // new pick in the old dress or an unpicked choice faded see-through (Voyage fades it to 40%)
+    for (const el of roots) if (el.matches(DIMS) || el.closest(PICKED) || (recs.length < 400 && el.querySelector && el.querySelector(DIMS))) { lobbySel(); break; }
     lobbyBack();
     LB.follow = 20;
     if (!LB.raf) LB.raf = requestAnimationFrame(lobbyFollow);
@@ -2970,7 +2974,7 @@ return { forestRig, wounds };
     LB.selT.forEach(clearTimeout); LB.selT = [];
     if (LB.style) LB.style.remove(); LB.style = null;
     document.querySelectorAll('[data-ftf-lmark][data-ftf-mod]').forEach((el) => el.removeAttribute('data-ftf-mod'));
-    for (const a of ['data-ftf-lmark', 'data-ftf-lbg', 'data-ftf-lpanel', 'data-ftf-laccent', 'data-ftf-lchoice', 'data-ftf-lsel', 'data-ftf-lslot', 'data-ftf-lbar', 'data-ftf-ltrack', 'data-ftf-licon', 'data-ftf-ltitle', 'data-ftf-lveil', 'data-ftf-lrow', 'data-ftf-lpick', 'data-ftf-ldim', 'data-ftf-lraw']) document.querySelectorAll('[' + a + ']').forEach((el) => el.removeAttribute(a));
+    for (const a of ['data-ftf-lmark', 'data-ftf-lbg', 'data-ftf-lpanel', 'data-ftf-laccent', 'data-ftf-lchoice', 'data-ftf-lsel', 'data-ftf-lslot', 'data-ftf-lbar', 'data-ftf-ltrack', 'data-ftf-licon', 'data-ftf-ltitle', 'data-ftf-lveil', 'data-ftf-lrow', 'data-ftf-lpick', 'data-ftf-ldim', 'data-ftf-lsolid', 'data-ftf-lraw']) document.querySelectorAll('[' + a + ']').forEach((el) => el.removeAttribute(a));
     document.querySelectorAll('[data-ftf-scroll]').forEach((el) => { if (!TH.on) el.removeAttribute('data-ftf-scroll'); });
     document.documentElement.removeAttribute('data-ftf-lobby');
     if (!TH.on) woodUnmount(); else if (WOOD.cv && WOOD.cv.parentElement === document.body) WOOD.cv.remove();

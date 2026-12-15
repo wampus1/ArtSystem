@@ -60,7 +60,7 @@ html[data-ftf-lobby] [data-ftf-lchoice]:hover {
   background-color: color-mix(in srgb, var(--ftf-v2) 100%, transparent) !important;
   box-shadow: 0 0 0 1px var(--ftf-v4), 0 6px 16px rgba(0, 0, 0, .5) !important;
 }
-html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] {
+html[data-ftf-lobby] [data-ftf-lchoice]:is([data-ftf-lsel], [data-selected="true"], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) {
   border-image: var(--ftf-frame-img) 32 / 20px / 6px round !important;
   background-color: color-mix(in srgb, var(--ftf-v2) 55%, var(--ftf-v0)) !important;
   outline: none !important;
@@ -71,7 +71,7 @@ html[data-ftf-lobby] [data-ftf-lchoice] * { color: color-mix(in srgb, var(--ftf-
 html[data-ftf-lobby] [data-ftf-lchoice] [data-ftf-ltitle] {
   font-family: var(--ftf-letters) !important; letter-spacing: .03em; color: var(--ftf-v4) !important; text-shadow: 0 1px 2px #000;
 }
-html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] [data-ftf-ltitle] { color: var(--ftf-acc) !important; }
+html[data-ftf-lobby] [data-ftf-lchoice]:is([data-ftf-lsel], [data-selected="true"], [aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) [data-ftf-ltitle] { color: var(--ftf-acc) !important; }
 html[data-ftf-lobby] [data-ftf-lchoice] :is([data-ftf-licon], [class*="font_icons"], [class*="font-icons"]) { color: var(--ftf-v4) !important; }
 html[data-ftf-lobby] [data-ftf-lchoice] img { border-radius: 50% 50% 6px 6px / 30% 30% 6px 6px; box-shadow: 0 0 0 1.5px #050505, 0 3px 8px rgba(0, 0, 0, .5); }
 
@@ -166,4 +166,7 @@ html[data-ftf-lobby] [data-ftf-lraw], html[data-ftf-lobby] [data-ftf-lraw] *,
 html[data-ftf-lobby] [data-ftf-lraw]::before, html[data-ftf-lobby] [data-ftf-lraw]::after { transition: none !important; }
 /* a choice Voyage dims (the others once the pick is made): darkened instead of faded, so the page never shows
    through it */
-html[data-ftf-lobby] [data-ftf-ldim] { opacity: 1 !important; filter: brightness(.5) saturate(.6); transition: filter .2s; }
+/* Voyage fades unpicked choices to 40%; here they stay solid (always, so no frame shows them see-through)
+   and are darkened instead, at once */
+html[data-ftf-lobby] [data-ftf-lsolid] { opacity: 1 !important; }
+html[data-ftf-lobby] [data-ftf-ldim] { opacity: 1 !important; filter: brightness(.5) saturate(.6); transition: none !important; }

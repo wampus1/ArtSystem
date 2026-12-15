@@ -1043,3 +1043,15 @@ The probe also showed Voyage dims the other choices to opacity 0.4 once the pick
 the portrait pictures). With the module's backdrop behind them the page showed through: the see-through
 boxes. A dimmed choice is now marked `data-ftf-ldim` and darkened with a filter instead, at full opacity.
 The observer also watches `data-selected` and `aria-pressed`.
+
+### 14.21 0.11.6: picks in the character sheet dressed before they are painted
+
+Seen with the creator probe on the character sheet (race cards and portraits). When a choice was clicked,
+Voyage marked it picked and faded the others to 40% at once. The module only noticed on its click timers.
+So for a frame or more the new pick wore the old dress, and the unpicked cards showed see-through before
+they were darkened. Now:
+- a change to a choice or a portrait is read inside the page watcher, which runs before the browser paints;
+- the picked look also follows Voyage's own state (`data-selected`, `aria-pressed`, ...) directly in CSS;
+- choices and portrait images are kept at full opacity all the time (`data-ftf-lsolid`), lifted only while
+  Voyage's own opacity is read;
+- the darkening of unpicked choices is instant, with no fade.
