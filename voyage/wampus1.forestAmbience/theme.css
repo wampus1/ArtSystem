@@ -74,17 +74,17 @@ html[data-ftf-theme] [data-voyage-center-column] {
 }
 
 /* ------------------------------------------------------------ the letters: no sans-serif on the game screen */
-html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="dialog"], [role="menu"], [role="listbox"]) :is([data-slot="voyage-text"], [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], span, p, h2, h3, h4, h5, button, kbd, div):not(.ftf-chip):not(.ftf-chip *):not([class*="font-icons"]) {
+html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="dialog"], [role="menu"], [role="listbox"]) :is([data-slot="voyage-text"], [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], span, p, h2, h3, h4, h5, button, kbd, div):not(.ftf-chip):not(.ftf-chip *):not([class*="font-icons"]):not([class*="font_icons"]):not([data-ftf-licon]) {
   font-family: var(--ftf-story);
 }
-html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="dialog"], [role="menu"], [role="listbox"]) :is([data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="line-header-menu-text"], [data-slot="voyage-button"], [data-slot="voyage-button"] span, .voyage-gameplay-glass-turn-tab span, kbd):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) {
+html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="dialog"], [role="menu"], [role="listbox"]) :is([data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="line-header-menu-text"], [data-slot="voyage-button"], [data-slot="voyage-button"] span, .voyage-gameplay-glass-turn-tab span, kbd):not([class*="font-icons"]):not([class*="font_icons"]):not([data-ftf-licon]):not([data-slot$="icon-glyph"]) {
   font-family: var(--ftf-letters) !important;
   letter-spacing: .03em;
 }
 
 /* Voyage's icons are words in its icon font (w_close, w_wand, w_arrow_down...): whatever the rules above
    do to letters, an icon keeps its own font, or it would show as the word. */
-html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="dialog"], [role="menu"], [role="listbox"]) :is(.font-icons, [class*="font-icons"], [data-slot$="icon-glyph"]) {
+html[data-ftf-theme] :is([data-voyage-scene], [data-ftf-accent="panel"], [role="dialog"], [role="menu"], [role="listbox"]) :is(.font-icons, [class*="font-icons"], [class*="font_icons"], [data-ftf-licon], [data-slot$="icon-glyph"]) {
   font-family: VoyageIcons !important;
   letter-spacing: normal !important;
   text-transform: none !important;
@@ -380,7 +380,7 @@ html[data-ftf-theme] [data-ftf-accent="panel"] {
   box-shadow: 0 14px 34px rgba(0, 0, 0, .6) !important;
   color: var(--ftf-text);
 }
-html[data-ftf-theme] [data-ftf-accent="panel"] :is(span, p, div):not([class*="font-icons"]) { color: var(--ftf-text); }
+html[data-ftf-theme] [data-ftf-accent="panel"] :is(span, p, div):not([class*="font-icons"]):not([class*="font_icons"]):not([data-ftf-licon]) { color: var(--ftf-text); }
 html[data-ftf-theme] [data-ftf-accent="panel"] :is(h1, h2, h3, h4, [data-slot="voyage-heading"], [data-slot="voyage-section-heading"]) { color: var(--ftf-v4); }
 html[data-ftf-theme] :is(#voyage-left-panel, [data-ftf-accent="panel"], [role="dialog"]) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select) {
   background-color: color-mix(in srgb, var(--ftf-v1) 90%, transparent) !important;

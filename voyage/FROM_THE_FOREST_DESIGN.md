@@ -997,3 +997,11 @@ If cards should be used up when played, add: *Then remove that card item from th
 - **Rearrange.** Press and move a card more than 6 px to drag it; the hand reorders live by the nearest arc position, and the order is saved in the module's settings (`cardOrder`). A short press still readies the card for the next action.
 - **Inventory.** Cards come from `entities.inventoryItem` (the same place the Voyage state editor shows), filtered to items whose owner key names the player's character. If nothing is found there it falls back to the old walk of the character.
 - **Card giver.** The side panel's "Give me cards" button opens a window listing every deck card plus a form for a custom one. Giving copies one of the player's own inventory items, renames it, and writes it back with `save.edit` (a new permission in 0.11.0).
+
+### 14.16 Version 0.11.1: character creation fixes
+
+- **Icons.** Voyage draws icons with the VoyageIcons font through the class `font_icons` (underscore). The letter rules now leave it alone (lobby and game), and any leaf whose text is an icon word (`_checkmark`, `circle_question`) is marked `data-ftf-licon` and kept in that font.
+- **Choice names.** The name of a choice is the first real text in it (`data-ftf-ltitle`), not its whole first child, so descriptions keep their own size.
+- **No flash.** New parts of the form are marked in the MutationObserver callback, before they are painted; the full pass still runs 250 ms later.
+- **Overlays.** Only the first full-page backdrop lets the wood through; a full-page box laid over it later (the race list, the summary) is solid (`data-ftf-lveil`).
+- **More of the form.** Smaller dark boxes become slates (`lrow`); the picked half of a two-way switch is the accent (`lpick`, re-read after clicks); switches are restyled; choices with a picture but few words (starting locations) are choices; modifiers ("Dexterity +2") get the game's coloured boxes.

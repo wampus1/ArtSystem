@@ -30,14 +30,14 @@ html[data-ftf-lobby] [data-ftf-lpanel] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 45%, transparent), 0 14px 34px rgba(0, 0, 0, .6) !important;
 }
 /* letters: the game's own. The story's print for words, the small capitals for names and buttons */
-html[data-ftf-lobby] :is(.t_voyage, .t_voyageShell, [data-ftf-lpanel]) :is(span, p, div, label, li, a, textarea, input):not([class*="font-icons"]):not([data-slot$="icon-glyph"]):not([data-slot="voyage-icon"]) {
+html[data-ftf-lobby] :is(.t_voyage, .t_voyageShell, [data-ftf-lpanel]) :is(span, p, div, label, li, a, textarea, input):not([class*="font-icons"]):not([class*="font_icons"]):not([data-ftf-licon]):not([data-slot$="icon-glyph"]):not([data-slot="voyage-icon"]) {
   font-family: var(--ftf-story) !important;
 }
-html[data-ftf-lobby] :is(h1, h2, h3, h4, h5, [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="voyage-button"], [data-slot="voyage-button"] *):not([class*="font-icons"]):not([data-slot$="icon-glyph"]) {
+html[data-ftf-lobby] :is(h1, h2, h3, h4, h5, [data-slot="voyage-heading"], [data-slot="voyage-section-heading"], [data-slot="voyage-button"], [data-slot="voyage-button"] *):not([class*="font-icons"]):not([class*="font_icons"]):not([data-ftf-licon]):not([data-slot$="icon-glyph"]) {
   font-family: var(--ftf-letters) !important; letter-spacing: .03em;
 }
 html[data-ftf-lobby] :is(h1, h2, h3, [data-slot="voyage-heading"]) { color: var(--ftf-v4) !important; text-shadow: 0 1px 2px #000, 0 0 10px #000; }
-html[data-ftf-lobby] :is(.font-icons, [class*="font-icons"], [data-slot$="icon-glyph"]) {
+html[data-ftf-lobby] :is(.font-icons, [class*="font-icons"], [class*="font_icons"], [data-ftf-licon], [data-slot$="icon-glyph"]) {
   font-family: VoyageIcons !important; letter-spacing: normal !important; text-transform: none !important;
 }
 
@@ -67,11 +67,13 @@ html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] {
   box-shadow: inset 0 0 22px color-mix(in srgb, var(--ftf-acc) 16%, transparent), 0 10px 22px rgba(0, 0, 0, .6) !important;
 }
 html[data-ftf-lobby] [data-ftf-lchoice] * { color: color-mix(in srgb, var(--ftf-text) 84%, transparent) !important; border-color: transparent !important; background-color: transparent !important; }
-/* its first line, the name: small capitals, pale; the chosen one's in the accent */
-html[data-ftf-lobby] [data-ftf-lchoice] > :first-child, html[data-ftf-lobby] [data-ftf-lchoice] > :first-child * {
-  font-family: var(--ftf-letters) !important; font-size: 1.12em; letter-spacing: .03em; color: var(--ftf-v4) !important; text-shadow: 0 1px 2px #000;
+/* its name: small capitals, pale; the chosen one's in the accent. The words under it keep their own size. */
+html[data-ftf-lobby] [data-ftf-lchoice] [data-ftf-ltitle] {
+  font-family: var(--ftf-letters) !important; letter-spacing: .03em; color: var(--ftf-v4) !important; text-shadow: 0 1px 2px #000;
 }
-html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] > :first-child, html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] > :first-child * { color: var(--ftf-acc) !important; }
+html[data-ftf-lobby] [data-ftf-lchoice][data-ftf-lsel] [data-ftf-ltitle] { color: var(--ftf-acc) !important; }
+html[data-ftf-lobby] [data-ftf-lchoice] :is([data-ftf-licon], [class*="font_icons"], [class*="font-icons"]) { color: var(--ftf-v4) !important; }
+html[data-ftf-lobby] [data-ftf-lchoice] img { border-radius: 50% 50% 6px 6px / 30% 30% 6px 6px; box-shadow: 0 0 0 1.5px #050505, 0 3px 8px rgba(0, 0, 0, .5); }
 
 /* portraits: the game's arched cards; an empty seat a dark hollow with a stitched edge */
 html[data-ftf-lobby] [data-ftf-lslot] {
@@ -117,3 +119,44 @@ html[data-ftf-lobby] :is(textarea, input[type="text"], input:not([type]), [data-
 }
 html[data-ftf-lobby] :is(textarea, input):focus { border-color: var(--ftf-v4) !important; outline: none; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ftf-acc) 50%, transparent); }
 html[data-ftf-lobby] [data-ftf-scroll] { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ftf-v3) 45%, transparent) transparent; }
+
+/* 0.11.1 — a list laid over the page (races, classes, the summary): solid, so the page under it stays hidden */
+html[data-ftf-lobby] [data-ftf-lveil] {
+  background-color: color-mix(in srgb, var(--ftf-v0) 97%, #000) !important; background-image: none !important;
+}
+/* a smaller dark box (a row: the invite link, a switch's row, a set of choices): a slate with a thread round it */
+html[data-ftf-lobby] [data-ftf-lrow] {
+  background-color: color-mix(in srgb, var(--ftf-v1) 88%, transparent) !important;
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v2) 18%, transparent), transparent 70%) !important;
+  border-color: #050505 !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 40%, transparent) !important;
+}
+/* the picked half of a two-way switch: the scene's accent, not Voyage's white or grey */
+html[data-ftf-lobby] [data-ftf-lpick] {
+  background-color: var(--ftf-acc) !important; background-image: linear-gradient(180deg, rgba(255, 255, 255, .14), transparent 70%) !important;
+  color: var(--ftf-k) !important; border-color: #050505 !important;
+  box-shadow: inset 0 0 0 1px #fff4, 0 1px 0 rgba(0, 0, 0, .6) !important; text-shadow: none !important;
+}
+html[data-ftf-lobby] [data-ftf-lpick] * { color: var(--ftf-k) !important; text-shadow: none !important; }
+/* on/off switches: a dark groove, the accent when on, a pale knob */
+html[data-ftf-lobby] [role="switch"] {
+  background-color: #070707 !important; background-image: none !important; border-color: #050505 !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3) 60%, transparent), inset 0 1px 3px #000 !important;
+}
+html[data-ftf-lobby] :is([role="switch"][aria-checked="true"], [role="switch"][data-state="checked"]) { background-color: color-mix(in srgb, var(--ftf-acc) 75%, #000) !important; }
+html[data-ftf-lobby] [role="switch"] > * { background-color: var(--ftf-v4) !important; box-shadow: 0 1px 2px #000 !important; }
+/* modifiers, as in the game: a small box, the sign in its colour */
+html[data-ftf-lobby] [data-ftf-mod] { --modc: color-mix(in srgb, var(--ftf-v3) 80%, #fff); }
+html[data-ftf-lobby] [data-ftf-mod="pos"] { --modc: #9fd68a; }
+html[data-ftf-lobby] [data-ftf-mod="neg"] { --modc: #ec8270; }
+html[data-ftf-lobby] [data-ftf-mod][data-ftf-mod][data-ftf-mod] {
+  display: inline-flex !important; align-items: center; gap: 3px;
+  background-color: color-mix(in srgb, var(--modc) 9%, #0b0b0b) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .05), transparent 60%) !important;
+  border: 1px solid #050505 !important; border-radius: 3px !important;
+  padding: 1px 7px 1px 8px !important;
+  box-shadow: inset 2px 0 0 var(--modc), inset 0 0 0 1px color-mix(in srgb, var(--modc) 22%, transparent), 0 1px 2px rgba(0, 0, 0, .6) !important;
+  color: color-mix(in srgb, var(--modc) 70%, var(--ftf-text)) !important;
+  text-shadow: 0 1px 1px #000; white-space: nowrap;
+}
+html[data-ftf-lobby] [data-ftf-mod] * { background: transparent !important; border-color: transparent !important; box-shadow: none !important; color: inherit !important; }
