@@ -2012,7 +2012,7 @@ return { forestRig, wounds };
     raf = requestAnimationFrame(step);
   }
 
-  function saveSettings() { T.settings.save({ theme: P.theme, plain: P.plain, cards: P.cards, lobby: P.lobby || '' }).catch((e) => T.log('settings: ' + e.message)); }
+  function saveSettings() { T.settings.save({ theme: P.theme, plain: P.plain, cards: P.cards, lobby: P.lobby || '', cardOrder: P.cardOrder || [] }).catch((e) => T.log('settings: ' + e.message)); }
 
   // ---------------------------------------------------------------- the forest look on Voyage's own screen
   // theme.css restyles Voyage's game screen through the data-voyage-* names Voyage gives its parts.
@@ -2718,7 +2718,8 @@ return { forestRig, wounds };
       buttons: [
         { id: 'camp', text: w('btnCamp', 'Campfire') },
         { id: 'look', text: w('btnRefresh', 'Look around') },
-      ].concat(CFG.cards ? [{ id: 'cards', text: P.cards ? w('btnCardsOff', 'Cards: on') : w('btnCardsOn', 'Cards: off') }] : []).concat(CFG.theme ? [
+      ].concat(CFG.cards ? [{ id: 'cards', text: P.cards ? w('btnCardsOff', 'Cards: on') : w('btnCardsOn', 'Cards: off') }] : [])
+        .concat(CFG.cards && P.cards ? [{ id: 'give', text: w('btnGive', 'Give me cards') }] : []).concat(CFG.theme ? [
         { id: 'theme', text: P.theme ? w('btnThemeOff', 'Plain Voyage look') : w('btnThemeOn', 'Forest look') },
       ].concat(P.theme ? [{ id: 'letters', text: P.plain ? w('btnLettersOld', 'Old letters') : w('btnLettersPlain', 'Plain letters') }] : []) : []),
     };
@@ -2902,7 +2903,7 @@ return { forestRig, wounds };
     const m = cardData().deck.find((d) => { const dn = d.name.toLowerCase(); return lt === dn || lt.includes(dn) || dn.includes(lt) || lt.includes(d.id); }) || null;
     const suit = m ? m.suit : ((SUITS.find(([re]) => re.test(item.name + ' ' + item.desc)) || [0, 'root'])[1]);
     const effect = item.desc || (m ? 'Benefit: ' + m.boon + '. Cost: ' + m.bane + '.' : '');
-    return { name: item.name, title, desc: item.desc, effect, suit, id: m ? m.id : null, cost: m ? m.cost : 0, boon: m && !item.desc ? m.boon : '', bane: m && !item.desc ? m.bane : '', flav: m ? m.flav : '' };
+    return { key: item.key || item.name, name: item.name, title, desc: item.desc, effect, suit, id: m ? m.id : null, cost: m ? m.cost : 0, boon: m && !item.desc ? m.boon : '', bane: m && !item.desc ? m.bane : '', flav: m ? m.flav : '' };
   }
   const cardTag = (c) => ('[Card: ' + c.name + (c.effect ? ' \u2014 ' + c.effect.replace(/[\[\]\n]+/g, ' ').trim() : '') + ']').slice(0, 600);
   const CARDTAG = /\[Card:\s*([^\]\n\u2014\u2013]{1,80}?)\s*(?:[\u2014\u2013]\s*([^\]\n]{0,560}))?\]/g;
@@ -2925,19 +2926,121 @@ return { forestRig, wounds };
       img(cardPic('marks', c.suit), 'ftf-suit'), cost, el('div', 'ftf-name', c.title), rules, el('div', 'ftf-flav', c.boon ? c.flav || '' : ''));
     return d;
   }
-  // the cards in the player's inventory, read after each turn
+  // ---- the inventory. Voyage keeps items as entities.inventoryItem (as the Voyage+ state editor shows them);
+  // which are this player's is found by a field that names the character (its id or its name). Older shapes,
+  // items inside the character, are read as before.
+  const OWNKEY = /owner|holder|character|carrier|entity|parent|player|actor|bearer/i;
+  const ITEMNAME = ['name', 'itemName', 'title', 'label'], ITEMDESC = ['description', 'desc', 'effect', 'effects', 'details', 'text'];
+  const pick = (o, keys) => { for (const k of keys) if (o && typeof o[k] === 'string' && o[k].trim()) return o[k].trim(); return ''; };
+  function myIds(chars, me) {
+    const ch = chars && chars[me], ids = new Set([me]);
+    if (ch && typeof ch === 'object') for (const k of ['id', 'entityId', 'characterId', 'uid', 'key']) if (ch[k] != null) ids.add(String(ch[k]));
+    return ids;
+  }
+  // [{key, item, name, desc}] of the inventoryItem entities, and which of them are mine
+  function invOf(save, me) {
+    const inv = save && save.entities && save.entities.inventoryItem, chars = (save && save.characters) || {};
+    if (!inv || typeof inv !== 'object') return null;
+    const types = (save.entities && (save.entities.itemType || save.entities.itemTypes)) || save.itemTypes || {};
+    const all = (Array.isArray(inv) ? inv.map((it, k) => [k, it]) : Object.entries(inv)).filter(([, it]) => it && typeof it === 'object').map(([key, item]) => {
+      const t = types[item.itemTypeId || item.typeId || item.itemType] || null;
+      return { key, item, name: pick(item, ITEMNAME) || pick(t, ITEMNAME), desc: pick(item, ITEMDESC) || pick(t, ITEMDESC) };
+    });
+    const ids = myIds(chars, me), ownedBy = (it) => Object.entries(it).some(([k, v]) => OWNKEY.test(k) && v != null && typeof v !== 'object' && ids.has(String(v)));
+    const linked = all.filter((e) => Object.keys(e.item).some((k) => OWNKEY.test(k)));
+    const mine = all.filter((e) => ownedBy(e.item));
+    // nothing names an owner (or one player's save): all of them are the player's
+    return { inv, all, mine: mine.length || linked.length ? mine : all, array: Array.isArray(inv), ids };
+  }
   async function cardsRead() {
     if (!cardsOn()) return;
-    let chars = null, types = null;
-    try { chars = ((await T.save.read(['characters'])) || {}).characters || {}; } catch (e) { return; }
-    try { types = ((await T.save.read(['itemTypes'])) || {}).itemTypes || null; } catch (e) { types = null; }
-    const names = Object.keys(chars), me = S.me && chars[S.me] ? S.me : names.length === 1 ? names[0] : null;
-    const items = me ? itemsOf(chars[me], types) : [];
-    CS.list = items.filter((it) => /\bcards?\b/i.test(it.name)).map(cardModel);
-    if (!CS.told) { CS.told = true; T.log('inventory: ' + items.length + ' items' + (items.length ? ' (' + items.slice(0, 8).map((x) => x.name).join(', ') + ')' : '') + ', cards: ' + CS.list.length); }
-    if (CS.ready && !CS.list.some((c) => c.name === CS.ready.name)) CS.ready = null;
-    if (CS.tray && CS.open) fillTray();
+    let save = null, items = null;
+    try { save = await T.save.read(['entities', 'characters', 'itemTypes']); } catch (e) {
+      try { save = await T.save.read(['characters']); } catch (e2) { return; }
+    }
+    const chars = (save && save.characters) || {}, names = Object.keys(chars);
+    const me = S.me && chars[S.me] ? S.me : names.length === 1 ? names[0] : S.me;
+    const iv = invOf(save, me);
+    if (iv) items = iv.mine.map((e) => ({ name: e.name, desc: e.desc, key: String(e.key) })).filter((x) => x.name);
+    if (!items || !items.length) items = me && chars[me] ? itemsOf(chars[me], save.itemTypes) : [];
+    if (!CS.told) {
+      CS.told = true;
+      T.log('inventory: ' + (iv ? 'entities.inventoryItem has ' + iv.all.length + ', mine ' + iv.mine.length : 'no entities.inventoryItem') +
+        '; items: ' + items.slice(0, 8).map((x) => x.name).join(', '));
+      if (iv && iv.all[0]) T.log('an inventoryItem: ' + JSON.stringify(iv.all[0].item).slice(0, 380));
+    }
+    const list = items.filter((it) => /\bcards?\b/i.test(it.name)).map(cardModel);
+    const order = Array.isArray(P.cardOrder) ? P.cardOrder : [];
+    const at = (c) => { const k = order.indexOf(c.name); return k < 0 ? 1e6 : k; };
+    CS.list = list.map((c, k) => [c, k]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map((x) => x[0]);
+    if (CS.ready && !CS.list.some((c) => sameCard(c, CS.ready))) CS.ready = null;
+    if (CS.tray && CS.open) fanBuild(false);
     cardsUI();
+  }
+  // ---- giving yourself a card (a button on the side panel): a copy of one of your own items, renamed, so it
+  // has every field Voyage expects of an item that is yours
+  async function giveCard(name, desc) {
+    const save = await T.save.read(['entities', 'characters']);
+    const chars = (save && save.characters) || {}, names = Object.keys(chars);
+    const me = S.me && chars[S.me] ? S.me : names.length === 1 ? names[0] : S.me;
+    const iv = invOf(save, me);
+    if (!iv) return w('giveNoInv', 'This save has no entities.inventoryItem to add to.');
+    let item;
+    if (iv.mine.length) {
+      item = JSON.parse(JSON.stringify(iv.mine[0].item));
+      // a picture or a type of its own would show instead of the card's: those go
+      for (const k of Object.keys(item)) if (/image|icon|picture|portrait|url/i.test(k)) delete item[k];
+    } else {
+      // no item of my own to copy: the fields of anyone's, with the owner field pointed at me
+      const any = iv.all[0] && iv.all[0].item, ok = any && Object.keys(any).find((k) => OWNKEY.test(k));
+      if (!ok) return w('giveNoTemplate', 'Carry at least one item first: the card is made from it.');
+      item = { [ok]: Array.from(iv.ids).pop() };
+    }
+    const nk = ITEMNAME.find((k) => k in item) || 'name', dk = ITEMDESC.find((k) => k in item) || 'description';
+    item[nk] = name; item[dk] = desc;
+    for (const k of ['quantity', 'count', 'amount', 'qty']) if (k in item) item[k] = 1;
+    for (const k of ['equipped', 'isEquipped']) if (k in item) item[k] = false;
+    const id = 'ftf-card-' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36);
+    if ('id' in item || !iv.array) item.id = id;
+    const edit = iv.array ? { op: 'push', path: ['entities', 'inventoryItem'], value: item } : { op: 'set', path: ['entities', 'inventoryItem', id], value: item };
+    const res = await T.save.edit(['entities'], [edit]);
+    if (res && res.ok === false) return res.error || 'refused';
+    await cardsRead();
+    return '';
+  }
+  async function openGiver() {
+    let at;
+    try { at = await T.slots.open('window', { title: w('giveTitle', 'Give yourself cards') }); } catch (e) { T.log('window: ' + e.message); return; }
+    const root = at && document.querySelector(at.selector);
+    if (!root) return;
+    win = null;
+    root.textContent = '';
+    const box = document.createElement('div'); box.className = 'ftf-giver';
+    const note = document.createElement('p'); note.className = 'ftf-giver-note'; note.textContent = w('giveNote', 'Click a card to put it in your inventory, or make your own below.');
+    const grid = document.createElement('div'); grid.className = 'ftf-giver-grid';
+    const say = (t) => { note.textContent = t; };
+    const give = async (name, desc) => {
+      say(w('giveWorking', 'Adding ') + name + '…');
+      try { const err = await giveCard(name, desc); say(err ? w('giveFailed', 'Not added: ') + err : w('giveDone', 'Added to your inventory: ') + name + '.'); }
+      catch (e) { say(w('giveFailed', 'Not added: ') + e.message); }
+    };
+    for (const d of cardData().deck) {
+      const c = cardModel({ name: d.name + ' Card', desc: '' }), el = cardEl(c);
+      el.tabIndex = 0; el.setAttribute('role', 'button');
+      el.addEventListener('click', () => give(c.name, 'Benefit: ' + bare(d.boon) + '. Cost: ' + bare(d.bane) + '.'));
+      grid.appendChild(el);
+    }
+    const form = document.createElement('div'); form.className = 'ftf-giver-form';
+    const nm = document.createElement('input'); nm.placeholder = w('giveName', 'Card name, e.g. Moonlit Path'); nm.maxLength = 60;
+    const ef = document.createElement('input'); ef.placeholder = w('giveEffect', 'What it does'); ef.maxLength = 300;
+    const add = makeButton(w('giveAdd', 'Add card'), () => {
+      const n = nm.value.trim(); if (!n) { nm.focus(); return; }
+      give(/\bcards?\b/i.test(n) ? n : n + ' Card', ef.value.trim()); nm.value = ef.value = '';
+    });
+    for (const x of [nm, ef]) x.addEventListener('keydown', (e) => e.stopPropagation());
+    form.append(nm, ef, add);
+    box.append(note, grid, form);
+    root.appendChild(box);
   }
   function scrollerOf(el) {
     for (let x = el && el.parentElement; x && x !== document.body; x = x.parentElement) {
@@ -2946,35 +3049,113 @@ return { forestRig, wounds };
     }
     return null;
   }
-  function fillTray() {
+  // ---- the hand: the cards fanned above the action box, nothing round them. They fly out of the Cards
+  // button into the fan when it opens, and back into it when it closes. Drag one to move it in the hand
+  // (the order is kept in the player's settings); click one to lay it on the next action.
+  const sameCard = (a, b) => !!a && !!b && a.key === b.key;
+  const bare = (t) => String(t || '').trim().replace(/[.!\s]+$/, '');
+  const FAN = { cw: 108, ch: 161, pivot: 560, h: 196 };       // a card at 0.64; the fan turns about a point far below
+  const fanAngle = (i, n) => { const step = n > 1 ? Math.min(7.5, 46 / (n - 1)) : 0; return (i - (n - 1) / 2) * step; };
+  function fanFrom(slot) {               // where a card starts and ends: the Cards button, small
+    const b = CS.btn && CS.btn.getBoundingClientRect(), t = CS.tray.getBoundingClientRect();
+    if (!b || !b.width) return 'translate(0px, 60px) scale(.2)';
+    const dx = b.left + b.width / 2 - (t.left + t.width / 2), dy = b.top + b.height / 2 - (t.bottom - 8 - FAN.ch / 2);
+    return 'translate(' + dx.toFixed(0) + 'px,' + dy.toFixed(0) + 'px) rotate(-24deg) scale(.18)';
+  }
+  function fanLayout(skip) {
+    const slots = Array.from(CS.tray.querySelectorAll('.ftf-slot')), n = slots.length;
+    slots.forEach((sl, i) => {
+      sl.style.zIndex = String(10 + i);
+      if (sl === skip) return;
+      sl._i = i; sl.firstChild.style.transform = 'rotate(' + fanAngle(i, n).toFixed(2) + 'deg)';
+    });
+  }
+  function fanBuild(animate) {
     const t = CS.tray; t.textContent = '';
-    const head = document.createElement('div'); head.className = 'ftf-tray-head';
-    const h = document.createElement('span'); h.className = 'ftf-tray-title'; h.textContent = w('cardsTitle', 'Your cards');
-    const hint = document.createElement('span'); hint.className = 'ftf-tray-hint';
-    hint.textContent = CS.ready ? w('cardsReady', 'Laid on your next action:') + ' ' + CS.ready.title : w('cardsHint', 'Click a card to lay it on your next action.');
-    const x = document.createElement('button'); x.type = 'button'; x.className = 'ftf-tray-x'; x.textContent = '\u2715'; x.setAttribute('aria-label', w('cardsClose', 'Close the cards'));
-    x.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleTray(false); });
-    head.append(h, hint, x);
-    const row = document.createElement('div'); row.className = 'ftf-tray-row';
-    if (!CS.list.length) {
-      const none = document.createElement('div'); none.className = 'ftf-tray-none';
-      none.textContent = w('cardsNone', 'No cards in your inventory. Cards are items with "Card" in their name.');
-      row.appendChild(none);
-    }
-    for (const c of CS.list) {
-      const d = cardEl(c);
-      if (CS.ready && CS.ready.name === c.name) d.classList.add('ftf-sel');
-      d.tabIndex = 0; d.setAttribute('role', 'button');
-      const pick = (e) => { e.preventDefault(); e.stopPropagation(); readyCard(CS.ready && CS.ready.name === c.name ? null : c); };
-      d.addEventListener('click', pick);
-      d.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') pick(e); });
-      row.appendChild(d);
-    }
-    t.append(head, row);
+    const list = CS.list.length ? CS.list : [null];
+    list.forEach((c, i) => {
+      const sl = document.createElement('div'); sl.className = 'ftf-slot';
+      const arm = document.createElement('div'); arm.className = 'ftf-arm';
+      let d;
+      if (c) {
+        d = cardEl(c);
+        if (sameCard(CS.ready, c)) d.classList.add('ftf-sel');
+        d.tabIndex = 0; d.setAttribute('role', 'button');
+        d.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); readyCard(sameCard(CS.ready, c) ? null : c); } });
+        sl.addEventListener('pointerdown', (e) => fanDrag(e, sl, c));
+      } else {                                         // no cards: the back of one, dim
+        d = document.createElement('div'); d.className = 'ftf-card ftf-none'; d.title = w('cardsNone', 'No cards in your inventory.');
+        const im = document.createElement('img'); im.src = cardPic('back'); im.alt = ''; d.appendChild(im);
+      }
+      arm.appendChild(d); sl.appendChild(arm); t.appendChild(sl);
+      sl.style.transitionDelay = arm.style.transitionDelay = (animate ? i * 45 : 0) + 'ms';
+      if (animate) { sl.style.transform = fanFrom(sl); sl.style.opacity = '0'; arm.style.transform = 'rotate(0deg)'; }
+    });
+    if (animate) {
+      void t.offsetWidth;                          // the start is drawn, then everything moves to the fan
+      requestAnimationFrame(() => {
+        t.classList.add('ftf-open');
+        for (const sl of t.querySelectorAll('.ftf-slot')) { sl.style.transform = ''; sl.style.opacity = ''; }
+        fanLayout();
+        setTimeout(() => { for (const sl of t.querySelectorAll('.ftf-slot')) sl.style.transitionDelay = sl.firstChild.style.transitionDelay = '0ms'; }, 400 + list.length * 45);
+      });
+    } else { t.classList.add('ftf-open'); fanLayout(); }
+  }
+  function fanClose() {
+    const t = CS.tray; if (!t) return;
+    CS.tray = null;
+    const slots = Array.from(t.querySelectorAll('.ftf-slot')), n = slots.length;
+    slots.forEach((sl, i) => {
+      const dl = (n - 1 - i) * 35 + 'ms';
+      sl.style.transitionDelay = sl.firstChild.style.transitionDelay = dl;
+      sl.firstChild.style.transform = 'rotate(0deg)';
+      const tmp = CS.tray; CS.tray = t; sl.style.transform = fanFrom(sl); CS.tray = tmp;
+      sl.style.opacity = '0';
+    });
+    t.classList.remove('ftf-open');
+    setTimeout(() => t.remove(), 420 + n * 35);
+  }
+  function fanDrag(e, sl, c) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const x0 = e.clientX, y0 = e.clientY, t = CS.tray;
+    let moved = false;
+    const R = FAN.pivot - FAN.ch / 2, cx = () => { const r = t.getBoundingClientRect(); return r.left + r.width / 2; };
+    const move = (ev) => {
+      const dx = ev.clientX - x0, dy = ev.clientY - y0;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      if (!moved) { moved = true; sl.classList.add('ftf-drag'); sl.style.zIndex = '99'; }
+      // the card follows the pointer, upright; the others make room where it would go
+      const n = CS.list.length, home = fanAngle(sl._i, n) * Math.PI / 180;
+      sl.firstChild.style.transform = 'rotate(0deg)';
+      sl.style.transform = 'translate(' + (dx + R * Math.sin(home)).toFixed(0) + 'px,' + (dy - 18).toFixed(0) + 'px)';
+      const px = ev.clientX - cx();
+      let best = 0, bd = 1e9;
+      for (let j = 0; j < n; j++) { const d = Math.abs(R * Math.sin(fanAngle(j, n) * Math.PI / 180) - px); if (d < bd) { bd = d; best = j; } }
+      if (best !== sl._i) {
+        const [it] = CS.list.splice(sl._i, 1); CS.list.splice(best, 0, it);
+        const others = Array.from(t.querySelectorAll('.ftf-slot')).filter((x) => x !== sl);
+        others.splice(best, 0, sl);
+        others.forEach((x) => t.appendChild(x));     // the DOM in the hand's order (later ones lie over earlier ones)
+        sl._i = best; fanLayout(sl);
+      }
+    };
+    const up = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      if (!moved) { readyCard(sameCard(CS.ready, c) ? null : c); return; }
+      sl.classList.remove('ftf-drag'); sl.style.transform = '';
+      fanLayout();
+      P.cardOrder = CS.list.map((x) => x.name); saveSettings();
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
   function readyCard(c) {
     CS.ready = c;
-    if (CS.tray && CS.open) fillTray();
+    if (CS.tray) for (const sl of CS.tray.querySelectorAll('.ftf-card')) sl.classList.remove('ftf-sel');
+    if (CS.tray && c) {
+      const k = CS.list.findIndex((x) => sameCard(x, c)), sl = CS.tray.querySelectorAll('.ftf-slot')[k];
+      if (sl) sl.querySelector('.ftf-card').classList.add('ftf-sel');
+    }
     cardsUI();
     const ta = document.querySelector('[data-voyage-input-area] textarea');
     if (ta && c) ta.focus();
@@ -2982,9 +3163,10 @@ return { forestRig, wounds };
   function toggleTray(on) {
     CS.open = on == null ? !CS.open : !!on;
     if (CS.open && !CS.list.length) cardsRead();
+    if (!CS.open) fanClose();
     cardsUI();
   }
-  // the button, the tray and the mark on the action box: put back whenever Voyage redraws its bar
+  // the button, the hand and the mark on the action box: put back whenever Voyage redraws its bar
   function cardsUI() {
     const ia = document.querySelector('[data-voyage-input-area]');
     if (!cardsOn()) {
@@ -2994,7 +3176,7 @@ return { forestRig, wounds };
     }
     const menu = document.querySelector('[data-voyage-leading-panel-menu]');
     if (menu) {
-      const ref = menu.querySelector('button[aria-label="Items"]') || Array.from(menu.querySelectorAll('button')).pop() || null;
+      const ref = menu.querySelector('button[aria-label="Items"]') || Array.from(menu.querySelectorAll('button:not(.ftf-cardsbtn)')).pop() || null;
       const host = ref ? ref.parentElement : menu;
       if (!CS.btn) {
         const b = CS.btn = document.createElement('button');
@@ -3016,14 +3198,16 @@ return { forestRig, wounds };
       const grp = document.querySelector('[aria-label="Action input"]') || (ia && ia.parentElement);
       if (grp && grp.parentElement) {
         const fresh = !CS.tray;
-        if (fresh) { CS.tray = document.createElement('div'); CS.tray.className = 'ftf-tray'; fillTray(); }
+        if (fresh) { CS.tray = document.createElement('div'); CS.tray.className = 'ftf-tray'; CS.tray.setAttribute('aria-label', w('cardsTitle', 'Your cards')); }
         if (CS.tray.parentElement !== grp.parentElement || CS.tray.nextSibling !== grp) {
           grp.parentElement.insertBefore(CS.tray, grp);
-          // the story moves up to make room: kept at its newest lines
-          requestAnimationFrame(() => { const sc = scrollerOf(CS.tray); if (sc) sc.scrollTop = sc.scrollHeight; });
+          if (fresh) fanBuild(true);
+          // the story moves up to make room: kept at its newest lines while the hand opens
+          const sc = scrollerOf(CS.tray), keep = () => { if (sc) sc.scrollTop = sc.scrollHeight; };
+          requestAnimationFrame(keep); setTimeout(keep, 160); setTimeout(keep, 340);
         }
       }
-    } else if (CS.tray) { CS.tray.remove(); CS.tray = null; }
+    }
     if (ia) { if (CS.ready) ia.setAttribute('data-ftf-cardready', CS.ready.title); else ia.removeAttribute('data-ftf-cardready'); }
   }
   // the card chip in the story, and its note: the card itself, and what it does
@@ -3065,6 +3249,7 @@ return { forestRig, wounds };
           if (typeof st.plain === 'boolean') P.plain = st.plain;
           if (typeof st.cards === 'boolean') P.cards = st.cards;
           if (typeof st.lobby === 'string') P.lobby = st.lobby;
+          if (Array.isArray(st.cardOrder)) P.cardOrder = st.cardOrder;
         } catch (e) { T.log('settings: ' + e.message); }
         lobbyOn();
       } catch (e) { T.log('lobby: ' + e.message); }
@@ -3080,6 +3265,8 @@ return { forestRig, wounds };
           if (typeof st.theme === 'boolean') P.theme = st.theme;
           if (typeof st.plain === 'boolean') P.plain = st.plain;
           if (typeof st.cards === 'boolean') P.cards = st.cards;
+          if (typeof st.lobby === 'string') P.lobby = st.lobby;
+          if (Array.isArray(st.cardOrder)) P.cardOrder = st.cardOrder;
         } catch (e) { T.log('settings: ' + e.message); }
         if (cardsOn()) T.line.hold(true).catch((e) => T.log('hold: ' + e.message));
         // the Cards button: put back every second and a half if Voyage redrew its bar (a few lookups)
@@ -3107,13 +3294,13 @@ return { forestRig, wounds };
       try {
         if (h && h.id != null && cardsOn() && CS.ready && h.text && String(h.text).trim()) {
           out = (String(h.text) + ' ' + cardTag(CS.ready)).slice(0, 4000);
-          CS.ready = null; CS.open = false;
+          CS.ready = null; CS.open = false;    // the hand folds away as the action goes
         }
       } catch (e) { T.log('line: ' + e.message); }
       finally {
         try { if (out) await T.line.release(h.id, out); else await T.line.release(h.id); } catch (e) { T.log('release: ' + e.message); }
       }
-      if (out) { if (CS.tray) fillTray(); cardsUI(); }
+      if (out) { fanClose(); cardsUI(); }
     },
 
     async panel(ctx, msg) {
@@ -3123,6 +3310,7 @@ return { forestRig, wounds };
         else if (b === 'look') { await look(null); setPalette(true); woodRefresh(1 + Math.floor(Math.random() * 1e6)); }
         else if (b === 'theme') { P.theme = !P.theme; saveSettings(); if (P.theme) applyTheme(); else removeTheme(); }
         else if (b === 'letters') { setPlain(!P.plain); saveSettings(); }
+        else if (b === 'give') await openGiver();
         else if (b === 'cards') { P.cards = !P.cards; saveSettings(); T.line.hold(cardsOn()).catch((e) => T.log('hold: ' + e.message)); if (cardsOn()) await cardsRead(); cardsUI(); }
         hideNote();
       } catch (e) { T.log('panel: ' + e.message); }

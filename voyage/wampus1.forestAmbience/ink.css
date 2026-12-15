@@ -97,23 +97,33 @@ html[data-ftf-palette][data-ftf-plain] {
 html .ftf-cardsbtn.ftf-cardsbtn[aria-pressed="true"]:not(#ftf-a):not(#ftf-b):not(#ftf-c) { box-shadow: inset 0 -2px 0 var(--ftf-acc, #fff) !important; color: #fff !important; }
 .ftf-cardsbtn[data-ftf-cardon] .ftf-cardsn:not(:empty) { background: var(--ftf-acc, #fff); }
 
-.ftf-tray { position: relative; margin: 0 0 8px; padding: 8px 10px 6px; color: var(--ftf-text, #eee);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ftf-v1, #222) 92%, transparent), color-mix(in srgb, var(--ftf-v0, #111) 96%, transparent));
-  border: 1.5px solid #050505; border-radius: 3px 6px 2px 5px;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3, #777) 55%, transparent), 0 8px 22px rgba(0, 0, 0, .55);
-  animation: ftf-tray-in .22s ease-out; }
-@keyframes ftf-tray-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-.ftf-tray-head { display: flex; align-items: baseline; gap: 10px; padding: 0 2px 4px; }
-.ftf-tray-title { font: 16px/1 var(--ftf-letters, Georgia, serif); letter-spacing: .04em; color: var(--ftf-v4, #ddd); }
-.ftf-tray-hint { flex: 1; font: italic 14px/1.2 var(--ftf-story, Georgia, serif); color: color-mix(in srgb, var(--ftf-text, #eee) 70%, transparent); }
-.ftf-tray-x { background: none; border: 0; color: var(--ftf-v3, #999); font: 14px/1 system-ui, sans-serif; cursor: pointer; padding: 2px 4px; }
-.ftf-tray-x:hover { color: #fff; }
-.ftf-tray-row { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 10px 4px 8px; scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ftf-v3, #777) 45%, transparent) transparent; }
-.ftf-tray-row .ftf-card { zoom: .64; transition: translate .18s, filter .18s; }
-.ftf-tray-row .ftf-card:hover, .ftf-tray-row .ftf-card:focus-visible { translate: 0 -10px; outline: none; }
-.ftf-tray-row .ftf-card.ftf-sel { translate: 0 -14px; filter: drop-shadow(0 0 9px var(--ftf-acc, #fff)) drop-shadow(0 10px 12px #000); }
-.ftf-tray-none { padding: 14px 6px; font: italic 15px/1.35 var(--ftf-story, Georgia, serif); color: color-mix(in srgb, var(--ftf-text, #eee) 70%, transparent); }
+.ftf-tray { position: relative; height: 0; margin: 0; overflow: visible; pointer-events: none; transition: height .3s ease; }
+.ftf-tray.ftf-open { height: 196px; }
+/* each card: a slot (it flies to and from the Cards button) holding an arm (it turns about a point far below,
+   so the hand fans as held cards do) */
+.ftf-slot { position: absolute; left: 50%; bottom: 6px; width: 108px; height: 161px; margin-left: -54px; pointer-events: auto;
+  touch-action: none; transition: transform .42s cubic-bezier(.2, .9, .25, 1.15), opacity .3s; }
+.ftf-arm { width: 100%; height: 100%; transform-origin: 50% 560px; transition: transform .45s cubic-bezier(.2, .9, .25, 1.1); }
+.ftf-slot .ftf-card { zoom: .64; transition: translate .18s, filter .18s; cursor: grab; }
+.ftf-slot:hover .ftf-card, .ftf-slot .ftf-card:focus-visible { translate: 0 -16px; outline: none; }
+.ftf-slot .ftf-card.ftf-sel { translate: 0 -24px; filter: drop-shadow(0 0 10px var(--ftf-acc, #fff)) drop-shadow(0 10px 12px #000); }
+.ftf-slot.ftf-drag { transition: none; }
+.ftf-slot.ftf-drag .ftf-arm { transition: none; }
+.ftf-slot.ftf-drag .ftf-card { cursor: grabbing; translate: 0 0; filter: drop-shadow(0 18px 18px rgba(0, 0, 0, .8)); }
+.ftf-card.ftf-none { opacity: .45; cursor: default; }
+.ftf-card.ftf-none img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 12px; }
+
+/* giving yourself cards: the window */
+.ftf-giver { padding: 0 12px 12px; color: var(--ftf-text, #eee); font: 15px/1.4 var(--ftf-story, Georgia, serif); }
+.ftf-giver-note { margin: 0 2px 8px; font-style: italic; color: color-mix(in srgb, var(--ftf-text, #eee) 80%, transparent); }
+.ftf-giver-grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.ftf-giver-grid .ftf-card { zoom: .55; transition: translate .15s; }
+.ftf-giver-grid .ftf-card:hover { translate: 0 -8px; }
+.ftf-giver-form { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.ftf-giver-form input { flex: 1 1 140px; padding: 6px 8px; font: 14px var(--ftf-story, Georgia, serif); color: var(--ftf-text, #eee);
+  background: color-mix(in srgb, var(--ftf-v1, #222) 90%, transparent); border: 1.5px solid #050505; border-radius: 3px;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ftf-v3, #777) 55%, transparent); }
+.ftf-giver-form .ftf-btn { margin-left: 0; }
 
 /* a card laid on the next action: the action box wears it, its name on a tab above */
 [data-voyage-input-area][data-ftf-cardready] { box-shadow: 0 0 0 1px var(--ftf-acc, #fff), 0 0 16px color-mix(in srgb, var(--ftf-acc, #fff) 35%, transparent) !important; }
@@ -157,7 +167,7 @@ html .ftf-cardsbtn.ftf-cardsbtn[aria-pressed="true"]:not(#ftf-a):not(#ftf-b):not
 .ftf-card .ftf-desc { font: 12.5px/1.18 var(--ftf-story); color: var(--ftf-text, #eee); text-align: center; }
 .ftf-card .ftf-artmark { display: grid; place-items: center; background: radial-gradient(circle at 50% 55%, color-mix(in srgb, var(--ftf-v3, #777) 45%, transparent), var(--ftf-v1, #222) 75%); }
 .ftf-card .ftf-artmark img { width: 64px; height: 64px; filter: drop-shadow(0 2px 3px #000); }
-@media (prefers-reduced-motion: reduce) { .ftf-card, .ftf-tray { transition: none; animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ftf-card, .ftf-tray, .ftf-slot, .ftf-arm { transition: none; animation: none; } }
 
 /* ------------------------------------------------------------ the living wood: one layer per depth, laid and slid by the browser */
 .ftf-wood { overflow: hidden; contain: strict; }

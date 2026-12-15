@@ -220,6 +220,10 @@ const tools = {
   save: {
     read: (secs) => p(() => { need('save.read'); if (!SAVE) throw new Error('The save is not open yet.'); const o = {}; for (const s of secs || Object.keys(SAVE)) o[s] = JSON.parse(JSON.stringify(SAVE[s] || {})); return o; }),
     partyId: () => p(() => { need('save.read'); return 'party1'; }),
+    edit: (secs, edits) => p(() => { need('save.edit'); if (!SAVE) throw new Error('The save is not open yet.');
+      for (const e of edits) { let o = SAVE; const path = e.path.slice(); const last = path.pop(); for (const k of path) o = o[k];
+        if (e.op === 'set') o[last] = e.value; else if (e.op === 'push') o[last].push(e.value); else if (e.op === 'merge') o[last] = Object.assign(o[last] || {}, e.value); else if (e.op === 'remove') delete o[last]; }
+      logLine('save.edit ' + JSON.stringify(edits).slice(0, 200)); return { ok: true }; }),
     status: () => p(() => { need('save.read'); return SAVE ? { day: 1 } : null; }),
   },
   show: (v) => p(() => { need('panel'); renderCard(v); }),
@@ -294,7 +298,13 @@ function turn(pr, btn) {
   SAVE = {
     parties: { party1: { partyState: { currentLocation: pr.loc, currentLocationArea: '', currentRegion: 'The Deepwood', timeOfDay: pr.time, musicMood: pr.mood, day: 3 } } },
     characters: { Bramble: { name: 'Bramble', resources: { health: { current: pr.hp[0], max: pr.hp[1] }, morale: { current: pr.mo[0], max: pr.mo[1] } },
-      inventory: { items: [{ name: 'Kindle Card' }, { name: 'Card of the Hidden Path', description: 'Slip past one watcher unseen; you leave something of yours behind.' }, { name: 'Rope (20 ft)', description: 'Sturdy.' }, { name: 'Reckless Lunge Card' }, { name: 'Card: Old Wound' }] } } },
+ id: 'ch_bramble' } },
+    entities: { inventoryItem: SAVE && SAVE.entities ? SAVE.entities.inventoryItem : {
+      ii1: { id: 'ii1', ownerId: 'ch_bramble', name: 'Kindle Card', description: '', quantity: 1, imageUrl: 'x.png' },
+      ii2: { id: 'ii2', ownerId: 'ch_bramble', name: 'Card of the Hidden Path', description: 'Slip past one watcher unseen; you leave something of yours behind.', quantity: 1 },
+      ii3: { id: 'ii3', ownerId: 'ch_bramble', name: 'Rope (20 ft)', description: 'Sturdy.', quantity: 1 },
+      ii4: { id: 'ii4', ownerId: 'ch_bramble', name: 'Reckless Lunge Card', description: '', quantity: 1 },
+      ii5: { id: 'ii5', ownerId: 'npc_thistle', name: 'Thistle\'s Seed Card', description: 'not mine', quantity: 1 } } },
   };
   $('loc').textContent = pr.loc; $('hour').textContent = 'Day 3 - ' + pr.time[0].toUpperCase() + pr.time.slice(1);
   $('hpfill').style.width = (pr.hp[0] / pr.hp[1] * 100) + '%'; $('hpval').textContent = pr.hp[0] + ' / ' + pr.hp[1];

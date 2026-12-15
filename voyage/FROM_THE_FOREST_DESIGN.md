@@ -990,3 +990,10 @@ If cards should be used up when played, add: *Then remove that card item from th
 - **Progress line:** the accent on a black thread.
 - **Buttons:** inked tags. Only the way forward keeps the accent; Back is plain, as in the game.
 - **Letters:** the game's own throughout.
+
+### 14.15 Version 0.11.0: fanned hand, inventory from entities, card giver
+
+- **Hand.** The tray box and its headings are gone. Cards sit in a radial fan above the Abilities/Skills/Items bar, rotating about a pivot 560 px below them (step up to 7.5°). Opening flies each card out of the Cards button with a 45 ms stagger; closing flies them back in reverse and removes the tray.
+- **Rearrange.** Press and move a card more than 6 px to drag it; the hand reorders live by the nearest arc position, and the order is saved in the module's settings (`cardOrder`). A short press still readies the card for the next action.
+- **Inventory.** Cards come from `entities.inventoryItem` (the same place the Voyage state editor shows), filtered to items whose owner key names the player's character. If nothing is found there it falls back to the old walk of the character.
+- **Card giver.** The side panel's "Give me cards" button opens a window listing every deck card plus a form for a custom one. Giving copies one of the player's own inventory items, renames it, and writes it back with `save.edit` (a new permission in 0.11.0).
