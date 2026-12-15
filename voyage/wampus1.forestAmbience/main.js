@@ -2733,7 +2733,7 @@ return { forestRig, wounds };
   // colour names, the letters, the wood behind, and marks on what is found by size and colour, looked at again
   // as the steps of the form change: the full-page backdrops (made to show the wood), large boxes (slates), the
   // accent-coloured button, scrolling boxes.
-  const LB = { on: false, style: null, obs: null, timer: 0, pal: '', wood: '', selT: [], follow: 0, raf: 0, chose: false };
+  const LB = { on: false, style: null, obs: null, timer: 0, pal: '', wood: '', selT: [], follow: 0, raf: 0, chose: false, stopT: 0, n: 0 };
   // each visit to character creation is a different scene: a palette (never the last one) and a wood for it
   const LOBBY_WOODS = { night: ['night', 'hunted', 'mist'], day: ['day', 'mist', 'village'], dusk: ['dusk'], dream: ['dream'], camp: ['camp', 'village'] };
   function lobbyScene() {
@@ -2894,6 +2894,7 @@ return { forestRig, wounds };
     if (--LB.follow > 0) LB.raf = requestAnimationFrame(lobbyFollow);
   }
   function lobbyOn() {
+    if (LB.stopT) { clearTimeout(LB.stopT); LB.stopT = 0; T.log('lobby again right after a stop: look kept'); }
     if (LB.on || !CFG.theme || !P.theme) return;
     LB.on = true;
     lobbyScene();
@@ -2915,6 +2916,7 @@ return { forestRig, wounds };
     woodLoop();
   }
   function lobbyOff() {
+    clearTimeout(LB.stopT); LB.stopT = 0;
     if (!LB.on) return;
     LB.on = false;
     if (LB.obs) LB.obs.disconnect(); LB.obs = null;
@@ -3346,6 +3348,7 @@ return { forestRig, wounds };
           if (typeof st.lobby === 'string') P.lobby = st.lobby;
           if (Array.isArray(st.cardOrder)) P.cardOrder = st.cardOrder;
         } catch (e) { T.log('settings: ' + e.message); }
+        T.log('lobby moment #' + (++LB.n) + (LB.on ? ' (look already on)' : ''));
         lobbyOn();
       } catch (e) { T.log('lobby: ' + e.message); }
     },
@@ -3422,8 +3425,12 @@ return { forestRig, wounds };
       try {
         if (raf) cancelAnimationFrame(raf); raf = 0;
         clearInterval(CS.timer); CS.timer = 0; P.cards = false; cardsUI(); P.cards = true;
-        lobbyOff();
-        removeTheme(true);
+        // in character creation, a stop followed at once by a new lobby (as a step changes) keeps the look as it
+        // is: the teardown waits a moment, and a lobby in that time cancels it (no flash, the same scene)
+        if (LB.on) {
+          T.log('stop during character creation: waiting before taking the look off');
+          clearTimeout(LB.stopT); LB.stopT = setTimeout(() => { LB.stopT = 0; lobbyOff(); removeTheme(true); }, 1500);
+        } else { lobbyOff(); removeTheme(true); }
         win = null;
         S.known = false; S.probed = false;
       } catch (e) { /* closing anyway */ }

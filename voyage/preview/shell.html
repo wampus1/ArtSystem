@@ -196,7 +196,7 @@ const MANIFEST = /*MANIFEST*/;
 const WORDS = /*WORDS*/;
 const FILES = /*FILES*/;
 const $ = (id) => document.getElementById(id);
-const logLine = (s) => { const el = $('log'); el.textContent += '[' + MANIFEST.id + '] ' + s + '\n'; el.scrollTop = 1e9; };
+const logLine = (s) => { const el = $('log'); if (!el) return; el.textContent += '[' + MANIFEST.id + '] ' + s + '\n'; el.scrollTop = 1e9; };
 let SAVE = null, MOMENTS = null, SETTINGS = {}, HOLD = false, MFILES = {};
 const RELEASED = []; let LINEID = 0;
 // a typed action, as Voyage+ hands it to a module that holds them

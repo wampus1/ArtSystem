@@ -1010,3 +1010,8 @@ If cards should be used up when played, add: *Then remove that card item from th
 
 - **Layers.** A full-page layer lets the wood through only when nothing of the page is painted behind it (no shown earlier sibling of it or of its boxes covers a fifth of it). Any full-page layer over content, translucent ones too, is solid (`lveil`). Choices, panels, rows and buttons are fully opaque.
 - **Flash.** The observer also watches `class`, `style`, `hidden`, `aria-hidden` and `data-state`, so a step shown by a change of class is dressed before its first paint; for 20 frames after any change, unmarked elements are looked at again each frame (only `:not([data-ftf-lmark])`, so it is cheap), for parts still opening.
+
+### 14.18 Version 0.11.3: a stop in character creation waits
+
+- If Voyage+ sends `stop` while the creation look is on, the teardown waits 1.5 s; a `lobby` in that time cancels it, so the look (and its scene) stays with no flash. The log notes each lobby moment and any such stop.
+- `voyage/tools/creator-probe.js`: a read-only console script for the creation page. It lists the full-page layers, then records a step change frame by frame (what shows without the module's marks, animations, Voyage's DOM changes, the module's own root attributes and style sheets) and copies the report.
