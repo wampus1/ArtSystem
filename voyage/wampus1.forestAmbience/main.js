@@ -3149,8 +3149,21 @@ return { forestRig, wounds };
   // ---- giving yourself a card, the way Voyage+'s D&D module gives items: one more of it if it is carried
   // already; else a copy of the world's item of that name (an item type "Kindle Card"), or of any card item
   // the world defines, renamed; else a plain item. Written into characters[me].inventory under a new id.
+  // Voyage checks every InventoryItem: category must be a string and bonuses an array.
+  // A card that is not one of the world's item types takes the category the world gives
+  // cards (another card type, else a "Card" category, else a non-equipment one).
+  const CARDCATS = ['Card', 'Cards', 'Consumable', 'Readable', 'Trinket', 'Tool', 'Misc', 'Miscellaneous', 'Item'];
+  function cardCategory(types, settings, inv) {
+    const isCard = (t) => t && typeof t === 'object' && typeof t.category === 'string' && t.category && /\bcards?\b/i.test((t.name || '') + ' ' + t.category);
+    const fromType = Object.values(types || {}).find(isCard) || Object.values(inv || {}).find(isCard);
+    if (fromType) return fromType.category;
+    const cats = settings && Array.isArray(settings.itemCategories) ? settings.itemCategories.filter((c) => typeof c === 'string' && c) : [];
+    for (const want of CARDCATS) { const hit = cats.find((c) => lcName(c) === lcName(want)); if (hit) return hit; }
+    return cats.length ? cats[cats.length - 1] : 'Card';
+  }
   async function giveCard(name, desc) {
-    const save = await readSave(['characters', 'itemTypes']);
+    let save;
+    try { save = await readSave(['characters', 'itemTypes', 'itemSettings']); } catch (e) { save = await readSave(['characters', 'itemTypes']); }
     const chars = (save && save.characters) || {}, me = whoAmI(chars);
     if (!me) return w('giveNoMe', 'Your character was not found in the save. Take a turn first.');
     const ch = chars[me], inv = ch.inventory && typeof ch.inventory === 'object' && !Array.isArray(ch.inventory) ? ch.inventory : null;
@@ -3164,15 +3177,15 @@ return { forestRig, wounds };
       edits.push({ op: 'set', path: path.concat([have, 'quantity']), value: q + 1, expect: inv[have].quantity });
     } else {
       const own = typeFor(types, { name });
-      const tpl = own || Object.entries(types).filter(([k, t]) => t && typeof t === 'object' && /\bcards?\b/i.test(k + ' ' + (t.name || ''))).map(([, t]) => t)[0] || null;
       const key = newItemKey(inv || {});
-      const item = tpl ? JSON.parse(JSON.stringify(tpl)) : {};
-      delete item.id;
+      const item = own ? JSON.parse(JSON.stringify(own)) : {};
+      delete item.id; delete item.equippedSlot;
       item.name = own ? item.name || name : name;
-      if (!own || !pick(item, ITEMDESC)) item.description = desc;
+      if (!own || !pick(item, ITEMDESC)) item.description = desc || '';
+      if (typeof item.category !== 'string' || !item.category) item.category = cardCategory(types, save && save.itemSettings, inv);
+      if (!Array.isArray(item.bonuses)) item.bonuses = [];
       item.quantity = 1; item.uuid = key;
-      delete item.equippedSlot;
-      if (!tpl) T.log('give: the world has no item type "' + name + '" (nor any card item): a plain item is written; add card item types to the world if Voyage refuses it');
+      if (!own) T.log('give: the world has no item type "' + name + '": written as a plain item, category "' + item.category + '", no bonuses');
       edits.push({ op: 'set', path: path.concat([key]), value: item });
     }
     let res;

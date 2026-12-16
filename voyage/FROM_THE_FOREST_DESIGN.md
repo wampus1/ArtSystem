@@ -1085,3 +1085,17 @@ The card giver now gives one more of a card already carried. Otherwise it copies
 name or, failing that, any card item type the world defines, renamed. As a last resort it writes a plain item
 and logs that the world should define card item types. **For the world:** add an item type for each deck card
 ("Kindle Card", "Reckless Lunge Card", ...; category Card) so given cards link to a definition.
+
+### 14.24 0.11.9: new cards carry what Voyage requires
+
+Voyage checks every `InventoryItem` it is given: `category` must be a string and `bonuses` an array (of `{type: resource|stat|attribute|skill, variable, value}`). 0.11.8 wrote a plain card with neither, and Voyage refused the edit ("category: Expecting string … bonuses: Expecting Array").
+
+`giveCard` now always writes both:
+
+- A card that is one of the world's item types is copied from that type; a missing `category` or `bonuses` is still filled in.
+- Any other card is written as `{name, description, category, bonuses: [], quantity: 1, uuid}`. It no longer copies another card type's fields (its image, bonuses or tier would be wrong).
+- Its category is, in order: the category of a card item type or carried card; else the first of Card, Cards, Consumable, Readable, Trinket, Tool, Misc, Miscellaneous, Item found in `itemSettings.itemCategories`; else the last listed category; else "Card". A category the world does not list only draws a warning from Voyage.
+
+Best for the world: add a `Card` entry to `itemSettings.itemCategories`, and an item type per card (`"category": "Card", "bonuses": []`), so cards are named, described and pictured by the world itself.
+
+The preview's mock now refuses an inventory item without these fields, as Voyage does.

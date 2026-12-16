@@ -221,6 +221,10 @@ const tools = {
     read: (secs) => p(() => { need('save.read'); if (!SAVE) throw new Error('The save is not open yet.'); const o = {}; for (const s of secs || Object.keys(SAVE)) o[s] = JSON.parse(JSON.stringify(SAVE[s] || {})); return o; }),
     partyId: () => p(() => { need('save.read'); return 'party1'; }),
     edit: (secs, edits) => p(() => { need('save.edit'); if (!SAVE) throw new Error('The save is not open yet.');
+      // Voyage refuses an InventoryItem without a string category and an array of bonuses
+      for (const e of edits) if (e.op === 'set' && e.path[0] === 'characters' && e.path[2] === 'inventory' && e.path.length === 4) {
+        const bad = []; if (typeof e.value.category !== 'string') bad.push('category: Expecting string'); if (!Array.isArray(e.value.bonuses)) bad.push('bonuses: Expecting Array');
+        if (bad.length) return { ok: false, error: 'State edit did not save because it introduced invalid game state: ' + bad.join(' ') }; }
       for (const e of edits) { let o = SAVE; const path = e.path.slice(); const last = path.pop(); for (const k of path) o = o[k];
         if (e.op === 'set') o[last] = e.value; else if (e.op === 'push') o[last].push(e.value); else if (e.op === 'merge') o[last] = Object.assign(o[last] || {}, e.value); else if (e.op === 'remove') delete o[last]; }
       logLine('save.edit ' + JSON.stringify(edits).slice(0, 200)); return { ok: true }; }),
@@ -307,6 +311,7 @@ function turn(pr, btn) {
     // as Voyage+ shows a save to a module: sections keyed by name, no raw `entities`
     itemTypes: { 'Kindle Card': { id: 'it_kindle', name: 'Kindle Card', description: 'Light: fireflies, a spark, glowmoss. The light carries.', category: 'Card' },
       'Rope (20 ft)': { id: 'it_rope', name: 'Rope (20 ft)', description: 'Sturdy.', category: 'Gear' } },
+    itemSettings: { itemCategories: ['Armor', 'Consumable', 'Focus', 'Gear', 'Tool', 'Trinket', 'Weapon'] },
   };
   $('loc').textContent = pr.loc; $('hour').textContent = 'Day 3 - ' + pr.time[0].toUpperCase() + pr.time.slice(1);
   $('hpfill').style.width = (pr.hp[0] / pr.hp[1] * 100) + '%'; $('hpval').textContent = pr.hp[0] + ' / ' + pr.hp[1];
