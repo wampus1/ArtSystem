@@ -1117,3 +1117,7 @@ In the Items and traits lists, an entry whose row is itself the button that open
 A bonus written as bare text beside the name in the same box is left plain: wrapping Voyage's own text in a box of ours could break its redraws.
 
 The names of entries in the left panel (`voyage-heading` there) are 17px, down from 22px; the panel's own title, beside its close button, stays at 22px.
+
+### 14.27 0.11.12: a lone bonus is as wide as its words
+
+A bonus that stands alone under an entry's name ("Sword (+5)" under "Sword Specialty") is often a full-width block in Voyage's layout (a column, a grid cell, a `w-full` box), so its tag was stretched across the row. Every modifier tag, in the game and the lobby, now has `width: fit-content` (at most the row's width) and does not grow in a row.
