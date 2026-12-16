@@ -2279,9 +2279,32 @@ return { forestRig, wounds };
   // up to four boxes out, while still one line high: does the row around it hold a button of its own?
   const entryName = (e) => { for (let a = e.parentElement, k = 0; a && k < 4 && a.offsetHeight < 72; a = a.parentElement, k++) for (const b of a.querySelectorAll(ENTRYBTN)) if (!e.contains(b) && !b.contains(e)) return true; return false; };
   const modText = (e) => (e.textContent || '').replace(/\s+/g, ' ').trim();
+  const modInside = (e, t) => { for (const d of e.querySelectorAll('*')) { const dt = modText(d); if (dt && dt !== t && MOD_RE.test(dt)) return true; } return false; };
+  // a tag's pieces of text (in elements or bare) run on from one another: each shares a line with those
+  // before it. A name with its bonus on the line below does not. (One piece of text may wrap: it is one piece.)
+  // Text that wraps inside one block (a bold name, then its bonus) is still one tag.
+  const lineRange = document.createRange();
+  const blockOf = (n, top) => { for (let a = n.parentElement; a && a !== top; a = a.parentElement) if (!getComputedStyle(a).display.startsWith('inline')) return a; return top; };
+  function oneLine(e) {
+    const mids = [];
+    let blk = null;
+    const tw = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let n, k = 0; (n = tw.nextNode()) && k < 24; k++) {
+      if (!n.nodeValue.trim()) continue;
+      lineRange.selectNodeContents(n);
+      const own = Array.from(lineRange.getClientRects()).filter((r) => r.height).map((r) => [r.top + r.height / 2, Math.max(6, r.height * 0.45)]);
+      if (!own.length) continue;
+      const b = blockOf(n, e);
+      if (mids.length && b !== blk && !own.some(([m, tol]) => mids.some((x) => Math.abs(x - m) <= tol))) return false;
+      blk = b;
+      for (const [m] of own) mids.push(m);
+    }
+    return true;
+  }
   function markMods(list) {
-    const rows = new Set();
-    for (const e0 of list) {
+    const rows = new Set(), queue = Array.from(list);
+    for (let qi = 0; qi < queue.length; qi++) {
+      const e0 = queue[qi];
       if (!e0.isConnected || e0.hasAttribute('data-ftf-mod')) continue;
       const t = modText(e0), m = t.length <= 48 && MOD_RE.exec(t);
       if (!m || !e0.closest(MODSCOPE) || e0.closest('[data-voyage-center-column],[data-ftf-seg],[role="tablist"],' + OURS)) continue;
@@ -2291,6 +2314,10 @@ return { forestRig, wounds };
       // the name of an entry in a list (an ability, skill, trait or item with one bonus: "Answer The Oath (+10)")
       // is no modifier tag: it sits in a row with the entry's own buttons (open it, use it), or holds one itself
       if (e.offsetHeight >= 48 || e.querySelector(ENTRYBTN) || entryName(e)) continue;
+      // an entry's name with its one bonus under or beside it ("Ring Of Faith" over "divine channeling (+1)"):
+      // the whole reads as one modifier, but the bonus is a tag of its own inside it, or the two are not on one line
+      if (modInside(e, t)) { for (const d of e.querySelectorAll('*')) if (MOD_RE.test(modText(d)) && !queue.includes(d)) queue.push(d); continue; }
+      if (!oneLine(e)) continue;
       // a parent that is itself a modifier wins (the walk above stops at the first that holds more text)
       const sign = m[1] || m[2];
       setMod(e, sign === '+' ? 'pos' : 'neg');

@@ -183,7 +183,9 @@ html[data-ftf-theme] #voyage-left-panel > div {
   border-image: var(--ftf-frame-img) 32 / 22px / 0 round !important;
   padding: 4px 4px 2px !important;
 }
-html[data-ftf-theme] #voyage-left-panel [data-slot="voyage-heading"] { font-size: 22px; color: var(--ftf-v4); }
+/* the panel's own title stays large; the names of the entries in it (items, traits, abilities) are smaller */
+html[data-ftf-theme] #voyage-left-panel [data-slot="voyage-heading"] { font-size: 17px; line-height: 1.2; color: var(--ftf-v4); }
+html[data-ftf-theme] #voyage-left-panel :has(> [aria-label="Close left panel"]) [data-slot="voyage-heading"] { font-size: 22px; }
 html[data-ftf-theme] #voyage-left-panel [data-slot="voyage-section-heading"] {
   font-size: 15px;
   color: var(--ftf-v4);

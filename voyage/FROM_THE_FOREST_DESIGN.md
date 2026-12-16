@@ -1106,3 +1106,14 @@ The preview's mock now refuses an inventory item without these fields, as Voyage
 - **Every play is laid on.** The hold on typed actions is asked for again at every turn's end and whenever a card is readied, in case Voyage+ let it go. The tag is always closed (`]`), however long the card's text. A tag that Voyage draws across several pieces of text (a word in italics in the card's effect) still becomes a chip, where the tag stood. The log says `line: played <card>` for each play, and says so when a ready card was not laid on.
 - **Every card can be taken.** The slots all lie in the middle of the hand and only their arms turn, so the last slot caught every press in the middle. Now the card itself, as drawn, takes the press. The card under the pointer comes to the front, and the fan is wider for small hands (up to 10.5° between cards).
 - **Dragging is steady.** The card stays where it was taken from the pointer, and no longer jumps when the others move round it. It is drawn once a frame, and it changes place only once it is past the middle between two places.
+
+### 14.26 0.11.11: an entry's name and its one bonus are not one tag
+
+In the Items and traits lists, an entry whose row is itself the button that opens it (name, one bonus under it, a chevron) read as one modifier: "Ring Of Faith divine channeling (+1)" matches the modifier pattern, and the 0.11.7 test looked only for buttons inside or beside the row, never for the row being one. Now a candidate is not a tag when:
+
+- it holds a smaller modifier of its own ("divine channeling (+1)"). That one is boxed instead, even when it was drawn before its row.
+- or its pieces of text lie in different blocks on different lines (a name heading over its bonus). One piece that wraps, or a bold name and its bonus in one block, is still one tag.
+
+A bonus written as bare text beside the name in the same box is left plain: wrapping Voyage's own text in a box of ours could break its redraws.
+
+The names of entries in the left panel (`voyage-heading` there) are 17px, down from 22px; the panel's own title, beside its close button, stays at 22px.
