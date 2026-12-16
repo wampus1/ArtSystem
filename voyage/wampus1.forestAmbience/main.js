@@ -2547,6 +2547,32 @@ return { forestRig, wounds };
     if (node.isConnected && node.nodeValue === rec.stripped) node.nodeValue = rec.original;
     TH.tagged.delete(node);
   }
+  function cardAcross(root, first) {
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    tw.currentNode = first;
+    const nodes = [first], at = first.nodeValue.lastIndexOf('[Card:');
+    let text = first.nodeValue.slice(at), n, m = null;
+    while (nodes.length < 12 && (n = tw.nextNode())) {
+      if (TH.tagged.has(n) || (n.parentElement && n.parentElement.closest('.ftf-chip'))) return;
+      nodes.push(n); text += n.nodeValue;
+      CARDTAG.lastIndex = 0; m = CARDTAG.exec(text);
+      if (m && m.index === 0) break;
+      m = null;
+      if (text.length > 700) return;
+    }
+    if (!m) return;
+    const last = nodes[nodes.length - 1], tail = text.length - m[0].length;   // what follows the tag, in the last piece
+    const recs = nodes.map((x) => ({ node: x, original: x.nodeValue }));
+    first.nodeValue = first.nodeValue.slice(0, at).replace(/[ \t]+$/, ' ');
+    for (const x of nodes.slice(1, -1)) x.nodeValue = '';
+    const rest = tail > 0 ? last.nodeValue.slice(last.nodeValue.length - tail) : '';
+    last.nodeValue = '';
+    // the chip where the tag stood, and what followed it after the chip (both ours: gone again with it)
+    const chip = cardChip(m[1].trim(), (m[2] || '').trim()), ours = [chip];
+    last.parentNode.insertBefore(chip, last.nextSibling);
+    if (rest) { const t = document.createTextNode(rest); chip.after(t); ours.push(t); }
+    recs.forEach((r, i) => TH.tagged.set(r.node, { original: r.original, stripped: r.node.nodeValue, chips: i === recs.length - 1 ? ours : [] }));
+  }
   function tagPass() {
     if (TH.note && TH.note.style.display !== 'none' && !TH.noteFor && !document.querySelector('.ftf-chip:focus')) hideNote();
     // Voyage rewrote a line we changed (the story streams in): start that line again.
@@ -2555,7 +2581,7 @@ return { forestRig, wounds };
       else if (node.nodeValue !== rec.stripped) { rec.chips.forEach((ch) => ch.remove()); TH.tagged.delete(node); }
     }
     if (!CFG.inlineTags) return;
-    const todo = [];
+    const todo = [], split = [];
     document.querySelectorAll('[data-voyage-story-narrative],[data-voyage-dialogue-box]').forEach((root) => {
       const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let n;
@@ -2566,8 +2592,11 @@ return { forestRig, wounds };
         if (!p || p.closest('textarea,[contenteditable="true"],.ftf-chip')) continue;
         TAG.lastIndex = 0; CARDTAG.lastIndex = 0;
         if (TAG.test(v) || CARDTAG.test(v)) todo.push(n);
+        else if (v.indexOf('[Card:') >= 0) split.push([root, n]);
       }
     });
+    // a card tag Voyage drew across several pieces of text (a word in italics, a quote in its effect)
+    for (const [root, first] of split) cardAcross(root, first);
     for (const node of todo) {
       const original = node.nodeValue, found = [];
       TAG.lastIndex = 0;
@@ -2994,7 +3023,7 @@ return { forestRig, wounds };
   //   [Card: Kindle Card — what it does]
   // which the world's narrator rule reads, and which shows in the story as an inked card chip.
   let CD = null;
-  const CS = { list: [], ready: null, open: false, btn: null, tray: null, told: false, timer: 0 };
+  const CS = { list: [], ready: null, open: false, btn: null, tray: null, told: false, timer: 0, spent: [] };
   function cardData() {
     if (CD) return CD;
     try { CD = JSON.parse(VP.file('cards.json') || 'null'); } catch (e) { T.log('cards: ' + e.message); }
@@ -3054,9 +3083,9 @@ return { forestRig, wounds };
     const m = cardData().deck.find((d) => { const dn = d.name.toLowerCase(); return lt === dn || lt.includes(dn) || dn.includes(lt) || lt.includes(d.id); }) || null;
     const suit = m ? m.suit : ((SUITS.find(([re]) => re.test(item.name + ' ' + item.desc)) || [0, 'root'])[1]);
     const effect = item.desc || (m ? 'Benefit: ' + m.boon + '. Cost: ' + m.bane + '.' : '');
-    return { key: item.key || item.name, name: item.name, title, desc: item.desc, effect, suit, id: m ? m.id : null, cost: m ? m.cost : 0, boon: m && !item.desc ? m.boon : '', bane: m && !item.desc ? m.bane : '', flav: m ? m.flav : '' };
+    return { key: item.key || item.name, qty: item.qty || 1, name: item.name, title, desc: item.desc, effect, suit, id: m ? m.id : null, cost: m ? m.cost : 0, boon: m && !item.desc ? m.boon : '', bane: m && !item.desc ? m.bane : '', flav: m ? m.flav : '' };
   }
-  const cardTag = (c) => ('[Card: ' + c.name + (c.effect ? ' \u2014 ' + c.effect.replace(/[\[\]\n]+/g, ' ').trim() : '') + ']').slice(0, 600);
+  const cardTag = (c) => '[Card: ' + c.name.replace(/[\[\]\n\u2014\u2013]+/g, ' ').trim().slice(0, 80) + (c.effect ? ' \u2014 ' + c.effect.replace(/[\[\]\n]+/g, ' ').trim().slice(0, 500) : '') + ']';
   const CARDTAG = /\[Card:\s*([^\]\n\u2014\u2013]{1,80}?)\s*(?:[\u2014\u2013]\s*([^\]\n]{0,560}))?\]/g;
   // one card, drawn: the scene's colour all the way out under the vines, the picture, what it does
   function cardEl(c) {
@@ -3127,7 +3156,7 @@ return { forestRig, wounds };
     }
     const chars = (save && save.characters) || {}, me = whoAmI(chars);
     const inv = invOf(save, me);
-    const items = inv ? inv.map((e) => ({ name: e.name, desc: e.desc, key: String(e.key) })).filter((x) => x.name)
+    const items = inv ? inv.map((e) => ({ name: e.name, desc: e.desc, key: String(e.key), qty: Math.max(1, Math.round(+(e.item && e.item.quantity)) || 1) })).filter((x) => x.name)
       : me && chars[me] ? itemsOf(chars[me], save.itemTypes) : [];
     if (!CS.told) {
       CS.told = true;
@@ -3135,13 +3164,39 @@ return { forestRig, wounds };
         (inv ? 'characters[me].inventory has ' + inv.length : 'no characters[me].inventory') + '; items: ' + items.slice(0, 8).map((x) => x.name).join(', '));
       if (inv && inv[0]) T.log('an inventory item: ' + JSON.stringify(inv[0].item).slice(0, 380));
     }
-    const list = items.filter((it) => /\bcards?\b/i.test(it.name)).map(cardModel);
+    const list = items.filter((it) => /\bcards?\b/i.test(it.name)).map(cardModel).filter((c) => CS.spent.filter((x) => x.key === c.key).length < c.qty);
     const order = Array.isArray(P.cardOrder) ? P.cardOrder : [];
     const at = (c) => { const k = order.indexOf(c.name); return k < 0 ? 1e6 : k; };
     CS.list = list.map((c, k) => [c, k]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map((x) => x[0]);
     if (CS.ready && !CS.list.some((c) => sameCard(c, CS.ready))) CS.ready = null;
     if (CS.tray && CS.open) fanBuild(false);
     cardsUI();
+  }
+  // ---- a played card leaves the hand: one fewer of it in the inventory, written when the turn is over
+  // (not while Voyage is writing the turn itself). Until then the hand does not show it.
+  async function spendCards() {
+    if (!CS.spent.length) return;
+    const todo = CS.spent.splice(0);
+    let save;
+    try { save = await readSave(['characters']); } catch (e) { T.log('spend: ' + e.message); CS.spent.unshift(...todo); return; }
+    const chars = (save && save.characters) || {}, me = whoAmI(chars), inv = me && chars[me] && chars[me].inventory;
+    if (!inv || typeof inv !== 'object') { T.log('spend: no inventory for ' + me); return; }
+    const edits = [], qty = {};
+    for (const x of todo) {
+      const k = inv[x.key] && typeof inv[x.key] === 'object' ? x.key : Object.keys(inv).find((k2) => inv[k2] && typeof inv[k2] === 'object' && lcName(inv[k2].name) === lcName(x.name));
+      if (!k) continue;
+      const q = k in qty ? qty[k] : Math.round(+inv[k].quantity) || 1;
+      qty[k] = q - 1;
+    }
+    for (const k of Object.keys(qty)) {
+      if (qty[k] > 0) edits.push({ op: 'set', path: ['characters', me, 'inventory', k, 'quantity'], value: qty[k], expect: inv[k].quantity });
+      else edits.push({ op: 'remove', path: ['characters', me, 'inventory', k] });
+    }
+    if (!edits.length) return;
+    try {
+      const res = await T.save.edit(['characters'], edits);
+      if (res && res.ok === false) T.log('spend refused: ' + res.error); else T.log('spent: ' + todo.map((x) => x.name).join(', '));
+    } catch (e) { T.log('spend: ' + e.message); }
   }
   // a new id for an item: 8 letters, digits, - or _ (the shape Voyage+ keeps as the item's id)
   const newItemKey = (taken) => { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-';
@@ -3242,7 +3297,7 @@ return { forestRig, wounds };
   const sameCard = (a, b) => !!a && !!b && a.key === b.key;
   const bare = (t) => String(t || '').trim().replace(/[.!\s]+$/, '');
   const FAN = { cw: 108, ch: 161, pivot: 560, h: 196 };       // a card at 0.64; the fan turns about a point far below
-  const fanAngle = (i, n) => { const step = n > 1 ? Math.min(7.5, 46 / (n - 1)) : 0; return (i - (n - 1) / 2) * step; };
+  const fanAngle = (i, n) => { const step = n > 1 ? Math.min(10.5, 48 / (n - 1)) : 0; return (i - (n - 1) / 2) * step; };
   function fanFrom(slot) {               // where a card starts and ends: the Cards button, small
     const b = CS.btn && CS.btn.getBoundingClientRect(), t = CS.tray.getBoundingClientRect();
     if (!b || !b.width) return 'translate(0px, 60px) scale(.2)';
@@ -3269,7 +3324,7 @@ return { forestRig, wounds };
         if (sameCard(CS.ready, c)) d.classList.add('ftf-sel');
         d.tabIndex = 0; d.setAttribute('role', 'button');
         d.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); readyCard(sameCard(CS.ready, c) ? null : c); } });
-        sl.addEventListener('pointerdown', (e) => fanDrag(e, sl, c));
+        d.addEventListener('pointerdown', (e) => fanDrag(e, sl, c));   // the card, turned, takes the press: not its slot, which all lie in the middle
       } else {                                         // no cards: the back of one, dim
         d = document.createElement('div'); d.className = 'ftf-card ftf-none'; d.title = w('cardsNone', 'No cards in your inventory.');
         const im = document.createElement('img'); im.src = cardPic('back'); im.alt = ''; d.appendChild(im);
@@ -3303,22 +3358,24 @@ return { forestRig, wounds };
     setTimeout(() => t.remove(), 420 + n * 35);
   }
   function fanDrag(e, sl, c) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !CS.tray) return;
     e.preventDefault();
-    const x0 = e.clientX, y0 = e.clientY, t = CS.tray;
+    const x0 = e.clientX, y0 = e.clientY, t = CS.tray, n = CS.list.length;
     let moved = false;
-    const R = FAN.pivot - FAN.ch / 2, cx = () => { const r = t.getBoundingClientRect(); return r.left + r.width / 2; };
-    const move = (ev) => {
-      const dx = ev.clientX - x0, dy = ev.clientY - y0;
-      if (!moved && Math.hypot(dx, dy) < 6) return;
-      if (!moved) { moved = true; sl.classList.add('ftf-drag'); sl.style.zIndex = '99'; }
-      // the card follows the pointer, upright; the others make room where it would go
-      const n = CS.list.length, home = fanAngle(sl._i, n) * Math.PI / 180;
-      sl.firstChild.style.transform = 'rotate(0deg)';
-      sl.style.transform = 'translate(' + (dx + R * Math.sin(home)).toFixed(0) + 'px,' + (dy - 18).toFixed(0) + 'px)';
-      const px = ev.clientX - cx();
-      let best = 0, bd = 1e9;
-      for (let j = 0; j < n; j++) { const d = Math.abs(R * Math.sin(fanAngle(j, n) * Math.PI / 180) - px); if (d < bd) { bd = d; best = j; } }
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) { /* the window still hears it */ }
+    // where the card stood when it was taken up: it follows the pointer from there, and does not jump
+    // when the others move round it
+    const R = FAN.pivot - FAN.ch / 2, a0 = fanAngle(sl._i, n) * Math.PI / 180;
+    const hx = R * Math.sin(a0), hy = R * (1 - Math.cos(a0));
+    const xs = Array.from({ length: n }, (_, j) => R * Math.sin(fanAngle(j, n) * Math.PI / 180));
+    let raf = 0, last = null;
+    const draw = () => {
+      raf = 0; const ev = last, dx = ev.clientX - x0, dy = ev.clientY - y0;
+      sl.style.transform = 'translate(' + (hx + dx).toFixed(1) + 'px,' + (hy + dy - 18).toFixed(1) + 'px)';
+      // its place in the hand: the nearest one to its middle, and only once it is past half way to the next
+      const x = hx + dx, cur = sl._i;
+      let best = cur;
+      for (let j = 0; j < n; j++) if (Math.abs(xs[j] - x) < Math.abs(xs[best] - x) - (n > 1 ? Math.abs(xs[1] - xs[0]) * 0.1 : 0)) best = j;
       if (best !== sl._i) {
         const [it] = CS.list.splice(sl._i, 1); CS.list.splice(best, 0, it);
         const others = Array.from(t.querySelectorAll('.ftf-slot')).filter((x) => x !== sl);
@@ -3327,8 +3384,14 @@ return { forestRig, wounds };
         sl._i = best; fanLayout(sl);
       }
     };
+    const move = (ev) => {
+      if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      if (!moved) { moved = true; sl.classList.add('ftf-drag'); sl.style.zIndex = '99'; sl.firstChild.style.transform = 'rotate(0deg)'; }
+      last = ev; if (!raf) raf = requestAnimationFrame(draw);
+    };
     const up = () => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
       if (!moved) { readyCard(sameCard(CS.ready, c) ? null : c); return; }
       sl.classList.remove('ftf-drag'); sl.style.transform = '';
       fanLayout();
@@ -3338,6 +3401,7 @@ return { forestRig, wounds };
   }
   function readyCard(c) {
     CS.ready = c;
+    if (c) T.line.hold(true).catch((e) => T.log('hold: ' + e.message));
     if (CS.tray) for (const sl of CS.tray.querySelectorAll('.ftf-card')) sl.classList.remove('ftf-sel');
     if (CS.tray && c) {
       const k = CS.list.findIndex((x) => sameCard(x, c)), sl = CS.tray.querySelectorAll('.ftf-slot')[k];
@@ -3470,7 +3534,8 @@ return { forestRig, wounds };
         await look(body);
         setPalette(true);
         woodRefresh(1 + Math.floor(Math.random() * 1e6));       // a new stretch of wood every turn
-        try { await cardsRead(); } catch (e) { T.log('cards: ' + e.message); }
+        try { await spendCards(); await cardsRead(); } catch (e) { T.log('cards: ' + e.message); }
+        if (cardsOn()) T.line.hold(true).catch((e) => T.log('hold: ' + e.message));   // in case Voyage+ let it go
         if (win) win.line.textContent = S.scene === 'dream' ? w('dreamLine', '') : w('campLine', '');
         redrawAll();
         schedule();
@@ -3481,14 +3546,20 @@ return { forestRig, wounds };
       let out = null;
       try {
         if (h && h.id != null && cardsOn() && CS.ready && h.text && String(h.text).trim()) {
-          out = (String(h.text) + ' ' + cardTag(CS.ready)).slice(0, 4000);
+          const tag = cardTag(CS.ready);
+          out = String(h.text).slice(0, 3990 - tag.length) + ' ' + tag;
+          const c = CS.ready;
+          CS.spent.push({ key: c.key, name: c.name });
+          if (CS.spent.filter((x) => x.key === c.key).length >= c.qty) CS.list = CS.list.filter((x) => !sameCard(x, c));
           CS.ready = null; CS.open = false;    // the hand folds away as the action goes
+          T.log('line: played ' + c.name);
         }
       } catch (e) { T.log('line: ' + e.message); }
       finally {
         try { if (out) await T.line.release(h.id, out); else await T.line.release(h.id); } catch (e) { T.log('release: ' + e.message); }
       }
       if (out) { fanClose(); cardsUI(); }
+      else if (CS.ready) T.log('line: a card was ready but the action was not changed (' + (h && h.id != null ? 'empty text' : 'no id') + ')');
     },
 
     async panel(ctx, msg) {

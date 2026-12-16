@@ -1099,3 +1099,10 @@ Voyage checks every `InventoryItem` it is given: `category` must be a string and
 Best for the world: add a `Card` entry to `itemSettings.itemCategories`, and an item type per card (`"category": "Card", "bonuses": []`), so cards are named, described and pictured by the world itself.
 
 The preview's mock now refuses an inventory item without these fields, as Voyage does.
+
+### 14.25 0.11.10: playing cards, and holding the hand
+
+- **A played card is spent.** When an action goes out with a card on it, the hand stops showing that card at once. When the turn is over (not while Voyage is writing the turn), one is taken from the inventory: its quantity goes down by one, or the item is removed at one.
+- **Every play is laid on.** The hold on typed actions is asked for again at every turn's end and whenever a card is readied, in case Voyage+ let it go. The tag is always closed (`]`), however long the card's text. A tag that Voyage draws across several pieces of text (a word in italics in the card's effect) still becomes a chip, where the tag stood. The log says `line: played <card>` for each play, and says so when a ready card was not laid on.
+- **Every card can be taken.** The slots all lie in the middle of the hand and only their arms turn, so the last slot caught every press in the middle. Now the card itself, as drawn, takes the press. The card under the pointer comes to the front, and the fan is wider for small hands (up to 10.5° between cards).
+- **Dragging is steady.** The card stays where it was taken from the pointer, and no longer jumps when the others move round it. It is drawn once a frame, and it changes place only once it is past the middle between two places.

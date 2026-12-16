@@ -101,12 +101,14 @@ html .ftf-cardsbtn.ftf-cardsbtn[aria-pressed="true"]:not(#ftf-a):not(#ftf-b):not
 .ftf-tray.ftf-open { height: 196px; }
 /* each card: a slot (it flies to and from the Cards button) holding an arm (it turns about a point far below,
    so the hand fans as held cards do) */
-.ftf-slot { position: absolute; left: 50%; bottom: 6px; width: 108px; height: 161px; margin-left: -54px; pointer-events: auto;
-  touch-action: none; transition: transform .42s cubic-bezier(.2, .9, .25, 1.15), opacity .3s; }
+.ftf-slot { position: absolute; left: 50%; bottom: 6px; width: 108px; height: 161px; margin-left: -54px; pointer-events: none;
+  transition: transform .42s cubic-bezier(.2, .9, .25, 1.15), opacity .3s; }
 .ftf-arm { width: 100%; height: 100%; transform-origin: 50% 560px; transition: transform .45s cubic-bezier(.2, .9, .25, 1.1); }
-.ftf-slot .ftf-card { zoom: .64; transition: translate .18s, filter .18s; cursor: grab; }
-.ftf-slot:hover .ftf-card, .ftf-slot .ftf-card:focus-visible { translate: 0 -16px; outline: none; }
+.ftf-slot .ftf-card { zoom: .64; transition: translate .18s, filter .18s; cursor: grab; pointer-events: auto; touch-action: none; }
+.ftf-slot:not(.ftf-drag) .ftf-card:hover, .ftf-slot .ftf-card:focus-visible { translate: 0 -16px; outline: none; }
 .ftf-slot .ftf-card.ftf-sel { translate: 0 -24px; filter: drop-shadow(0 0 10px var(--ftf-acc, #fff)) drop-shadow(0 10px 12px #000); }
+/* the card under the pointer comes to the front, so what lifts is what a press takes */
+.ftf-slot:has(> .ftf-arm > .ftf-card:hover) { z-index: 60 !important; }
 .ftf-slot.ftf-drag { transition: none; }
 .ftf-slot.ftf-drag .ftf-arm { transition: none; }
 .ftf-slot.ftf-drag .ftf-card { cursor: grabbing; translate: 0 0; filter: drop-shadow(0 18px 18px rgba(0, 0, 0, .8)); }
