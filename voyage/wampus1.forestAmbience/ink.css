@@ -176,3 +176,17 @@ html .ftf-cardsbtn.ftf-cardsbtn[aria-pressed="true"]:not(#ftf-a):not(#ftf-b):not
 .ftf-wood .ftf-wood-pic { position: absolute; inset: 0; }
 .ftf-wood canvas { position: absolute; display: block; will-change: transform; }
 .ftf-wood .ftf-wood-fx { left: 0; top: 0; width: 100%; height: 100%; will-change: auto; }
+
+/* the forest's paths: a chip in the story for the note laid on an action, and the map of rooms in the window */
+.ftf-chip.ftf-forestchip { border-radius: 2px 6px 2px 6px; font-variant: small-caps; letter-spacing: .04em; }
+.ftf-chip.ftf-forestchip::before { content: ''; width: .9em; height: .9em; margin-right: .3em; border: 2px solid currentColor; border-width: 0 0 2px 2px; transform: rotate(-45deg) translate(1px, -1px); opacity: .8; }
+.ftf-forestmap { padding: 4px 12px 12px; color: var(--ftf-text, #e7e2cf); font: 14px/1.45 var(--ftf-story, Georgia, serif); }
+.ftf-forestmap svg { display: block; max-width: 100%; height: auto; margin: 0 auto 8px; }
+.ftf-forestmap .ftf-fpath { stroke: #d8cfb0; stroke-width: 5; stroke-linecap: round; opacity: .75; }
+.ftf-forestmap .ftf-froom { stroke: #050505; stroke-width: 2; }
+.ftf-forestmap .ftf-froom.ftf-funseen { stroke: #6b6550; stroke-dasharray: 4 4; }
+.ftf-forestmap .ftf-froom.ftf-fhere { stroke: var(--ftf-acc, #e8d27a); stroke-width: 4; }
+.ftf-forestmap .ftf-fname { fill: #f1ead2; font: 12px/1 var(--ftf-story, Georgia, serif); text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3px; }
+.ftf-forestnote { margin: 4px 2px; }
+.ftf-forestmsg { font-style: italic; color: #d8cfb0; }
+.ftf-forestmap .ftf-fname.ftf-fq { font-size: 22px; fill: #8c8468; }

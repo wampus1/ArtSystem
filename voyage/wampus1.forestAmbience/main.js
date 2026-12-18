@@ -28,6 +28,11 @@
     theme: true,                  // the forest look on Voyage's own screen (players can still turn it off)
     inlineTags: true,             // Enhanced Combat tags in the story become paper scraps
     cards: true,                  // the hand of cards laid on typed actions (players can still turn it off)
+    forestTiles: true,            // the forest of rooms (see "the forest: one room to a tile")
+    forestRealm: 'The Forest',    // realms named this, with the biomes in brackets: "The Forest (Swamp, Ruins)"
+    tileRealm: 'Forest Tiles',    // the realm the rooms are taken from, one row (y) to a biome
+    biomeRows: {},                // other names for rows, e.g. {"8": "Fungal"}; else y 0 Swamp, 1 (or -1) Ruins, ...
+    forestLoops: 0.2,             // the chance of each extra path that makes a loop (0 = a tree: one way between rooms)
   };
   let CFG = Object.assign({}, DEFAULTS);
   function readConfig(config) {
@@ -2561,7 +2566,7 @@ return { forestRig, wounds };
       if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) { hit = ch; break; }
     }
     if (hit && hit._ftf) {
-      if (TH.noteFor !== hit || !TH.note || TH.note.style.display === 'none') { if (hit._ftf.card) showCardNote(hit, hit._ftf.card, noteEl()); else showNote(hit, hit._ftf.c, hit._ftf.k, noteEl()); }
+      if (TH.noteFor !== hit || !TH.note || TH.note.style.display === 'none') { if (hit._ftf.card) showCardNote(hit, hit._ftf.card, noteEl()); else if (hit._ftf.forest) showForestNote(hit, hit._ftf.forest, noteEl()); else showNote(hit, hit._ftf.c, hit._ftf.k, noteEl()); }
       TH.noteFor = hit; hit.classList.add('ftf-hover');
     } else if (TH.noteFor) {
       TH.noteFor.classList.remove('ftf-hover'); TH.noteFor = null;
@@ -2614,11 +2619,11 @@ return { forestRig, wounds };
       let n;
       while ((n = tw.nextNode())) {
         const v = n.nodeValue;
-        if (!v || (v.indexOf('|') < 0 && v.indexOf('[Card:') < 0) || TH.tagged.has(n)) continue;
+        if (!v || (v.indexOf('|') < 0 && v.indexOf('[Card:') < 0 && v.indexOf('[Forest:') < 0) || TH.tagged.has(n)) continue;
         const p = n.parentElement;
         if (!p || p.closest('textarea,[contenteditable="true"],.ftf-chip')) continue;
-        TAG.lastIndex = 0; CARDTAG.lastIndex = 0;
-        if (TAG.test(v) || CARDTAG.test(v)) todo.push(n);
+        TAG.lastIndex = 0; CARDTAG.lastIndex = 0; FORESTTAG.lastIndex = 0;
+        if (TAG.test(v) || CARDTAG.test(v) || FORESTTAG.test(v)) todo.push(n);
         else if (v.indexOf('[Card:') >= 0) split.push([root, n]);
       }
     });
@@ -2627,12 +2632,13 @@ return { forestRig, wounds };
     for (const node of todo) {
       const original = node.nodeValue, found = [];
       TAG.lastIndex = 0;
-      const played = [];
+      const played = [], ways = [];
       const stripped = original.replace(TAG, (m, a, b, c, d) => { found.push({ who: a.trim(), what: b.trim(), effect: c.trim(), left: d.trim() }); return ' '; })
         .replace(CARDTAG, (m, a, b) => { played.push([a.trim(), (b || '').trim()]); return ' '; })
+        .replace(FORESTTAG, (m, a) => { ways.push(a.trim()); return ' '; })
         .replace(/[ \t]{2,}/g, ' ').replace(/ +([.,;:!?])/g, '$1').replace(/[ \t]+$/, ' ');
       node.nodeValue = stripped;
-      const ref = node.nextSibling, chips = found.map(chipFor).concat(played.map(([a, b]) => cardChip(a, b)));
+      const ref = node.nextSibling, chips = found.map(chipFor).concat(played.map(([a, b]) => cardChip(a, b))).concat(ways.map(forestChip));
       for (const ch of chips) node.parentNode.insertBefore(ch, ref);
       TH.tagged.set(node, { original, stripped, chips });
     }
@@ -2766,6 +2772,7 @@ return { forestRig, wounds };
       if (S.hp != null) rows.push({ label: w('rowHealth', 'Health'), value: S.hp + (S.hpMax ? ' / ' + S.hpMax : '') });
       if (S.morale != null) rows.push({ label: w('rowMorale', 'Morale'), value: S.morale + (S.moraleMax ? ' / ' + S.moraleMax : '') });
     }
+    rows.push(...forestRows());
     if (cardsOn()) rows.push({ label: w('rowCards', 'Cards'), value: CS.list.map((c) => c.title).join(', ').slice(0, 200) || '—' });
     const text = [];
     if (!S.known) text.push(w('cardWaiting', ''));
@@ -2780,7 +2787,7 @@ return { forestRig, wounds };
       buttons: [
         { id: 'camp', text: w('btnCamp', 'Campfire') },
         { id: 'look', text: w('btnRefresh', 'Look around') },
-      ].concat(CFG.cards ? [{ id: 'cards', text: P.cards ? w('btnCardsOff', 'Cards: on') : w('btnCardsOn', 'Cards: off') }] : [])
+      ].concat(FS.inside ? [{ id: 'forestmap', text: w('btnForestMap', 'Forest map') }] : []).concat(CFG.cards ? [{ id: 'cards', text: P.cards ? w('btnCardsOff', 'Cards: on') : w('btnCardsOn', 'Cards: off') }] : [])
         .concat(CFG.cards && P.cards ? [{ id: 'give', text: w('btnGive', 'Give me cards') }] : []).concat(CFG.theme ? [
         { id: 'theme', text: P.theme ? w('btnThemeOff', 'Plain Voyage look') : w('btnThemeOn', 'Forest look') },
       ].concat(P.theme ? [{ id: 'letters', text: P.plain ? w('btnLettersOld', 'Old letters') : w('btnLettersPlain', 'Plain letters') }] : []) : []),
@@ -3516,6 +3523,376 @@ return { forestRig, wounds };
     tip.style.top = (above > 8 ? above : r.bottom + 10) + 'px';
   }
 
+  // ---------------------------------------------------------------- the forest: one room to a tile
+  // In a realm named "The Forest (Swamp, Ruins)" (CFG.forestRealm, then the biomes in brackets), each region is one
+  // room: its one location. When the party first comes into such a realm, the rooms are drawn from the regions of
+  // the "Forest Tiles" realm (CFG.tileRealm): each row (y) of that realm is one biome, y 0 Swamp, 1 (or -1) Ruins,
+  // and so on (BIOMES; CFG.biomeRows can name others). Only tiles of the realm's biomes are used; a tile whose text
+  // says "Chance: 40%" (or "40% chance") is used only if that roll comes up. The tiles are moved into the forest
+  // realm round the party's room (each biome grown into one compact patch, the patches side by side), and joined
+  // by paths: a random spanning tree (every room can be reached), then a few more paths to make loops. They go back
+  // to the tile realm, where they were, when the party leaves the forest; the next visit makes a new forest.
+  // While in the forest: Voyage may not make new regions; a party left in the wilderness, or in a room with no path
+  // from the one it came from, is put in the room it may be in; actions that set out somewhere are told the paths.
+  const BIOMES = ['Swamp', 'Ruins', 'Meadow', 'Woodland', 'Deadwood', 'Blighted', 'Bramblewood', 'Ancient'];
+  const DIRS = [['north', 0, 1], ['east', 1, 0], ['south', 0, -1], ['west', -1, 0]];
+  const FS = { st: null, inside: false, busy: false, note: '', told: false };
+  const PATHLINE = /\s*\[Paths from here:[^\]]*\]\s*$/;
+  const CHANCE = /(?:\bchance\b\s*(?:of\s+appearing\s*)?[:=-]?\s*(\d{1,3}(?:\.\d+)?)\s*%|(\d{1,3}(?:\.\d+)?)\s*%\s*(?:chance\b|odds\b))[.;,]?/i;
+  const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const cellKey = (x, y) => x + ',' + y;
+  const nameOfKey = (sec, k) => (sec && sec[k] && sec[k].name) || String(k).replace(/~+$/, '');
+  // a reference as the save holds it (a key, an id or a name) -> the key of that entry in the section
+  function keyOf(sec, ref) {
+    if (!sec || ref == null || ref === '') return null;
+    if (Object.prototype.hasOwnProperty.call(sec, ref) && sec[ref] && typeof sec[ref] === 'object') return String(ref);
+    for (const k of Object.keys(sec)) { const v = sec[k]; if (v && typeof v === 'object' && (v.id === ref || v.name === ref)) return k; }
+    return null;
+  }
+  function forestBiomes(realmName) {
+    const m = new RegExp('^\\s*' + esc(CFG.forestRealm) + '\\s*(?:\\(([^)]*)\\))?\\s*$', 'i').exec(String(realmName || ''));
+    if (!m) return null;
+    const want = (m[1] || '').split(/[,/&+]|\band\b/i).map((s) => s.trim()).filter(Boolean);
+    const got = want.map((s) => BIOMES.concat(Object.values(CFG.biomeRows || {})).find((b) => lc(b) === lc(s))).filter(Boolean);
+    if (want.length && got.length < want.length) T.log('forest: unknown biome in "' + realmName + '": ' + want.filter((s) => !got.some((b) => lc(b) === lc(s))).join(', '));
+    return got.length ? Array.from(new Set(got)) : BIOMES.slice();
+  }
+  function biomeOfRow(y) {
+    const rows = CFG.biomeRows || {}, k = String(Math.round(+y));
+    if (rows[k]) return rows[k];
+    return BIOMES[Math.abs(Math.round(+y))] || null;
+  }
+  const chanceOf = (r) => { const m = CHANCE.exec(String(r.basicInfo || '') + '\n' + String(r.hiddenInfo || '')); return m ? clamp(+(m[1] || m[2]), 0, 100) : 100; };
+  const stripChance = (t) => String(t || '').replace(CHANCE, '').replace(/[ \t]{2,}/g, ' ').replace(/\s+([.,;])/g, '$1').trim();
+  function regionsOfRealm(W, realmKey) {
+    return Object.keys(W.regions || {}).filter((k) => { const r = W.regions[k]; return r && typeof r === 'object' && (keyOf(W.realms, r.realm) || r.realm) === realmKey; });
+  }
+  function locsByRegion(W) {
+    const by = {};
+    for (const k of Object.keys(W.locations || {})) {
+      const l = W.locations[k]; if (!l || typeof l !== 'object') continue;
+      const rk = keyOf(W.regions, l.region); if (!rk) continue;
+      (by[rk] = by[rk] || []).push(k);
+    }
+    return by;
+  }
+  function entryArea(l) {
+    const a = l && l.areas && typeof l.areas === 'object' ? Object.keys(l.areas) : [];
+    return a.find((k) => k === l.entryAreaId || (l.areas[k] && l.areas[k].id === l.entryAreaId)) || a[0] || '';
+  }
+  const linked = (st, a, b) => st.edges.some(([p, q]) => (p === a && q === b) || (p === b && q === a));
+  const exitsOf = (st, k) => { const t = st.tiles[k]; if (!t) return [];
+    return DIRS.map(([d, dx, dy]) => { const n = Object.keys(st.tiles).find((o) => st.tiles[o].x === t.x + dx && st.tiles[o].y === t.y + dy); return n && linked(st, k, n) ? { dir: d, to: n } : null; }).filter(Boolean); };
+  const tileName = (st, k) => (st.tiles[k] && st.tiles[k].name) || k;
+  function pathLine(st, k) {
+    const ex = exitsOf(st, k);
+    return '[Paths from here: ' + (ex.length ? ex.map((e) => e.dir + ' to ' + tileName(st, e.to)).join('; ') : 'none') + '. The forest is closed every other way.]';
+  }
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function weighted(list, wt) { let s = 0; for (const x of list) s += wt(x); let r = Math.random() * s; for (const x of list) { r -= wt(x); if (r <= 0) return x; } return list[list.length - 1]; }
+
+  // The layout. Each biome grows as one patch (a growth in which an empty cell is taken with a weight that rises
+  // steeply with the neighbours of the same biome, so patches stay compact), the first cell of each patch next to
+  // the patch before it, so the biomes lie side by side; then the rooms are joined: a random spanning tree in
+  // which paths inside a biome come first (Kruskal's, with random weights), then extra paths for loops.
+  function layout(nodes, tiles) {
+    const grid = new Map();                       // "x,y" -> {key, biome}
+    for (const n of nodes) grid.set(cellKey(n.x, n.y), n);
+    const groups = {}; for (const t of tiles) (groups[t.biome] = groups[t.biome] || []).push(t);
+    const order = shuffle(Object.keys(groups));
+    const o = nodes[0];
+    let prev = null;
+    for (const b of order) {
+      for (const t of shuffle(groups[b])) {
+        const front = new Map();
+        for (const n of grid.values()) for (const [, dx, dy] of DIRS) { const c = cellKey(n.x + dx, n.y + dy); if (!grid.has(c)) front.set(c, [n.x + dx, n.y + dy]); }
+        const near = (x, y, f) => DIRS.reduce((s, [, dx, dy]) => { const v = grid.get(cellKey(x + dx, y + dy)); return s + (v && f(v) ? 1 : 0); }, 0);
+        // a patch stays in one piece: while a cell next to this biome is free, the tile goes beside its own kind
+        // (more of its own kind round a cell, more likely: the patch grows round, not in a line); the first tile
+        // of a patch goes beside the patch before it, so the biomes lie side by side
+        const fr = Array.from(front.values()), own = fr.filter(([x, y]) => near(x, y, (v) => v.biome === b) > 0);
+        const cell = weighted(own.length ? own : fr, ([x, y]) => {
+          const same = near(x, y, (v) => v.biome === b), any = near(x, y, () => true);
+          const last = prev ? near(x, y, (v) => v.biome === prev) : 0;
+          const d = Math.abs(x - o.x) + Math.abs(y - o.y);
+          return own.length ? (4 * same * same + any) / (1 + 0.15 * d) : (1 + 4 * last + any) / (1 + 0.25 * d);
+        });
+        t.x = cell[0]; t.y = cell[1]; grid.set(cellKey(t.x, t.y), t);
+      }
+      prev = b;
+    }
+    // the paths
+    const all = Array.from(grid.values()), edges = [];
+    for (const a of all) for (const [, dx, dy] of [DIRS[0], DIRS[1]]) { const n = grid.get(cellKey(a.x + dx, a.y + dy)); if (n) edges.push([a, n, Math.random() + (a.biome && a.biome === n.biome ? 0 : 0.7)]); }
+    edges.sort((p, q) => p[2] - q[2]);
+    const up = new Map(all.map((n) => [n.key, n.key]));
+    const root = (k) => { while (up.get(k) !== k) { up.set(k, up.get(up.get(k))); k = up.get(k); } return k; };
+    const kept = [], spare = [];
+    for (const [a, b] of edges) { const ra = root(a.key), rb = root(b.key); if (ra !== rb) { up.set(ra, rb); kept.push([a.key, b.key]); } else spare.push([a, b]); }
+    for (const [a, b] of spare) if (Math.random() < CFG.forestLoops * (a.biome === b.biome ? 1 : 0.4)) kept.push([a.key, b.key]);
+    return kept;
+  }
+
+  async function forestRead() {
+    const want = ['parties', 'realms', 'regions', 'locations', 'characters', 'locationSettings'];
+    let W;
+    try { W = await T.save.read(want); } catch (e) { W = await T.save.read(['parties', 'regions', 'locations', 'characters']); }
+    let pid = null; try { pid = await T.save.partyId(); } catch (e) { /* one party */ }
+    const pk = pid && W.parties && W.parties[pid] ? pid : (W.parties && Object.keys(W.parties).length === 1 ? Object.keys(W.parties)[0] : null);
+    W.pk = pk; W.ps = pk ? (W.parties[pk].partyState || {}) : {};
+    if (!S.me) { try { S.me = await T.me(); } catch (e) { /* later */ } }
+    W.me = whoAmI(W.characters || {});
+    return W;
+  }
+  const vpOf = (W) => { const ch = W.me && W.characters && W.characters[W.me]; return ch && ch.vp && ch.vp[ID] ? ch.vp[ID] : null; };
+  function vpEdits(W, value) {
+    return [{ op: 'merge', path: ['characters', W.me, 'vp'], value: {} }, { op: 'merge', path: ['characters', W.me, 'vp', ID], value: {} },
+      { op: 'set', path: ['characters', W.me, 'vp', ID, 'forest'], value }];
+  }
+  async function edit(sections, edits) {
+    for (let i = 0; i < edits.length; i += 450) {
+      const res = await T.save.edit(sections, edits.slice(i, i + 450));
+      if (res && res.ok === false) throw new Error(res.error || 'refused');
+    }
+  }
+  async function setNewRegions(W, on) {
+    if (!W.locationSettings || typeof W.locationSettings !== 'object') { T.log('forest: locationSettings is not in the save as Voyage+ shows it; new regions were not switched ' + (on ? 'back on' : 'off')); return undefined; }
+    const was = W.locationSettings.newRegionGenerationEnabled;
+    try { await edit(['locationSettings'], [{ op: 'set', path: ['locationSettings', 'newRegionGenerationEnabled'], value: on }]); }
+    catch (e) { T.log('forest: newRegionGenerationEnabled could not be set: ' + e.message); }
+    return was;
+  }
+
+  // The party came into a forest realm: the rooms are made.
+  async function forestMake(W, realmKey, biomes) {
+    const realms = W.realms || {}, regs = W.regions || {}, locs = W.locations || {}, byReg = locsByRegion(W);
+    const poolKey = keyOf(realms, CFG.tileRealm) || CFG.tileRealm;
+    const pool = regionsOfRealm(W, poolKey).filter((k) => byReg[k] && byReg[k].length);
+    const here = regionsOfRealm(W, realmKey);
+    const at = keyOf(regs, W.ps.currentRegion) || (keyOf(locs, W.ps.currentLocation) && keyOf(regs, locs[keyOf(locs, W.ps.currentLocation)].region));
+    if (!pool.length) { T.log('forest: no tiles: the realm "' + CFG.tileRealm + '" has no regions with a location'); return null; }
+    // the rooms already in this realm (the one the party came into first): they stay where they are
+    const nodes = here.map((k) => ({ key: k, x: Math.round(+regs[k].x || 0), y: Math.round(+regs[k].y || 0), biome: null, own: true }));
+    if (at && !nodes.some((n) => n.key === at)) nodes.unshift({ key: at, x: Math.round(+regs[at].x || 0), y: Math.round(+regs[at].y || 0), biome: null, own: true });
+    if (!nodes.length) nodes.push({ key: '', x: 0, y: 0, biome: null, own: true, none: true });
+    const first = nodes.findIndex((n) => n.key === at); if (first > 0) nodes.unshift(nodes.splice(first, 1)[0]);
+    const rolled = [], skipped = [];
+    for (const k of pool) {
+      const r = regs[k], b = biomeOfRow(r.y);
+      if (!b || !biomes.some((x) => lc(x) === lc(b))) continue;
+      const ch = chanceOf(r);
+      if (Math.random() * 100 < ch) rolled.push({ key: k, biome: b, chance: ch }); else skipped.push(nameOfKey(regs, k) + ' (' + ch + '%)');
+    }
+    T.log('forest: ' + rolled.length + ' tiles of ' + biomes.join(', ') + (skipped.length ? '; not this time: ' + skipped.join(', ') : ''));
+    if (!rolled.length) return null;
+    const real = nodes.filter((n) => !n.none);
+    const edges = layout(nodes, rolled).filter(([a, b]) => a && b);
+    const st = { realm: realmKey, name: nameOfKey(realms, realmKey), biomes, here: at || rolled[0].key, tiles: {}, edges, seen: {}, made: Date.now(), newRegions: undefined };
+    const realmRef = here.length ? regs[here[0]].realm : realmKey;
+    for (const n of real) st.tiles[n.key] = { x: n.x, y: n.y, biome: null, name: nameOfKey(regs, n.key), loc: byReg[n.key] ? byReg[n.key][0] : null, own: true };
+    for (const t of rolled) {
+      const r = regs[t.key];
+      st.tiles[t.key] = { x: t.x, y: t.y, biome: t.biome, name: nameOfKey(regs, t.key), loc: byReg[t.key][0],
+        pool: { realm: r.realm, x: r.x, y: r.y, initialKnown: r.initialKnown === true, basicInfo: CHANCE.test(String(r.basicInfo || '')) ? r.basicInfo : null } };
+    }
+    if (nodes[0].none) st.here = Object.keys(st.tiles).sort((a, b) => Math.hypot(st.tiles[a].x, st.tiles[a].y) - Math.hypot(st.tiles[b].x, st.tiles[b].y))[0];
+    st.seen[st.here] = 1;
+    const edits = [];
+    for (const t of rolled) {
+      const k = t.key, s = st.tiles[k], seen = k === st.here || linked(st, k, st.here);
+      edits.push({ op: 'set', path: ['regions', k, 'realm'], value: realmRef }, { op: 'set', path: ['regions', k, 'x'], value: s.x },
+        { op: 'set', path: ['regions', k, 'y'], value: s.y }, { op: 'set', path: ['regions', k, 'initialKnown'], value: seen });
+      if (s.pool.basicInfo != null) edits.push({ op: 'set', path: ['regions', k, 'basicInfo'], value: stripChance(s.pool.basicInfo) });
+    }
+    for (const k of Object.keys(st.tiles)) {
+      const l = st.tiles[k].loc && locs[st.tiles[k].loc]; if (!l) continue;
+      edits.push({ op: 'set', path: ['locations', st.tiles[k].loc, 'basicInfo'], value: String(l.basicInfo || '').replace(PATHLINE, '') + '\n\n' + pathLine(st, k) });
+    }
+    st.newRegions = await setNewRegions(W, false);
+    await edit(['regions', 'locations', 'characters'], edits.concat(vpEdits(W, st)));
+    T.log('forest: made ' + st.name + ': ' + Object.keys(st.tiles).length + ' rooms, ' + st.edges.length + ' paths, the party in ' + tileName(st, st.here));
+    FS.note = '';
+    return st;
+  }
+  // The party left: every tile goes back to its place in the tile realm, as it was.
+  async function forestUnmake(W, st) {
+    const locs = W.locations || {}, regs = W.regions || {}, edits = [];
+    for (const k of Object.keys(st.tiles)) {
+      const t = st.tiles[k];
+      if (t.pool && regs[k]) {
+        edits.push({ op: 'set', path: ['regions', k, 'realm'], value: t.pool.realm }, { op: 'set', path: ['regions', k, 'x'], value: t.pool.x },
+          { op: 'set', path: ['regions', k, 'y'], value: t.pool.y }, { op: 'set', path: ['regions', k, 'initialKnown'], value: t.pool.initialKnown });
+        if (t.pool.basicInfo != null) edits.push({ op: 'set', path: ['regions', k, 'basicInfo'], value: t.pool.basicInfo });
+      }
+      const l = t.loc && locs[t.loc];
+      if (l && PATHLINE.test(String(l.basicInfo || ''))) edits.push({ op: 'set', path: ['locations', t.loc, 'basicInfo'], value: String(l.basicInfo).replace(PATHLINE, '') });
+    }
+    if (st.newRegions !== undefined) await setNewRegions(W, st.newRegions);
+    await edit(['regions', 'locations', 'characters'], edits.concat(vpEdits(W, null)));
+    T.log('forest: left ' + st.name + ': ' + Object.keys(st.tiles).filter((k) => st.tiles[k].pool).length + ' tiles put back');
+  }
+  // the party into a room: its location, the location's first area, the region, the location's place
+  function moveEdits(W, st, k) {
+    const t = st.tiles[k], l = t && t.loc && W.locations[t.loc];
+    if (!l) return [];
+    const p = ['parties', W.pk, 'partyState'];
+    const e = [{ op: 'set', path: p.concat('currentLocation'), value: t.loc }, { op: 'set', path: p.concat('currentLocationArea'), value: entryArea(l) },
+      { op: 'set', path: p.concat('currentRegion'), value: k }, { op: 'set', path: p.concat('currentCoordinates'), value: [+l.x || 0, +l.y || 0] }];
+    if (Array.isArray(W.ps.nearbyPaths)) e.push({ op: 'set', path: p.concat('nearbyPaths'), value: [] });
+    return e;
+  }
+  // A turn is over: where is the party, and may it be there?
+  async function forestTurn() {
+    if (!CFG.forestTiles || FS.busy) return;
+    FS.busy = true;
+    try {
+      const W = await forestRead();
+      if (!W.pk) return;
+      const realmKey = keyOf(W.realms, W.ps.currentRealm) || W.ps.currentRealm || '';
+      const biomes = forestBiomes(nameOfKey(W.realms, realmKey));
+      let st = (vpOf(W) || {}).forest || null;
+      if (st && (!biomes || st.realm !== realmKey)) { await forestUnmake(W, st); st = null; return forestDone(W, null); }
+      if (!biomes) return forestDone(W, null);
+      if (!W.me) { T.log('forest: no character of mine in the save yet'); return; }
+      if (!st) { st = await forestMake(W, realmKey, biomes); return forestDone(await forestRead(), st, true); }
+      // where the party is: its room, or the room of the region it is in (in the wilderness)
+      const lk = keyOf(W.locations, W.ps.currentLocation);
+      const tileOfLoc = lk && Object.keys(st.tiles).find((k) => st.tiles[k].loc === lk);
+      const reg = keyOf(W.regions, W.ps.currentRegion);
+      const inRoom = !!tileOfLoc;
+      const to = tileOfLoc || (reg && st.tiles[reg] ? reg : null);
+      let go = null;
+      if (to && to === st.here) { if (!inRoom) go = to; }
+      else if (to && linked(st, st.here, to)) {
+        if (!inRoom) go = to;
+        st.here = to; FS.note = w('forestInto', 'The path led into ') + tileName(st, to) + '.';
+      } else {
+        go = st.here;
+        FS.note = w('forestBack', 'No path leads that way: the forest turned you back to ') + tileName(st, st.here) + '.';
+        T.log('forest: no path from ' + tileName(st, st.here) + ' to ' + (to ? tileName(st, to) : (W.ps.currentLocation || 'the wilderness')) + ': back');
+      }
+      st.seen = st.seen || {}; st.seen[st.here] = 1;
+      const edits = [];
+      if (go) edits.push(...moveEdits(W, st, go));
+      // the rooms a path leads to from here are known (on the map)
+      for (const e of exitsOf(st, st.here)) if (st.tiles[e.to].pool && W.regions[e.to] && W.regions[e.to].initialKnown !== true) edits.push({ op: 'set', path: ['regions', e.to, 'initialKnown'], value: true });
+      if (go) T.log('forest: party put in ' + tileName(st, go) + ' (' + (W.ps.currentLocation || 'wilderness') + ' -> its room)');
+      if (go) { FS.pending = true; const l = W.locations[st.tiles[go].loc]; S.place = String(st.tiles[go].loc).replace(/~+$/, ''); S.area = entryArea(l); S.region = go; }                       // the next action tells the narrator where the party is
+      await edit(['parties', 'regions', 'characters'], edits.concat(vpEdits(W, st)));
+      forestDone(W, st);
+    } catch (e) { if (!/not open yet/i.test(e.message)) T.log('forest: ' + e.message); }
+    finally { FS.busy = false; }
+  }
+  function forestDone(W, st, fresh) {
+    FS.st = st; FS.inside = !!st;
+    T.line.hold(wantHold()).catch((e) => T.log('hold: ' + e.message));
+    if (fresh && st) FS.note = 'The forest closes round you: ' + Object.keys(st.tiles).length + ' rooms of ' + st.biomes.join(', ') + '.';
+    if (forestWin) drawForestMap();
+  }
+  const wantHold = () => cardsOn() || FS.inside;
+
+  // A typed action, in the forest: if it sets out somewhere, the narrator is told the paths from here, and that a
+  // way with no path is closed. Shown in the story as a small chip.
+  const GOING = /\b(go|goes|going|head|heads|heading|travel|travels|walk|walks|move|moves|venture|ventures|press\s+on|continue|follow|make\s+(?:my|our|his|her|their)\s+way|return|returns|cross|crosses|enter|enters|leave|leaves|climb|wade|wades|push\s+(?:on|through)|explore|explores|set\s+off|set\s+out|run|runs|flee|flees|sneak|creep|creeps|hike|trek|journey)\b/i;
+  function forestLine(text) {
+    const st = FS.st; if (!st || !FS.inside || !st.tiles[st.here]) return '';
+    const t = String(text || ''), going = GOING.test(t);
+    const here = tileName(st, st.here), ex = exitsOf(st, st.here);
+    const paths = ex.length ? ex.map((e) => e.dir + ' to ' + tileName(st, e.to)).join('; ') : 'none';
+    // where to: a room named, else a direction
+    let want = null, label = '';
+    for (const k of Object.keys(st.tiles)) {
+      if (k === st.here) continue;
+      const nm = tileName(st, k), ln = st.tiles[k].loc || '';
+      if ((nm && new RegExp('\\b' + esc(nm) + '\\b', 'i').test(t)) || (ln && new RegExp('\\b' + esc(String(ln).replace(/~+$/, '')) + '\\b', 'i').test(t))) { want = k; label = nm; break; }
+    }
+    let dir = null;
+    if (!want) { const m = /\b(north|south|east|west)(?:ward|wards|ern)?\b/i.exec(t); if (m && going) dir = lc(m[1]); }
+    if (dir) {
+      const [, dx, dy] = DIRS.find(([d]) => d === dir), h = st.tiles[st.here];
+      want = Object.keys(st.tiles).find((k) => st.tiles[k].x === h.x + dx && st.tiles[k].y === h.y + dy) || '';
+      label = dir;
+    }
+    if (want == null && !going && !FS.pending) return '';
+    if (want && linked(st, st.here, want)) return '[Forest: from ' + here + ' a path leads ' + (ex.find((e) => e.to === want) || {}).dir + ' to ' + tileName(st, want) + '.]';
+    if (want != null) return '[Forest: no path leads from ' + here + ' toward ' + label + '; the forest is closed that way and the party stays in ' + here + '. Paths from here: ' + paths + '.]';
+    return '[Forest: the party is in ' + here + '. Paths from here: ' + paths + '. There is no other way through.]';
+  }
+  const forestLineDone = () => { FS.pending = false; };
+  const FORESTTAG = /\[Forest:\s*([^\]\n]{1,700})\]/g;
+  function forestChip(text) {
+    const chip = document.createElement('span');
+    chip.className = 'ftf-chip ftf-forestchip'; chip.tabIndex = 0; chip.setAttribute('role', 'note');
+    chip.setAttribute('aria-label', text);
+    const tx = document.createElement('span'); tx.textContent = /^no path/i.test(text) ? w('forestBlocked', 'No path') : w('forestPaths', 'Paths');
+    chip.append(tx);
+    chip._ftf = { forest: text };
+    chip.addEventListener('focus', () => showForestNote(chip, text, noteEl()));
+    chip.addEventListener('blur', hideNote);
+    return chip;
+  }
+  function showForestNote(chip, text, tip) {
+    tip.textContent = ''; tip.setAttribute('data-kind', 'forest');
+    const h = document.createElement('div'); h.className = 'ftf-h'; h.textContent = w('forestNoteTitle', 'The forest\'s paths');
+    const d = document.createElement('div'); d.textContent = text;
+    tip.append(h, d); tip.style.display = 'block';
+    const r = chip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(window.innerWidth - 300, r.left - 10)) + 'px';
+    const above = r.top - tip.offsetHeight - 10;
+    tip.style.top = (above > 8 ? above : r.bottom + 10) + 'px';
+  }
+
+  // The forest's map, in the window: the rooms known, the ones a path from them leads to (a ?), the paths.
+  let forestWin = null;
+  const BIOMECOL = { Swamp: '#4f6b4a', Ruins: '#7a7266', Meadow: '#8aa05a', Woodland: '#3f6e3a', Deadwood: '#6b5a44', Blighted: '#6b4a66', Bramblewood: '#7a3f3f', Ancient: '#3f5f6e' };
+  async function openForestMap() {
+    let at;
+    try { at = await T.slots.open('window', { title: w('forestMapTitle', 'The forest') }); } catch (e) { T.log('window: ' + e.message); return; }
+    const root = at && document.querySelector(at.selector);
+    if (!root) return;
+    win = null; root.textContent = '';
+    forestWin = document.createElement('div'); forestWin.className = 'ftf-forestmap';
+    root.appendChild(forestWin);
+    drawForestMap();
+  }
+  function drawForestMap() {
+    if (!forestWin || !forestWin.isConnected) { forestWin = null; return; }
+    const st = FS.st, box = forestWin; box.textContent = '';
+    const p = document.createElement('p'); p.className = 'ftf-forestnote';
+    if (!st || !FS.inside) { p.textContent = w('forestOutside', 'You are not in the forest.'); box.appendChild(p); return; }
+    // a room is shown once the party has stood in it (named) or in a room a path from it leads to (a ?)
+    const seen = Object.assign({}, st.seen || {}, { [st.here]: 1 }), known = new Set();
+    for (const k of Object.keys(seen)) if (st.tiles[k]) { known.add(k); for (const e of exitsOf(st, k)) known.add(e.to); }
+    const ks = Array.from(known), xs = ks.map((k) => st.tiles[k].x), ys = ks.map((k) => st.tiles[k].y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), C = 92, pad = 14;
+    const Wd = (x1 - x0 + 1) * C + pad * 2, Ht = (y1 - y0 + 1) * C + pad * 2;
+    const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + Wd + ' ' + Ht); svg.setAttribute('width', String(Math.min(Wd, 640)));
+    const cx = (k) => pad + (st.tiles[k].x - x0) * C + C / 2, cy = (k) => pad + (y1 - st.tiles[k].y) * C + C / 2;
+    const el = (n, a) => { const e = document.createElementNS(NS, n); for (const k of Object.keys(a)) e.setAttribute(k, a[k]); svg.appendChild(e); return e; };
+    for (const [a, b] of st.edges) if (known.has(a) && known.has(b) && (seen[a] || seen[b]))
+      el('line', { x1: cx(a), y1: cy(a), x2: cx(b), y2: cy(b), class: 'ftf-fpath' });
+    for (const k of ks) {
+      const t = st.tiles[k], visited = !!seen[k];
+      el('rect', { x: cx(k) - C / 2 + 7, y: cy(k) - C / 2 + 7, width: C - 14, height: C - 14, rx: 6, class: 'ftf-froom' + (k === st.here ? ' ftf-fhere' : '') + (visited ? '' : ' ftf-funseen'), fill: visited ? (BIOMECOL[t.biome] || '#3b4a3a') : '#1b221b' });
+      const tx = el('text', { x: cx(k), y: cy(k) + 4, class: 'ftf-fname' });
+      if (!visited) tx.setAttribute('class', 'ftf-fname ftf-fq');
+      tx.textContent = visited ? (t.name.length > 13 ? t.name.slice(0, 12) + '\u2026' : t.name) : '?';
+    }
+    box.appendChild(svg);
+    const ex = exitsOf(st, st.here);
+    p.textContent = tileName(st, st.here) + ' \u2014 ' + (ex.length ? w('forestPathsTo', 'paths: ') + ex.map((e) => e.dir + ' to ' + tileName(st, e.to)).join(', ') : w('forestNoPaths', 'no paths lead on.'));
+    box.appendChild(p);
+    if (FS.note) { const n = document.createElement('p'); n.className = 'ftf-forestnote ftf-forestmsg'; n.textContent = FS.note; box.appendChild(n); }
+  }
+  function forestRows() {
+    const st = FS.st; if (!st || !FS.inside || !st.tiles[st.here]) return [];
+    const ex = exitsOf(st, st.here);
+    return [{ label: w('rowForest', 'Forest'), value: st.biomes.join(', ') },
+      { label: w('rowRoom', 'Room'), value: tileName(st, st.here) },
+      { label: w('rowPaths', 'Paths'), value: ex.length ? ex.map((e) => e.dir[0].toUpperCase() + e.dir.slice(1) + ': ' + tileName(st, e.to)).join(' \u00b7 ') : '\u2014' }];
+  }
+
   // ---------------------------------------------------------------- the moments
   VP.define({
     async lobby(ctx) {
@@ -3553,6 +3930,7 @@ return { forestRig, wounds };
         loadFonts();
         try { applyBase(); applyTheme(); } catch (e) { T.log('look: ' + e.message); }
         draw();
+        forestTurn().then(draw);                 // in the forest already (a saved game): its rooms, or new ones
       } catch (e) { T.log('gameStart: ' + e.message); }
     },
 
@@ -3562,7 +3940,8 @@ return { forestRig, wounds };
         setPalette(true);
         woodRefresh(1 + Math.floor(Math.random() * 1e6));       // a new stretch of wood every turn
         try { await spendCards(); await cardsRead(); } catch (e) { T.log('cards: ' + e.message); }
-        if (cardsOn()) T.line.hold(true).catch((e) => T.log('hold: ' + e.message));   // in case Voyage+ let it go
+        await forestTurn();                      // the forest: made on the way in, put back on the way out, kept to its paths
+        if (wantHold()) T.line.hold(true).catch((e) => T.log('hold: ' + e.message));   // in case Voyage+ let it go
         if (win) win.line.textContent = S.scene === 'dream' ? w('dreamLine', '') : w('campLine', '');
         redrawAll();
         schedule();
@@ -3570,11 +3949,14 @@ return { forestRig, wounds };
     },
 
     async line(ctx, h) {
-      let out = null;
+      let out = null, played = false;
       try {
-        if (h && h.id != null && cardsOn() && CS.ready && h.text && String(h.text).trim()) {
-          const tag = cardTag(CS.ready);
-          out = String(h.text).slice(0, 3990 - tag.length) + ' ' + tag;
+        const said = h && h.text != null ? String(h.text) : '';
+        const ft = h && h.id != null && said.trim() ? forestLine(said) : '';
+        if (ft) { out = said.slice(0, 3990 - ft.length) + ' ' + ft; forestLineDone(); }
+        if (h && h.id != null && cardsOn() && CS.ready && said.trim()) {
+          const tag = cardTag(CS.ready), base = out || said;
+          out = base.slice(0, 3990 - tag.length) + ' ' + tag; played = true;
           const c = CS.ready;
           CS.spent.push({ key: c.key, name: c.name });
           if (CS.spent.filter((x) => x.key === c.key).length >= c.qty) CS.list = CS.list.filter((x) => !sameCard(x, c));
@@ -3585,7 +3967,7 @@ return { forestRig, wounds };
       finally {
         try { if (out) await T.line.release(h.id, out); else await T.line.release(h.id); } catch (e) { T.log('release: ' + e.message); }
       }
-      if (out) { fanClose(); cardsUI(); }
+      if (played) { fanClose(); cardsUI(); }
       else if (CS.ready) T.log('line: a card was ready but the action was not changed (' + (h && h.id != null ? 'empty text' : 'no id') + ')');
     },
 
@@ -3597,7 +3979,8 @@ return { forestRig, wounds };
         else if (b === 'theme') { P.theme = !P.theme; saveSettings(); if (P.theme) applyTheme(); else removeTheme(); }
         else if (b === 'letters') { setPlain(!P.plain); saveSettings(); }
         else if (b === 'give') await openGiver();
-        else if (b === 'cards') { P.cards = !P.cards; saveSettings(); T.line.hold(cardsOn()).catch((e) => T.log('hold: ' + e.message)); if (cardsOn()) await cardsRead(); cardsUI(); }
+        else if (b === 'forestmap') await openForestMap();
+        else if (b === 'cards') { P.cards = !P.cards; saveSettings(); T.line.hold(wantHold()).catch((e) => T.log('hold: ' + e.message)); if (cardsOn()) await cardsRead(); cardsUI(); }
         hideNote();
       } catch (e) { T.log('panel: ' + e.message); }
       return card();
@@ -3605,7 +3988,7 @@ return { forestRig, wounds };
 
     onEvent(ev) {
       try {
-        if (ev && ev.slot === 'window' && ev.closed) win = null;
+        if (ev && ev.slot === 'window' && ev.closed) { win = null; forestWin = null; }
       } catch (e) { /* nothing to do */ }
     },
 

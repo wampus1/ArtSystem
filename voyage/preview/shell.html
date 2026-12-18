@@ -298,10 +298,31 @@ const PRESETS = [
   { name: 'Back at the village', loc: 'Hearthroot Village', time: 'morning', mood: 'peaceful', hp: [20, 20], mo: [10, 10],
     story: 'The lanterns of Hearthroot sway. Someone is baking acorn bread.' },
 ];
+// the map, as Voyage+ shows it: kept from turn to turn (the forest module moves regions and the party)
+function forestWorld() {
+  const realms = { 'The Deepwood Realm': { name: 'The Deepwood Realm' }, 'The Forest (Swamp, Ruins)': { name: 'The Forest (Swamp, Ruins)' }, 'Forest Tiles': { name: 'Forest Tiles', initialKnown: false } };
+  const regions = { 'The Deepwood': { name: 'The Deepwood', realm: 'The Deepwood Realm', x: 0, y: 0, initialKnown: true },
+    'Forest Edge': { name: 'Forest Edge', realm: 'The Forest (Swamp, Ruins)', x: 0, y: 0, initialKnown: true, basicInfo: 'Where the wood begins.' } };
+  const locations = { 'Puddle Fen': { name: 'Puddle Fen', region: 'The Deepwood', x: 3, y: 4, areas: {} }, 'Hearthroot Village': { name: 'Hearthroot Village', region: 'The Deepwood', x: -10, y: 2, areas: {} },
+    'Edge Camp': { name: 'Edge Camp', region: 'Forest Edge', x: 0, y: 0, basicInfo: 'A ring of stones at the wood\'s edge.', areas: { 'Stone Ring': { name: 'Stone Ring', description: 'Stones.', paths: [] } } } };
+  const rows = window.FOREST_ROWS || { 0: ['Bog Rim', 'Reed Maze', 'Sunken Path', 'Croaking Pool', 'Leech Hollow', 'Mire Heart'], 1: ['Broken Arch', 'Moss Chapel', 'Fallen Tower', 'Old Well', 'Statue Garden'], 2: ['Clover Field', 'Bee Hill', 'Sunny Glade'] };
+  for (const y of Object.keys(rows)) rows[y].forEach((n, i) => {
+    let info = 'A ' + n.toLowerCase() + '.';
+    if (n === 'Old Well') info += ' Chance: 0%';
+    if (n === 'Statue Garden') info = 'Stone figures in moss. 100% chance.';
+    regions[n] = { name: n, realm: 'Forest Tiles', x: i, y: +y, basicInfo: info, initialKnown: false };
+    locations[n + ' Room'] = { name: n + ' Room', region: n, x: 0, y: 0, radius: 40, basicInfo: 'The room of ' + n + '.', areas: { [n + ' Floor']: { name: n + ' Floor', description: 'The floor.', paths: [] } } };
+  });
+  return { realms, regions, locations, locationSettings: { regionSize: 100, newRegionGenerationEnabled: true } };
+}
 function turn(pr, btn) {
+  const keepParty = window.KEEP_PARTY && SAVE && SAVE.parties ? SAVE.parties.party1.partyState : null;
+  const world = SAVE && SAVE.regions ? { realms: SAVE.realms, regions: SAVE.regions, locations: SAVE.locations, locationSettings: SAVE.locationSettings } : forestWorld();
+  const vp = SAVE && SAVE.characters && SAVE.characters.Bramble ? SAVE.characters.Bramble.vp : undefined;
   SAVE = {
-    parties: { party1: { partyState: { currentLocation: pr.loc, currentLocationArea: '', currentRegion: 'The Deepwood', timeOfDay: pr.time, musicMood: pr.mood, day: 3 } } },
-    characters: { Bramble: { name: 'Bramble', resources: { health: { current: pr.hp[0], max: pr.hp[1] }, morale: { current: pr.mo[0], max: pr.mo[1] } },
+    ...world,
+    parties: { party1: { partyState: Object.assign({ currentLocation: pr.loc, currentLocationArea: '', currentRegion: 'The Deepwood', currentRealm: 'The Deepwood Realm' }, keepParty || {}, pr.at || {}, { timeOfDay: pr.time, musicMood: pr.mood, day: 3 }) } },
+    characters: { Bramble: { name: 'Bramble', vp, resources: { health: { current: pr.hp[0], max: pr.hp[1] }, morale: { current: pr.mo[0], max: pr.mo[1] } },
  inventory: SAVE && SAVE.characters && SAVE.characters.Bramble ? SAVE.characters.Bramble.inventory : {
       Kq3fT9aZ: { uuid: 'Kq3fT9aZ', definitionId: 'it_kindle', name: 'Kindle Card', description: '', quantity: 1, imageUrl: 'x.png' },
       p0Lm2Hx_: { uuid: 'p0Lm2Hx_', name: 'Card of the Hidden Path', description: 'Slip past one watcher unseen; you leave something of yours behind.', quantity: 1 },

@@ -1121,3 +1121,31 @@ The names of entries in the left panel (`voyage-heading` there) are 17px, down f
 ### 14.27 0.11.12: a lone bonus is as wide as its words
 
 A bonus that stands alone under an entry's name ("Sword (+5)" under "Sword Specialty") is often a full-width block in Voyage's layout (a column, a grid cell, a `w-full` box), so its tag was stretched across the row. Every modifier tag, in the game and the lobby, now has `width: fit-content` (at most the row's width) and does not grow in a row.
+
+### 14.28 0.12.0: the forest of rooms
+
+**Authoring the world.**
+
+- **Forest realms.** A realm named `The Forest` followed by its biomes in brackets: `The Forest (Swamp, Ruins)`, `The Forest (Meadow)`. Biomes: Swamp, Ruins, Meadow, Woodland, Deadwood, Blighted, Bramblewood, Ancient. With no brackets, all eight are used. Give each forest realm at least one region with one location: the room the party arrives in.
+- **The tile realm.** A realm named `Forest Tiles` (keep it `initialKnown: false`, so players never reach it). Each of its regions is one room, with exactly one location (the room's single place; give it an area for the party to stand in). The region's **row** is its biome: y 0 Swamp, y 1 Ruins, y 2 Meadow, y 3 Woodland, y 4 Deadwood, y 5 Blighted, y 6 Bramblewood, y 7 Ancient. A row may go up (+y) or down (−y): only the distance from row 0 counts. Other rows can be named in the module's world setting `biomeRows`, e.g. `{"8": "Fungal"}`.
+- **Chance.** A region whose description says `Chance: 40%` (or `40% chance`) is used only if a roll of 40 in 100 comes up. While it is in the forest, its description is shown without that phrase.
+- **World settings** (in the trait's module config, all optional): `forestRealm` ("The Forest"), `tileRealm` ("Forest Tiles"), `biomeRows`, `forestLoops` (0.2: the chance of each extra path that makes a loop; 0 makes a tree), `forestTiles` (true; false turns the system off).
+
+**What happens.**
+
+- **Entering.** At the end of the turn in which the party's realm becomes a forest realm, the module rolls the chances of the tiles of that realm's biomes, and moves the tiles that pass into the forest realm, round the room the party is in. The rooms the realm already had stay where they are.
+  - Each biome is grown as one patch. A free cell is weighted by how many cells of its own biome touch it, and only cells touching the patch are used while any are free, so a patch stays in one piece and grows round. Each new patch starts beside the one before, so biomes lie side by side.
+  - The rooms are joined by paths: a spanning tree with random weights, paths inside a biome first (Kruskal's algorithm), so every room can be reached. Then each left-over neighbour pair gets a path with chance `forestLoops` (less across biomes), to make loops.
+  - The room the party is in, and the rooms a path from it leads to, are known on Voyage's map; the rest are fog until a path from a room the party stands in leads to them.
+  - `locationSettings.newRegionGenerationEnabled` is set to false, and its old value kept.
+  - Each room's location gets a last line, `[Paths from here: north to …; east to … . The forest is closed every other way.]`, which every player sees under Map → Location and the narrator reads.
+  - The forest's state is kept in the host character's `vp["wampus1.forestAmbience"].forest`, so a saved game resumes it.
+- **While inside** (at the end of each turn):
+  - In the wilderness of a room's region, or at another location of it, the party is put in that room's location (its first area) if a path leads there from the room it was in; otherwise it is put back in that room.
+  - In a room with no path from the last one, it is put back.
+  - The next action is told where the party is (`[Forest: the party is in … Paths from here: …]`).
+- **Actions.** Typed actions are held while in the forest. An action that sets out (a movement word) or names a room is given a `[Forest: …]` note: the path it takes, or that no path leads that way and the party stays. It shows in the story as a small "Paths" / "No path" chip; its full text is shown on hover.
+- **Display.** The side panel shows the forest's biomes, the room and its paths. **Forest map** opens a window with the rooms seen (named and coloured by biome), the rooms a path leads to (?), the paths between them, and the room the party is in.
+- **Leaving.** At the end of the turn in which the party's realm is no longer that forest realm, every tile goes back to its place in the tile realm (realm, x, y, `initialKnown`, its description with the chance), the path lines are taken off, and `newRegionGenerationEnabled` gets its old value back. The next visit makes a new forest.
+
+**Not checked in a live game:** that Voyage accepts regions moved between realms during play and redraws its map; that `locationSettings` can be changed by a module; and that a party moved by the module lands where the next narration expects. The log says what was done at each step (`forest: …`).
