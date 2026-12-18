@@ -310,7 +310,9 @@ function forestWorld() {
     let info = 'A ' + n.toLowerCase() + '.';
     if (n === 'Old Well') info += ' Chance: 0%';
     if (n === 'Statue Garden') info = 'Stone figures in moss. 100% chance.';
+    const hidden = (window.FOREST_EVENTS || { 'Moss Chapel': 'Event: A bell rings in the empty chapel and a robed figure steps out of the moss.' })[n];
     regions[n] = { name: n, realm: 'Forest Tiles', x: i, y: +y, basicInfo: info, initialKnown: false };
+    if (hidden) regions[n].hiddenInfo = 'Secret of ' + n + '.\n' + hidden;
     locations[n + ' Room'] = { name: n + ' Room', region: n, x: 0, y: 0, radius: 40, basicInfo: 'The room of ' + n + '.', areas: { [n + ' Floor']: { name: n + ' Floor', description: 'The floor.', paths: [] } } };
   });
   return { realms, regions, locations, locationSettings: { regionSize: 100, newRegionGenerationEnabled: true } };
@@ -321,7 +323,7 @@ function turn(pr, btn) {
   const vp = SAVE && SAVE.characters && SAVE.characters.Bramble ? SAVE.characters.Bramble.vp : undefined;
   SAVE = {
     ...world,
-    parties: { party1: { partyState: Object.assign({ currentLocation: pr.loc, currentLocationArea: '', currentRegion: 'The Deepwood', currentRealm: 'The Deepwood Realm' }, keepParty || {}, pr.at || {}, { timeOfDay: pr.time, musicMood: pr.mood, day: 3 }) } },
+    parties: { party1: { triggerWritable: window.TW || {}, partyState: Object.assign({ currentLocation: pr.loc, currentLocationArea: '', currentRegion: 'The Deepwood', currentRealm: 'The Deepwood Realm' }, keepParty || {}, pr.at || {}, { timeOfDay: pr.time, musicMood: pr.mood, day: 3 }) } },
     characters: { Bramble: { name: 'Bramble', vp, resources: { health: { current: pr.hp[0], max: pr.hp[1] }, morale: { current: pr.mo[0], max: pr.mo[1] } },
  inventory: SAVE && SAVE.characters && SAVE.characters.Bramble ? SAVE.characters.Bramble.inventory : {
       Kq3fT9aZ: { uuid: 'Kq3fT9aZ', definitionId: 'it_kindle', name: 'Kindle Card', description: '', quantity: 1, imageUrl: 'x.png' },

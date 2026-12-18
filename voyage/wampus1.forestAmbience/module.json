@@ -1,9 +1,9 @@
 {
   "id": "wampus1.forestAmbience",
   "title": "From The Forest: Ambience",
-  "about": "Gives Voyage's game screen an inked forest look: a living wood drawn in ink behind the story, a new stretch of it every turn, its trees and moss swaying; each scene washed in one colour, lashed-branch frames, a thorned vine between turns, old printed letters. Enhanced Combat tags become inked tags with drawn icons. Adds a campfire window, and a Cards tray for the card items in your inventory. In realms named \"The Forest (biomes)\", builds a forest of rooms from the \"Forest Tiles\" realm and keeps the party to its paths.",
+  "about": "Gives Voyage's game screen an inked forest look: a living wood drawn in ink behind the story, a new stretch of it every turn, its trees and moss swaying; each scene washed in one colour, lashed-branch frames, a thorned vine between turns, old printed letters. Enhanced Combat tags become inked tags with drawn icons. Adds a campfire window, and a Cards tray for the card items in your inventory. In realms named \"The Forest (biomes)\", builds a forest of rooms from the \"Forest Tiles\" realm, keeps the party to its paths, and tells the narrator what waits in a room before the party walks in.",
   "author": "wampus1",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "api": 1,
   "uses": [
     "save.read",

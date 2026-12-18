@@ -33,6 +33,8 @@
     tileRealm: 'Forest Tiles',    // the realm the rooms are taken from, one row (y) to a biome
     biomeRows: {},                // other names for rows, e.g. {"8": "Fungal"}; else y 0 Swamp, 1 (or -1) Ruins, ...
     forestLoops: 0.2,             // the chance of each extra path that makes a loop (0 = a tree: one way between rooms)
+    forestEvents: 0.25,           // the chance a room with no event of its own is given a random one (0 = none)
+    forestEventKinds: {},         // more random events or other weights: {"name": {"weight": 2, "text": "..."}}
   };
   let CFG = Object.assign({}, DEFAULTS);
   function readConfig(config) {
@@ -3536,9 +3538,19 @@ return { forestRig, wounds };
   // from the one it came from, is put in the room it may be in; actions that set out somewhere are told the paths.
   const BIOMES = ['Swamp', 'Ruins', 'Meadow', 'Woodland', 'Deadwood', 'Blighted', 'Bramblewood', 'Ancient'];
   const DIRS = [['north', 0, 1], ['east', 1, 0], ['south', 0, -1], ['west', -1, 0]];
-  const FS = { st: null, inside: false, busy: false, note: '', told: false };
+  const FS = { st: null, inside: false, busy: false, note: '', told: {}, pending: false };
   const PATHLINE = /\s*\[Paths from here:[^\]]*\]\s*$/;
   const CHANCE = /(?:\bchance\b\s*(?:of\s+appearing\s*)?[:=-]?\s*(\d{1,3}(?:\.\d+)?)\s*%|(\d{1,3}(?:\.\d+)?)\s*%\s*(?:chance\b|odds\b))[.;,]?/i;
+  // an event in a tile's text, on a line of its own: "Event: Wolves wait in the reeds." or "Event 30%: ..."
+  // (in its hidden info best, which the players never read); while the tile is in the forest the line is taken out
+  const EVENT = /^[ \t]*\[?[ \t]*Event(?:[ \t]*\(?[ \t]*(\d{1,3}(?:\.\d+)?)[ \t]*%[ \t]*\)?)?[ \t]*:[ \t]*([^\n]+?)[ \t]*\]?[ \t]*$/gim;
+  const EVENTKINDS = {
+    combat: { weight: 3, text: 'Something hostile that belongs in this part of the forest is here and attacks or bars the way. Begin a fight.' },
+    'point of interest': { weight: 3, text: 'Something here is worth stopping for: an odd landmark, a shrine, remains, a sign of who passed before. Describe it and let the party look closer.' },
+    loot: { weight: 2, text: 'Something of use or value is hidden or lying here for the party to find if they look: a cache, a lost pack, a treasure in a hollow.' },
+    hazard: { weight: 1, text: 'The ground or the forest itself is dangerous here: a pit, a snare, bad air, rotten footing. The party must deal with it.' },
+    stranger: { weight: 1, text: 'Someone else is here: a traveller, a hermit, a lost soul or a creature that talks. They are not at once a friend or a foe.' },
+  };
   const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const cellKey = (x, y) => x + ',' + y;
   const nameOfKey = (sec, k) => (sec && sec[k] && sec[k].name) || String(k).replace(/~+$/, '');
@@ -3564,6 +3576,39 @@ return { forestRig, wounds };
   }
   const chanceOf = (r) => { const m = CHANCE.exec(String(r.basicInfo || '') + '\n' + String(r.hiddenInfo || '')); return m ? clamp(+(m[1] || m[2]), 0, 100) : 100; };
   const stripChance = (t) => String(t || '').replace(CHANCE, '').replace(/[ \t]{2,}/g, ' ').replace(/\s+([.,;])/g, '$1').trim();
+  const stripEvents = (t) => String(t || '').replace(EVENT, '').replace(/\n{3,}/g, '\n\n').trim();
+  const marked = (t) => { EVENT.lastIndex = 0; const m = CHANCE.test(String(t || '')) || EVENT.test(String(t || '')); EVENT.lastIndex = 0; return m; };
+  const stripMarks = (t) => stripEvents(stripChance(t));
+  // the events written in a tile: each rolled for its chance; one of those that come up is the tile's
+  function eventOf(r) {
+    const got = [];
+    for (const f of ['basicInfo', 'hiddenInfo']) {
+      EVENT.lastIndex = 0; let m;
+      while ((m = EVENT.exec(String(r[f] || '')))) {
+        const ch = m[1] != null ? clamp(+m[1], 0, 100) : 100;
+        if (Math.random() * 100 < ch) got.push(m[2].trim().slice(0, 400));
+      }
+    }
+    EVENT.lastIndex = 0;
+    return got.length ? { kind: 'premade', text: got[Math.floor(Math.random() * got.length)] } : null;
+  }
+  function randomEvent() {
+    const kinds = Object.assign({}, EVENTKINDS);
+    for (const [k, v] of Object.entries(CFG.forestEventKinds || {})) {
+      if (v && typeof v === 'object') kinds[k] = Object.assign({}, kinds[k] || { weight: 1, text: '' }, v); else if (v === 0 || v === false) delete kinds[k];
+    }
+    const list = Object.keys(kinds).filter((k) => +kinds[k].weight > 0 && kinds[k].text);
+    if (!list.length) return null;
+    const k = weighted(list, (x) => +kinds[x].weight);
+    return { kind: k, text: String(kinds[k].text).slice(0, 400) };
+  }
+  // dungeon_length / dungeon_paths: values the world's triggers keep (write-number, or storage in a script);
+  // Voyage keeps them in the party's triggerWritable
+  function dungeonVars(W) {
+    const tw = (W.pk && W.parties[W.pk] && W.parties[W.pk].triggerWritable) || {};
+    const num = (k) => { const v = tw[k]; const n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() ? +v : NaN); return isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+    return { length: num('dungeon_length'), paths: num('dungeon_paths') };
+  }
   function regionsOfRealm(W, realmKey) {
     return Object.keys(W.regions || {}).filter((k) => { const r = W.regions[k]; return r && typeof r === 'object' && (keyOf(W.realms, r.realm) || r.realm) === realmKey; });
   }
@@ -3633,6 +3678,66 @@ return { forestRig, wounds };
     return kept;
   }
 
+  // The trails (when the world's triggers set dungeon_length or dungeon_paths): dungeon_paths trails, each
+  // dungeon_length rooms long, wind out from the room the party came in by. A trail keeps to one biome as long as
+  // it can (the tiles are laid in biome order), bends at random, keeps away from the other trails, and ends at a
+  // dead end; a trail with no room left beside it branches off a room it has already made. No loops, unless
+  // trails come to touch: then each touching pair is joined with the chance forestLoops.
+  function trails(nodes, tiles, P, L) {
+    const grid = new Map();
+    for (const n of nodes) grid.set(cellKey(n.x, n.y), n);
+    let o = nodes[0];
+    const groups = {};
+    for (const t of tiles) (groups[t.biome] = groups[t.biome] || []).push(t);
+    const seq = []; for (const b of shuffle(Object.keys(groups))) seq.push(...shuffle(groups[b]));
+    let i = 0;
+    if (o.none) {                                 // no room to come in by: the first tile is the entrance
+      const t = seq[i++]; t.x = o.x; t.y = o.y; grid.set(cellKey(t.x, t.y), t); o = t;
+    }
+    const kept = [], trailOf = new Map(nodes.map((n) => [n.key, -1])); trailOf.set(o.key, -1);
+    const free = (x, y) => !grid.has(cellKey(x, y));
+    const near = (x, y, f) => DIRS.reduce((s, [, dx, dy]) => { const v = grid.get(cellKey(x + dx, y + dy)); return s + (v && f(v) ? 1 : 0); }, 0);
+    for (let p = 0; p < P && i < seq.length; p++) {
+      const mine = [o];                           // the trail starts at the entrance
+      let cur = o;
+      for (let s = 0; s < L && i < seq.length; s++) {
+        let opts = DIRS.map(([, dx, dy]) => [cur.x + dx, cur.y + dy]).filter(([x, y]) => free(x, y));
+        if (!opts.length) {                       // boxed in: branch off a room of this trail (or any) with room beside it
+          const from = shuffle(mine.slice()).concat(shuffle(Array.from(grid.values()))).find((n) => DIRS.some(([, dx, dy]) => free(n.x + dx, n.y + dy)));
+          if (!from) break;
+          cur = from; opts = DIRS.map(([, dx, dy]) => [cur.x + dx, cur.y + dy]).filter(([x, y]) => free(x, y));
+        }
+        const d0 = Math.abs(cur.x - o.x) + Math.abs(cur.y - o.y);
+        const cell = weighted(opts, ([x, y]) => {
+          const out = Math.abs(x - o.x) + Math.abs(y - o.y) > d0 ? 3 : 1;
+          const others = near(x, y, (v) => v !== cur && trailOf.get(v.key) !== p);
+          const ownTouch = near(x, y, (v) => v !== cur && trailOf.get(v.key) === p);
+          return out / (1 + 4 * others + 2 * ownTouch);
+        });
+        const t = seq[i++]; t.x = cell[0]; t.y = cell[1];
+        grid.set(cellKey(t.x, t.y), t); trailOf.set(t.key, p);
+        kept.push([cur.key, t.key]);
+        mine.push(t); cur = t;
+      }
+    }
+    for (; i < seq.length; i++) seq[i].x = seq[i].y = undefined;   // not used
+    // every room joined (the rooms already in the realm too): the trails first, then the fewest paths more
+    const all = Array.from(grid.values()).filter((n) => !n.none);
+    const up = new Map(all.map((n) => [n.key, n.key]));
+    const root = (k) => { while (up.get(k) !== k) { up.set(k, up.get(up.get(k))); k = up.get(k); } return k; };
+    for (const [a, b] of kept) if (up.has(a) && up.has(b)) up.set(root(a), root(b));
+    const edges = [];
+    for (const a of all) for (const [, dx, dy] of [DIRS[0], DIRS[1]]) { const n = grid.get(cellKey(a.x + dx, a.y + dy)); if (n && !n.none) edges.push([a, n, Math.random()]); }
+    edges.sort((p, q) => p[2] - q[2]);
+    for (const [a, b] of edges) {
+      if (kept.some(([p, q]) => (p === a.key && q === b.key) || (p === b.key && q === a.key))) continue;
+      const ra = root(a.key), rb = root(b.key);
+      if (ra !== rb) { up.set(ra, rb); kept.push([a.key, b.key]); }
+      else if (trailOf.get(a.key) !== trailOf.get(b.key) && Math.random() < CFG.forestLoops * 0.5) kept.push([a.key, b.key]);
+    }
+    return kept.filter(([a, b]) => a && b);
+  }
+
   async function forestRead() {
     const want = ['parties', 'realms', 'regions', 'locations', 'characters', 'locationSettings'];
     let W;
@@ -3686,23 +3791,40 @@ return { forestRig, wounds };
     T.log('forest: ' + rolled.length + ' tiles of ' + biomes.join(', ') + (skipped.length ? '; not this time: ' + skipped.join(', ') : ''));
     if (!rolled.length) return null;
     const real = nodes.filter((n) => !n.none);
-    const edges = layout(nodes, rolled).filter(([a, b]) => a && b);
-    const st = { realm: realmKey, name: nameOfKey(realms, realmKey), biomes, here: at || rolled[0].key, tiles: {}, edges, seen: {}, made: Date.now(), newRegions: undefined };
+    const dv = dungeonVars(W);
+    let edges, used = rolled, shape = null;
+    if (dv.length || dv.paths) {
+      const P = dv.paths || 1, L = dv.length || Math.max(1, Math.ceil(rolled.length / P));
+      if (P * L > rolled.length) T.log('forest: dungeon_paths ' + P + ' x dungeon_length ' + L + ' wants ' + (P * L) + ' rooms; only ' + rolled.length + ' tiles came up, so the trails are shorter');
+      const Lr = Math.max(1, Math.min(L, Math.floor(rolled.length / P) || 1));
+      edges = trails(nodes, rolled, P, Lr);
+      used = rolled.filter((t) => t.x !== undefined);
+      shape = { paths: P, length: Lr, asked: [dv.paths, dv.length] };
+      T.log('forest: trails: ' + P + ' of ' + Lr + ' rooms (dungeon_paths ' + (dv.paths || 'unset') + ', dungeon_length ' + (dv.length || 'unset') + ')' + (used.length < rolled.length ? '; ' + (rolled.length - used.length) + ' tiles left out' : ''));
+    } else edges = layout(nodes, rolled).filter(([a, b]) => a && b);
+    const st = { realm: realmKey, name: nameOfKey(realms, realmKey), biomes, here: at || used[0].key, tiles: {}, edges, seen: {}, made: Date.now(), newRegions: undefined, shape };
     const realmRef = here.length ? regs[here[0]].realm : realmKey;
     for (const n of real) st.tiles[n.key] = { x: n.x, y: n.y, biome: null, name: nameOfKey(regs, n.key), loc: byReg[n.key] ? byReg[n.key][0] : null, own: true };
-    for (const t of rolled) {
+    for (const t of used) {
       const r = regs[t.key];
       st.tiles[t.key] = { x: t.x, y: t.y, biome: t.biome, name: nameOfKey(regs, t.key), loc: byReg[t.key][0],
-        pool: { realm: r.realm, x: r.x, y: r.y, initialKnown: r.initialKnown === true, basicInfo: CHANCE.test(String(r.basicInfo || '')) ? r.basicInfo : null } };
+        pool: { realm: r.realm, x: r.x, y: r.y, initialKnown: r.initialKnown === true,
+          basicInfo: marked(r.basicInfo) ? r.basicInfo : null, hiddenInfo: marked(r.hiddenInfo) ? r.hiddenInfo : null } };
+      const ev = eventOf(r) || (Math.random() < CFG.forestEvents ? randomEvent() : null);
+      if (ev) st.tiles[t.key].event = ev;
     }
     if (nodes[0].none) st.here = Object.keys(st.tiles).sort((a, b) => Math.hypot(st.tiles[a].x, st.tiles[a].y) - Math.hypot(st.tiles[b].x, st.tiles[b].y))[0];
+    if (st.tiles[st.here] && st.tiles[st.here].event && st.tiles[st.here].event.kind !== 'premade') delete st.tiles[st.here].event;   // no surprise in the room you start in
     st.seen[st.here] = 1;
+    const evs = Object.keys(st.tiles).filter((k) => st.tiles[k].event);
+    if (evs.length) T.log('forest: events in ' + evs.map((k) => tileName(st, k) + ' (' + st.tiles[k].event.kind + ')').join(', '));
     const edits = [];
-    for (const t of rolled) {
+    for (const t of used) {
       const k = t.key, s = st.tiles[k], seen = k === st.here || linked(st, k, st.here);
       edits.push({ op: 'set', path: ['regions', k, 'realm'], value: realmRef }, { op: 'set', path: ['regions', k, 'x'], value: s.x },
         { op: 'set', path: ['regions', k, 'y'], value: s.y }, { op: 'set', path: ['regions', k, 'initialKnown'], value: seen });
-      if (s.pool.basicInfo != null) edits.push({ op: 'set', path: ['regions', k, 'basicInfo'], value: stripChance(s.pool.basicInfo) });
+      if (s.pool.basicInfo != null) edits.push({ op: 'set', path: ['regions', k, 'basicInfo'], value: stripMarks(s.pool.basicInfo) });
+      if (s.pool.hiddenInfo != null) edits.push({ op: 'set', path: ['regions', k, 'hiddenInfo'], value: stripMarks(s.pool.hiddenInfo) });
     }
     for (const k of Object.keys(st.tiles)) {
       const l = st.tiles[k].loc && locs[st.tiles[k].loc]; if (!l) continue;
@@ -3723,6 +3845,7 @@ return { forestRig, wounds };
         edits.push({ op: 'set', path: ['regions', k, 'realm'], value: t.pool.realm }, { op: 'set', path: ['regions', k, 'x'], value: t.pool.x },
           { op: 'set', path: ['regions', k, 'y'], value: t.pool.y }, { op: 'set', path: ['regions', k, 'initialKnown'], value: t.pool.initialKnown });
         if (t.pool.basicInfo != null) edits.push({ op: 'set', path: ['regions', k, 'basicInfo'], value: t.pool.basicInfo });
+        if (t.pool.hiddenInfo != null) edits.push({ op: 'set', path: ['regions', k, 'hiddenInfo'], value: t.pool.hiddenInfo });
       }
       const l = t.loc && locs[t.loc];
       if (l && PATHLINE.test(String(l.basicInfo || ''))) edits.push({ op: 'set', path: ['locations', t.loc, 'basicInfo'], value: String(l.basicInfo).replace(PATHLINE, '') });
@@ -3772,6 +3895,11 @@ return { forestRig, wounds };
         T.log('forest: no path from ' + tileName(st, st.here) + ' to ' + (to ? tileName(st, to) : (W.ps.currentLocation || 'the wilderness')) + ': back');
       }
       st.seen = st.seen || {}; st.seen[st.here] = 1;
+      // an event told to the narrator is spent once the party is in its room (an event not yet told is told on
+      // the next action there)
+      const ht = st.tiles[st.here];
+      if (ht && ht.event && !ht.event.spent) { if (FS.told[st.here]) { ht.event.spent = true; T.log('forest: event in ' + tileName(st, st.here) + ' played'); } else FS.pending = true; }
+      FS.told = {};
       const edits = [];
       if (go) edits.push(...moveEdits(W, st, go));
       // the rooms a path leads to from here are known (on the map)
@@ -3813,16 +3941,28 @@ return { forestRig, wounds };
       want = Object.keys(st.tiles).find((k) => st.tiles[k].x === h.x + dx && st.tiles[k].y === h.y + dy) || '';
       label = dir;
     }
-    if (want == null && !going && !FS.pending) return '';
-    if (want && linked(st, st.here, want)) return '[Forest: from ' + here + ' a path leads ' + (ex.find((e) => e.to === want) || {}).dir + ' to ' + tileName(st, want) + '.]';
-    if (want != null) return '[Forest: no path leads from ' + here + ' toward ' + label + '; the forest is closed that way and the party stays in ' + here + '. Paths from here: ' + paths + '.]';
-    return '[Forest: the party is in ' + here + '. Paths from here: ' + paths + '. There is no other way through.]';
+    const evHere = st.tiles[st.here].event && !st.tiles[st.here].event.spent ? st.here : null;
+    if (want == null && !going && !FS.pending && !evHere) return '';
+    // the event of the room the party sets out for (or of the room it is in, not yet played): the narrator is
+    // told it before the story is written; the chip never shows it
+    const evText = (k, arrive) => { FS.told[k] = 1; return ' ' + EVENTMARK + ' ' + tileName(st, k) + (arrive ? ' (as the party arrives)' : '') + ': ' + st.tiles[k].event.text + ']'; };
+    if (want && linked(st, st.here, want)) {
+      const head = '[Forest: from ' + here + ' a path leads ' + (ex.find((e) => e.to === want) || {}).dir + ' to ' + tileName(st, want) + '.';
+      const ev = st.tiles[want].event;
+      return ev && !ev.spent ? head + evText(want, true) : head + ']';
+    }
+    const tail = evHere ? evText(evHere, false) : ']';
+    if (want != null) return '[Forest: no path leads from ' + here + ' toward ' + label + '; the forest is closed that way and the party stays in ' + here + '. Paths from here: ' + paths + '.' + tail;
+    return '[Forest: the party is in ' + here + '. Paths from here: ' + paths + '. There is no other way through.' + tail;
   }
   const forestLineDone = () => { FS.pending = false; };
-  const FORESTTAG = /\[Forest:\s*([^\]\n]{1,700})\]/g;
+  const EVENTMARK = 'Event in';
+  const FORESTTAG = /\[Forest:\s*([^\]\n]{1,900})\]/g;
+  const noEvent = (t) => String(t).replace(new RegExp('\\s*' + EVENTMARK + '\\s[\\s\\S]*$'), '').trim();
   function forestChip(text) {
     const chip = document.createElement('span');
     chip.className = 'ftf-chip ftf-forestchip'; chip.tabIndex = 0; chip.setAttribute('role', 'note');
+    text = noEvent(text);                         // the event is for the narrator, not a spoiler on the chip
     chip.setAttribute('aria-label', text);
     const tx = document.createElement('span'); tx.textContent = /^no path/i.test(text) ? w('forestBlocked', 'No path') : w('forestPaths', 'Paths');
     chip.append(tx);

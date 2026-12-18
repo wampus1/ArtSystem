@@ -1129,7 +1129,7 @@ A bonus that stands alone under an entry's name ("Sword (+5)" under "Sword Speci
 - **Forest realms.** A realm named `The Forest` followed by its biomes in brackets: `The Forest (Swamp, Ruins)`, `The Forest (Meadow)`. Biomes: Swamp, Ruins, Meadow, Woodland, Deadwood, Blighted, Bramblewood, Ancient. With no brackets, all eight are used. Give each forest realm at least one region with one location: the room the party arrives in.
 - **The tile realm.** A realm named `Forest Tiles` (keep it `initialKnown: false`, so players never reach it). Each of its regions is one room, with exactly one location (the room's single place; give it an area for the party to stand in). The region's **row** is its biome: y 0 Swamp, y 1 Ruins, y 2 Meadow, y 3 Woodland, y 4 Deadwood, y 5 Blighted, y 6 Bramblewood, y 7 Ancient. A row may go up (+y) or down (−y): only the distance from row 0 counts. Other rows can be named in the module's world setting `biomeRows`, e.g. `{"8": "Fungal"}`.
 - **Chance.** A region whose description says `Chance: 40%` (or `40% chance`) is used only if a roll of 40 in 100 comes up. While it is in the forest, its description is shown without that phrase.
-- **World settings** (in the trait's module config, all optional): `forestRealm` ("The Forest"), `tileRealm` ("Forest Tiles"), `biomeRows`, `forestLoops` (0.2: the chance of each extra path that makes a loop; 0 makes a tree), `forestTiles` (true; false turns the system off).
+- **World settings** (in the trait's module config, all optional): `forestRealm` ("The Forest"), `tileRealm` ("Forest Tiles"), `biomeRows`, `forestLoops` (0.2: the chance of each extra path that makes a loop; 0 makes a tree), `forestEvents` and `forestEventKinds` (see 14.29), `forestTiles` (true; false turns the system off).
 
 **What happens.**
 
@@ -1149,3 +1149,31 @@ A bonus that stands alone under an entry's name ("Sword (+5)" under "Sword Speci
 - **Leaving.** At the end of the turn in which the party's realm is no longer that forest realm, every tile goes back to its place in the tile realm (realm, x, y, `initialKnown`, its description with the chance), the path lines are taken off, and `newRegionGenerationEnabled` gets its old value back. The next visit makes a new forest.
 
 **Not checked in a live game:** that Voyage accepts regions moved between realms during play and redraws its map; that `locationSettings` can be changed by a module; and that a party moved by the module lands where the next narration expects. The log says what was done at each step (`forest: …`).
+
+### 14.29 0.13.0: events in rooms, and trails from trigger variables
+
+**Events.**
+
+- **Premade.** A tile region can hold an event on a line of its own, in its hidden info (players never read it) or its description: `Event: A bell rings in the empty chapel and a robed figure steps out of the moss.` A chance can go with it: `Event 30%: …` or `Event (30%): …`. Several event lines may be given; each is rolled, and one of those that come up is the room's event. While the tile is in the forest, the event lines (and the `Chance:` phrase) are taken out of its text, so the narrator does not read them early; they go back when the party leaves.
+- **Random.** A room with no premade event gets a random one with chance `forestEvents` (0.25). The kinds, by weight: combat 3, point of interest 3, loot 2, hazard 1, stranger 1. Each is a short instruction to the narrator (e.g. combat: "Something hostile that belongs in this part of the forest is here and attacks or bars the way. Begin a fight."). The world setting `forestEventKinds` changes them: `{"loot": {"weight": 4}, "shrine": {"weight": 2, "text": "…"}, "stranger": 0}` (0 or false removes a kind). The room the party starts in never gets a random event.
+- **How the narrator is told.** V+ has no tool to add text to Voyage's story prompt, so the event goes in the action itself, which Voyage gives to its action and story steps before the story is written. When a held action sets out for a room a path leads to (by its name or by a direction) and that room has an event not yet played, the `[Forest: …]` note becomes `[Forest: from A a path leads east to B. Event in B (as the party arrives): …]`. The chip in the story and its hover text show only the path part, never the event.
+- **Arriving without naming the room.** If the party ends a turn in a room whose event was not told (Voyage moved it, or the module put it there), the next action carries `[Forest: the party is in B. Paths from here: … Event in B: …]`.
+- **Played once.** An event told on an action is marked played at the end of that turn if the party is then in its room. If the party did not get there, it is told again on the next try.
+
+**Trails: `dungeon_length` and `dungeon_paths`.**
+
+- These are trigger variables: values the world's triggers write with `write-number` effects (or `storage.dungeon_length = 6` in a trigger script). Voyage keeps them on the party, in `triggerWritable`; the module reads `parties[party].triggerWritable.dungeon_length` and `.dungeon_paths` when the party enters a forest. A number or a number in a string is accepted; 0 or missing means unset.
+- When either is set, the forest is made as trails instead of biome patches: `dungeon_paths` trails, each `dungeon_length` rooms long, out from the room the party came in by (that room is not counted). Missing `dungeon_paths` counts as 1; missing `dungeon_length` shares all the tiles that came up between the trails.
+  - The tiles are laid in biome order, so a trail keeps to one biome as long as it can.
+  - Each step goes to a free neighbour cell, weighted to go outward and to keep away from other trails (and from itself). A trail with no free cell beside it branches off a room it has made already.
+  - Each trail ends in a dead end. Trails are not joined, except where two trails touch: then that pair gets a path with chance `forestLoops` × 0.5. Rooms the forest realm already had are joined by the fewest paths needed.
+  - If fewer tiles come up than `dungeon_paths × dungeon_length`, the trails are shortened evenly and the log says so; tiles beyond the trails are left in the tile realm.
+- When neither is set, the forest is made as before (biome patches, `forestLoops`).
+- The variables are read once, when the forest is made; changing them inside the forest takes effect on the next visit.
+
+**Checked against Voyage, V+ and the wiki (December 2026).**
+
+- Trigger variables: the wiki's Triggers page calls trigger storage `triggerWritable`; V+'s own D&D module reads and writes `parties[party].triggerWritable`, so that is where the module looks.
+- A `story` effect from a trigger is the official way to give the narrator an instruction, and an `action-text` condition would put it in the planning phase, before the story. But only V+ itself makes runtime triggers (its `vp_move` trigger), so a module cannot rely on that; the action note is the route used.
+- A party moved by a module goes through V+'s `vp_move` trigger (a state-phase trigger with `game-tick > 0`), so the move lands with Voyage's next turn, not at once.
+
