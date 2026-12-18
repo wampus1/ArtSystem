@@ -34,6 +34,7 @@
     biomeRows: {},                // other names for rows, e.g. {"8": "Fungal"}; else y 0 Swamp, 1 (or -1) Ruins, ...
     forestLoops: 0.2,             // the chance of each extra path that makes a loop (0 = a tree: one way between rooms)
     forestEvents: 0.25,           // the chance a room with no event of its own is given a random one (0 = none)
+    forestEventNote: false,       // true: an action setting out for a room also carries its event (besides the room's hidden info)
     forestEventKinds: {},         // more random events or other weights: {"name": {"weight": 2, "text": "..."}}
   };
   let CFG = Object.assign({}, DEFAULTS);
@@ -3538,8 +3539,14 @@ return { forestRig, wounds };
   // from the one it came from, is put in the room it may be in; actions that set out somewhere are told the paths.
   const BIOMES = ['Swamp', 'Ruins', 'Meadow', 'Woodland', 'Deadwood', 'Blighted', 'Bramblewood', 'Ancient'];
   const DIRS = [['north', 0, 1], ['east', 1, 0], ['south', 0, -1], ['west', -1, 0]];
-  const FS = { st: null, inside: false, busy: false, note: '', told: {}, pending: false };
+  const FS = { st: null, inside: false, busy: false, note: '', pending: false };
   const PATHLINE = /\s*\[Paths from here:[^\]]*\]\s*$/;
+  // a room's event, in its location's hidden info (the narrator reads it while the party is there; players never do)
+  const EVLINE = /\s*\[(?:Forest event|Forest event, played)[^\]]*\]\s*$/;
+  const evBlock = (ev) => ev.spent
+    ? '[Forest event, played: this already happened here, keep to it: ' + String(ev.text).replace(/[\[\]]/g, '') + ']'
+    : '[Forest event (narrator only): when the party comes into this room, this happens: ' + String(ev.text).replace(/[\[\]]/g, '') + ' Do not hint at it before the party arrives.]';
+  const withEvent = (info, ev) => String(info || '').replace(EVLINE, '') + '\n\n' + evBlock(ev);
   const CHANCE = /(?:\bchance\b\s*(?:of\s+appearing\s*)?[:=-]?\s*(\d{1,3}(?:\.\d+)?)\s*%|(\d{1,3}(?:\.\d+)?)\s*%\s*(?:chance\b|odds\b))[.;,]?/i;
   // an event in a tile's text, on a line of its own: "Event: Wolves wait in the reeds." or "Event 30%: ..."
   // (in its hidden info best, which the players never read); while the tile is in the forest the line is taken out
@@ -3829,6 +3836,7 @@ return { forestRig, wounds };
     for (const k of Object.keys(st.tiles)) {
       const l = st.tiles[k].loc && locs[st.tiles[k].loc]; if (!l) continue;
       edits.push({ op: 'set', path: ['locations', st.tiles[k].loc, 'basicInfo'], value: String(l.basicInfo || '').replace(PATHLINE, '') + '\n\n' + pathLine(st, k) });
+      if (st.tiles[k].event) edits.push({ op: 'set', path: ['locations', st.tiles[k].loc, 'hiddenInfo'], value: withEvent(l.hiddenInfo, st.tiles[k].event) });
     }
     st.newRegions = await setNewRegions(W, false);
     await edit(['regions', 'locations', 'characters'], edits.concat(vpEdits(W, st)));
@@ -3849,6 +3857,7 @@ return { forestRig, wounds };
       }
       const l = t.loc && locs[t.loc];
       if (l && PATHLINE.test(String(l.basicInfo || ''))) edits.push({ op: 'set', path: ['locations', t.loc, 'basicInfo'], value: String(l.basicInfo).replace(PATHLINE, '') });
+      if (l && EVLINE.test(String(l.hiddenInfo || ''))) edits.push({ op: 'set', path: ['locations', t.loc, 'hiddenInfo'], value: String(l.hiddenInfo).replace(EVLINE, '') });
     }
     if (st.newRegions !== undefined) await setNewRegions(W, st.newRegions);
     await edit(['regions', 'locations', 'characters'], edits.concat(vpEdits(W, null)));
@@ -3885,6 +3894,7 @@ return { forestRig, wounds };
       const inRoom = !!tileOfLoc;
       const to = tileOfLoc || (reg && st.tiles[reg] ? reg : null);
       let go = null;
+      const was = st.here;
       if (to && to === st.here) { if (!inRoom) go = to; }
       else if (to && linked(st, st.here, to)) {
         if (!inRoom) go = to;
@@ -3897,16 +3907,23 @@ return { forestRig, wounds };
       st.seen = st.seen || {}; st.seen[st.here] = 1;
       // an event told to the narrator is spent once the party is in its room (an event not yet told is told on
       // the next action there)
-      const ht = st.tiles[st.here];
-      if (ht && ht.event && !ht.event.spent) { if (FS.told[st.here]) { ht.event.spent = true; T.log('forest: event in ' + tileName(st, st.here) + ' played'); } else FS.pending = true; }
-      FS.told = {};
+      // a room's event plays while the party is in the room (the narrator reads it there); once the party has been
+      // in it at the end of a turn and moves on, it is played, and the room's hidden info says it already happened
       const edits = [];
+      const ht = st.tiles[st.here];
+      if (ht && ht.event && !ht.event.spent) ht.event.arrived = true;
+      const pt = was !== st.here ? st.tiles[was] : null;
+      if (pt && pt.event && pt.event.arrived && !pt.event.spent) {
+        pt.event.spent = true; T.log('forest: event in ' + tileName(st, was) + ' played');
+        const l = pt.loc && W.locations[pt.loc];
+        if (l) edits.push({ op: 'set', path: ['locations', pt.loc, 'hiddenInfo'], value: withEvent(l.hiddenInfo, pt.event) });
+      }
       if (go) edits.push(...moveEdits(W, st, go));
       // the rooms a path leads to from here are known (on the map)
       for (const e of exitsOf(st, st.here)) if (st.tiles[e.to].pool && W.regions[e.to] && W.regions[e.to].initialKnown !== true) edits.push({ op: 'set', path: ['regions', e.to, 'initialKnown'], value: true });
       if (go) T.log('forest: party put in ' + tileName(st, go) + ' (' + (W.ps.currentLocation || 'wilderness') + ' -> its room)');
       if (go) { FS.pending = true; const l = W.locations[st.tiles[go].loc]; S.place = String(st.tiles[go].loc).replace(/~+$/, ''); S.area = entryArea(l); S.region = go; }                       // the next action tells the narrator where the party is
-      await edit(['parties', 'regions', 'characters'], edits.concat(vpEdits(W, st)));
+      await edit(['parties', 'regions', 'locations', 'characters'], edits.concat(vpEdits(W, st)));
       forestDone(W, st);
     } catch (e) { if (!/not open yet/i.test(e.message)) T.log('forest: ' + e.message); }
     finally { FS.busy = false; }
@@ -3941,15 +3958,16 @@ return { forestRig, wounds };
       want = Object.keys(st.tiles).find((k) => st.tiles[k].x === h.x + dx && st.tiles[k].y === h.y + dy) || '';
       label = dir;
     }
-    const evHere = st.tiles[st.here].event && !st.tiles[st.here].event.spent ? st.here : null;
+    const note = !!CFG.forestEventNote;
+    const evHere = note && st.tiles[st.here].event && !st.tiles[st.here].event.spent && !st.tiles[st.here].event.arrived ? st.here : null;
     if (want == null && !going && !FS.pending && !evHere) return '';
     // the event of the room the party sets out for (or of the room it is in, not yet played): the narrator is
     // told it before the story is written; the chip never shows it
-    const evText = (k, arrive) => { FS.told[k] = 1; return ' ' + EVENTMARK + ' ' + tileName(st, k) + (arrive ? ' (as the party arrives)' : '') + ': ' + st.tiles[k].event.text + ']'; };
+    const evText = (k, arrive) => { return ' ' + EVENTMARK + ' ' + tileName(st, k) + (arrive ? ' (as the party arrives)' : '') + ': ' + st.tiles[k].event.text + ']'; };
     if (want && linked(st, st.here, want)) {
       const head = '[Forest: from ' + here + ' a path leads ' + (ex.find((e) => e.to === want) || {}).dir + ' to ' + tileName(st, want) + '.';
       const ev = st.tiles[want].event;
-      return ev && !ev.spent ? head + evText(want, true) : head + ']';
+      return note && ev && !ev.spent ? head + evText(want, true) : head + ']';
     }
     const tail = evHere ? evText(evHere, false) : ']';
     if (want != null) return '[Forest: no path leads from ' + here + ' toward ' + label + '; the forest is closed that way and the party stays in ' + here + '. Paths from here: ' + paths + '.' + tail;
