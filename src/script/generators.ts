@@ -4,7 +4,7 @@
 
 import { ArtError } from "../core/errors.js";
 
-export const GENERATORS = ["tree", "pine", "bush", "rock", "cloud", "cloudbank", "cactus", "mountains", "mesa"] as const;
+export const GENERATORS = ["tree", "pine", "bush", "rock", "cloud", "cloudbank", "cactus", "mountains", "mesa", "sheep"] as const;
 export type GeneratorKind = (typeof GENERATORS)[number];
 
 export interface GenArgs {
@@ -237,6 +237,54 @@ export function generate(a: GenArgs): string {
       for (let t = 0; t < tiers; t++) L.push(`  texture tier${t + 1} kind=foliage scale=${Math.max(2, r1(w / 7))} light=${a.light}`);
       break;
     }
+    case "sheep": {
+      // Level of detail by size: each band draws the fewest parts that make a sheep READ at
+      // that size (its read set), not a scaled-down big sheep.
+      //   < 16 px wide: wool body, a dark head raised at the front, one ear pixel, two or four
+      //                 1 px legs — no eye (it would be noise)
+      //   16..40 px:    lumpy wool body (scalloped), skull+snout head, ear, bead eye, four legs
+      //                 (far pair a step darker, behind the body)
+      //   > 40 px:      plus wool curls distributed over the body
+      const dir = a.lean < 0 ? -1 : 1; // facing: lean<0 faces left
+      const wool = a.fill, face = a.wood, faceFar = a.step(a.wood, -1);
+      const flip = (px: number, pw = 1) => (dir > 0 ? px : x + w - (px - x) - pw);
+      if (w < 16) {
+        const bodyW = Math.max(5, r1(w * 0.8)), bodyH = Math.max(3, r1(h * 0.62));
+        const bx = x + (w - bodyW) * 0, by = y + Math.max(1, r1(h * 0.12));
+        const legTop = by + bodyH - 1, legH = Math.max(1, y + h - legTop);
+        if (w >= 10) for (const lx of [bx + 2, bx + bodyW - 2]) L.push(`  shape leg_far${lx === bx + 2 ? 1 : 2} rect size=1x${legH} at=(${flip(lx)},${legTop}) fill=${faceFar}`);
+        L.push(`  shape body ellipse size=${bodyW}x${bodyH} at=(${flip(bx, bodyW)},${by}) fill=${wool}`);
+        for (const lx of [bx + 1, bx + bodyW - 3]) L.push(`  shape leg${lx === bx + 1 ? 1 : 2} rect size=1x${legH} at=(${flip(lx)},${legTop}) fill=${face}`);
+        const hw = w >= 11 ? 3 : 2, hh = 2;
+        const hx = bx + bodyW - hw + 1, hy = by - 1;
+        L.push(`  shape head rect size=${hw}x${hh} at=(${flip(hx, hw)},${hy}) fill=${face}`);
+        L.push(`  shape ear rect size=1x1 at=(${flip(hx - 1)},${hy}) fill=${face}`);
+        break;
+      }
+      const bodyW = r1(w * 0.8), bodyH = r1(h * 0.66);
+      const bx = x, by = y + r1(h * 0.1);
+      const cx = bx + bodyW / 2, cy = by + bodyH / 2;
+      const legTop = by + bodyH - 3, legH = y + h - legTop;
+      const lw = w >= 28 ? 3 : 2;
+      // far legs first (behind the body), offset toward the back
+      for (const [k, fx] of [[1, 0.3], [2, 0.78]] as const) { const lx = r1(bx + bodyW * fx) + 1; L.push(`  shape leg_far${k} sweep points=[(${flip(lx)},${legTop}),(${flip(lx)},${y + h - 1})] width=${lw} fill=${faceFar}`); }
+      // a lumpy body: a main mass and a few smaller lumps along the back
+      const parts = [`(${r1(flip(cx))},${r1(cy)},${r1(bodyW / 2)},${r1(bodyH / 2)})`];
+      const lumps = 3 + Math.floor(rnd() * 2);
+      for (let i = 0; i < lumps; i++) { const t = (i + 0.5) / lumps; parts.push(`(${r1(flip(bx + bodyW * (0.15 + 0.7 * t)))},${r1(by + bodyH * 0.3)},${Math.max(2, r1(bodyH * (0.28 + rnd() * 0.1)))})`); }
+      L.push(`  shape body blobs parts=[${parts.join(",")}] blend=3 fill=${wool} edge=scallop edge_amount=1 edge_scale=${Math.max(3, r1(w / 8))} seed=${a.seed % 9973}`);
+      for (const [k, fx] of [[1, 0.2], [2, 0.7]] as const) { const lx = r1(bx + bodyW * fx); L.push(`  shape leg${k} sweep points=[(${flip(lx)},${legTop}),(${flip(lx)},${y + h - 1})] width=${lw} fill=${face}`); }
+      // head: a skull and a snout melted together, raised at the front; an ear pointing back
+      const hr = Math.max(2, r1(h * 0.16));
+      const hx = bx + bodyW - r1(hr * 0.4), hy = by + r1(hr * 0.6);
+      L.push(`  shape head blobs parts=[(${flip(hx)},${hy},${hr},${r1(hr * 0.9)}),(${flip(hx + r1(hr * 0.9))},${hy + r1(hr * 0.5)},${Math.max(1, r1(hr * 0.65))})] blend=2 fill=${face}`);
+      const ex = hx - r1(hr * 0.6), ey = hy - r1(hr * 0.5);
+      L.push(`  shape ear polygon points=[(${flip(ex)},${ey}),(${flip(ex - hr)},${ey + 1}),(${flip(ex)},${ey + Math.max(2, r1(hr * 0.6))})] fill=${face}`);
+      L.push(`  feature eye eye style=bead size=${w >= 32 ? 2 : 1} at=(${flip(hx + r1(hr * 0.3))},${hy - 1}) look=${dir > 0 ? "right" : "left"}`);
+      L.push(`  shade body form=dome light=${a.light}`);
+      if (w > 40) L.push(`  marks body glyph=scale size=3 density=0.5 zone=even flow=across seed=${a.seed % 997}`);
+      break;
+    }
     case "bush": {
       L.push(`  shape body blob size=${w}x${h} at=(${x},${y}) fill=${a.leaf} flat=true lumps=${3 + Math.floor(rnd() * 3)} seed=${a.seed % 9973} edge=scallop edge_amount=${Math.max(1, r1(h / 8))} edge_scale=${Math.max(4, r1(w / 5))}`);
       L.push(`  texture body kind=foliage scale=${Math.max(2, r1(Math.min(w, h) / 3))} light=${a.light}`);
@@ -299,7 +347,8 @@ export function generate(a: GenArgs): string {
     default: throw new ArtError(`unknown generator "${a.kind}"`);
   }
   // effects go after the block, addressed by path
-  const shapes = L.filter((l) => l.startsWith("  shape "));
-  const fx = L.filter((l) => l.startsWith("  ") && !l.startsWith("  shape ")).map((l) => l.trim().replace(/^(\w+) __group__/, `$1 ${name}`).replace(/^(\w+) (\w+)(?=\s)/, (m, v, t) => t === name ? m : `${v} ${name}.${t}`));
+  const isPart = (l: string) => l.startsWith("  shape ") || l.startsWith("  feature ");
+  const shapes = L.filter(isPart);
+  const fx = L.filter((l) => l.startsWith("  ") && !isPart(l)).map((l) => l.trim().replace(/^(\w+) __group__/, `$1 ${name}`).replace(/^(\w+) (\w+)(?=\s)/, (m, v, t) => t === name ? m : `${v} ${name}.${t}`));
   return [L[0], ...shapes, "end", ...fx].join("\n");
 }

@@ -18,6 +18,7 @@ import { STYLE_PRESETS, DEFAULT_STYLE } from "../core/document.js";
 import { Command, unquote, parseScript } from "./parse.js";
 import { GENERATORS, GeneratorKind, generate } from "./generators.js";
 import { importImage } from "../core/importer.js";
+import { MARK_GLYPHS, MARK_ZONES, parseFlow } from "../core/marks.js";
 import { FEATURE_KINDS, FEATURE_STYLES, FeatureKind, LOOKS, featureGrid, featureOpts } from "../core/features.js";
 import { decodePNG } from "../render/png.js";
 import { readFileSync } from "node:fs";
@@ -90,6 +91,10 @@ const SHAPE_KEYS: Record<string, string> = {
   behind: "node name: always draw just behind it", in_front_of: "node name: always draw just in front of it",
   lip: "embedded: rows of overlap kept below the ground surface (default 1)",
   note: "free-text note stored on the node",
+  depth: "inside a figure group: how far toward the viewer this part is, in steps (default 0; the near leg 2, the far leg -2, the head 1). Nearer parts cast shadow on farther ones and get a contact line along their edge",
+  decal: "true: inside a figure, a marking on the part under it (shares its surface) rather than a form of its own; parts with clip= are decals automatically",
+  lit: "false: a figure leaves this part's tones alone",
+  relief: "inside a figure: round (default, inflated), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing)",
   keep: "true: the node's pixels are intended exactly as drawn; style cleanup never treats them as noise (automatic for nodes of 6 px or fewer)",
 };
 
@@ -181,13 +186,15 @@ function nodeProps(ctx: ExecCtx, c: Command, kind: NodeKind, editing = false): R
   if (c.kv.has("tension")) props.tension = String(Number(c.kv.get("tension")));
   if (c.kv.has("closed")) props.closed = c.kv.get("closed") === "true" ? "true" : "false";
   if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
-  for (const k of ["parts", "blend", "profile", "odd", "smooth", "width", "rows", "scale", "seed", "lumps", "flat", "edge", "edge_amount", "edge_scale", "clean", "carve", "clip", "layer", "behind", "in_front_of", "lip", "keep"]) {
+  for (const k of ["parts", "blend", "profile", "odd", "smooth", "width", "rows", "scale", "seed", "lumps", "flat", "edge", "edge_amount", "edge_scale", "clean", "carve", "clip", "layer", "behind", "in_front_of", "lip", "keep", "depth", "decal", "lit", "relief"]) {
     const v = c.kv.get(k);
     if (v === undefined) continue;
     if (k === "edge" && !(EDGE_STYLES as readonly string[]).includes(v)) throw new ArtError(`unknown edge "${v}"`, { suggestions: suggest(v, EDGE_STYLES), hint: `edges: ${EDGE_STYLES.join(", ")}` });
     if (k === "layer" && !(LAYERS as readonly string[]).includes(v)) throw new ArtError(`unknown layer "${v}"`, { suggestions: suggest(v, LAYERS), hint: `layers back to front: ${LAYERS.join(", ")}` });
     if (["seed", "lumps", "edge_amount", "edge_scale", "scale", "lip"].includes(k) && !Number.isFinite(Number(v))) throw new ArtError(`${k} must be a number`);
-    if (k === "keep" && v !== "true" && v !== "false") throw new ArtError("keep must be true or false");
+    if ((k === "keep" || k === "decal" || k === "lit") && v !== "true" && v !== "false") throw new ArtError(`${k} must be true or false`);
+    if (k === "relief" && !["round", "flat", "membrane"].includes(v)) throw new ArtError("relief must be round, flat or membrane");
+    if (k === "depth" && !(Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 20)) throw new ArtError("depth must be a number of steps, -20..20");
     if (["clip", "behind", "in_front_of"].includes(k)) ctx.doc.findIn(v, ctx.parent);
     if (k === "carve") for (const x of splitList(v)) ctx.doc.findIn(x, ctx.parent);
     props[k] = v;
@@ -521,8 +528,8 @@ const defs: CommandDef[] = [
   },
   {
     verb: "make", topic: "Nodes",
-    syntax: "make NAME tree|pine|bush|rock|cloud|cloudbank|cactus|mountains|mesa size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]",
-    summary: "Generate an organic object as a group of ordinary, editable parts: tree (flared trunk forking into branches, each carrying its own scalloped leaf clump with foliage texture; gaps between clumps read as dark pockets), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (a row of puffs), cloudbank (a big cumulus mass: back row a step darker, front puffs, flat base), cactus (saguaro: ribbed column with bent arms; leaf= is its green), mountains (a range; each peak split into a lit face and a shadow face along a jagged ridge, crag edges; stone=), mesa (flat-topped butte with a lit cap, strata and a talus apron; stone=). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.",
+    syntax: "make NAME tree|pine|bush|rock|cloud|cloudbank|cactus|mountains|mesa|sheep size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]",
+    summary: "Generate an organic object as a group of ordinary, editable parts: tree (flared trunk forking into branches, each carrying its own scalloped leaf clump with foliage texture; gaps between clumps read as dark pockets), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (a row of puffs), cloudbank (a big cumulus mass: back row a step darker, front puffs, flat base), cactus (saguaro: ribbed column with bent arms; leaf= is its green), mountains (a range; each peak split into a lit face and a shadow face along a jagged ridge, crag edges; stone=), mesa (flat-topped butte with a lit cap, strata and a talus apron; stone=), sheep (level of detail by size: under 16 px wide just a wool blob, raised dark head, ear pixel and stick legs; 16–40 px adds a lumpy scalloped fleece, skull+snout head, bead eye, far legs a step darker; over 40 px adds wool curl marks; fill= wool, wood= face/legs; lean<0 faces left). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.",
     keys: { size: "WxH of the whole object", at: "(x,y) top-left; with on=, a fraction 0..1 along the ground", on: "ground node to stand on (placed once at creation)", sink: "with on=: px sunk into the ground (default 1)", leaf: "foliage ramp/color (tree, pine, bush)", wood: "trunk ramp/color", stone: "rock ramp/color (rock, mountains, mesa; use a mid step so the lit face can be one step up)", fill: "cloud color (cloudbank: a light step; its flat belly uses one step down); mountains: snow color (optional: adds snow above a ragged snowline)", lean: "-1..1 lean (tree)", seed: "variation seed (default from the name)", light: "light direction (default spec light)" },
     example: "make oak tree size=28x34 on=hill at=0.3 leaf=leaf wood=wood\nmake boulder rock size=24x14 at=(90,80) stone=rock",
     run(ctx, c) {
@@ -560,9 +567,9 @@ const defs: CommandDef[] = [
         x = Number(m[1]); y = Number(m[2]);
       }
       const lean = Number(c.kv.get("lean") ?? 0);
-      if (!(lean >= -1 && lean <= 1)) throw new ArtError("lean must be -1..1");
+      if (!(lean >= -1 && lean <= 1)) throw new ArtError("lean must be -1..1 (sheep: <0 faces left)");
       const ramp = (k: string, d: string) => colorName(ctx.doc, c.kv.get(k) ?? (ctx.doc.palette.ramps.has(d) ? d : (() => { throw new ArtError(`make ${kind} needs ${k}= (no "${d}" ramp in the palette)`); })()));
-      const needs: Record<GeneratorKind, string[]> = { tree: ["leaf", "wood"], pine: ["leaf", "wood"], bush: ["leaf"], rock: ["stone"], cloud: ["fill"], cloudbank: ["fill"], cactus: ["leaf"], mountains: ["stone"], mesa: ["stone"] };
+      const needs: Record<GeneratorKind, string[]> = { tree: ["leaf", "wood"], pine: ["leaf", "wood"], bush: ["leaf"], rock: ["stone"], cloud: ["fill"], cloudbank: ["fill"], cactus: ["leaf"], mountains: ["stone"], mesa: ["stone"], sheep: ["fill", "wood"] };
       const defaults: Record<string, string> = { leaf: "leaf", wood: "wood", stone: "rock", fill: "cloud" };
       const cols: Record<string, string> = { leaf: "", wood: "", stone: "", fill: "" };
       for (const k of needs[kind]) cols[k] = ramp(k, defaults[k]);
@@ -1148,6 +1155,57 @@ const defs: CommandDef[] = [
       d.lights = [...d.lights.filter((l) => l.name !== name), lt];
       d.touch();
       ctx.info.push(`light ${name}: ${kind}`);
+    },
+  },
+  {
+    verb: "marks", topic: "Effects",
+    syntax: `marks NAME glyph=${MARK_GLYPHS.join("|")} [density=0.5] [size=3] [flow=along|across|down|(dx,dy)] [zone=terminator|shadow|light|even] [jitter=0.5] [tone=-1|color=C] [tufts=true] [seed=] | marks NAME off`,
+    summary: "Distribute marks over a node the way a pixel artist places them: fur strokes, feather chevrons, scales, spots, cracks, stipple, stripes. Never on a grid (Poisson-disk spacing, jittered size and angle), oriented by a flow (along the silhouette, across it, or a direction), and gathered where the light turns (zone=terminator, the default), thinner in the highlight. Marks are one ramp step darker than the pixel under them (tone=-1) so they follow shading. tufts=true notches the silhouette on the shadow side (fur, feathers). Several marks effects may stack.",
+    keys: { glyph: MARK_GLYPHS.join(" | "), density: "0..1 (default 0.5)", size: "glyph size in px (default 3)", flow: "along (default: lying along the form), across, down, up, left, right, down_left, down_right or (dx,dy)", zone: "terminator (default) | shadow | light | even", jitter: "0..1 variation of spacing and angle (default 0.5)", tone: "ramp steps relative to the pixel under each mark (default -1)", color: "absolute palette color instead of a relative tone", tufts: "true: notch the silhouette on the shadow side", light: "where the light comes from (default: spec light, else top_left)", seed: "random seed (default from the name)" },
+    example: "marks owl.chest glyph=feather size=3 density=0.6 zone=even\nmarks fox.tail glyph=fur size=2 tufts=true",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "marks"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
+      const glyph = c.kv.get("glyph") ?? (() => { throw new ArtError(`marks needs glyph= (${MARK_GLYPHS.join(", ")})`); })();
+      if (!(MARK_GLYPHS as readonly string[]).includes(glyph)) throw new ArtError(`unknown glyph "${glyph}"`, { suggestions: suggest(glyph, MARK_GLYPHS) });
+      const zone = c.kv.get("zone") ?? "terminator";
+      if (!(MARK_ZONES as readonly string[]).includes(zone)) throw new ArtError(`unknown zone "${zone}"`, { suggestions: suggest(zone, MARK_ZONES) });
+      const num = (k: string, d: number, lo: number, hi: number) => { const v = Number(c.kv.get(k) ?? d); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be ${lo}..${hi}`); return v; };
+      const flow = c.kv.get("flow") ?? "along";
+      parseFlow(flow);
+      const light = c.kv.get("light") ?? ctx.doc.spec.light ?? "top_left";
+      lightDir(light);
+      const e: Effect = { type: "marks", glyph, density: num("density", 0.5, 0, 1), size: num("size", 3, 1, 12), flow, zone, jitter: num("jitter", 0.5, 0, 1), seed: num("seed", nameSeed(n.name + glyph), 0, 2 ** 31), tone: num("tone", -1, -3, 3), light, tufts: c.kv.get("tufts") === "true" };
+      if (c.kv.has("color")) e.color = colorName(ctx.doc, c.kv.get("color")!);
+      n.effects.push(e);
+      ctx.doc.touch(); markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "figure", topic: "Effects",
+    syntax: "figure GROUP [light=top_left] [tones=] [shadow=1] [occlusion=true] [contact=auto|none|outline] [unit=3] | figure GROUP off",
+    summary: "Light a group as ONE body with volume, instead of shading each part as its own ball: parts are inflated from their silhouettes and raised by their depth= (steps toward the viewer), so the light follows anatomy; higher parts cast shadow on what is behind them (the head on the chest); where a nearer part meets a farther one the farther one darkens and gets a 1 px contact line, open on the lit side (this separates a near leg from a far leg). Parts with clip= or decal=true are markings that ride on the part under them. Replaces per-part `shade` on the group; parts with their own shade or foliage/rock texture keep it.",
+    keys: { light: "where the light comes from (default: spec light, else top_left)", tones: "tones per material (default: the style's)", shadow: "steps darker in cast shadow (0 = none, default 1)", occlusion: "true (default): farther parts darken where nearer parts meet them", contact: "auto (default): contact lines a few steps darker on the farther part; outline: in the outline color; none", outline: "color for contact=outline (default: the palette color named outline)", unit: "px per depth step (default 3)" },
+    example: "edit fox.leg depth=2\nedit fox.leg_far depth=-2\nedit fox.head depth=1\nfigure fox light=top_left",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (n.kind !== "group") throw new ArtError("figure works on a group: its children are the body's parts");
+      n.effects = n.effects.filter((e) => e.type !== "figure");
+      if (c.pos[1] === "off") { ctx.doc.touch(); markChanged(ctx, n.id); return; }
+      const light = c.kv.get("light") ?? ctx.doc.spec.light ?? "top_left";
+      lightDir(light);
+      const contact = c.kv.get("contact") ?? "auto";
+      if (!["auto", "none", "outline"].includes(contact)) throw new ArtError("contact must be auto, none or outline");
+      const num = (k: string, d: number, lo: number, hi: number) => { const v = Number(c.kv.get(k) ?? d); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be ${lo}..${hi}`); return v; };
+      const e: Effect = { type: "figure", light, shadow: num("shadow", 1, 0, 2), occlusion: (c.kv.get("occlusion") ?? "true") !== "false", contact: contact as "auto", unit: num("unit", 3, 1, 12) };
+      if (c.kv.has("tones")) e.tones = num("tones", 3, 2, 4);
+      if (c.kv.has("outline")) e.outline = colorName(ctx.doc, c.kv.get("outline")!);
+      n.effects.push(e);
+      // a group-level per-part shade would light the parts a second time
+      const had = n.effects.some((x) => x.type === "shade");
+      n.effects = n.effects.filter((x) => x.type !== "shade");
+      if (had) ctx.info.push(`removed the group's shade effect: the figure lights ${ctx.doc.path(n.id)} now`);
+      ctx.doc.touch(); markChanged(ctx, n.id);
     },
   },
   {

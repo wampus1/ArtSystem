@@ -58,7 +58,11 @@ export interface GlassEffect { type: "glass"; level: number; color: string; shin
  *  (so the patch follows relighting and recolors), anything else is a palette color name.
  *  stage "shade": after lighting and texture, before outlines; "final": after outlines and AA. */
 export interface PatchEffect { type: "patch"; at: [number, number]; rows: string[][]; stage: "shade" | "final" }
-export type Effect = PatchEffect | GlassEffect | OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect | WrapEffect | ContactEffect;
+/** A group lit as one body with volume (see core/figure.ts): parts get depth=, decals ride on them. */
+export interface FigureEffect { type: "figure"; light: string; tones?: number; shadow: number; occlusion: boolean; contact: "auto" | "none" | "outline"; outline?: string; unit: number }
+/** Marks distributed over a node (see core/marks.ts). */
+export interface MarksEffect { type: "marks"; glyph: string; density: number; size: number; flow: string; zone: string; jitter: number; seed: number; tone: number; color?: string; light: string; tufts: boolean }
+export type Effect = MarksEffect | FigureEffect | PatchEffect | GlassEffect | OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect | WrapEffect | ContactEffect;
 
 /** A scene light: lights every object, not one. sun: a direction (low = sunset/sunrise light that
  *  rims vertical faces and casts long shadows); point: a lamp/candle/fire node with a reach. */

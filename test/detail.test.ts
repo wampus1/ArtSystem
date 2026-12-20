@@ -142,8 +142,93 @@ test("feature nodes: centered at at=, drawn over a shaded group, read the skin u
   // critique: no complaint about these features; a rect named eye is flagged
   assert.doesNotMatch(critique(s.doc), /head\.eye.*barely separates/);
   ok(s, "shape pupil rect size=2x2 at=(14,6) fill=outline");
-  assert.match(critique(s.doc), /pupil is a 2x2 rect drawn by the rasterizer/);
+  assert.match(critique(s.doc), /pupil \(2x2 rect\)/);
   // editing a feature changes its size; bad styles are refused at command time
   ok(s, "edit eye size=4");
   assert.ok(!s.apply("feature bad eye style=googly size=3 at=(5,5)").ok);
+});
+
+// ---- figure: one light over the whole creature ----
+const figSrc = (fig: string) => `canvas pixel 40x40\n${pal}group g\n  shape body ellipse size=24x14 at=(8,14) fill=fur.2 depth=0\n  shape far rect size=4x12 at=(20,24) fill=fur.2 depth=-1\n  shape near rect size=4x12 at=(16,24) fill=fur.2 depth=1\n  shape head ellipse size=12x12 at=(4,4) fill=fur.2 depth=2\nend\n${fig}`;
+
+test("figure: near and far limbs of one color separate, and nothing is lit twice", () => {
+  const flat = new Session(); ok(flat, figSrc(""));
+  // without the figure, the far leg's edge against the near leg is invisible
+  assert.equal(px(flat, 19, 30), px(flat, 20, 30));
+  const s = new Session(); ok(s, figSrc("figure g light=top_left"));
+  // the boundary column between near (16..19) and far (20..23) now differs
+  assert.notEqual(px(s, 17, 30), px(s, 21, 30), "the near leg's face and the far leg differ");
+  // the far leg is darker than the near leg overall
+  const lum = (n: string) => n === "none" ? 0 : Number(n.split(".")[1] ?? 0);
+  let near = 0, far = 0; for (let y = 28; y < 35; y++) { near += lum(px(s, 17, y)); far += lum(px(s, 22, y)); }
+  assert.ok(far < near, `far leg ${far} should be darker than near ${near}`);
+  // turning it off restores ordinary per-part shading
+  ok(s, "figure g off"); assert.equal(px(s, 19, 30), px(flat, 19, 30));
+});
+
+test("figure: a raised head casts a shadow on the body below it, away from the light", () => {
+  const s = new Session(); ok(s, figSrc("figure g light=top_left shadow=1"));
+  const t = new Session(); ok(t, figSrc("figure g light=top_left shadow=0"));
+  let diff = 0; for (let y = 14; y < 28; y++) for (let x = 8; x < 32; x++) if (px(s, x, y) !== px(t, x, y)) diff++;
+  assert.ok(diff > 0, "the shadow changes body pixels");
+  // relief: membrane parts read concave (lit edge away from the light), flat parts single tone
+  const m = new Session(); ok(m, `canvas pixel 30x20\n${pal}group wg\n  shape wing ellipse size=24x12 at=(3,4) fill=fur.2 relief=flat\nend\nfigure wg light=top_left occlusion=false`);
+  const tones = new Set<string>(); for (let y = 6; y < 14; y++) for (let x = 6; x < 24; x++) tones.add(px(m, x, y));
+  assert.ok(tones.size <= 2, `flat relief keeps one lit tone (saw ${[...tones].join(",")})`);
+  assert.throws(() => { const e = new Session(); const rr = e.apply(`${figSrc("")}\nedit g.body relief=bumpy`); if (!rr.ok) throw new Error(rr.text); });
+});
+
+// ---- marks ----
+test("marks: tone-relative, inside the part, no lattice; tufts break the silhouette outward", () => {
+  const src = (m: string) => `canvas pixel 40x40\n${pal}shape a ellipse size=30x30 at=(5,5) fill=fur.2\nshade a form=dome light=top_left\n${m}`;
+  const base = new Session(); ok(base, src(""));
+  const s = new Session(); ok(s, src("marks a glyph=fur size=3 density=0.6 zone=even seed=3"));
+  const changed: [number, number][] = [];
+  for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) if (px(s, x, y) !== px(base, x, y)) changed.push([x, y]);
+  assert.ok(changed.length > 15, `marks drew ${changed.length} px`);
+  for (const [x, y] of changed) {
+    assert.notEqual(px(base, x, y), "none", "plain marks stay inside the part");
+    const b = Number(px(base, x, y).split(".")[1]), m = Number(px(s, x, y).split(".")[1]);
+    assert.equal(m, b - 1, "tone=-1 is one step down from the pixel under it, whatever its band");
+  }
+  // not a lattice: the rows of mark starts are not all equally spaced
+  const rows = [...new Set(changed.map(([, y]) => y))].sort((a, b) => a - b);
+  const gaps = rows.slice(1).map((v, i) => v - rows[i]);
+  assert.ok(new Set(gaps).size > 1 || rows.length > 20, "irregular spacing");
+  const t = new Session(); ok(t, src("marks a glyph=fur size=3 density=0.6 tufts=true seed=3"));
+  let outside = 0; for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) if (px(base, x, y) === "none" && px(t, x, y) !== "none") outside++;
+  assert.ok(outside > 0, "tufts grow past the outline");
+  ok(t, "marks a off"); assert.equal(px(t, 20, 20), px(base, 20, 20));
+  assert.throws(() => { const r = new Session().apply(src("marks a glyph=hair")); if (!r.ok) throw new Error(r.text); });
+});
+
+// ---- detail checks ----
+test("critique flags stamped repetition and tangent parts, not textured or overlapping ones", () => {
+  const s = new Session();
+  const dots = [0, 1, 2, 3, 4, 5].map((i) => `  shape d${i} rect size=2x2 at=(${6 + i * 5},10) fill=outline`).join("\n");
+  ok(s, `canvas pixel 50x40\n${pal}group g\n  shape body rect size=40x20 at=(4,4) fill=fur.2\n${dots}\nend\ngroup hh\n  shape a rect size=8x8 at=(4,28) fill=fur.1\n  shape b rect size=8x8 at=(12,28) fill=fur.3\nend`);
+  const c = critique(s.doc);
+  assert.match(c, /identical marks/);
+  assert.match(c, /touch edge to edge/);
+  const t = new Session();
+  ok(t, `canvas pixel 50x40\n${pal}group hh\n  shape a rect size=8x8 at=(4,28) fill=fur.1\n  shape b rect size=8x8 at=(10,28) fill=fur.3\nend`);
+  assert.doesNotMatch(critique(t.doc), /touch edge to edge/);
+});
+
+// ---- prop level of detail ----
+test("make sheep draws a different read set per size band", () => {
+  const parts = (w: number, h: number) => {
+    const s = new Session();
+    const r = ok(s, `canvas pixel 80x50\npalette ramp wool base=#e8e4d8 steps=4\npalette ramp wood base=#3a2a22 steps=3\nmake sh sheep size=${w}x${h} at=(2,2) fill=wool.2 wood=wood.1`);
+    return { s, text: r.text, names: [...s.doc.nodes.values()].map((n) => n.name) };
+  };
+  const small = parts(10, 7), mid = parts(26, 18), big = parts(48, 32);
+  assert.ok(!small.names.includes("eye"), "no eye at 10 px: it would be noise");
+  assert.ok(mid.names.includes("eye") && mid.names.includes("leg_far1"));
+  const hasMarks = (p: { s: Session }) => p.s.doc.get(p.s.doc.find("sh.body"))!.effects.some((e) => e.type === "marks");
+  assert.ok(hasMarks(big) && !hasMarks(mid), "wool curls only above 40 px");
+  // faces left with lean<0: the head is on the left half
+  const l = new Session(); ok(l, `canvas pixel 40x30\npalette ramp wool base=#e8e4d8 steps=4\npalette ramp wood base=#3a2a22 steps=3\nmake sh sheep size=26x18 at=(2,2) fill=wool.2 wood=wood.1 lean=-1`);
+  const r = render(l.doc), hb = r.layout.boxes.get(l.doc.find("sh.head"))!;
+  assert.ok(hb.x + hb.w / 2 < 2 + 13, "head on the left");
 });

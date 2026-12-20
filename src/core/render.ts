@@ -6,7 +6,9 @@
 // Per-node pipeline:  base raster (shape / children / mirrored source)
 //                     -> shade effects -> outline effects -> overlay (manual edits, final)
 
-import { ArtDocument, ArtNode, ROOT, ShadeEffect, PatchEffect } from "./document.js";
+import { ArtDocument, ArtNode, ROOT, ShadeEffect, PatchEffect, FigureEffect } from "./document.js";
+import { lightFigure, FigurePart } from "./figure.js";
+import { applyMarks, parseFlow, MarkGlyph, MarksOpts } from "./marks.js";
 import { shapeMask, AREA_KINDS } from "./shapes.js";
 import { orderedChildren, scenePasses, cleanupObject, deliberateOwners } from "./scene.js";
 
@@ -184,6 +186,7 @@ function renderUncached(doc: ArtDocument): Rendered {
       const scale = e.scaleAuto ? Math.max(1, Math.round(TEXTURE_DEFAULT_SCALE[e.kind] * st.detail)) : e.scale;
       l = applyTexture(l, doc.palette, { kind: e.kind, scale, density: e.density, seed: e.seed, light: e.light, color: e.color ? doc.palette.resolve(e.color) : null, tone: e.tone ?? -1, dir: e.dir ?? "horizontal", tones: e.tones ?? st.tones, leafTicks: st.leafTicks }, n.id);
     }
+    for (const e of n.effects) if (e.type === "marks") l = applyMarks(l, doc.palette, { glyph: e.glyph as MarkGlyph, density: e.density, size: e.size, flow: parseFlow(e.flow), zone: e.zone as MarksOpts["zone"], jitter: e.jitter, seed: e.seed, tone: e.tone, color: e.color ? doc.palette.resolve(e.color) : 0, light: lightDir(e.light), tufts: e.tufts });
     for (const e of n.effects) if (e.type === "glass" && n.props.fill) applyGlass(l, doc.palette, { level: e.level, glass: doc.palette.resolve(e.color), shine: doc.palette.resolve(e.shine), fillRamp: doc.palette.resolve(n.props.fill), light: lightDir(e.light), bubbles: e.bubbles, seed: e.seed, clear: e.clear ?? 0 });
     for (const e of n.effects) if (e.type === "reflect") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyReflect(l, doc.palette, node(s), e); }
     for (const e of n.effects) if (e.type === "patch" && e.stage === "shade") l = applyPatch(l, n, e, box);
@@ -288,7 +291,8 @@ function renderUncached(doc: ArtDocument): Rendered {
   }
 
   function renderGroup(n: ArtNode): Layered {
-    const partShade = n.effects.find((e) => e.type === "shade" && (e.scope ?? "parts") === "parts");
+    const fig = n.effects.find((e) => e.type === "figure") as FigureEffect | undefined;
+    const partShade = fig ? undefined : n.effects.find((e) => e.type === "shade" && (e.scope ?? "parts") === "parts");
     const allIds = orderedChildren(doc, n);
     // features (and nodes marked detail=true) are a detail layer: drawn after the group is
     // composited and shaded, reading the finished pixels under them for their relative roles
@@ -312,6 +316,7 @@ function renderUncached(doc: ArtDocument): Rendered {
         return c;
       });
     }
+    const pairs = ids.map((id, j) => ({ id, l: kids[j] })).filter((p) => p.l.raster.w && p.l.raster.h);
     kids = kids.filter((k) => k.raster.w && k.raster.h);
     if (!kids.length && !detailIds.length) { gcm!.delete(n.id); return empty(0, 0, 0, 0); }
     if (!kids.length) return withDetails(empty(0, 0, 0, 0), detailIds);
@@ -320,7 +325,7 @@ function renderUncached(doc: ArtDocument): Rendered {
     const prev = gcm!.get(n.id);
     let g: Layered, dirty: [number, number, number, number] | null = null;
     const pb = prev?.base.raster;
-    if (prev && pb && prev.palSig === palSig && !!prev.cleaned === !!partShade && prev.kids.length === kids.length && pb.x === x0 && pb.y === y0 && pb.w === x1 - x0 && pb.h === y1 - y0) {
+    if (!fig && prev && pb && prev.palSig === palSig && !!prev.cleaned === !!partShade && prev.kids.length === kids.length && pb.x === x0 && pb.y === y0 && pb.w === x1 - x0 && pb.h === y1 - y0) {
       // same frame and child count: only children whose layer object changed are dirty
       let dx0 = Infinity, dy0 = Infinity, dx1 = -Infinity, dy1 = -Infinity;
       for (let j = 0; j < kids.length; j++) {
@@ -350,8 +355,16 @@ function renderUncached(doc: ArtDocument): Rendered {
         blit(result, tmp, true, win);
       } else { result = copyLayered(g); cleanupToneOrphans(result, doc.palette); }
     }
+    if (fig) {
+      result = copyLayered(g);
+      const parts: FigurePart[] = pairs.map((p) => {
+        const c = doc.get(p.id);
+        return { id: p.id, l: p.l, depth: Number(c.props.depth ?? 0), decal: !!c.props.clip || c.props.decal === "true", lit: !selfLit(c) && c.props.lit !== "false", relief: (c.props.relief ?? "round") as FigurePart["relief"] };
+      });
+      lightFigure(result, parts, doc.palette, { light: lightDir(fig.light), tones: fig.tones ?? st.tones, shadow: fig.shadow, occlusion: fig.occlusion, contact: fig.contact, outline: fig.outline ? doc.palette.resolve(fig.outline) : 0, unit: fig.unit });
+    }
     gcm!.set(n.id, { kids, base: g, cleaned: partShade ? result : null, palSig });
-    const done = partShade ? copyLayered(result) : copyLayered(g); // callers' effects mutate in place
+    const done = partShade || fig ? copyLayered(result) : copyLayered(g); // callers' effects mutate in place
     return detailIds.length ? withDetails(done, detailIds) : done;
   }
 

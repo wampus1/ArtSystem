@@ -268,7 +268,7 @@ function deliberateForm(doc: ArtDocument, id: number): boolean {
 
 /** Is this node (or an ancestor) carrying a deliberate cluster texture or reflection? */
 function textured(doc: ArtDocument, id: number): boolean {
-  for (let n = doc.nodes.get(id); n; n = doc.nodes.get(n.parent)) if (n.effects.some((e) => e.type === "texture" || e.type === "reflect")) return true;
+  for (let n = doc.nodes.get(id); n; n = doc.nodes.get(n.parent)) if (n.effects.some((e) => e.type === "texture" || e.type === "reflect" || e.type === "marks")) return true;
   return false;
 }
 
