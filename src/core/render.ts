@@ -216,7 +216,7 @@ function renderUncached(doc: ArtDocument): Rendered {
         const u = x1 > x0 ? (2 * (x - x0 + 0.5)) / (x1 - x0 + 1) - 1 : 0;
         const sag = Math.round(curve * Math.sqrt(Math.max(0, 1 - u * u)));
         const i = y * w + x;
-        if (data[i] && !l.lock[i] && y - sag >= rows[0] && y - sag <= rows[1]) data[i] = color;
+        if (data[i] && !(l.lock[i] & 1) && y - sag >= rows[0] && y - sag <= rows[1]) data[i] = color;
       }
     }
   }

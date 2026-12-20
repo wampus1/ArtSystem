@@ -14,7 +14,7 @@
 //   4. cast shadow: a short march toward the light over the height field; a higher part (the head
 //      over the chest, an ear over the skull, the near leg over the body) shades what is behind it
 //   5. occlusion: where a nearer part meets a farther one, the farther one is a step darker;
-//      parts behind the main (median-depth) plane recede a step darker all over
+//      parts behind the main (largest part's) plane recede a step darker all over
 //   6. contact lines: a 1 px line on the farther part along the nearer part's edge, broken on the
 //      side facing the light (a selective outline inside the figure). This is what separates a
 //      near leg from a far leg or from the body.
@@ -130,15 +130,14 @@ export function lightFigure(g: Layered, parts: FigurePart[], pal: Palette, o: Fi
       }
     }
     for (let gi = 0; gi < N; gi++) if (occ[gi]) off[gi] = clampTone(Math.min(off[gi], 0) - 1, o.tones);
-    // recession: parts behind the figure's main plane (the area-weighted median depth: usually
-    // the torso) sit a step darker all over — the far legs, the far wing, the far ear. This is
+    // recession: parts behind the figure's main plane — the depth of its largest part, usually
+    // the torso — sit a step darker all over: the far legs, the far wing, the far ear. This is
     // what makes a far limb read as far even where its edge meets the near limb's shadow side.
     const area = new Map<number, number>();
-    for (let gi = 0; gi < N; gi++) if (surf[gi] >= 0) area.set(parts[surf[gi]].depth, (area.get(parts[surf[gi]].depth) ?? 0) + 1);
-    const ds = [...area.keys()].sort((a, b) => a - b);
-    let acc = 0, total = 0, main = 0;
-    for (const v of area.values()) total += v;
-    for (const dd of ds) { acc += area.get(dd)!; if (acc * 2 >= total) { main = dd; break; } }
+    for (let gi = 0; gi < N; gi++) if (surf[gi] >= 0) area.set(surf[gi], (area.get(surf[gi]) ?? 0) + 1);
+    let big = -1, bigA = 0;
+    for (const [pi, a] of area) if (a > bigA) { big = pi; bigA = a; }
+    const main = big >= 0 ? parts[big].depth : 0;
     for (let gi = 0; gi < N; gi++) if (surf[gi] >= 0 && parts[surf[gi]].depth < main) off[gi] = clampTone(Math.min(off[gi], 0) - 1, o.tones);
   }
   // band islands under 3 px join their neighbors (per surface part)
@@ -147,14 +146,14 @@ export function lightFigure(g: Layered, parts: FigurePart[], pal: Palette, o: Fi
   const d = G.data;
   for (let gi = 0; gi < N; gi++) {
     const t = top[gi];
-    if (t < 0 || !d[gi] || g.lock[gi] || !parts[t].lit || surf[gi] < 0) continue;
+    if (t < 0 || !d[gi] || (g.lock[gi] & 1) || !parts[t].lit || surf[gi] < 0) continue;
     if (off[gi]) d[gi] = pal.shift(d[gi], off[gi]);
   }
   // 6. contact lines on the farther part, open toward the light
   if (o.contact !== "none") {
     const line = new Uint8Array(N);
     for (let gi = 0; gi < N; gi++) {
-      if (surf[gi] < 0 || g.lock[gi]) continue;
+      if (surf[gi] < 0 || (g.lock[gi] & 1)) continue;
       const x = gi % W, y = (gi / W) | 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const qx = x + dx, qy = y + dy;

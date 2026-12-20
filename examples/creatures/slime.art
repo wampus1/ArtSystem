@@ -31,11 +31,8 @@ glow floor source=crystals radius=30 strength=1
 group slime
   shape body blobs parts=[(28,37,17,7),(28,31,13,8),(28,26,8,5)] blend=8 fill=jelly.1
   shape core ellipse size=7x5 at=(30,36) fill=jelly.3
-  shape eye_l rect size=2x4 at=(23,27) fill=outline
-  shape eye_r rect size=2x4 at=(31,27) fill=outline
-  shape eye_lh rect size=1x1 at=(23,27) fill=shine
-  shape eye_rh rect size=1x1 at=(31,27) fill=shine
-  shape mouth line points=[(26,33),(27,34),(28,34),(29,33)] color=outline
+  feature eye eye style=bead size=4 at=(24,29) pair=(32,29) pupil=outline glint=shine light=top_right
+  feature mouth mouth style=smile size=4 at=(28,33) color=outline
 end
 shade slime.body form=dome light=top_right
 glass slime.body level=0.5 color=jelly.2 shine=shine clear=0.45 light=top_right

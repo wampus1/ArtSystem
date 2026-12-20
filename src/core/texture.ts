@@ -102,7 +102,7 @@ export function applyTexture(l: Layered, pal: Palette, p: TextureParams, ownerId
 function editable(l: Layered, pal: Palette): Uint8Array {
   const { data } = l.raster;
   const m = new Uint8Array(data.length);
-  for (let i = 0; i < data.length; i++) m[i] = data[i] && !l.lock[i] && pal.rampOf(data[i]) ? 1 : 0;
+  for (let i = 0; i < data.length; i++) m[i] = data[i] && !(l.lock[i] & 1) && pal.rampOf(data[i]) ? 1 : 0;
   return m;
 }
 
@@ -169,7 +169,7 @@ function foliage(l0: Layered, pal: Palette, p: TextureParams, ownerId: number): 
   const active = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
-    if (l.lock[i]) continue;
+    if ((l.lock[i] & 1)) continue;
     const k = cid[i];
     if (k < 0) {
       // canopy pixel no clump reaches: near the edge it is carved away (scallops); deeper in,
@@ -214,7 +214,7 @@ function foliage(l0: Layered, pal: Palette, p: TextureParams, ownerId: number): 
   }
   const base = ramp.indices[Math.min(ramp.indices.length - 1, Math.max(0, ramp.baseStep))];
   for (let i = 0; i < data.length; i++) {
-    if (!active[i] && !(cid[i] >= 0 && !l.lock[i])) continue;
+    if (!active[i] && !(cid[i] >= 0 && !(l.lock[i] & 1))) continue;
     if (!active[i]) continue;
     data[i] = pal.shift(base, clampTone(steps[i], p.tones ?? 4));
     l.owner[i] = l.owner[i] || ownerId;
@@ -500,7 +500,7 @@ function stars(l: Layered, pal: Palette, p: TextureParams, ownerId: number) {
       const xx = x + dx, yy = y + dy;
       if (xx < 0 || yy < 0 || xx >= w || yy >= h) return false;
       const i = yy * w + xx;
-      if (!data[i] || l.lock[i] || data[i] === p.color || data[i] === dim) return false;
+      if (!data[i] || (l.lock[i] & 1) || data[i] === p.color || data[i] === dim) return false;
     }
     return true;
   };
@@ -567,7 +567,7 @@ export function applyReflect(l: Layered, pal: Palette, src: Layered, e: ReflectP
         const lx = X - ox, ly = Y - oy;
         if (lx < 0 || lx >= w) continue;
         const i = ly * w + lx;
-        if (!data[i] || l.lock[i]) continue;
+        if (!data[i] || (l.lock[i] & 1)) continue;
         data[i] = mixNearest(pal, bright, data[i], e.mix);
       }
     }
@@ -581,7 +581,7 @@ export function applyReflect(l: Layered, pal: Palette, src: Layered, e: ReflectP
     const wob = Math.round(e.wobble * Math.sin(Y * 1.7 + e.seed) * Math.min(1, (d + 2) / 10));
     for (let lx = 0; lx < w; lx++) {
       const i = (Y - oy) * w + lx;
-      if (!data[i] || l.lock[i]) continue;
+      if (!data[i] || (l.lock[i] & 1)) continue;
       const sx = ox + lx - wob - sr.x;
       if (sx < 0 || sx >= sr.w) continue;
       const c = sr.data[sy * sr.w + sx];
@@ -608,7 +608,7 @@ export function applyGlow(l: Layered, pal: Palette, src: Layered, radius: number
     const { x: ox, y: oy, w, h, data } = l.raster;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (!data[i] || l.lock[i]) continue;
+      if (!data[i] || (l.lock[i] & 1)) continue;
       const sx = ox + x - sr.x, sy = oy + y - sr.y;
       if (sx < 0 || sy < 0 || sx >= sr.w || sy >= sr.h || !sr.data[sy * sr.w + sx]) continue;
       let f = 1;
@@ -628,7 +628,7 @@ export function applyGlow(l: Layered, pal: Palette, src: Layered, radius: number
     const at = (X: number, Y: number) => { const x = X - sr.x, y = Y - sr.y; return x >= 0 && y >= 0 && x < sr.w && y < sr.h && sr.data[y * sr.w + x] !== 0; };
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (!data[i] || l.lock[i] || !pal.rampOf(data[i])) continue;
+      if (!data[i] || (l.lock[i] & 1) || !pal.rampOf(data[i])) continue;
       const X = ox + x, Y = oy + y;
       if (!at(X, Y)) continue;
       const edge = !at(X - 1, Y) || !at(X + 1, Y) || !at(X, Y - 1) || !at(X, Y + 1);
@@ -645,7 +645,7 @@ export function applyGlow(l: Layered, pal: Palette, src: Layered, radius: number
   const { x: ox, y: oy, w, h, data } = l.raster;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
-    if (!data[i] || l.lock[i] || !pal.rampOf(data[i])) continue;
+    if (!data[i] || (l.lock[i] & 1) || !pal.rampOf(data[i])) continue;
     const X = ox + x, Y = oy + y;
     const t = 1 - Math.hypot(X + 0.5 - cx, Y + 0.5 - cy) / radius;
     if (t <= 0) continue;

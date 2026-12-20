@@ -32,23 +32,19 @@ outline legs color=outline mode=selective
 
 group frog
   shape body blobs parts=[(31,33,12,9),(31,25,10,7)] blend=6 fill=frog.2
-  shape throat ellipse size=14x7 at=(24,33) fill=belly.1 clip=body
+  shape throat ellipse size=14x7 at=(24,33) fill=belly.1 clip=body decal=true
   shape eyebump_l ellipse size=10x9 at=(20,12) fill=frog.2
   shape eyebump_r ellipse size=10x9 at=(33,12) fill=frog.2
-  shape eye_l ellipse size=6x6 at=(22,14) fill=eye
-  shape eye_r ellipse size=6x6 at=(35,14) fill=eye
-  shape pupil_l rect size=4x2 at=(23,16) fill=outline
-  shape pupil_r rect size=4x2 at=(36,16) fill=outline
-  shape shine_l rect size=1x1 at=(23,15) fill=shine
-  shape shine_r rect size=1x1 at=(36,15) fill=shine
+  feature eye eye style=round size=7 at=(25,17) pair=(38,17) color=eye pupil=outline glint=shine outline=frog.0
   shape mouth line points=[(23,28),(28,30),(35,30),(40,28)] color=frog.0
   shape foot_l ellipse size=6x3 at=(21,40) fill=frog.1
   shape foot_r ellipse size=6x3 at=(36,40) fill=frog.1
-  shape spot1 ellipse size=3x2 at=(36,23) fill=frog.1
-  shape spot2 ellipse size=2x2 at=(25,23) fill=frog.1
 end
-shade frog.body form=dome light=top_left
-shade frog.eyebump_l form=dome light=top_left
-shade frog.eyebump_r form=dome light=top_left
+edit frog.eyebump_l depth=1
+edit frog.eyebump_r depth=1
+edit frog.foot_l depth=1
+edit frog.foot_r depth=1
+figure frog light=top_left
+marks frog.body glyph=spot size=2 density=0.35 zone=even tone=-1 seed=7
 outline frog color=outline mode=selective
 contact frog on=pad style=shadow size=2

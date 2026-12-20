@@ -343,8 +343,16 @@ function small(o: FeatureOpts): G {
   switch (o.kind) {
     case "cheek": return ellipseGrid(N, Math.max(1, Math.round(N / 2)), "m");
     case "claws": {
-      const n = Math.max(1, N), g = blank(2 * n - 1, o.style === "long" ? 2 : 1);
-      for (let k = 0; k < n; k++) for (const r of g) r[2 * k] = "o";
+      // N toes, each a 1 px claw in the claw color with a gap between (gaps are what make toes
+      // read; a solid run is a stripe). Long claws add a darker tip that curls toward the facing
+      // side. Never the outline color: a row of outline dots reads as a rake, not a foot.
+      const n = Math.max(1, N), long = o.style === "long", g = blank(2 * n - 1 + (long ? 1 : 0), long ? 2 : 1);
+      const f = o.facing === "left" ? -1 : o.facing === "right" ? 1 : 0;
+      for (let k = 0; k < n; k++) {
+        const x = 2 * k + (long && f < 0 ? 1 : 0);
+        g[0][x] = "b";
+        if (long) g[1][Math.max(0, Math.min(g[0].length - 1, x + f))] = "c";
+      }
       return g;
     }
     case "sparkle": {
@@ -431,7 +439,7 @@ export function featureSize(n: ArtNode): [number, number] {
 
 /** Default color per kind when the node gives none: the palette color nearest a typical one. */
 const TYPICAL: Partial<Record<FeatureKind, [number, number, number]>> = {
-  eye: [224, 160, 48], beak: [226, 176, 64], mouth: [196, 72, 84], cheek: [224, 122, 128], flower: [236, 226, 240], sparkle: [255, 255, 255], rivet: [150, 150, 160], nose: [60, 40, 40],
+  eye: [224, 160, 48], beak: [226, 176, 64], mouth: [196, 72, 84], cheek: [224, 122, 128], flower: [236, 226, 240], sparkle: [255, 255, 255], rivet: [150, 150, 160], nose: [60, 40, 40], claws: [232, 220, 200],
 };
 
 const rgb = ([r, g, b]: [number, number, number]) => ({ r, g, b });

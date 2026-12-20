@@ -14,7 +14,7 @@ import { rgbToOklab, oklabToRgb, deltaE } from "./color.js";
 import { ArtError } from "./errors.js";
 
 export interface Layered {
-  raster: Raster; owner: Uint16Array; lock: Uint8Array;
+  raster: Raster; owner: Uint16Array; lock: Uint8Array; // bit 1: hand-set, no effect recolors it; bit 2: keep through style cleanup only
   /** see-through glass: canvas pixels (Y*8192+X) the scene pass replaces with what is behind, tinted */
   glass?: { holes: number[]; tint: number; amount: number };
 }
@@ -81,7 +81,7 @@ export function applyCylinder(l: Layered, pal: Palette, light: string, highlight
       if (n >= 3) {
         for (let q = k; q < e; q++) {
           const i = idx(o, q);
-          if (l.lock[i] || !pal.rampOf(data[i])) continue;
+          if ((l.lock[i] & 1) || !pal.rampOf(data[i])) continue;
           const nx = (2 * (q - k + 0.5)) / n - 1;
           const lam = nx * La + Math.sqrt(Math.max(0, 1 - nx * nx)) * Lz;
           const t = (lam - lmin) / (lmax - lmin || 1);
@@ -154,7 +154,7 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      if (!mask[i] || l.lock[i] || !inRamp[data[i]]) continue;
+      if (!mask[i] || (l.lock[i] & 1) || !inRamp[data[i]]) continue;
       active[i] = 1;
       const pi = (y + 1) * W + x + 1;
       const gx = (hp[pi + 1] - hp[pi - 1]) / 2, gy = (hp[pi + W] - hp[pi - W]) / 2;
@@ -236,7 +236,7 @@ export function applyOutline(l0: Layered, pal: Palette, color: number, mode: "ou
   for (let i = 0; i < mask.length; i++) mask[i] = data[i] ? 1 : 0;
   if (mode === "inner") {
     const b = innerBoundary(mask, w, h);
-    for (let i = 0; i < b.length; i++) if (b[i] && !l.lock[i]) { data[i] = color; l.owner[i] = ownerId; }
+    for (let i = 0; i < b.length; i++) if (b[i] && !(l.lock[i] & 1)) { data[i] = color; l.owner[i] = ownerId; }
     return l;
   }
   const ring = outerRing(mask, w, h, corners);
@@ -274,7 +274,7 @@ export function applyOutline(l0: Layered, pal: Palette, color: number, mode: "ou
       if (!isRing(x + ax, y + ay) || !isRing(x + bx, y + by)) continue;
       if (isRing(x + ax + bx, y + ay + by) || inside(x + ax + bx, y + ay + by)) continue; // must turn around empty space
       if (!inside(x - ax, y - ay) || !inside(x - bx, y - by)) continue; // form on the other two sides
-      if (l.lock[i]) continue;
+      if ((l.lock[i] & 1)) continue;
       choice[i] = -2 - data[(y - ay) * w + (x - ax)]; // encode "interior color"
       break;
     }
@@ -319,7 +319,7 @@ export function cleanupToneOrphans(l: Layered, pal: Palette, win?: [number, numb
   const cnt = new Uint16Array(256), touched: number[] = [];
   for (let y = wy0; y < wy1; y++) for (let x = wx0; x < wx1; x++) {
     const i = y * w + x, c = data[i];
-    if (!c || l.lock[i]) continue;
+    if (!c || (l.lock[i] & 1)) continue;
     const ramp = rampId[c];
     if (!ramp) continue;
     let same = false, mat = 0;
@@ -412,7 +412,7 @@ export function applyAA(l0: Layered, pal: Palette, edges: "inner" | "outer" | "b
   };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x;
-    if (l.lock[i]) continue;
+    if ((l.lock[i] & 1)) continue;
     const isBg = src[i] === 0;
     if (isBg && !outer) continue;
     const b = col(x, y);
@@ -458,7 +458,7 @@ export function applyGradient(l: Layered, pal: Palette, from: string, dither: bo
   const waveAt = (q: number, b: number) => Math.round(wave * (0.65 * Math.sin((q / Math.max(24, qlen * 0.55)) * 6.283 + b * 2.1) + 0.35 * Math.sin((q / Math.max(10, qlen * 0.18)) * 6.283 + b * 4.7)));
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const i = y * w + x, c = data[i];
-    if (!c || l.lock[i]) continue;
+    if (!c || (l.lock[i] & 1)) continue;
     const ramp = pal.rampOf(c);
     if (!ramp) continue;
     const n = ramp.indices.length;
@@ -531,7 +531,7 @@ export function applyGlass(l: Layered, pal: Palette, o: { level: number; glass: 
     if (a < 0) continue;
     for (let x = a; x <= b; x++) {
       const i = y * w + x, c = data[i];
-      if (!isLiquid(c) || l.lock[i]) continue;
+      if (!isLiquid(c) || (l.lock[i] & 1)) continue;
       const edge = x === a || x === b;
       if (y < top) {
         if (o.clear) {
@@ -549,7 +549,7 @@ export function applyGlass(l: Layered, pal: Palette, o: { level: number; glass: 
     // shine line up the empty neck, on the lit side
     if (y < top && b - a >= 2) {
       const x = litLeft ? a + 1 : b - 1; const i = y * w + x;
-      if (data[i] && !l.lock[i] && (y - y0) % 4 !== 3) {
+      if (data[i] && !(l.lock[i] & 1) && (y - y0) % 4 !== 3) {
         data[i] = o.shine;
         if (o.clear) { const k = holes.indexOf((l.raster.y + y) * 8192 + l.raster.x + x); if (k >= 0) holes.splice(k, 1); }
       }
@@ -563,6 +563,6 @@ export function applyGlass(l: Layered, pal: Palette, o: { level: number; glass: 
     // a compact specular: 1x2 on small vessels, a 2x2 block with a 1px tail on bigger ones
     const d = litLeft ? 1 : -1;
     const pts: [number, number][] = ww >= 12 ? [[x, r0], [x + d, r0], [x, r0 + 1], [x + d, r0 + 1], [x, r0 + 2]] : [[x, r0], [x, r0 + 1]];
-    for (const [px, py] of pts) { if (px < 0 || py < 0 || px >= w || py >= h) continue; const i = py * w + px; if (data[i] && !l.lock[i]) data[i] = o.shine; }
+    for (const [px, py] of pts) { if (px < 0 || py < 0 || px >= w || py >= h) continue; const i = py * w + px; if (data[i] && !(l.lock[i] & 1)) data[i] = o.shine; }
   }
 }

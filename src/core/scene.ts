@@ -177,7 +177,7 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
     for (let i = 0; i < W * H; i++) {
       const t = top.get(owner0[i]);
       const hz = t !== undefined ? hazeOf.get(t) : undefined;
-      if (hz && R.data[i] && !root.lock[i]) R.data[i] = mixNearest(pal, R.data[i], hz.c, hz.a);
+      if (hz && R.data[i] && !(root.lock[i] & 1)) R.data[i] = mixNearest(pal, R.data[i], hz.c, hz.a);
     }
   }
 
@@ -211,7 +211,7 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
           const si = at(X, Y);
           if (si < 0 || !mine.has(owner0[si])) continue; // reflect only what is visible of it
           const ti = at(X + wob, TY);
-          if (ti < 0 || !wset.has(owner0[ti]) || root.lock[ti]) continue;
+          if (ti < 0 || !wset.has(owner0[ti]) || (root.lock[ti] & 1)) continue;
           R.data[ti] = mixNearest(pal, R.data[si], R.data[ti], e.mix);
         }
       }
@@ -252,7 +252,7 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
           if (len - 2 * inset < 2) break; // no single-pixel specks
           for (let x = X + inset; x < X + len - inset && x <= x1; x++) {
             const i = at(x, Y);
-            if (i < 0 || !gset.has(owner0[i]) || root.lock[i]) continue;
+            if (i < 0 || !gset.has(owner0[i]) || (root.lock[i] & 1)) continue;
             R.data[i] = color; root.owner[i] = n.id;
           }
         }
@@ -261,7 +261,7 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
     } else {
       for (const [X, foot] of feet) for (let k = 1; k <= e.size; k++) {
         const i = at(X, foot + k);
-        if (i < 0 || !gset.has(owner0[i]) || root.lock[i]) continue;
+        if (i < 0 || !gset.has(owner0[i]) || (root.lock[i] & 1)) continue;
         if (pal.rampOf(R.data[i])) R.data[i] = pal.shift(R.data[i], -1);
       }
     }
@@ -276,7 +276,7 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
     const ch: number[] = [];
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x, o = owner0[i];
-      if (!o || sky.has(o) || root.lock[i] || !pal.rampOf(R.data[i])) continue;
+      if (!o || sky.has(o) || (root.lock[i] & 1) || !pal.rampOf(R.data[i])) continue;
       const a = top.get(o);
       if (a === undefined) continue;
       for (const j of [x > 0 ? i - 1 : -1, x + 1 < W ? i + 1 : -1, y > 0 ? i - W : -1, y + 1 < H ? i + W : -1]) {
@@ -348,7 +348,7 @@ function applyLight(doc: ArtDocument, lt: import("./document.js").SceneLight, R:
     const rimW = lt.rim || Math.max(1, Math.min(3, Math.round((bottom - topY + 1) / 30)));
     const rimSet = new Set<number>();
     for (const i of pts) {
-      if (lock[i] || grounds.has(owner0[i])) continue;
+      if ((lock[i] & 1) || grounds.has(owner0[i])) continue;
       const X = (i % W) + R.x, Y = Math.floor(i / W) + R.y;
       let sx: number, sy: number, fade = 1;
       if (lt.kind === "point") {
@@ -380,7 +380,7 @@ function applyLight(doc: ArtDocument, lt: import("./document.js").SceneLight, R:
     // sky's light, so a backlit butte keeps a lit top and ledges instead of turning into one blob
     const skySet = new Set<number>();
     if (lt.sky) for (const i of pts) {
-      if (rimSet.has(i) || lock[i]) continue;
+      if (rimSet.has(i) || (lock[i] & 1)) continue;
       const X = (i % W) + R.x, Y = Math.floor(i / W) + R.y;
       for (let k = 1; k <= rimW + 1; k++) {
         const j = at(X, Y - k);
@@ -389,7 +389,7 @@ function applyLight(doc: ArtDocument, lt: import("./document.js").SceneLight, R:
       }
     }
     for (const i of skySet) if (pal.rampOf(R.data[i]) && Lt[R.data[i]] > darkCut) R.data[i] = pal.shift(R.data[i], (lt.sky ?? 0) - lt.backlit + (lt.backlit ? 0 : 0));
-    if (lt.backlit > 0) for (const i of pts) if (!rimSet.has(i) && !skySet.has(i) && !lock[i] && pal.rampOf(R.data[i])) R.data[i] = pal.shift(R.data[i], -lt.backlit);
+    if (lt.backlit > 0) for (const i of pts) if (!rimSet.has(i) && !skySet.has(i) && !(lock[i] & 1) && pal.rampOf(R.data[i])) R.data[i] = pal.shift(R.data[i], -lt.backlit);
     // cast shadow: the silhouette sheared away from the sun along the ground, flattened
     if (lt.kind === "sun" && lt.shadow > 0 && grounds.size && dx0 !== 0) {
       const away = -Math.sign(dx0), len = elev === "low" ? 1.8 : elev === "mid" ? 0.8 : 0.3;
@@ -399,7 +399,7 @@ function applyLight(doc: ArtDocument, lt: import("./document.js").SceneLight, R:
         const TX = X + away * Math.round(hgt * len), TY = bottom + 1 - Math.round(hgt * 0.06);
         for (const ty of [TY, TY + 1]) {
           const j = at(TX, ty);
-          if (j < 0 || shadowed[j] || lock[j] || !grounds.has(owner0[j])) continue;
+          if (j < 0 || shadowed[j] || (lock[j] & 1) || !grounds.has(owner0[j])) continue;
           shadowed[j] = 1;
           if (pal.rampOf(R.data[j])) R.data[j] = pal.shift(R.data[j], -lt.shadow);
         }

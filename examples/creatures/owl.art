@@ -35,26 +35,22 @@ group owl
   shape wingline_l curve points=[(22,29),(21,38),(19,47)] color=feather.0
   shape wingline_r curve points=[(34,29),(35,38),(37,47)] color=feather.0
   # breast: pale with chevron marks
-  shape breast ellipse size=14x16 at=(21,33) fill=face.0
-  shape mark1 line points=[(25,37),(26,38),(27,37)] color=feather.1
-  shape mark2 line points=[(29,37),(30,38),(31,37)] color=feather.1
-  shape mark3 line points=[(27,41),(28,42),(29,41)] color=feather.1
-  shape mark4 line points=[(24,44),(25,45),(26,44)] color=feather.1
-  shape mark5 line points=[(30,44),(31,45),(32,44)] color=feather.1
+  shape breast ellipse size=14x16 at=(21,33) fill=face.0 decal=true
   # facial disc: two pale discs, big eyes, a little beak
-  shape disc blobs parts=[(23,22,6,6),(33,22,6,6)] blend=4 fill=face.1
-  shape eye_l ellipse size=7x7 at=(20,19) fill=iris
-  shape eye_r ellipse size=7x7 at=(30,19) fill=iris
-  shape pupil_l ellipse size=3x3 at=(22,21) fill=outline
-  shape pupil_r ellipse size=3x3 at=(32,21) fill=outline
-  shape shine_l rect size=1x1 at=(22,21) fill=shine
-  shape shine_r rect size=1x1 at=(32,21) fill=shine
-  shape beak polygon points=[(27,25),(29,25),(28,29)] fill=iris
+  shape disc blobs parts=[(23,22,6,6),(33,22,6,6)] blend=4 fill=face.1 decal=true
+  feature eye eye style=round size=7 at=(23,22) pair=(33,22) color=iris pupil=outline glint=shine outline=iris
+  feature beak beak style=hooked size=3 at=(28,27) color=iris
   # talons gripping the branch
-  shape foot_l rect size=4x2 at=(23,50) fill=iris
-  shape foot_r rect size=4x2 at=(30,50) fill=iris
+  feature talon_l claws style=short size=4 at=(25,49) color=iris
+  feature talon_r claws style=short size=4 at=(32,49) color=iris
 end
-shade owl.body form=dome light=top_left
-shade owl.wing_l form=dome light=top_left
-shade owl.wing_r form=dome light=top_left
+edit owl.wing_l depth=1
+edit owl.wing_r depth=1
+edit owl.tuft_l depth=-1
+edit owl.tuft_r depth=-1
+figure owl light=top_left
+# breast: feather chevrons scattered (never stamped in a row), a step down from what is under them
+marks owl.breast glyph=feather size=3 density=0.8 zone=even jitter=0.8 flow=down color=feather.1 seed=5
+marks owl.wing_l glyph=feather size=3 density=0.35 flow=down seed=1
+marks owl.wing_r glyph=feather size=3 density=0.35 flow=down seed=2
 outline owl color=outline mode=selective

@@ -37,11 +37,33 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 
 <img src="examples/creatures/creatures.png" width="720" alt="a fox, a frog, an owl, a jelly slime and a wyvern hatchling">
 
-- **Fox:** a haunch, chest and belly melted together. The tail wraps round the paws and has a cream tip clipped to it.
-- **Frog:** the folded legs are a separately outlined group behind the body, so they read against it.
-- **Owl:** a facial disc made of two blended circles, and chevron marks on the breast.
+- **Fox:** a haunch, chest and belly melted together and lit as one `figure`. The far leg and ear recede. Eye and nose are features; fur marks are commas gathered in the shadow.
+- **Frog:** the folded legs are a separately outlined group behind the body, so they read against it. Round eyes with glints; spots are scattered `marks`.
+- **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.7: fine detail
+
+v0.6 got the big things right. The 1–6 px decisions (eyes, beaks, marks, thin lines, where parts meet) were left to a rasterizer. v0.7 makes them decisions. Below, v0.6 and v0.7 at 6x:
+
+<img src="docs/images/detail-before-after.png" width="720" alt="fox, owl, frog, wyvern and meadow sheep details, v0.6 then v0.7">
+
+- **Features:** `feature NAME eye|nose|beak|mouth|brow|cheek|claws|sparkle|flower|rivet style= size= at=(cx,cy) [pair=] [look=] [facing=]`. Small parts are drawn as pixel decisions from templates:
+  - the glint sits toward the light;
+  - a looking pupil never touches the ring;
+  - pairs mirror;
+  - a lid reads the skin under it.
+  
+  The critique flags eyes, pupils and beaks drawn as tiny ellipses and suggests the feature line.
+- **Figure:** give parts `depth=` (and `decal=true`, `relief=membrane|flat`), then `figure GROUP`. One light runs over the whole creature: the head shadows the chest, far limbs recede a step, and overlaps get contact lines.
+- **Marks:** `marks NODE glyph=fur|feather|scale|spot|crack|stipple|stripe`. Marks are spread Poisson-style, gather at the terminator, follow a flow, and sit one step below whatever is under them. `tufts=true` notches fur. The critique flags rows of identical stamped marks and parts that touch edge to edge.
+- **Intent survives:** style cleanup no longer erases 1 px highlights, features or marks, and it says when it recolors a small node.
+- **Patches and diffs:** `patch NODE at=(x,y)` rows with relative cells (`-1 +1 _ .`) follow recolors and moves. `inspect_region diff=true` stars what changed since your last look.
+- **Clean strokes:** ellipse arcs never step back, curves have even runs, and thin sweeps are true 1–3 px strokes (the windmill spars).
+- **Level of detail:** `make NAME sheep size=WxH` draws the read set for its size.
+
+Design, as-built notes and honest limits: [DESIGN.md §40](DESIGN.md).
 
 ## What's new in v0.6: fixing what v0.5 made worse
 

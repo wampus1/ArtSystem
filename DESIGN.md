@@ -1059,8 +1059,33 @@ After each phase, the five creatures and the meadow are remade and put side by s
 - **Patches can drift from their node** after big edits. They are anchored in node space and flagged stale on rescale, never resampled silently.
 - **The figure model could replace too much.** It is opt-in through `group … figure`. Plain groups keep per-node shading, so scenes and props are unaffected.
 
+### 40.11 What was built, and what was not (v0.7)
+
+All four phases shipped. `docs/images/detail-before-after.png` shows v0.6 and v0.7 side by side at 6x: fox head, owl chest, frog eyes, wyvern head, and the meadow sheep.
+
+| Design | As built | Differs from the design |
+|---|---|---|
+| 40.1 intent | Cleanup skips `feature` nodes, `keep=true` nodes and any node of 6 px or less. It warns when it recolors part of a node of 24 px or less. Lock bits are split: bit 1 means no effect recolors the pixel (patches, hand edits, features); bit 2 means only the style cleanup skips it, while shading and light still apply (marks). | No separate `intent=` key: being small or being a feature is the intent. |
+| 40.2 look/patch | `inspect_region diff=true` stars the cells that changed since the last look at that region. `patch NODE at=(x,y)` rows take `_` (keep), `.` (erase), `±1..3` (relative to the pixel under the cell) and color keys, at `stage=shade` or `final`. | No `look` verb: `inspect_region` already gave the 1x grid. Patches are not flagged stale when their node is rescaled. |
+| 40.3 features | 10 kinds and 30 styles, drawn as role grids (outline, pupil, glint, base ±1, under ±1, blush mix) and resolved against the palette and the pixels underneath. Glints go toward the light; a looking pupil keeps an iris margin; pairs mirror their inner side; three-quarter view narrows the far eye; at 3 px or less every eye falls back to a bead. | `feature define` (user templates) was not built. |
+| 40.4 strokes | `ellipseMask` evens its arcs, and all 529 sizes from 2 to 24 pass the step test. Curves go through `cleanRuns`. Thin sweeps (≤3 px) use a stroke rasterizer whose widths change only at run ends. | There is no slope-score check, because strokes are now clean by construction. |
+| 40.5 figure | Per-part height fields with `relief=round|flat|membrane`, one Lambert light, cast shadow marched over `depth×unit + z`, occlusion, contact lines open toward the light, and small-band merging. **Recession** was added after the first remake: parts behind the plane of the largest part sit a step darker all over. Without it, a far leg met the near leg's shadow side and the two merged. | Membranes are concave relief only. There is no translucency or light through the wing. |
+| 40.6 marks | Poisson-disk placement with spacing ≈ (size+1.5)/√density, so density scales the count for any glyph size. Zone weights come from an inflated-height Lambert; flow is along, across or fixed, snapped to 8 directions. Fur strokes are commas, not straight scratches. Tufts are leaning triangles on the shadow side, never on the underside, where they read as drips. | — |
+| 40.7 LOD | `make NAME sheep` with three read sets (under 16 px, 16–40 px, over 40 px). Below 24 px the legs are 1 px. | Only the sheep. Other props still have one representation. |
+| 40.8 critique | Feature contrast, covered glints, pair mismatch, face parts drawn as geometry, stamped repetition (5 or more identical components with even spacing), and tangent parts. | Amoeba and squint checks were **not built**. Perimeter²/area misfired on legitimate terminator bands in tests, and `figure` removes the cause, since one light over a figure doesn't make per-blob amoebas. Squint waits on `focus`. |
+| 40.9 focus | Not built. | Deferred: marks and features are placed by hand today, which is where focus would act. |
+
+What the remakes showed:
+
+- **Fox.** The eye is now a round iris with a glint, not a slit. The nose is a template. One light runs over the whole fox: the head shadows the chest, and the far leg and far ear recede. The first try made the body muddy, because the recession rule used the area-weighted median depth, and the head, tail and ears outvoted the torso. It now uses the depth of the largest part.
+- **Owl.** The beak is symmetric, and the chevrons are scattered, not stamped. The first try lost half of every chevron: the cel cleanup treated 2 px marks as noise, which led to the second lock bit. A ring outline on large eyes read as goggles; `outline=iris` hides it.
+- **Frog and wyvern.** Round irises with glints, a slit eye with a pupil, and nostrils. The wyvern wing uses `relief=membrane`, which is subtle at this size.
+- **Wyvern claws.** The `claws` feature first drew outline-colored dots, which read as a rake; it now draws toes in the claw color with gaps. On a 3 px leg, toes hanging below the foot still get outlined one by one and turn to noise, so the wyvern keeps plain claw lines. Claws need a foot to sit on.
+- **Meadow.** Sheep from the generator have attached heads and thin legs (v0.6 had a floating black square). Flowers are scattered `marks` dots, not a lattice of `+` signs. The first density was confetti; the spacing formula above fixed the scaling.
+
 ## 41. Remaining gaps
 
+- Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.
 - Separation and outlines still run per object before stacking. Outlines recomputed on the composite, broken where objects overlap, would be closer to how pros draw.
 - The style check measures tones and texture detail. It does not yet measure projection (front versus three-quarter), so a flat-on house next to a three-quarter tower passes.

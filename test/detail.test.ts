@@ -232,3 +232,20 @@ test("make sheep draws a different read set per size band", () => {
   const r = render(l.doc), hb = r.layout.boxes.get(l.doc.find("sh.head"))!;
   assert.ok(hb.x + hb.w / 2 < 2 + 13, "head on the left");
 });
+
+test("remake regressions: marks survive cel cleanup, claws use their color, far parts recede", () => {
+  // marks under the cel style's cleanup: every placed chevron keeps all its pixels
+  const src = (m: string) => `canvas pixel 40x40\n${pal}style preset=cel\nshape a ellipse size=30x30 at=(5,5) fill=fur.2\n${m}`;
+  const base = new Session(); ok(base, src(""));
+  const s = new Session(); ok(s, src("marks a glyph=feather size=3 density=0.7 zone=even color=outline seed=5"));
+  let n = 0; for (let y = 0; y < 40; y++) for (let x = 0; x < 40; x++) if (px(s, x, y) === "outline" && px(base, x, y) !== "outline") n++;
+  assert.ok(n >= 6 && n % 3 === 0, `whole 3 px chevrons survive cleanup (saw ${n} px)`);
+  // claws: toes in the claw color, with gaps, never outline dots
+  const c = new Session(); ok(c, `canvas pixel 20x10\n${pal}group g\n  shape foot rect size=12x4 at=(4,2) fill=fur.2\n  feature claws claws size=3 at=(10,6) color=shine\nend`);
+  const row = [8, 9, 10, 11, 12].map((x) => px(c, x, 6));
+  assert.deepEqual(row.filter((v) => v === "shine").length, 3, row.join(","));
+  assert.ok(!row.includes("outline"));
+  // recession: a far part (depth below the torso's) is darker than the same part at the torso's depth
+  const r = (d: number) => { const t = new Session(); ok(t, `canvas pixel 40x40\n${pal}group g\n  shape body ellipse size=30x20 at=(5,5) fill=fur.2\n  shape leg rect size=4x10 at=(30,24) fill=fur.2 depth=${d}\nend\nfigure g light=top_left contact=none`); return px(t, 31, 30); };
+  assert.ok(Number(r(-1).split(".")[1]) < Number(r(0).split(".")[1]), `${r(-1)} vs ${r(0)}`);
+});

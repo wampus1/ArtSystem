@@ -52,7 +52,18 @@ function glyphPixels(g: MarkGlyph, size: number, dx: number, dy: number, r: () =
   };
   const nx = -dy, ny = dx; // normal to the flow
   switch (g) {
-    case "fur": line(Math.max(2, size + (r() < 0.5 ? 0 : 1) - (r() < 0.3 ? 1 : 0))); break;
+    case "fur": {
+      // a fur clump stroke: a short run along the flow whose tail curls off to one side (a
+      // comma), not a straight scratch; at size 2 a plain 2 px dash
+      const len = Math.max(2, size + (r() < 0.3 ? 1 : 0) - (r() < 0.3 ? 1 : 0));
+      if (len < 3) { line(len); break; }
+      const m = Math.max(Math.abs(dx), Math.abs(dy)) || 1, sx = dx / m, sy = dy / m;
+      const side = r() < 0.5 ? 1 : -1;
+      for (let t = 0; t < len - 1; t++) px.push([Math.round(sx * (t - 1)), Math.round(sy * (t - 1))]);
+      const tx = Math.round(sx * (len - 2) + nx * side), ty = Math.round(sy * (len - 2) + ny * side);
+      px.push([tx, ty]);
+      break;
+    }
     case "stripe": line(Math.max(3, size * 2 + Math.round(r() * size))); break;
     case "stipple": px.push([0, 0]); break;
     case "spot": {
@@ -115,7 +126,8 @@ export function applyMarks(l: Layered, pal: Palette, o: MarksOpts): Layered {
   const D = out.raster.data;
   // Poisson-disk: candidates on a jittered grid, accepted with the zone's probability, at least
   // `space` apart
-  const space = Math.max(2, o.size * (1 + 2 * (1 - Math.min(1, o.density))));
+  // spacing ~ glyph size / sqrt(density): halving the density halves the count, for any glyph size
+  const space = Math.max(2, (o.size + 1.5) / Math.sqrt(Math.max(0.02, Math.min(1, o.density))));
   const cell = Math.max(1, space * 0.7);
   const placed: [number, number][] = [];
   const grid = new Map<string, [number, number][]>();
@@ -149,10 +161,11 @@ export function applyMarks(l: Layered, pal: Palette, o: MarksOpts): Layered {
     dx = Math.round(Math.cos(snap)); dy = Math.round(Math.sin(snap));
     const px = glyphPixels(o.glyph, o.size, dx, dy, r);
     // the whole mark must sit inside the shape, off its outer ring, and off locked pixels
-    if (!px.every(([a, b]) => { const X = x + a, Y = y + b; return X >= 0 && Y >= 0 && X < W && Y < H && m[Y * W + X] && dist[Y * W + X] >= 2 && !l.lock[Y * W + X]; })) continue;
+    if (!px.every(([a, b]) => { const X = x + a, Y = y + b; return X >= 0 && Y >= 0 && X < W && Y < H && m[Y * W + X] && dist[Y * W + X] >= 2 && !(l.lock[Y * W + X] & 1); })) continue;
     for (const [a, b] of px) {
       const i = (y + b) * W + (x + a);
       D[i] = o.color || pal.shift(d[i], o.tone);
+      out.lock[i] |= 2; // kept through style cleanup, still shaded by figure/scene light (bit 1 = locked)
     }
     placed.push([fx, fy]);
     const k = key(fx, fy); const lst = grid.get(k) ?? []; lst.push([fx, fy]); grid.set(k, lst);
@@ -173,6 +186,7 @@ export function applyMarks(l: Layered, pal: Palette, o: MarksOpts): Layered {
       const gl = Math.hypot(gx, gy) || 1;
       const nxo = -gx / gl, nyo = -gy / gl; // outward
       if (nxo * lx / ll + nyo * ly / ll > -0.2) continue; // only the side away from the light
+      if (nyo > 0.6) continue; // not the underside: tufts along the ground or a belly read as drips
       if (++run < step) continue;
       run = Math.floor(r() * 2);
       // a tuft: a small leaning triangle out of the edge (2 px base, 1 px tip from size 3), not

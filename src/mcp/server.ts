@@ -34,7 +34,12 @@ const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). Wo
    creatures and organic bodies: \`shape body blobs parts=[(x,y,r),(x,y,rx,ry)...] blend=6\` melts circles into one form (no at= → canvas coordinates); limbs/tails/necks as sweeps; wings as polygons with finger lines; separate outlined groups for limbs that must read against the body
    scene light (one per scene, after building): \`light sun1 sun dir=right elevation=low color=sun.1 ground=[desert] backlit=1\` (rims on the lit edges, long cast shadows, backlit faces darker) or \`light lamp point source=candle.flame radius=100 color=flame.1\` (rims toward a lamp/candle). It is what makes objects belong to one lit place.
    Share ramps across materials (one long ramp for sky+sea with steps=LO..HI ranges); lint near_duplicate_colors tells you when two ramps overlap.
-5. Refine pixels: inspect_region → edit the grid text → apply \`grid ... end\` (or \`set (x,y)=key\`). Edits stick to their node and are never overwritten by effects.
+5. Fine detail, coarse to fine — small parts are pixel DECISIONS, not small geometry:
+   faces and small parts: \`feature NAME eye|nose|beak|mouth|brow|cheek|claws|sparkle|flower|rivet style= size=N at=(cx,cy) [pair=(x,y)] [look=] [facing=] [color=]\` inside the creature's group. Below ~8 px never draw an eye, pupil, beak or nose as an ellipse/rect: the rasterizer decides those pixels badly (critique flags it). Features put the glint toward the light, keep the pupil off the ring, mirror pairs, read the skin under them, and survive style cleanup.
+   one light over a whole creature: give parts \`depth=\` (near limbs +1..2, far limbs −1, the torso 0; \`decal=true\` for markings like a bib or belly, \`relief=membrane\` for wings, \`relief=flat\`), then \`figure GROUP light=top_left\` instead of shading each part: the head shadows the chest, far limbs recede a step, overlaps get contact lines.
+   surface detail: \`marks NODE glyph=fur|feather|scale|spot|crack|stipple|stripe density= size= flow= zone=terminator\` scatters marks Poisson-style (never stamp a row of identical marks: critique flags it); \`tufts=true\` notches fur on the shadow side; \`color=\` for absolute marks (flowers on grass).
+   small props: \`make NAME sheep size=WxH\` draws the read set for its size (blob + head + legs when tiny; fleece, eye, far legs at mid size; wool curls when big).
+   Refine pixels: inspect_region → edit the grid text → apply \`grid ... end\` (or \`set (x,y)=key\`). \`patch NODE at=(x,y)\` rows with relative cells (\`-1 +1 _ .\`) shift what is under them, so a patch follows recolors and moves. inspect_region diff=true stars what changed since your last look. Edits stick to their node and are never overwritten by effects.
 6. Check with describe / lint / critique (text first). Use view for gestalt (actual, silhouette, value). Fix lint warnings or waive them with a reason; info findings are usually deliberate (AA, highlights, dither).
 7. Learn from references: \`import ref file=some.png\` loads existing art (upscaling undone, palette extracted into ramps); \`analyze node=mine against=ref\` compares craft statistics and says where yours departs.
 8. Big canvases (up to 4096²): view kind=overview, inspect_region format=blocks, measure what=hotspots to find where to look; then zoom into regions.
@@ -54,7 +59,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.6.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.7.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'conventions' (coordinates, colors, placement), 'lint' (rules).",

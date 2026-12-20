@@ -265,7 +265,7 @@ export function generate(a: GenArgs): string {
       const bx = x, by = y + r1(h * 0.1);
       const cx = bx + bodyW / 2, cy = by + bodyH / 2;
       const legTop = by + bodyH - 3, legH = y + h - legTop;
-      const lw = w >= 28 ? 3 : 2;
+      const lw = w >= 28 ? 3 : w >= 22 ? 2 : 1;
       // far legs first (behind the body), offset toward the back
       for (const [k, fx] of [[1, 0.3], [2, 0.78]] as const) { const lx = r1(bx + bodyW * fx) + 1; L.push(`  shape leg_far${k} sweep points=[(${flip(lx)},${legTop}),(${flip(lx)},${y + h - 1})] width=${lw} fill=${faceFar}`); }
       // a lumpy body: a main mass and a few smaller lumps along the back
@@ -275,7 +275,7 @@ export function generate(a: GenArgs): string {
       L.push(`  shape body blobs parts=[${parts.join(",")}] blend=3 fill=${wool} edge=scallop edge_amount=1 edge_scale=${Math.max(3, r1(w / 8))} seed=${a.seed % 9973}`);
       for (const [k, fx] of [[1, 0.2], [2, 0.7]] as const) { const lx = r1(bx + bodyW * fx); L.push(`  shape leg${k} sweep points=[(${flip(lx)},${legTop}),(${flip(lx)},${y + h - 1})] width=${lw} fill=${face}`); }
       // head: a skull and a snout melted together, raised at the front; an ear pointing back
-      const hr = Math.max(2, r1(h * 0.16));
+      const hr = Math.max(2, r1(h * (w < 24 ? 0.14 : 0.16)));
       const hx = bx + bodyW - r1(hr * 0.4), hy = by + r1(hr * 0.6);
       L.push(`  shape head blobs parts=[(${flip(hx)},${hy},${hr},${r1(hr * 0.9)}),(${flip(hx + r1(hr * 0.9))},${hy + r1(hr * 0.5)},${Math.max(1, r1(hr * 0.65))})] blend=2 fill=${face}`);
       const ex = hx - r1(hr * 0.6), ey = hy - r1(hr * 0.5);

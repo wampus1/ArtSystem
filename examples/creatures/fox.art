@@ -31,12 +31,24 @@ group fox
   shape ear polygon points=[(33,17),(36,4),(42,15)] fill=fur.2
   shape ear_in polygon points=[(35,15),(37,8),(40,15)] fill=dark.1
   shape muzzle blobs parts=[(48,27,5,2),(41,29,5,3)] blend=3 fill=cream.1 clip=head
-  shape nose rect size=2x2 at=(54,24) fill=outline
-  shape eye rect size=2x3 at=(44,20) fill=outline
-  shape eye_hi rect size=1x1 at=(45,20) fill=shine
+  # fine detail: features drawn as pixel decisions, over the lit figure
+  feature eye eye style=round size=4 at=(45,21) look=right facing=right color=dark.0 pupil=outline glint=shine
+  feature nose nose style=button size=2 at=(54,24)
 end
-shade fox.body form=dome light=top_left
-shade fox.head form=dome light=top_left
-shade fox.tail form=cylinder light=top_left
-shade fox.leg form=cylinder light=top_left
+# one light over the whole fox: near limbs in front, the head shadows the chest
+edit fox.leg depth=2
+edit fox.paw depth=2
+edit fox.leg_far depth=-1
+edit fox.paw_far depth=-1
+edit fox.ear_far depth=-1
+edit fox.head depth=1
+edit fox.ear depth=1
+edit fox.ear_in depth=1
+edit fox.muzzle depth=1
+edit fox.tail depth=1
+edit fox.tailtip depth=1
+figure fox light=top_left
+# fur: strokes gathered at the terminator, tufts notching the shadow side
+marks fox.tail glyph=fur size=3 density=0.45 flow=(-1,1) tufts=true seed=4
+marks fox.body glyph=fur size=3 density=0.35 flow=(-1,1) seed=2
 outline fox color=outline mode=selective

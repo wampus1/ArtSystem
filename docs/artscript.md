@@ -198,6 +198,11 @@ shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLA
 | `in_front_of=` | node name: always draw just in front of it |
 | `lip=` | embedded: rows of overlap kept below the ground surface (default 1) |
 | `note=` | free-text note stored on the node |
+| `depth=` | inside a figure group: how far toward the viewer this part is, in steps (default 0; the near leg 2, the far leg -2, the head 1). Nearer parts cast shadow on farther ones and get a contact line along their edge |
+| `decal=` | true: inside a figure, a marking on the part under it (shares its surface) rather than a form of its own; parts with clip= are decals automatically |
+| `lit=` | false: a figure leaves this part's tones alone |
+| `relief=` | inside a figure: round (default, inflated), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing) |
+| `keep=` | true: the node's pixels are intended exactly as drawn; style cleanup never treats them as noise (automatic for nodes of 6 px or fewer) |
 
 Flags: `touching`
 
@@ -206,6 +211,40 @@ Example:
 ```
 shape head ellipse size=10x9 above=body touching fill=skin.2
 shape sword line points=[(20,10),(26,4)] color=steel.3
+```
+
+### `feature`
+
+Place a small feature drawn as pixel decisions, not geometry: eye (bead/round/slit/sclera/closed/sleepy/angry), nose (pad/nostrils/button), beak (hooked/cone/flat), mouth (line/smile/frown/open/fang/cat), brow (flat/angry/sad), cheek (blush), claws (short/long), sparkle (plus/star), flower (simple), rivet (round). at= is the feature's CENTER. Features draw on top of their group after it is shaded, read the pixels under them for relative tones (a sleepy lid is the skin a step darker, a blush mixes into the skin), put the eye glint on the side the light comes from, and are never cleaned away. Below ~8 px always use a feature instead of an ellipse or polygon.
+
+```
+feature NAME KIND [style=] size=N at=(x,y) [look=] [facing=left|right|front] [pair=(x,y)] [view=front|three_quarter] [color=]
+```
+
+| key | meaning |
+|---|---|
+| `style=` | the feature's style (see the summary); default eye=bead nose=pad beak=cone mouth=line |
+| `size=` | size in px: an eye's width, a mouth's width, a beak's length (1..32; most features are 2..8) |
+| `at=` | (x,y) the feature's CENTER in canvas pixels |
+| `offset=` | (dx,dy) nudge |
+| `look=` | where the pupil looks: center, left, right, up, down, up_left, up_right, down_left, down_right (default: the facing direction) |
+| `facing=` | left\|right\|front: which way the head faces; side beaks and noses point that way (default front) |
+| `view=` | front\|three_quarter: with pair=, the eye on the facing side is the far one and one pixel narrower |
+| `pair=` | (x,y) center of the second of a pair (creates NAME2): eyes, brows, cheeks |
+| `color=` | the feature's color: iris, beak, tongue, blush, petals, rivet (a ramp color; its neighbors give the light and dark sides) |
+| `pupil=` | pupil color (default: outline) |
+| `glint=` | glint color (default: shine / white / the lightest color) |
+| `white=` | sclera and tooth color |
+| `outline=` | outline color (default: the palette color named outline, else the darkest) |
+| `center=` | flower center color |
+| `light=` | where the light comes from (default: spec light, else top_left): the glint and lit side follow it |
+| `note=` | free-text note |
+
+Example:
+
+```
+feature eye eye style=round size=5 at=(44,20) pair=(52,20) color=amber look=right
+feature beak beak style=hooked size=3 at=(48,26)
 ```
 
 ### `pixels`
@@ -298,10 +337,10 @@ end
 
 ### `make`
 
-Generate an organic object as a group of ordinary, editable parts: tree (flared trunk forking into branches, each carrying its own scalloped leaf clump with foliage texture; gaps between clumps read as dark pockets), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (a row of puffs), cloudbank (a big cumulus mass: back row a step darker, front puffs, flat base), cactus (saguaro: ribbed column with bent arms; leaf= is its green), mountains (a range; each peak split into a lit face and a shadow face along a jagged ridge, crag edges; stone=), mesa (flat-topped butte with a lit cap, strata and a talus apron; stone=). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.
+Generate an organic object as a group of ordinary, editable parts: tree (flared trunk forking into branches, each carrying its own scalloped leaf clump with foliage texture; gaps between clumps read as dark pockets), pine (tiered lathe cone), bush, rock (angular facets, crag edge, rock texture), cloud (a row of puffs), cloudbank (a big cumulus mass: back row a step darker, front puffs, flat base), cactus (saguaro: ribbed column with bent arms; leaf= is its green), mountains (a range; each peak split into a lit face and a shadow face along a jagged ridge, crag edges; stone=), mesa (flat-topped butte with a lit cap, strata and a talus apron; stone=), sheep (level of detail by size: under 16 px wide just a wool blob, raised dark head, ear pixel and stick legs; 16–40 px adds a lumpy scalloped fleece, skull+snout head, bead eye, far legs a step darker; over 40 px adds wool curl marks; fill= wool, wood= face/legs; lean<0 faces left). Each seed gives a different, natural silhouette — use this instead of writing organic outlines as coordinates. on=GROUND sets the object on the ground's top surface once (at=fx along it). Rendering follows the scene style.
 
 ```
-make NAME tree|pine|bush|rock|cloud|cloudbank|cactus|mountains|mesa size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]
+make NAME tree|pine|bush|rock|cloud|cloudbank|cactus|mountains|mesa|sheep size=WxH (at=(x,y) | on=GROUND [at=fx] [sink=1]) [leaf=C] [wood=C] [stone=C] [fill=C] [lean=-1..1] [seed=N] [light=DIR]
 ```
 
 | key | meaning |
@@ -354,7 +393,22 @@ edit NAME key=value ...
 
 | key | meaning |
 |---|---|
+| `style=` | the feature's style (see the summary); default eye=bead nose=pad beak=cone mouth=line |
+| `size=` | WxH, e.g. 10x8 (or use w= and h=) |
 | `at=` | (x,y) top-left in canvas pixels; with inside=, fractional position (0..1, 0..1) within the free space |
+| `offset=` | (dx,dy) extra shift applied after placement |
+| `look=` | where the pupil looks: center, left, right, up, down, up_left, up_right, down_left, down_right (default: the facing direction) |
+| `facing=` | left\|right\|front: which way the head faces; side beaks and noses point that way (default front) |
+| `view=` | front\|three_quarter: with pair=, the eye on the facing side is the far one and one pixel narrower |
+| `pair=` | (x,y) center of the second of a pair (creates NAME2): eyes, brows, cheeks |
+| `color=` | palette color for line/curve |
+| `pupil=` | pupil color (default: outline) |
+| `glint=` | glint color (default: shine / white / the lightest color) |
+| `white=` | sclera and tooth color |
+| `outline=` | outline color (default: the palette color named outline, else the darkest) |
+| `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `light=` | where the light comes from (default: spec light, else top_left): the glint and lit side follow it |
+| `note=` | free-text note stored on the node |
 | `anchor=` | point expression; the node's own `pin` point is placed there (e.g. canvas.bottom_center+(0,-2)) |
 | `pin=` | which point of this node goes to anchor (top_left\|top_center\|top_right\|center_left\|center\|center_right\|bottom_left\|bottom_center\|bottom_right); defaults to the anchor's point name |
 | `above=` | node name: place directly above it |
@@ -364,17 +418,13 @@ edit NAME key=value ...
 | `gap=` | pixels between this node and the above/below/left_of/right_of reference (default 0 = touching) |
 | `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
 | `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
-| `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
 | `on=` | node name: stand on its top surface (the engine finds the surface under this node's footprint); at=fx (0..1) slides along it; sink=px |
 | `embedded=` | node name: sit IN it — sunk to the lowest surface point under the footprint, the part below the surface hidden (houses on rock, posts in sand) |
 | `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
-| `offset=` | (dx,dy) extra shift applied after placement |
-| `size=` | WxH, e.g. 10x8 (or use w= and h=) |
 | `w=` | width (number or expression like head.w*1.3) |
 | `h=` | height (number or expression) |
 | `fill=` | palette color (key like s2, name like skin.2, ramp name for its base) |
 | `stroke=` | palette color for a 1px inner border |
-| `color=` | palette color for line/curve |
 | `points=` | [(x,y), ...] for line/polygon/curve; node points allowed (hand.center) |
 | `from=` | line start point |
 | `to=` | line end point |
@@ -401,7 +451,11 @@ edit NAME key=value ...
 | `behind=` | node name: always draw just behind it |
 | `in_front_of=` | node name: always draw just in front of it |
 | `lip=` | embedded: rows of overlap kept below the ground surface (default 1) |
-| `note=` | free-text note stored on the node |
+| `depth=` | inside a figure group: how far toward the viewer this part is, in steps (default 0; the near leg 2, the far leg -2, the head 1). Nearer parts cast shadow on farther ones and get a contact line along their edge |
+| `decal=` | true: inside a figure, a marking on the part under it (shares its surface) rather than a form of its own; parts with clip= are decals automatically |
+| `lit=` | false: a figure leaves this part's tones alone |
+| `relief=` | inside a figure: round (default, inflated), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing) |
+| `keep=` | true: the node's pixels are intended exactly as drawn; style cleanup never treats them as noise (automatic for nodes of 6 px or fewer) |
 | `source=` | mirror source |
 | `across=` | mirror axis |
 | `axis=` | mirror axis direction |
@@ -540,6 +594,33 @@ Example:
 grid at=(12,6)
   o  s2 s2 o
   s2 s3 s3 s2
+end
+```
+
+### `patch`
+
+Hand-draw pixels ON a node, stored in the node's own coordinates so they move with it. Unlike grid, a patch is applied inside the node's rendering (stage=shade: after lighting and texture, before outlines; final: after outlines) and its cells may be RELATIVE: +1 / -1 / +2 / -2 move the pixel underneath along its ramp, so the patch follows relighting and recolors. Cells: _ keep, . erase, +N/-N relative, else a palette color. Rows may carry y: labels and a ruler as inspect_region prints them. Patch pixels are never touched by cleanup. Use it for the last 5%: eye shapes, a nostril, a claw, a crease, fixing a stair step.
+
+```
+patch NODE [at=(x,y)] [stage=shade|final]
+  ROW
+  ...
+end
+patch NODE off
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) canvas position of the first cell (optional with y: labels + ruler) |
+| `stage=` | shade (default) or final |
+
+Example:
+
+```
+patch fox.head at=(43,19)
+  _  o  o  _
+  o  shine o  o
+  -1 o  o  -1
 end
 ```
 
@@ -862,6 +943,62 @@ Example:
 ```
 light sunset sun dir=right elevation=low color=sun.1 ground=[desert] backlit=1
 light candle point source=candle.flame radius=70 color=flame.2
+```
+
+### `marks`
+
+Distribute marks over a node the way a pixel artist places them: fur strokes, feather chevrons, scales, spots, cracks, stipple, stripes. Never on a grid (Poisson-disk spacing, jittered size and angle), oriented by a flow (along the silhouette, across it, or a direction), and gathered where the light turns (zone=terminator, the default), thinner in the highlight. Marks are one ramp step darker than the pixel under them (tone=-1) so they follow shading. tufts=true notches the silhouette on the shadow side (fur, feathers). Several marks effects may stack.
+
+```
+marks NAME glyph=fur|feather|scale|spot|crack|stipple|stripe [density=0.5] [size=3] [flow=along|across|down|(dx,dy)] [zone=terminator|shadow|light|even] [jitter=0.5] [tone=-1|color=C] [tufts=true] [seed=] | marks NAME off
+```
+
+| key | meaning |
+|---|---|
+| `glyph=` | fur \| feather \| scale \| spot \| crack \| stipple \| stripe |
+| `density=` | 0..1 (default 0.5) |
+| `size=` | glyph size in px (default 3) |
+| `flow=` | along (default: lying along the form), across, down, up, left, right, down_left, down_right or (dx,dy) |
+| `zone=` | terminator (default) \| shadow \| light \| even |
+| `jitter=` | 0..1 variation of spacing and angle (default 0.5) |
+| `tone=` | ramp steps relative to the pixel under each mark (default -1) |
+| `color=` | absolute palette color instead of a relative tone |
+| `tufts=` | true: notch the silhouette on the shadow side |
+| `light=` | where the light comes from (default: spec light, else top_left) |
+| `seed=` | random seed (default from the name) |
+
+Example:
+
+```
+marks owl.chest glyph=feather size=3 density=0.6 zone=even
+marks fox.tail glyph=fur size=2 tufts=true
+```
+
+### `figure`
+
+Light a group as ONE body with volume, instead of shading each part as its own ball: parts are inflated from their silhouettes and raised by their depth= (steps toward the viewer), so the light follows anatomy; higher parts cast shadow on what is behind them (the head on the chest); where a nearer part meets a farther one the farther one darkens and gets a 1 px contact line, open on the lit side (this separates a near leg from a far leg). Parts with clip= or decal=true are markings that ride on the part under them. Replaces per-part `shade` on the group; parts with their own shade or foliage/rock texture keep it.
+
+```
+figure GROUP [light=top_left] [tones=] [shadow=1] [occlusion=true] [contact=auto|none|outline] [unit=3] | figure GROUP off
+```
+
+| key | meaning |
+|---|---|
+| `light=` | where the light comes from (default: spec light, else top_left) |
+| `tones=` | tones per material (default: the style's) |
+| `shadow=` | steps darker in cast shadow (0 = none, default 1) |
+| `occlusion=` | true (default): farther parts darken where nearer parts meet them |
+| `contact=` | auto (default): contact lines a few steps darker on the farther part; outline: in the outline color; none |
+| `outline=` | color for contact=outline (default: the palette color named outline) |
+| `unit=` | px per depth step (default 3) |
+
+Example:
+
+```
+edit fox.leg depth=2
+edit fox.leg_far depth=-2
+edit fox.head depth=1
+figure fox light=top_left
 ```
 
 ### `glass`

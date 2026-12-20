@@ -34,8 +34,10 @@ shape hill_mid polygon points=[(0,96),(50,86),(110,92),(160,82),(210,90),(239,86
 texture hill_mid kind=grass density=0.45
 shape hill_near polygon points=[(0,112),(60,104),(120,110),(180,102),(239,108),(239,149),(0,149)] fill=grass.2 edge=smooth edge_amount=2 edge_scale=18
 texture hill_near kind=grass density=0.45
-texture hill_near kind=stars color=flower density=0.35
-texture hill_mid kind=stars color=sun.1 density=0.3
+# flowers: scattered dots and pairs (never a lattice of + signs), denser in the near grass
+marks hill_near glyph=spot size=2 density=0.22 zone=even jitter=0.9 color=flower seed=11
+marks hill_near glyph=stipple size=1 density=0.12 zone=even color=cloud.1 seed=12
+marks hill_mid glyph=stipple size=1 density=0.15 zone=even color=sun.1 seed=13
 haze far amount=0.35 color=sky.2
 
 group mill
@@ -81,10 +83,14 @@ outline oak2 color=outline
 outline bush1 color=outline
 outline bush2 color=outline
 
-shape sheep1 sketch rows=[".####..",'######.',"#######",".#..#.."] scale=2 on=hill_near at=0.45 fill=cloud.1 layer=near
-shape head1 rect size=3x3 anchor=sheep1.top_right+(0,2) pin=top_left fill=outline layer=near
-shape sheep2 sketch rows=["..####.",'.######',"#######","..#..#."] scale=2 on=hill_near at=0.74 fill=cloud.1 layer=near
-shape head2 rect size=3x3 anchor=sheep2.top_left+(-2,2) pin=top_left fill=outline layer=near
+# sheep from the level-of-detail generator: at 18 px each gets the mid read set (lumpy fleece,
+# skull+snout head, ear, bead eye, far legs a step darker)
+make sheep1 sheep size=18x12 on=hill_near at=0.45 sink=1 fill=cloud.1 wood=wood.0
+make sheep2 sheep size=16x11 on=hill_near at=0.74 sink=1 fill=cloud.1 wood=wood.0 lean=-1
+group sheep1 layer=near
+end
+group sheep2 layer=near
+end
 outline sheep1 color=outline
 outline sheep2 color=outline
 
