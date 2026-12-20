@@ -52,7 +52,7 @@ GOOD: The frogs had stopped. Mud by the door showed bare footprints, long-toed, 
 Style: concrete, plain prose. Name real objects, sounds, smells. Show danger through specific physical details, not mood words. Dialogue is direct and natural; characters say what they know or give a concrete reason not to. No cryptic hints, no purple prose.
 ```
 
-(About 270 characters. Put it in the Author's Note and the full version in AI Instructions; the note keeps the style close to the newest text, where it has the most pull.)
+(258 characters. Put it in the Author's Note and the full version in AI Instructions; the note keeps the style close to the newest text, where it has the most pull.)
 
 ---
 
