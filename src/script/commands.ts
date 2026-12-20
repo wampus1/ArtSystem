@@ -18,6 +18,7 @@ import { STYLE_PRESETS, DEFAULT_STYLE } from "../core/document.js";
 import { Command, unquote, parseScript } from "./parse.js";
 import { GENERATORS, GeneratorKind, generate } from "./generators.js";
 import { importImage } from "../core/importer.js";
+import { FEATURE_KINDS, FEATURE_STYLES, FeatureKind, LOOKS, featureGrid, featureOpts } from "../core/features.js";
 import { decodePNG } from "../render/png.js";
 import { readFileSync } from "node:fs";
 
@@ -89,6 +90,7 @@ const SHAPE_KEYS: Record<string, string> = {
   behind: "node name: always draw just behind it", in_front_of: "node name: always draw just in front of it",
   lip: "embedded: rows of overlap kept below the ground surface (default 1)",
   note: "free-text note stored on the node",
+  keep: "true: the node's pixels are intended exactly as drawn; style cleanup never treats them as noise (automatic for nodes of 6 px or fewer)",
 };
 
 function need(c: Command, i: number, what: string): string {
@@ -179,12 +181,13 @@ function nodeProps(ctx: ExecCtx, c: Command, kind: NodeKind, editing = false): R
   if (c.kv.has("tension")) props.tension = String(Number(c.kv.get("tension")));
   if (c.kv.has("closed")) props.closed = c.kv.get("closed") === "true" ? "true" : "false";
   if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
-  for (const k of ["parts", "blend", "profile", "odd", "smooth", "width", "rows", "scale", "seed", "lumps", "flat", "edge", "edge_amount", "edge_scale", "clean", "carve", "clip", "layer", "behind", "in_front_of", "lip"]) {
+  for (const k of ["parts", "blend", "profile", "odd", "smooth", "width", "rows", "scale", "seed", "lumps", "flat", "edge", "edge_amount", "edge_scale", "clean", "carve", "clip", "layer", "behind", "in_front_of", "lip", "keep"]) {
     const v = c.kv.get(k);
     if (v === undefined) continue;
     if (k === "edge" && !(EDGE_STYLES as readonly string[]).includes(v)) throw new ArtError(`unknown edge "${v}"`, { suggestions: suggest(v, EDGE_STYLES), hint: `edges: ${EDGE_STYLES.join(", ")}` });
     if (k === "layer" && !(LAYERS as readonly string[]).includes(v)) throw new ArtError(`unknown layer "${v}"`, { suggestions: suggest(v, LAYERS), hint: `layers back to front: ${LAYERS.join(", ")}` });
     if (["seed", "lumps", "edge_amount", "edge_scale", "scale", "lip"].includes(k) && !Number.isFinite(Number(v))) throw new ArtError(`${k} must be a number`);
+    if (k === "keep" && v !== "true" && v !== "false") throw new ArtError("keep must be true or false");
     if (["clip", "behind", "in_front_of"].includes(k)) ctx.doc.findIn(v, ctx.parent);
     if (k === "carve") for (const x of splitList(v)) ctx.doc.findIn(x, ctx.parent);
     props[k] = v;
@@ -222,6 +225,76 @@ function finishWriter(ctx: ExecCtx, w: PixelWriter, c: Command) {
   for (const id of w.changed) ctx.changed.add(id);
   ctx.pixels += w.written;
   if (w.outOfBounds) ctx.warnings.push(`line ${c.line}: ${w.outOfBounds} pixel(s) outside the ${ctx.doc.canvas.w}x${ctx.doc.canvas.h} canvas were ignored`);
+}
+
+/** Rows of a grid/patch block: cells, plus the canvas position of the first cell (from at= or
+ *  from the y: labels and ruler that inspect_region prints). */
+function gridRows(ctx: ExecCtx, c: Command): { x0: number; y0: number; cells: string[][] } {
+  const rows = c.rows ?? [];
+  if (!rows.length) throw new ArtError(`${c.verb} block is empty`);
+  let ruler: number[] | null = null;
+  const body: { cells: string[]; label: number | null; line: number }[] = [];
+  for (const r of rows) {
+    const toks = r.text.split(/\s+/).filter(Boolean);
+    if (!body.length && !ruler && toks.every((t) => /^\d+$/.test(t)) && !r.text.includes(":")) { ruler = toks.map(Number); continue; }
+    const m = /^(-?\d+):$/.exec(toks[0]);
+    body.push({ cells: m ? toks.slice(1) : toks, label: m ? Number(m[1]) : null, line: r.line });
+  }
+  const width = body[0].cells.length;
+  for (const b of body) {
+    if (b.cells.length !== width) throw new ArtError(`row on line ${b.line}${b.label !== null ? ` (y=${b.label})` : ""}: expected ${width} cells (like the first row), got ${b.cells.length}`, { hint: "cells must be separated by spaces; nothing was written" });
+  }
+  if (ruler && ruler.length !== width) throw new ArtError(`ruler has ${ruler.length} columns but rows have ${width} cells`);
+  const labeled = body.filter((b) => b.label !== null);
+  if (labeled.length && labeled.length !== body.length) throw new ArtError("either label every row with `y:` or none");
+  for (let i = 1; i < labeled.length; i++) if (labeled[i].label !== labeled[i - 1].label! + 1) throw new ArtError(`row labels must be consecutive; y=${labeled[i - 1].label} is followed by y=${labeled[i].label}`);
+  let x0: number, y0: number;
+  if (c.kv.has("at")) {
+    [x0, y0] = parsePixelPoint(ctx.doc, c.kv.get("at")!);
+    if (ruler && ruler[0] !== x0) throw new ArtError(`at= x is ${x0} but the ruler starts at ${ruler[0]}`);
+    if (labeled.length && labeled[0].label !== y0) throw new ArtError(`at= y is ${y0} but the first row is labeled ${labeled[0].label}`);
+  } else {
+    if (!ruler || !labeled.length) throw new ArtError(`${c.verb} needs at=(x,y), or a column ruler line plus y: row labels`, { hint: "e.g. grid at=(12,6)" });
+    x0 = ruler[0]; y0 = labeled[0].label!;
+  }
+  return { x0, y0, cells: body.map((b) => b.cells) };
+}
+
+/** Keys of `feature` (and of `edit` on a feature node). */
+const FEATURE_KEYS: Record<string, string> = {
+  style: "the feature's style (see the summary); default eye=bead nose=pad beak=cone mouth=line",
+  size: "size in px: an eye's width, a mouth's width, a beak's length (1..32; most features are 2..8)",
+  at: "(x,y) the feature's CENTER in canvas pixels",
+  offset: "(dx,dy) nudge",
+  look: `where the pupil looks: ${Object.keys(LOOKS).join(", ")} (default: the facing direction)`,
+  facing: "left|right|front: which way the head faces; side beaks and noses point that way (default front)",
+  view: "front|three_quarter: with pair=, the eye on the facing side is the far one and one pixel narrower",
+  pair: "(x,y) center of the second of a pair (creates NAME2): eyes, brows, cheeks",
+  color: "the feature's color: iris, beak, tongue, blush, petals, rivet (a ramp color; its neighbors give the light and dark sides)",
+  pupil: "pupil color (default: outline)", glint: "glint color (default: shine / white / the lightest color)", white: "sclera and tooth color",
+  outline: "outline color (default: the palette color named outline, else the darkest)", center: "flower center color",
+  light: "where the light comes from (default: spec light, else top_left): the glint and lit side follow it",
+  note: "free-text note",
+};
+
+function featureProps(ctx: ExecCtx, c: Command, kind: string, editing = false): Record<string, string> {
+  const props: Record<string, string> = editing ? {} : { feature: kind };
+  const style = c.kv.get("style");
+  if (style !== undefined) {
+    const styles = FEATURE_STYLES[kind as FeatureKind] as readonly string[];
+    if (!styles.includes(style)) throw new ArtError(`unknown ${kind} style "${style}"`, { suggestions: suggest(style, [...styles]), hint: `${kind} styles: ${styles.join(", ")}` });
+    props.style = style;
+  }
+  if (c.kv.has("size")) { const v = Number(c.kv.get("size")); if (!(Number.isInteger(v) && v >= 1 && v <= 32)) throw new ArtError("feature size is one number of pixels, 1..32", { hint: "e.g. size=4" }); props.size = String(v); }
+  const look = c.kv.get("look");
+  if (look !== undefined) { if (!LOOKS[look]) throw new ArtError(`unknown look "${look}"`, { suggestions: suggest(look, Object.keys(LOOKS)) }); props.look = look; }
+  const facing = c.kv.get("facing");
+  if (facing !== undefined) { if (!["left", "right", "front"].includes(facing)) throw new ArtError("facing must be left, right or front"); props.facing = facing; }
+  for (const k of ["color", "pupil", "glint", "white", "outline", "center"]) { const v = c.kv.get(k); if (v !== undefined) props[k] = colorName(ctx.doc, v); }
+  const light = c.kv.get("light");
+  if (light !== undefined) { lightDir(light); props.light = light; }
+  if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
+  return props;
 }
 
 // ---------------------------------------------------------------- commands
@@ -335,6 +408,42 @@ const defs: CommandDef[] = [
       const n = ctx.doc.addNode(ctx.parent, name, kind, props, place);
       ctx.created.push(ctx.doc.path(n.id));
       markChanged(ctx, n.id);
+    },
+  },
+  {
+    verb: "feature", topic: "Nodes",
+    syntax: "feature NAME KIND [style=] size=N at=(x,y) [look=] [facing=left|right|front] [pair=(x,y)] [view=front|three_quarter] [color=]",
+    summary: `Place a small feature drawn as pixel decisions, not geometry: ${FEATURE_KINDS.map((k) => `${k} (${FEATURE_STYLES[k].join("/")})`).join(", ")}. at= is the feature's CENTER. Features draw on top of their group after it is shaded, read the pixels under them for relative tones (a sleepy lid is the skin a step darker, a blush mixes into the skin), put the eye glint on the side the light comes from, and are never cleaned away. Below ~8 px always use a feature instead of an ellipse or polygon.`,
+    keys: FEATURE_KEYS,
+    example: "feature eye eye style=round size=5 at=(44,20) pair=(52,20) color=amber look=right\nfeature beak beak style=hooked size=3 at=(48,26)",
+    run(ctx, c) {
+      const name = need(c, 0, "name"), kind = need(c, 1, "kind") as FeatureKind;
+      if (!FEATURE_KINDS.includes(kind)) throw new ArtError(`unknown feature "${kind}"`, { suggestions: suggest(kind, FEATURE_KINDS), hint: `features: ${FEATURE_KINDS.join(", ")}` });
+      if (!c.kv.has("at")) throw new ArtError("feature needs at=(x,y), its center");
+      const props = featureProps(ctx, c, kind);
+      const pair = c.kv.get("pair");
+      const view = c.kv.get("view") ?? "front";
+      if (view !== "front" && view !== "three_quarter") throw new ArtError("view must be front or three_quarter");
+      const make = (nm: string, at: string, extra: Record<string, string>) => {
+        parseExpr(at);
+        const n = ctx.doc.addNode(ctx.parent, nm, "feature", { ...props, ...extra }, { mode: "at", at });
+        if (c.kv.has("note")) n.note = unquote(c.kv.get("note")!);
+        ctx.created.push(ctx.doc.path(n.id));
+        markChanged(ctx, n.id);
+        return n;
+      };
+      if (!pair) { make(name, c.kv.get("at")!, {}); }
+      else {
+        const [ax] = parsePixelPoint(ctx.doc, c.kv.get("at")!), [bx] = parsePixelPoint(ctx.doc, pair);
+        // each eye's inner side faces the other; in a three-quarter view the eye on the facing side is the far one
+        const facing = props.facing ?? "front";
+        const farA = view === "three_quarter" && ((facing === "right" && ax > bx) || (facing === "left" && ax < bx));
+        const farB = view === "three_quarter" && !farA && facing !== "front";
+        make(name, c.kv.get("at")!, { inner: ax < bx ? "right" : "left", ...(farA ? { far: "true" } : {}) });
+        make(name + "2", pair, { inner: bx < ax ? "right" : "left", ...(farB ? { far: "true" } : {}) });
+      }
+      // check now that the style/size combination draws
+      featureGrid(featureOpts({ props: { ...props, feature: kind } } as unknown as ArtNode));
     },
   },
   {
@@ -495,10 +604,17 @@ const defs: CommandDef[] = [
     verb: "edit", topic: "Nodes",
     syntax: "edit NAME key=value ...",
     summary: "Change a node's size, colors, points or placement. Giving any placement key replaces the whole placement.",
-    keys: { ...SHAPE_KEYS, source: "mirror source", across: "mirror axis", axis: "mirror axis direction" }, flags: ["touching"],
+    keys: { ...FEATURE_KEYS, ...SHAPE_KEYS, source: "mirror source", across: "mirror axis", axis: "mirror axis direction" }, flags: ["touching"],
     example: "edit head size=11x9 fill=skin.3\nedit hat above=head gap=0 align=start",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
+      if (n.kind === "feature") {
+        for (const k of c.kv.keys()) if (!(k in FEATURE_KEYS)) throw new ArtError(`edit: "${k}=" is not a feature key`, { suggestions: suggest(k, Object.keys(FEATURE_KEYS)), hint: `feature keys: ${Object.keys(FEATURE_KEYS).join(", ")}` });
+        Object.assign(n.props, featureProps(ctx, c, n.props.feature, true));
+        if (c.kv.has("at")) { parseExpr(c.kv.get("at")!); n.place = { mode: "at", at: c.kv.get("at")! }; }
+        featureGrid(featureOpts(n));
+        ctx.doc.touch(); markChanged(ctx, n.id); return;
+      }
       // names in the new values are resolved from where the node lives
       const outer = ctx.parent;
       ctx.parent = n.parent;
@@ -616,37 +732,45 @@ const defs: CommandDef[] = [
     keys: { at: "(x,y) canvas position of the first cell (optional when rows have y: labels and a ruler line is present)", in: "store the edits on this node" },
     example: "grid at=(12,6)\n  o  s2 s2 o\n  s2 s3 s3 s2\nend",
     run(ctx, c) {
-      const rows = c.rows ?? [];
-      if (!rows.length) throw new ArtError("grid block is empty");
-      let ruler: number[] | null = null;
-      const body: { cells: string[]; label: number | null; line: number }[] = [];
-      for (const r of rows) {
-        const toks = r.text.split(/\s+/).filter(Boolean);
-        if (!body.length && !ruler && toks.every((t) => /^\d+$/.test(t)) && !r.text.includes(":")) { ruler = toks.map(Number); continue; }
-        const m = /^(-?\d+):$/.exec(toks[0]);
-        body.push({ cells: m ? toks.slice(1) : toks, label: m ? Number(m[1]) : null, line: r.line });
-      }
-      const width = body[0].cells.length;
-      for (const b of body) {
-        if (b.cells.length !== width) throw new ArtError(`grid row on line ${b.line}${b.label !== null ? ` (y=${b.label})` : ""}: expected ${width} cells (like the first row), got ${b.cells.length}`, { hint: "cells must be separated by spaces; nothing was written" });
-      }
-      if (ruler && ruler.length !== width) throw new ArtError(`ruler has ${ruler.length} columns but rows have ${width} cells`);
-      const labeled = body.filter((b) => b.label !== null);
-      if (labeled.length && labeled.length !== body.length) throw new ArtError("either label every row with `y:` or none");
-      for (let i = 1; i < labeled.length; i++) if (labeled[i].label !== labeled[i - 1].label! + 1) throw new ArtError(`row labels must be consecutive; y=${labeled[i - 1].label} is followed by y=${labeled[i].label}`);
-      let x0: number, y0: number;
-      if (c.kv.has("at")) {
-        [x0, y0] = parsePixelPoint(ctx.doc, c.kv.get("at")!);
-        if (ruler && ruler[0] !== x0) throw new ArtError(`at= x is ${x0} but the ruler starts at ${ruler[0]}`);
-        if (labeled.length && labeled[0].label !== y0) throw new ArtError(`at= y is ${y0} but the first row is labeled ${labeled[0].label}`);
-      } else {
-        if (!ruler || !labeled.length) throw new ArtError("grid needs at=(x,y), or a column ruler line plus y: row labels", { hint: "e.g. grid at=(12,6)" });
-        x0 = ruler[0]; y0 = labeled[0].label!;
-      }
-      const decoded = body.map((b) => b.cells.map((t) => (t === "_" ? -1 : ctx.doc.palette.resolve(t))));
+      const { x0, y0, cells } = gridRows(ctx, c);
+      const decoded = cells.map((row) => row.map((t) => (t === "_" ? -1 : ctx.doc.palette.resolve(t))));
       const w = new PixelWriter(ctx.doc, forcedTarget(ctx, c));
       decoded.forEach((row, dy) => row.forEach((v, dx) => { if (v >= 0) w.write(x0 + dx, y0 + dy, v); }));
       finishWriter(ctx, w, c);
+    },
+  },
+  {
+    verb: "patch", topic: "Pixels",
+    syntax: "patch NODE [at=(x,y)] [stage=shade|final]\n  ROW\n  ...\nend\npatch NODE off",
+    summary: "Hand-draw pixels ON a node, stored in the node's own coordinates so they move with it. Unlike grid, a patch is applied inside the node's rendering (stage=shade: after lighting and texture, before outlines; final: after outlines) and its cells may be RELATIVE: +1 / -1 / +2 / -2 move the pixel underneath along its ramp, so the patch follows relighting and recolors. Cells: _ keep, . erase, +N/-N relative, else a palette color. Rows may carry y: labels and a ruler as inspect_region prints them. Patch pixels are never touched by cleanup. Use it for the last 5%: eye shapes, a nostril, a claw, a crease, fixing a stair step.",
+    keys: { at: "(x,y) canvas position of the first cell (optional with y: labels + ruler)", stage: "shade (default) or final" },
+    example: "patch fox.head at=(43,19)\n  _  o  o  _\n  o  shine o  o\n  -1 o  o  -1\nend",
+    run(ctx, c) {
+      const n = nodeArg(ctx, c);
+      if (c.pos[1] === "off") {
+        const k = n.effects.filter((e) => e.type === "patch").length;
+        n.effects = n.effects.filter((e) => e.type !== "patch");
+        ctx.info.push(`removed ${k} patch(es) from ${ctx.doc.path(n.id)}`);
+        ctx.doc.touch(); markChanged(ctx, n.id); return;
+      }
+      if (c.pos.length > 1) throw new ArtError(`patch: unexpected "${c.pos[1]}"`, { hint: "patch NODE at=(x,y) followed by rows and end, or patch NODE off" });
+      const stage = c.kv.get("stage") ?? "shade";
+      if (stage !== "shade" && stage !== "final") throw new ArtError(`stage must be shade or final, got "${stage}"`);
+      const { x0, y0, cells } = gridRows(ctx, c);
+      const rows = cells.map((row) => row.map((t) => {
+        if (t === "_") return ".";
+        if (t === ".") return "x";
+        if (t === "+" || t === "-") return t + "1";
+        if (/^[+-][1-3]$/.test(t)) return t;
+        return colorName(ctx.doc, t) === "none" ? "x" : colorName(ctx.doc, t);
+      }));
+      const box = render(ctx.doc).layout.boxes.get(n.id);
+      if (!box) throw new ArtError(`${ctx.doc.path(n.id)} has no position yet`);
+      n.effects.push({ type: "patch", at: [x0 - box.x, y0 - box.y], rows, stage });
+      const set = rows.flat().filter((t) => t !== ".").length;
+      ctx.info.push(`patched ${set} pixel(s) on ${ctx.doc.path(n.id)} at (${x0},${y0}), stage=${stage}`);
+      ctx.pixels += set;
+      ctx.doc.touch(); markChanged(ctx, n.id);
     },
   },
   {

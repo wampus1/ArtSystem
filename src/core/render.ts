@@ -6,14 +6,18 @@
 // Per-node pipeline:  base raster (shape / children / mirrored source)
 //                     -> shade effects -> outline effects -> overlay (manual edits, final)
 
-import { ArtDocument, ArtNode, ROOT, ShadeEffect } from "./document.js";
+import { ArtDocument, ArtNode, ROOT, ShadeEffect, PatchEffect } from "./document.js";
 import { shapeMask, AREA_KINDS } from "./shapes.js";
 import { orderedChildren, scenePasses, cleanupObject, deliberateOwners } from "./scene.js";
+
+/** Nodes up to this many pixels get a warning when a cleanup pass changes them. */
+const SMALL_NODE_PX = 24;
 import { resolveLayout, LayoutResult } from "./layout.js";
 import { Raster, blobMask, ellipseMask, polygonMask, polylinePoints, curvePoints, innerBoundary, flipRaster, Pt } from "./raster.js";
 import { Layered, applyGlass, lightDir, applyShade, applyCylinder, applyOutline, applyAA, applyGradient, cleanupToneOrphans } from "./effects.js";
 import { applyTexture, applyReflect, applyGlow, nameSeed, TEXTURE_DEFAULT_SCALE } from "./texture.js";
 import { ArtError } from "./errors.js";
+import { paintFeature } from "./features.js";
 
 export interface Rendered {
   version: number;
@@ -182,11 +186,17 @@ function renderUncached(doc: ArtDocument): Rendered {
     }
     for (const e of n.effects) if (e.type === "glass" && n.props.fill) applyGlass(l, doc.palette, { level: e.level, glass: doc.palette.resolve(e.color), shine: doc.palette.resolve(e.shine), fillRamp: doc.palette.resolve(n.props.fill), light: lightDir(e.light), bubbles: e.bubbles, seed: e.seed, clear: e.clear ?? 0 });
     for (const e of n.effects) if (e.type === "reflect") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyReflect(l, doc.palette, node(s), e); }
+    for (const e of n.effects) if (e.type === "patch" && e.stage === "shade") l = applyPatch(l, n, e, box);
     for (const e of n.effects) if (e.type === "outline") l = applyOutline(l, doc.palette, doc.palette.resolve(e.color), e.mode, e.corners, e.light, n.id);
     for (const e of n.effects) if (e.type === "aa") l = applyAA(l, doc.palette, e.edges, e.against ? doc.palette.resolve(e.against) : null, n.id);
+    for (const e of n.effects) if (e.type === "patch" && e.stage === "final") l = applyPatch(l, n, e, box);
     if (n.props.clip) { const c = doc.tryFind(n.props.clip, n.id); if (c !== null && c !== n.id) clipTo(l, node(c)); }
     if (n.place?.mode === "on" && n.place.embed) { const g = doc.tryFind(n.place.ref, n.id); if (g !== null) embedIn(l, node(g), Number(n.props.lip ?? 1)); }
-    if (st.cleanup && n.parent === ROOT) cleanupObject(l, doc.palette, deliberateOwners(doc));
+    if (st.cleanup && n.parent === ROOT) {
+      const rep = cleanupObject(l, doc.palette, deliberateOwners(doc, layout.boxes));
+      // silent loss of intended detail is the worst failure at small scale: say so for small nodes
+      for (const [o, e] of rep) if (e.total <= SMALL_NODE_PX && doc.nodes.has(o)) warnings.push({ node: o, msg: `style cleanup recolored ${e.changed} of ${e.total} pixels of ${doc.path(o)} as stray noise; if they are intended, edit ${doc.path(o)} keep=true` });
+    }
     if (n.id === ROOT) scenePasses(doc, l, layout, (id) => node(id), orderedChildren(doc, doc.root()));
     return l;
   }
@@ -267,6 +277,7 @@ function renderUncached(doc: ArtDocument): Rendered {
         return l;
       }
       case "pixels": return l;
+      case "feature": paintFeature(doc, n, x, y, () => 0, (cx, cy, v) => { const i = (cy - y) * w + (cx - x); d[i] = v; l.owner[i] = n.id; l.lock[i] = 1; }); return l;
     }
     if (mask) {
       if (fill !== null) for (let i = 0; i < mask.length; i++) if (mask[i]) d[i] = fill;
@@ -278,7 +289,12 @@ function renderUncached(doc: ArtDocument): Rendered {
 
   function renderGroup(n: ArtNode): Layered {
     const partShade = n.effects.find((e) => e.type === "shade" && (e.scope ?? "parts") === "parts");
-    const ids = orderedChildren(doc, n);
+    const allIds = orderedChildren(doc, n);
+    // features (and nodes marked detail=true) are a detail layer: drawn after the group is
+    // composited and shaded, reading the finished pixels under them for their relative roles
+    const isDetail = (id: number) => { const c = doc.get(id); return c.kind === "feature" || c.props.detail === "true"; };
+    const ids = allIds.filter((c) => !isDetail(c));
+    const detailIds = allIds.filter(isDetail);
     let kids = ids.map((c) => node(c));
     // per-part shading: each child is its own form, lit by the same light (cached per child, so
     // editing one part of a 400-part group reshades one part, not 400)
@@ -297,7 +313,8 @@ function renderUncached(doc: ArtDocument): Rendered {
       });
     }
     kids = kids.filter((k) => k.raster.w && k.raster.h);
-    if (!kids.length) { gcm!.delete(n.id); return empty(0, 0, 0, 0); }
+    if (!kids.length && !detailIds.length) { gcm!.delete(n.id); return empty(0, 0, 0, 0); }
+    if (!kids.length) return withDetails(empty(0, 0, 0, 0), detailIds);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const k of kids) { x0 = Math.min(x0, k.raster.x); y0 = Math.min(y0, k.raster.y); x1 = Math.max(x1, k.raster.x + k.raster.w); y1 = Math.max(y1, k.raster.y + k.raster.h); }
     const prev = gcm!.get(n.id);
@@ -334,7 +351,71 @@ function renderUncached(doc: ArtDocument): Rendered {
       } else { result = copyLayered(g); cleanupToneOrphans(result, doc.palette); }
     }
     gcm!.set(n.id, { kids, base: g, cleaned: partShade ? result : null, palSig });
-    return partShade ? copyLayered(result) : copyLayered(g); // callers' effects mutate in place
+    const done = partShade ? copyLayered(result) : copyLayered(g); // callers' effects mutate in place
+    return detailIds.length ? withDetails(done, detailIds) : done;
+  }
+
+  /** Draw detail children (features, detail=true nodes) over a finished group layer. */
+  function withDetails(base: Layered, detailIds: number[]): Layered {
+    let g = base;
+    for (const id of detailIds) {
+      const c = doc.get(id);
+      if (c.hidden) continue;
+      const box = layout.boxes.get(id);
+      if (!box) continue;
+      let l: Layered;
+      try {
+        if (c.kind === "feature") {
+          l = empty(box.x, box.y, box.w, box.h);
+          const under = g, U = under.raster;
+          paintFeature(doc, c, box.x, box.y, (x, y) => { const lx = x - U.x, ly = y - U.y; return lx >= 0 && ly >= 0 && lx < U.w && ly < U.h ? U.data[ly * U.w + lx] : 0; },
+            (x, y, v) => { const i = (y - box.y) * box.w + (x - box.x); l.raster.data[i] = v; l.owner[i] = id; l.lock[i] = 1; });
+          if (c.overlay.size) l = applyOverlay(l, c, box.x, box.y);
+        } else l = node(id);
+      } catch (e) {
+        if (!errors.some((x) => x.node === id)) errors.push({ node: id, msg: e instanceof ArtError ? e.format() : String(e) });
+        continue;
+      }
+      out.set(id, l);
+      nc!.set(id, { key: palSig + keyOf(id), l });
+      if (!l.raster.w) continue;
+      const R = g.raster, L = l.raster;
+      if (L.x < R.x || L.y < R.y || L.x + L.w > R.x + R.w || L.y + L.h > R.y + R.h) {
+        const x0 = Math.min(R.x, L.x), y0 = Math.min(R.y, L.y);
+        const e2 = empty(x0, y0, Math.max(R.x + R.w, L.x + L.w) - x0, Math.max(R.y + R.h, L.y + L.h) - y0);
+        if (R.w) blit(e2, g, true);
+        g = e2;
+      }
+      blit(g, l);
+    }
+    return g;
+  }
+
+  /** Hand-drawn pixels; relative cells read the pixel under them at this stage. Patch pixels are
+   *  locked like manual edits, so later passes (cleanup, outline recoloring, scene light) keep them. */
+  function applyPatch(l: Layered, n: ArtNode, e: PatchEffect, box: { x: number; y: number }): Layered {
+    const px = box.x + e.at[0], py = box.y + e.at[1];
+    const ph = e.rows.length, pw = Math.max(...e.rows.map((r) => r.length));
+    const R = l.raster;
+    if (px < R.x || py < R.y || px + pw > R.x + R.w || py + ph > R.y + R.h) {
+      const x0 = Math.min(R.x, px), y0 = Math.min(R.y, py);
+      const g = empty(x0, y0, Math.max(R.x + R.w, px + pw) - x0, Math.max(R.y + R.h, py + ph) - y0);
+      blit(g, l, true);
+      l = g;
+    } else l = copyLayered(l);
+    const { w, data } = l.raster;
+    for (let j = 0; j < ph; j++) for (let i = 0; i < e.rows[j].length; i++) {
+      const t = e.rows[j][i];
+      if (t === "." || t === "=") continue;
+      const k = (py + j - l.raster.y) * w + (px + i - l.raster.x);
+      if (t === "x") { data[k] = 0; l.owner[k] = 0; l.lock[k] = 1; continue; }
+      let v: number;
+      if (/^[+-]\d$/.test(t)) { if (!data[k]) continue; v = doc.palette.shift(data[k], Number(t)); }
+      else v = doc.palette.resolve(t);
+      data[k] = v; l.lock[k] = 1;
+      if (v) l.owner[k] = n.id; else l.owner[k] = 0;
+    }
+    return l;
   }
 
   function applyOverlay(l: Layered, n: ArtNode, bx: number, by: number): Layered {

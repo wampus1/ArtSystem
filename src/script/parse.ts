@@ -92,11 +92,11 @@ export function parseScript(text: string): ParseResult {
     }
     let cmd: Command;
     try { cmd = toCommand(tokens, ln, t); } catch (e) { errors.push(withLine(e, ln)); continue; }
-    if (cmd.verb === "grid") { cmd.rows = []; grid = cmd; continue; }
+    if (cmd.verb === "grid" || (cmd.verb === "patch" && cmd.pos.length < 2)) { cmd.rows = []; grid = cmd; continue; }
     if (cmd.verb === "group" && !cmd.kv.has("children")) { cmd.children = []; stack.push(cmd); continue; }
     push(cmd);
   }
-  if (grid) errors.push(new ArtError(`grid block starting on line ${grid.line} has no \`end\``, { line: grid.line }));
+  if (grid) errors.push(new ArtError(`${grid.verb} block starting on line ${grid.line} has no \`end\``, { line: grid.line }));
   while (stack.length) {
     const g = stack.pop()!;
     errors.push(new ArtError(`group "${g.pos[0] ?? "?"}" opened on line ${g.line} has no \`end\``, { line: g.line, hint: "close every group block with a line containing only: end" }));

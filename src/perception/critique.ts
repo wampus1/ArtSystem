@@ -8,6 +8,7 @@ import { render } from "../core/render.js";
 import { rgbToOklab, oklabToOklch } from "../core/color.js";
 import { lint, Finding } from "./lint.js";
 import { composition } from "./describe.js";
+import { detailFindings } from "./detail.js";
 
 export function critique(doc: ArtDocument, waived?: Set<string>): string {
   const r = render(doc);
@@ -94,6 +95,11 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
     for (const v of r.canvas.data) if (v) used.add(v);
     if (used.size > 26) todo.push({ pri: 2, text: `${used.size} colors on screen (professional scenes measured 6-18): share ramps between materials (e.g. one warm dark for wood shadow and rock shadow), cut ramps to 3-4 steps, and drop near-duplicates` });
   }
+  // detail: features, repetition, shading clusters, tangents, strokes (perception/detail.ts)
+  const det = detailFindings(doc, r);
+  for (const f of det) todo.push({ pri: f.pri, text: f.text });
+  if (!det.length && [...doc.nodes.values()].some((x) => x.kind === "feature")) ok.push("features read (contrast, glints, pairs)");
+
   // hue drift: a ramp whose ends differ by more than ~70 degrees stops reading as one material
   // (meadow grass that turns teal in shadow, sand that turns pink)
   {

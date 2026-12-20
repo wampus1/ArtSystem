@@ -35,7 +35,10 @@ export function regionFor(doc: ArtDocument, spec: { node?: string; x0?: number; 
   return reg;
 }
 
-export function inspectRegion(doc: ArtDocument, reg: Region, format: GridFormat = "keyed", force = false, opts: { block?: number } = {}): string {
+/** The last keyed grid shown per region, so `diff` can mark what changed since the AI last looked. */
+const lastSeen = new WeakMap<ArtDocument, Map<string, Uint8Array>>();
+
+export function inspectRegion(doc: ArtDocument, reg: Region, format: GridFormat = "keyed", force = false, opts: { block?: number; diff?: boolean } = {}): string {
   const r = render(doc);
   const { w } = doc.canvas;
   const rw = reg.x1 - reg.x0 + 1, rh = reg.y1 - reg.y0 + 1;
@@ -69,6 +72,23 @@ export function inspectRegion(doc: ArtDocument, reg: Region, format: GridFormat 
     const row: string[] = [];
     for (let x = reg.x0; x <= reg.x1; x++) { const v = r.canvas.data[y * w + x]; used.set(v, (used.get(v) ?? 0) + 1); row.push(keyOf(v)); }
     grid.push(row);
+  }
+  if (format === "keyed") {
+    let seen = lastSeen.get(doc);
+    if (!seen) { seen = new Map(); lastSeen.set(doc, seen); }
+    const rk = `${reg.x0},${reg.y0},${reg.x1},${reg.y1}`;
+    const now = new Uint8Array(rw * rh);
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) now[y * rw + x] = r.canvas.data[(reg.y0 + y) * w + reg.x0 + x];
+    const before = seen.get(rk);
+    seen.set(rk, now);
+    if (opts.diff) {
+      if (!before) lines.push("diff: first look at this region; nothing to compare yet");
+      else {
+        let changed = 0;
+        for (let i = 0; i < now.length; i++) if (now[i] !== before[i]) { changed++; const y = Math.floor(i / rw), x = i % rw; grid[y][x] = grid[y][x] + "*"; }
+        lines.push(`diff: ${changed} pixel(s) changed since the last look (marked *; strip the * before pasting into grid)`);
+      }
+    }
   }
   if (format === "rle") {
     for (let i = 0; i < grid.length; i++) {

@@ -27,19 +27,62 @@ export function ellipseMask(w: number, h: number): Uint8Array {
   if (w <= 0 || h <= 0) return m;
   const rx = w / 2, ry = h / 2;
   const half = Math.ceil(h / 2);
+  const lefts: number[] = [];
   for (let y = 0; y < half; y++) {
     const dy = (y + 0.5 - ry) / ry;
     const t = 1 - dy * dy;
     const hw = t > 0 ? rx * Math.sqrt(t) : 0;
     let left = Math.round(rx - hw);
     if (left > Math.floor((w - 1) / 2)) left = Math.floor((w - 1) / 2); // never leave a row empty
-    const right = w - 1 - left;
+    lefts.push(left);
+  }
+  evenArc(lefts);
+  for (let y = 0; y < half; y++) {
+    const left = lefts[y], right = w - 1 - left;
     const y2 = h - 1 - y;
     m.fill(1, y * w + left, y * w + right + 1);
     m.fill(1, y2 * w + left, y2 * w + right + 1);
   }
   return m;
 }
+
+/**
+ * Make an arc's left edge (one value per row, top to middle) read as one clean curve: horizontal
+ * steps must not grow again on the way down (1 then 2 is a bump), and vertical runs (rows with
+ * no step) must not shrink again. Sampling at pixel centers gets this right for most sizes; the
+ * few it misses are fixed by swapping neighboring steps, which keeps the top and middle rows.
+ */
+export function evenArc(lefts: number[]) {
+  const n = lefts.length;
+  if (n < 3) return;
+  const d = lefts.slice(1).map((v, i) => lefts[i] - v);
+  for (let pass = 0; pass < n; pass++) {
+    let swapped = false;
+    for (let i = 1; i < d.length; i++) {
+      // a bigger horizontal step below a smaller nonzero one
+      if (d[i] > d[i - 1] && d[i - 1] > 0) { [d[i], d[i - 1]] = [d[i - 1], d[i]]; swapped = true; }
+    }
+    // vertical runs: zero-steps between nonzero steps, lengths must not shrink going down
+    const runs: [number, number][] = []; // [start, length]
+    let z = -1;
+    for (let i = 0; i <= d.length; i++) {
+      if (i < d.length && d[i] === 0) { if (z < 0) z = i; }
+      else if (z >= 0) { if (i < d.length) runs.push([z, i - z]); z = -1; }
+    }
+    for (let k = 1; k < runs.length; k++) {
+      const [s0, l0] = runs[k - 1], [s1, l1] = runs[k];
+      if (l1 < l0) {
+        // move one zero from the earlier run to the later one: swap the step that ends run k-1
+        const e = s0 + l0; // the nonzero step after run k-1
+        if (e < s1) { [d[s0], d[e]] = [d[e], d[s0]]; swapped = true; break; }
+      }
+    }
+    if (!swapped) break;
+  }
+  for (let i = 0; i < d.length; i++) lefts[i + 1] = lefts[i] - d[i];
+}
+
+import { cleanRuns } from "./strokes.js";
 
 /** Bresenham line points (8-connected, no L-corners by construction). */
 export function linePoints(x0: number, y0: number, x1: number, y1: number, out: Pt[] = []): Pt[] {
@@ -109,7 +152,7 @@ export function curvePoints(pts: Pt[], tension = 0.5): Pt[] {
     if (last && (Math.abs(last[0] - rx) > 1 || Math.abs(last[1] - ry) > 1)) linePoints(last[0], last[1], rx, ry, raw);
     else raw.push([rx, ry]);
   }
-  return pixelPerfect(raw);
+  return cleanRuns(pixelPerfect(raw));
 }
 
 /** Even-odd scanline fill sampled at pixel centers. Points are in mask-local coords. */

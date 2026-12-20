@@ -90,14 +90,14 @@ export function createServer(): McpServer {
   }, guard(({ node, depth }) => text(describe(session.s.doc, { node, depth }))));
 
   server.registerTool("inspect_region", {
-    description: "Exact pixels as text. format=keyed (default): space-separated palette keys with y: row labels and an x ruler — edit it and paste back inside `grid ... end`. format=rle: run-length rows for big flat areas. format=owners: which node owns each pixel (where edits will be stored). format=blocks: lossy minimap of a big area (each cell = most common color of a block, labels in canvas coordinates) — use it to navigate canvases larger than 32x32. Give node (with optional pad) or x0,y0,x1,y1 (inclusive). Max 1024 cells unless force=true.",
+    description: "Exact pixels as text. format=keyed (default): space-separated palette keys with y: row labels and an x ruler — edit it and paste back inside `grid ... end`. format=rle: run-length rows for big flat areas. format=owners: which node owns each pixel (where edits will be stored). format=blocks: lossy minimap of a big area (each cell = most common color of a block, labels in canvas coordinates) — use it to navigate canvases larger than 32x32. Give node (with optional pad) or x0,y0,x1,y1 (inclusive). Max 1024 cells unless force=true. diff=true marks cells changed since your last look at the same region with * — check every detail edit this way: features of 1-3 px are invisible in a scaled-down image.",
     inputSchema: {
       node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
       x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
       format: z.enum(["keyed", "rle", "owners", "blocks"]).optional(), force: z.boolean().optional(),
-      block: z.number().int().min(1).max(256).optional(),
+      block: z.number().int().min(1).max(256).optional(), diff: z.boolean().optional(),
     },
-  }, guard((a) => text(inspectRegion(session.s.doc, regionFor(session.s.doc, a), a.format ?? "keyed", a.force, { block: a.block }))));
+  }, guard((a) => text(inspectRegion(session.s.doc, regionFor(session.s.doc, a), a.format ?? "keyed", a.force, { block: a.block, diff: a.diff }))));
 
   server.registerTool("measure", {
     description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases), silhouette (a: size, fill, symmetry, lean, bumps, thin parts, top profile — in words), style (per-object tones/detail/value range vs the scene and the style profile, with outliers: the 2D-bridge-next-to-3D-tree check).",

@@ -49,11 +49,14 @@ export function orderedChildren(doc: ArtDocument, g: ArtNode): number[] {
 }
 
 /** Nodes whose pixels are deliberately single or patterned (stars, dither, reflections, foam). */
-export function deliberateOwners(doc: ArtDocument): Set<number> {
+export function deliberateOwners(doc: ArtDocument, boxes?: Map<number, { w: number; h: number }>): Set<number> {
   const out = new Set<number>();
   for (const n of doc.nodes.values()) {
-    // drawn strokes and hand-placed pixels are meant exactly as drawn
-    if (n.kind === "line" || n.kind === "curve" || n.kind === "pixels") { out.add(n.id); continue; }
+    // drawn strokes, hand-placed pixels, features and nodes marked keep are meant exactly as drawn
+    if (n.kind === "line" || n.kind === "curve" || n.kind === "pixels" || n.kind === "feature" || n.props.keep === "true") { out.add(n.id); continue; }
+    // a shape of a few pixels is a decision (an eye glint, a nostril), never quantization noise
+    const b = boxes?.get(n.id);
+    if (b && n.kind !== "group" && b.w * b.h <= TINY_NODE_PX) { out.add(n.id); continue; }
     let a: ArtNode | undefined = n;
     while (a) {
       if (a.effects.some((e) => (e.type === "texture" && (e.kind === "stars" || e.kind === "grass")) || e.type === "reflect" || e.type === "glow" || e.type === "glass" || e.type === "contact" || (e.type === "shade" && e.dither) || (e.type === "gradient" && e.dither))) { out.add(n.id); break; }
@@ -69,9 +72,15 @@ export function deliberateOwners(doc: ArtDocument): Set<number> {
  * color; a silhouette spur (opaque, ≤1 opaque 4-neighbor, at least 3 transparent 8-neighbors)
  * is removed. Deliberate singles (stars, dither, foam, reflections) are left alone.
  */
-export function cleanupObject(l: Layered, pal: Palette, deliberate: Set<number>) {
+export const TINY_NODE_PX = 6;
+
+/** Returns, per owner whose pixels it changed, how many it changed and how many that owner has. */
+export function cleanupObject(l: Layered, pal: Palette, deliberate: Set<number>): Map<number, { changed: number; total: number }> {
   const { w, h, data } = l.raster;
   void pal;
+  const report = new Map<number, { changed: number; total: number }>();
+  for (let i = 0; i < data.length; i++) if (data[i] && l.owner[i]) { const o = l.owner[i]; const e = report.get(o); if (e) e.total++; else report.set(o, { changed: 0, total: 1 }); }
+  const hit = (o: number) => { const e = report.get(o); if (e) e.changed++; };
   let snap = data.slice();
   // read neighbors from the start of the pass, so removing one pixel can't cascade along a line
   const at = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : snap[y * w + x]);
@@ -91,13 +100,15 @@ export function cleanupObject(l: Layered, pal: Palette, deliberate: Set<number>)
         if (v === c) same++;
         else cnt.set(v, (cnt.get(v) ?? 0) + 1);
       }
-      if (o4 <= 1 && opaque <= 3 && same <= 1) { data[i] = 0; l.owner[i] = 0; continue; } // spur
+      if (o4 <= 1 && opaque <= 3 && same <= 1) { hit(l.owner[i]); data[i] = 0; l.owner[i] = 0; continue; } // spur
       if (same || opaque < 3) continue;
       let best = 0, bc = 0;
       for (const [v, k] of cnt) if (k > bc) { bc = k; best = v; }
-      if (best) data[i] = best;
+      if (best) { hit(l.owner[i]); data[i] = best; }
     }
   }
+  for (const [o, e] of report) if (!e.changed) report.delete(o);
+  return report;
 }
 
 /** Root ancestor (child of ROOT) of every node. */

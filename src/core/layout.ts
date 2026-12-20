@@ -189,6 +189,8 @@ export function resolveLayout(doc: ArtDocument): LayoutResult {
       return { x: 0, y: 0, w, h };
     }
     const at = place(n, n.place, w, h);
+    // a feature's at= is its CENTER (an eye is placed where it looks out from, not by its corner)
+    if (n.kind === "feature" && n.place.mode === "at") return { x: at.x - Math.floor((w - 1) / 2), y: at.y - Math.floor((h - 1) / 2), w, h };
     return { x: at.x, y: at.y, w, h };
   }
 

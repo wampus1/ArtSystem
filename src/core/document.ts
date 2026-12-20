@@ -14,7 +14,7 @@ import { Overlay } from "./overlay.js";
 import type { TextureKind } from "./texture.js";
 export { Overlay } from "./overlay.js";
 
-export type NodeKind = "group" | "rect" | "ellipse" | "blob" | "blobs" | "lathe" | "sweep" | "sketch" | "line" | "polygon" | "curve" | "pixels" | "mirror";
+export type NodeKind = "group" | "feature" | "rect" | "ellipse" | "blob" | "blobs" | "lathe" | "sweep" | "sketch" | "line" | "polygon" | "curve" | "pixels" | "mirror";
 export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "blob", "blobs", "lathe", "sweep", "sketch", "line", "polygon", "curve", "pixels"];
 
 export type PointName =
@@ -53,7 +53,12 @@ export interface WrapEffect { type: "wrap"; rows: [number, number]; color: strin
 export interface ContactEffect { type: "contact"; on: string; style: "foam" | "shadow"; color?: string; size: number; seed: number }
 /** Glass with liquid: dark empty glass above `level`, meniscus, bubbles, specular, reflected light. */
 export interface GlassEffect { type: "glass"; level: number; color: string; shine: string; bubbles: number; light: string; seed: number; clear?: number }
-export type Effect = GlassEffect | OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect | WrapEffect | ContactEffect;
+/** Hand-drawn pixels on a node, in node-local coordinates (`at` is relative to the node's box).
+ *  Cells: "." leaves the pixel, "x" erases it, "+N"/"-N" move the pixel underneath N ramp steps
+ *  (so the patch follows relighting and recolors), anything else is a palette color name.
+ *  stage "shade": after lighting and texture, before outlines; "final": after outlines and AA. */
+export interface PatchEffect { type: "patch"; at: [number, number]; rows: string[][]; stage: "shade" | "final" }
+export type Effect = PatchEffect | GlassEffect | OutlineEffect | ShadeEffect | AAEffect | GradientEffect | TextureEffect | ReflectEffect | GlowEffect | WrapEffect | ContactEffect;
 
 /** A scene light: lights every object, not one. sun: a direction (low = sunset/sunrise light that
  *  rims vertical faces and casts long shadows); point: a lamp/candle/fire node with a reach. */

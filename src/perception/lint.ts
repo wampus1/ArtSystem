@@ -235,6 +235,7 @@ function orphans(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
       const n = doc.get(oid);
       const b = r.layout.boxes.get(oid);
       if (n.kind !== "pixels" && b && b.w * b.h <= 4 && n.overlay.size === 0) continue;
+      if (n.kind === "feature" || n.props.keep === "true") continue; // features and kept nodes are drawn pixel by pixel on purpose
       if (n.kind === "mirror") {
         const sb = r.layout.boxes.get(doc.tryFind(n.props.source) ?? -1);
         if (sb && sb.w * sb.h <= 4) continue;

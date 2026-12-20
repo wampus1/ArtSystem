@@ -8,6 +8,8 @@
 // Every mask then goes through a contour cleanup: spurs and pinholes removed, edge step lengths
 // evened out (the 1-4-1 bumps lint calls jaggies), so silhouettes are clean by construction.
 
+import { THIN_STROKE, strokeMask } from "./strokes.js";
+import { featureSize } from "./features.js";
 import { ArtNode } from "./document.js";
 import { ellipseMask, polygonMask, blobMask, distanceInside, Pt } from "./raster.js";
 import { splitList } from "./layout.js";
@@ -96,6 +98,7 @@ function blobsMask(n: ArtNode, w: number, h: number): Uint8Array {
 /** Size a shape defines by itself (lathe, sketch, blobs), or null when it comes from size=/w=/h=. */
 export function intrinsicSize(n: ArtNode): [number, number] | null {
   if (n.kind === "blobs") { const b = blobParts(n); return [b.w, b.h]; }
+  if (n.kind === "feature") return featureSize(n);
   if (n.kind === "lathe") {
     const p = latheProfile(n);
     const max = Math.max(...p.map((q) => q[1]));
@@ -146,7 +149,9 @@ export function shapeMask(n: ArtNode, x: number, y: number, w: number, h: number
   let m = baseMask(n, x, y, w, h, pts, seed);
   const edge = n.props.edge;
   if (edge) m = edgeModifier(m, w, h, edge as (typeof EDGE_STYLES)[number], Number(n.props.edge_amount ?? 2), Number(n.props.edge_scale ?? 6), Number(n.props.seed ?? seed));
-  const clean = n.props.clean ?? (n.kind === "rect" || n.kind === "ellipse" || n.kind === "lathe" ? "false" : n.kind === "polygon" ? "spurs" : "true");
+  // thin sweeps are already clean strokes; contour cleanup would eat their 1 px parts
+  const thinSweep = n.kind === "sweep" && maxSweepWidth(n) <= THIN_STROKE;
+  const clean = n.props.clean ?? (thinSweep || n.kind === "rect" || n.kind === "ellipse" || n.kind === "lathe" ? "false" : n.kind === "polygon" ? "spurs" : "true");
   if (clean !== "false") m = cleanContour(m, w, h, clean === "spurs");
   return m;
 }
@@ -187,6 +192,8 @@ function sweepMask(n: ArtNode, x: number, y: number, w: number, h: number, pts: 
     }
   };
   if (P.length === 1) { stamp(P[0][0], P[0][1], W[0] / 2); return m; }
+  const thin = Math.max(...W) <= THIN_STROKE && n.props.clean !== "false";
+  const samples: { x: number; y: number; w: number }[] = [];
   for (let i = 0; i < P.length - 1; i++) {
     // Catmull-Rom through the spine points
     const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
@@ -197,9 +204,12 @@ function sweepMask(n: ArtNode, x: number, y: number, w: number, h: number, pts: 
       const cx = 0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
       const cy = 0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
       const u = t * t * (3 - 2 * t);
-      stamp(cx, cy, (W[i] + (W[i + 1] - W[i]) * u) / 2);
+      if (thin) samples.push({ x: cx, y: cy, w: W[i] + (W[i + 1] - W[i]) * u });
+      else stamp(cx, cy, (W[i] + (W[i + 1] - W[i]) * u) / 2);
     }
   }
+  // thin sweeps are strokes: a clean centerline thickened across its direction
+  if (thin) return strokeMask(samples, w, h);
   return m;
 }
 
