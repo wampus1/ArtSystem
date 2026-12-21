@@ -116,8 +116,8 @@ export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string;
       return `${counts.size} colors in ${args.a ?? "canvas"} (${total} px):\n${rows.join("\n")}`;
     }
     case "contrast": {
-      if (!args.a || !args.b) throw new ArtError("contrast needs a=NODE b=NODE");
-      const dom = (ref: string) => { const c = new Map<number, number>(); for (const v of visual(ref).l.raster.data) if (v) c.set(v, (c.get(v) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0][0]; };
+      if (!args.a || !args.b) throw new ArtError("contrast needs a= and b= (nodes or palette colors)");
+      const dom = (ref: string) => { if (doc.tryFind(ref) === null && pal.has(ref)) return pal.resolve(ref); const c = new Map<number, number>(); for (const v of visual(ref).l.raster.data) if (v) c.set(v, (c.get(v) ?? 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0][0]; };
       const ea = pal.entry(dom(args.a))!, eb = pal.entry(dom(args.b))!;
       const dl = Math.abs(lightness(ea.rgb) - lightness(eb.rgb));
       const de = deltaE(ea.rgb, eb.rgb);

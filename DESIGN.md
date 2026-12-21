@@ -1083,7 +1083,16 @@ What the remakes showed:
 - **Wyvern claws.** The `claws` feature first drew outline-colored dots, which read as a rake; it now draws toes in the claw color with gaps. On a 3 px leg, toes hanging below the foot still get outlined one by one and turn to noise, so the wyvern keeps plain claw lines. Claws need a foot to sit on.
 - **Meadow.** Sheep from the generator have attached heads and thin legs (v0.6 had a floating black square). Flowers are scattered `marks` dots, not a lattice of `+` signs. The first density was confetti; the spacing formula above fixed the scaling.
 
-## 41. Remaining gaps
+## 41. v0.8: small art
+
+At 16×16 a rasterized ellipse or a blended effect decides pixels badly, and typing final colors per pixel makes the agent do the lighting by hand. A **sprite map** splits the work: the agent decides silhouette and parts (one letter per pixel), the engine decides tones.
+
+- Same-letter areas are 8-connected forms. Each is lit from its own runs, with small inlays passed over so an eye does not break a face in two. The finish (matte, skin, metal, gem, glass, glow, flat) maps light to ramp steps. `!` cells are exact.
+- Tile textures are computed on a torus, one period per tile. They apply to canvases up to 48 px and to nodes that fill one sheet cell.
+- Forgiving input accepts a line only when it has one meaning, and always reports the reading. A failed line rolls back everything it added.
+- **No starters.** Example sprites shown to a model pull its work toward them. Help teaches decisions (silhouette, value separation, outline choice) with abstract syntax only, and the map sources of the README pictures are not in the repository. The ready-made color ramps are optional and listed only in `help materials`.
+
+## 42. Remaining gaps
 
 - Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.

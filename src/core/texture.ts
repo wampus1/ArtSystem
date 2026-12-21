@@ -11,9 +11,12 @@
 import { Palette } from "./palette.js";
 import { Layered, lightDir, pad, clampTone } from "./effects.js";
 import { distanceInside } from "./raster.js";
+import { rng, hash2 } from "./rng.js";
+import { applyTileTexture } from "./tile.js";
+export { rng, hash2 } from "./rng.js";
 import { rgbToOklab, oklabToRgb } from "./color.js";
 
-export const TEXTURE_KINDS = ["foliage", "rock", "bricks", "planks", "shingles", "waves", "craters", "grain", "grass", "stars"] as const;
+export const TEXTURE_KINDS = ["foliage", "rock", "bricks", "planks", "shingles", "waves", "craters", "grain", "grass", "stars", "cobble"] as const;
 export type TextureKind = (typeof TEXTURE_KINDS)[number];
 
 export interface TextureParams {
@@ -27,27 +30,12 @@ export interface TextureParams {
   dir: "horizontal" | "vertical"; // planks
   tones?: number; // style tone budget (2..4)
   leafTicks?: boolean;
+  /** the node's box is one period of a seamless tile (core/tile.ts) */
+  tile?: boolean;
 }
 
 /** Default feature size per kind (px). */
-export const TEXTURE_DEFAULT_SCALE: Record<TextureKind, number> = { foliage: 5, rock: 8, bricks: 4, planks: 3, shingles: 3, waves: 4, craters: 4, grain: 2, grass: 3, stars: 1 };
-
-export function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-export function hash2(x: number, y: number, s: number): number {
-  let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+export const TEXTURE_DEFAULT_SCALE: Record<TextureKind, number> = { foliage: 5, rock: 8, bricks: 4, planks: 3, shingles: 3, waves: 4, craters: 4, grain: 2, grass: 3, stars: 1, cobble: 5 };
 
 export function nameSeed(name: string): number {
   let h = 2166136261;
@@ -90,6 +78,7 @@ function bboxOf(active: Uint8Array, w: number, h: number): [number, number, numb
 }
 
 export function applyTexture(l: Layered, pal: Palette, p: TextureParams, ownerId: number): Layered {
+  if (p.tile || p.kind === "cobble") return applyTileTexture(l, pal, p);
   switch (p.kind) {
     case "foliage": return foliage(l, pal, p, ownerId);
     case "grass": return grass(l, pal, p, ownerId);
@@ -493,7 +482,7 @@ function stars(l: Layered, pal: Palette, p: TextureParams, ownerId: number) {
   if (p.color === null) return;
   const { w, h, data } = l.raster;
   const R = rng(p.seed);
-  const n = Math.round((p.density * w * h) / 300);
+  const n = Math.max(p.density > 0 ? 2 : 0, Math.round((p.density * w * h) / 300));
   const dim = pal.shift(p.color, -1);
   const free = (x: number, y: number, r: number) => {
     for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
@@ -519,18 +508,20 @@ function stars(l: Layered, pal: Palette, p: TextureParams, ownerId: number) {
 
 const mixMemo = new WeakMap<Palette, { v: number; m: Map<number, number> }>();
 /** Palette color nearest to the OKLab mix of a and b (t = weight of b). */
-export function mixNearest(pal: Palette, a: number, b: number, t: number): number {
+/** `own`: only colors of the two materials being mixed (a small palette otherwise lends glass a
+ *  skin tone, simply because that is the nearest color). */
+export function mixNearest(pal: Palette, a: number, b: number, t: number, own = false): number {
   let mm = mixMemo.get(pal);
   if (!mm || mm.v !== pal.version) { mm = { v: pal.version, m: new Map() }; mixMemo.set(pal, mm); }
   const m = mm.m;
-  const key = (a << 16) | (b << 8) | Math.round(t * 100);
+  const key = ((a << 16) | (b << 8) | Math.round(t * 100)) + (own ? 1 << 24 : 0);
   const hit = m.get(key);
   if (hit !== undefined) return hit;
   const ea = pal.entry(a), eb = pal.entry(b);
   if (!ea || !eb) return a;
   const A = rgbToOklab(ea.rgb), B = rgbToOklab(eb.rgb);
   const mix = oklabToRgb({ L: A.L + (B.L - A.L) * t, a: A.a + (B.a - A.a) * t, b: A.b + (B.b - A.b) * t });
-  const r = pal.nearest(mix)?.index ?? a;
+  const r = pal.nearest(mix, own ? (e) => e.group === ea.group || e.group === eb.group : undefined)?.index ?? a;
   m.set(key, r);
   return r;
 }

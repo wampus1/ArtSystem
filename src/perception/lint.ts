@@ -163,7 +163,8 @@ function incremental(doc: ArtDocument, opt: LintOptions, prev: LintState, ctx: s
   const touched = new Uint8Array(W * H); // pixels on any re-traced chain
   if (on("orphan_pixel")) orphans(doc, r, add, oWin);
   if (on("doubles")) { const tmp: Finding[] = []; doubles(doc, r, collector(tmp), dRun); for (const f of tmp) if (inWin(f, dKeep)) all.push(f); }
-  if (on("jaggies")) jaggies(doc, r, add, clip(1), touched);
+  // a changed pixel can turn its neighbor into a junction, which ends the chain one pixel further on
+  if (on("jaggies")) jaggies(doc, r, add, clip(2), touched);
   let band: Uint8Array | undefined, flooded: Uint8Array | null = null;
   if (on("banding")) {
     if (!prev.band) return null;
@@ -175,7 +176,7 @@ function incremental(doc: ArtDocument, opt: LintOptions, prev: LintState, ctx: s
     if (!LOCAL.has(f.rule)) continue;
     if (f.rule === "orphan_pixel" && inWin(f, oWin)) continue;
     if (f.rule === "doubles" && inWin(f, dKeep)) continue;
-    if (f.rule === "jaggies" && (inWin(f, clip(1)) || touched[f.y! * W + f.x!])) continue;
+    if (f.rule === "jaggies" && (inWin(f, clip(2)) || touched[f.y! * W + f.x!])) continue;
     if (f.rule === "banding" && (inWin(f, clip(2)) || flooded![f.y! * W + f.x!])) continue;
     all.push(f);
   }
@@ -235,7 +236,7 @@ function orphans(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
       const n = doc.get(oid);
       const b = r.layout.boxes.get(oid);
       if (n.kind !== "pixels" && b && b.w * b.h <= 4 && n.overlay.size === 0) continue;
-      if (n.kind === "feature" || n.props.keep === "true") continue; // features and kept nodes are drawn pixel by pixel on purpose
+      if (n.kind === "feature" || n.kind === "sprite" || n.props.keep === "true") continue; // features, sprite maps and kept nodes are drawn pixel by pixel on purpose
       if (n.kind === "mirror") {
         const sb = r.layout.boxes.get(doc.tryFind(n.props.source) ?? -1);
         if (sb && sb.w * sb.h <= 4) continue;
@@ -260,6 +261,7 @@ function deliberateForm(doc: ArtDocument, id: number): boolean {
   const stack = [id];
   while (stack.length) {
     const n = doc.get(stack.pop()!);
+    if (n.kind === "sprite") return true; // each of its forms is lit by the engine
     if (n.effects.some((e) => e.type === "texture" || (e.type === "shade" && (e.form ?? "dome") !== "dome"))) return true;
     stack.push(...n.children);
   }
@@ -314,6 +316,7 @@ function doubles(doc: ArtDocument, r: Rendered, add: Add, win: Win) {
       if (!touchA && !touchB) { redundant = false; break; }
     }
     if (!redundant) continue;
+    if (["feature", "sprite"].includes(doc.nodes.get(r.owner[y * w + x])?.kind ?? "")) continue; // drawn pixel by pixel on purpose
     if (at(x + a[0] + b[0], y + a[1] + b[1]) === c) continue; // filled corner, not a line
     if (Math.min(arm(x, y, a[0], a[1], c), arm(x, y, b[0], b[1], c)) > 1) continue; // deliberate square corner
     const ramp = doc.palette.rampOf(c);
@@ -554,6 +557,7 @@ function colors(doc: ArtDocument, r: Rendered, add: Add, on: (r: string) => bool
   const used = new Map<number, number>();
   for (let v = 1; v < 256; v++) if (hist[v]) used.set(v, hist[v]);
   const pal = doc.palette;
+  const small = !!doc.spec.cell || (doc.canvas.w <= 48 && doc.canvas.h <= 48); // two ramps meeting in the dark is normal in a sprite
   const max = doc.spec.palette_max;
   if (on("color_count") && max && used.size > max) {
     const least = [...used].sort((a, b) => a[1] - b[1]).slice(0, used.size - max).map(([i, n]) => `${pal.entry(i)!.key}(${n}px)`);
@@ -564,7 +568,7 @@ function colors(doc: ArtDocument, r: Rendered, add: Add, on: (r: string) => bool
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
       const a = pal.entry(ids[i])!, b = pal.entry(ids[j])!;
       const de = deltaE(a.rgb, b.rgb);
-      if (de < 0.035) add({ rule: "near_duplicate_colors", severity: "warn", msg: `${a.name} and ${b.name} are nearly identical (ΔE=${de.toFixed(3)}); use one`, id: `near_duplicate_colors@${a.name}~${b.name}` });
+      if (de < 0.035) add({ rule: "near_duplicate_colors", severity: small || (a.group === "outline") !== (b.group === "outline") ? "info" : "warn", msg: `${a.name} and ${b.name} are nearly identical (ΔE=${de.toFixed(3)}); use one`, id: `near_duplicate_colors@${a.name}~${b.name}` });
     }
   }
   if (on("ramp_contrast")) {
@@ -662,7 +666,9 @@ function banding(doc: ArtDocument, r: Rendered, add: Add, inc: { band: Uint8Arra
     }
     if (n < 6) continue;
     const fx = first % w, fy = (first - fx) / w;
-    add({ rule: "banding", severity: "warn", x: fx, y: fy, node: ownerPath(doc, r, fx, fy), msg: `a ${n}px strip of ${key(doc, d[first])}, 1px wide, runs between a darker and a lighter tone: banding. Widen it to 2px+ in places, merge it into a neighbor tone, or vary the strip so it doesn't trace the edge`, id: `banding@${fx},${fy}` });
+    const on = doc.nodes.get(r.owner[first]); // lit brick edges and the forms of a sprite map are 1 px wide by design
+    const small = !!on && (on.kind === "sprite" || on.effects.some((e) => e.type === "texture" && e.tile));
+    add({ rule: "banding", severity: small ? "info" : "warn", x: fx, y: fy, node: ownerPath(doc, r, fx, fy), msg: `a ${n}px strip of ${key(doc, d[first])}, 1px wide, runs between a darker and a lighter tone: banding. Widen it to 2px+ in places, merge it into a neighbor tone, or vary the strip so it doesn't trace the edge`, id: `banding@${fx},${fy}` });
   }
   return band;
 }

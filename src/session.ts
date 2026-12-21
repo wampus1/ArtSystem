@@ -5,7 +5,8 @@
 //  * dry_run: executes on a copy and reports what would happen.
 // Receipts are short by design: what changed, what failed, new warnings, and the lint delta.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { ArtDocument, ROOT } from "./core/document.js";
 import { ArtError } from "./core/errors.js";
 import { render } from "./core/render.js";
@@ -19,7 +20,7 @@ export interface Receipt { ok: boolean; tx: number | null; text: string; failed:
 
 interface HistoryEntry { tx: number; label: string; before: ArtDocument; script: string }
 
-const CREATORS = new Set(["shape", "pixels", "group", "mirror", "import"]);
+const CREATORS = new Set(["shape", "sprite", "copy", "feature", "make", "pixels", "group", "mirror", "import"]);
 
 export class Session {
   doc = new ArtDocument();
@@ -93,6 +94,7 @@ export class Session {
     const newErr = rAfter.errors.filter((e) => !errBefore.has(`${e.node}:${e.msg}`));
     for (const e of newErr.slice(0, 6)) lines.push(`error ${work.path(e.node)}: ${e.msg}`);
     for (const w of rAfter.warnings.filter((w) => ctx.changed.has(w.node)).slice(0, 6)) lines.push(`note ${work.path(w.node)}: ${w.msg}`);
+    if (!aborted) for (const m of silentEffects(work, orig === work ? before : orig)) lines.push(m);
     if (!aborted) {
       const after = countLint(lint(work, { waived: this.waivedSet(), base: orig }));
       lines.push(lintDelta(lintBefore, after));
@@ -199,12 +201,12 @@ export class Session {
     return s;
   }
 
-  exportPNG(scale = 1): Buffer {
-    const r = render(this.doc);
-    const { w, h } = this.doc.canvas;
+  exportPNG(scale = 1): Buffer { return this.png(render(this.doc).canvas.data, this.doc.canvas.w, this.doc.canvas.h, scale, true); }
+
+  private png(src: Uint8Array, w: number, h: number, scale: number, withBg: boolean): Buffer {
     const s = Math.max(1, Math.min(32, Math.floor(scale)));
-    let data = r.canvas.data;
-    if (this.doc.canvas.bg !== "transparent") {
+    let data = src;
+    if (withBg && this.doc.canvas.bg !== "transparent") {
       const bg = this.doc.palette.resolve(this.doc.canvas.bg);
       data = data.map((v) => v || bg);
     }
@@ -213,6 +215,72 @@ export class Session {
     for (let y = 0; y < h * s; y++) for (let x = 0; x < w * s; x++) out[y * w * s + x] = data[Math.floor(y / s) * w + Math.floor(x / s)];
     return encodeIndexed(w * s, h * s, out, this.doc.palette.lut());
   }
+
+  /** Write the whole canvas, one node on its own, or every cell of a sprite sheet. */
+  exportFiles(path: string, o: { scale?: number; node?: string; cells?: string } = {}): string {
+    const file = /\.png$/i.test(path) ? path : `${path}.png`, scale = o.scale ?? 1, r = render(this.doc);
+    if (o.node && o.cells) throw new ArtError("export: give node= or cells=, not both");
+    if (dirname(file) !== ".") mkdirSync(dirname(file), { recursive: true });
+    if (o.node) {
+      const l = r.nodes.get(this.doc.find(o.node))?.raster;
+      let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+      if (l) for (let y = 0; y < l.h; y++) for (let x = 0; x < l.w; x++) if (l.data[y * l.w + x]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (!l || x1 < 0) throw new ArtError(`"${o.node}" draws no pixels to export`);
+      const w = x1 - x0 + 1, h = y1 - y0 + 1, d = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) d[y * w + x] = l.data[(y + y0) * l.w + x + x0];
+      writeFileSync(file, this.png(d, w, h, scale, false));
+      return `wrote ${file} (${o.node} alone, ${w * scale}x${h * scale})`;
+    }
+    const { w: W, h: H } = this.doc.canvas;
+    if (o.cells) {
+      const m = /^(\d+)(?:x(\d+))?$/i.exec(o.cells);
+      if (!m) throw new ArtError(`cells must look like 16x16, not "${o.cells}"`);
+      const cw = +m[1], ch = +(m[2] ?? m[1]);
+      if (!cw || !ch || W % cw || H % ch) throw new ArtError(`a ${W}x${H} canvas can't be cut into ${cw}x${ch} cells`, { hint: "the canvas must be a whole number of cells" });
+      const names: string[] = [];
+      for (let k = 0; k < (W / cw) * (H / ch); k++) {
+        const X = (k % (W / cw)) * cw, Y = Math.floor(k / (W / cw)) * ch, d = new Uint8Array(cw * ch);
+        for (let y = 0; y < ch; y++) d.set(r.canvas.data.subarray((Y + y) * W + X, (Y + y) * W + X + cw), y * cw);
+        if (!d.some((v) => v)) continue;
+        const f = file.replace(/\.png$/i, `-${k}.png`);
+        writeFileSync(f, this.png(d, cw, ch, scale, true)); names.push(f);
+      }
+      return `wrote ${names.length} cells of ${cw * scale}x${ch * scale}: ${names.length > 6 ? `${names[0]} ... ${names[names.length - 1]}` : names.join(", ")}`;
+    }
+    writeFileSync(file, this.exportPNG(scale));
+    return `wrote ${file} (${W * scale}x${H * scale})`;
+  }
+}
+
+const WHY: Record<string, string> = {
+  aa: "it softens steps between two colors that have an in-between tone; for the outside edge give against=BACKGROUND_COLOR",
+  shade: "only ramp colors can be shaded (palette ramp), and forms under 48 px or 1 px thick stay flat; for small art use a sprite map",
+  texture: "only ramp colors can be textured; a hand-painted (set/grid) area is left alone", marks: "the form may be too small for the marks: try size=1, density=1 or zone=even",
+  glow: "the source may be too far away (radius=) or this node may not have a ramp color", gradient: "only ramp colors can take a gradient (palette ramp)",
+  wrap: "rows= counts from the top of the node", contact: "the node may not touch the ground node", reflect: "the source must be above the line and inside this node's columns",
+  outline: "it may be covered by other nodes or lie outside the canvas", figure: "a figure lights the parts inside a group that have ramp colors", glass: "the node needs a ramp color as fill (the liquid)", patch: "its cells may equal what is already there",
+};
+
+/** Effects added by this script that change no pixel at all: say so, and why it may be. Only checked
+ *  on small canvases, where a render costs next to nothing. */
+function silentEffects(doc: ArtDocument, before: ArtDocument): string[] {
+  if (doc.canvas.w * doc.canvas.h > 128 * 128) return [];
+  const fresh: [number, number][] = [];
+  for (const n of doc.nodes.values()) if (!n.hidden) n.effects.forEach((e, i) => { if (!before.nodes.get(n.id)?.effects.some((x) => JSON.stringify(x) === JSON.stringify(e))) fresh.push([n.id, i]); });
+  if (fresh.length > 12) return [];
+  const now = render(doc).canvas.data, out: string[] = [];
+  for (const [id, i] of fresh) {
+    const e = doc.get(id).effects[i];
+    if (e.type === "shade" && e.form === "flat") continue; // flat means: do nothing
+    const c = doc.clone();
+    c.get(id).effects = c.get(id).effects.filter((_, k) => k !== i);
+    c.touch();
+    const d = render(c).canvas.data;
+    let same = true;
+    for (let k = 0; k < d.length && same; k++) if (d[k] !== now[k]) same = false;
+    if (same) out.push(`note: ${e.type} on ${doc.path(id)} changes no pixel${WHY[e.type] ? ` — ${WHY[e.type]}` : ""}`);
+  }
+  return out;
 }
 
 function countLint(fs: Finding[]): Map<string, number> {

@@ -14,7 +14,7 @@ import { Overlay } from "./overlay.js";
 import type { TextureKind } from "./texture.js";
 export { Overlay } from "./overlay.js";
 
-export type NodeKind = "group" | "feature" | "rect" | "ellipse" | "blob" | "blobs" | "lathe" | "sweep" | "sketch" | "line" | "polygon" | "curve" | "pixels" | "mirror";
+export type NodeKind = "group" | "feature" | "sprite" | "rect" | "ellipse" | "blob" | "blobs" | "lathe" | "sweep" | "sketch" | "line" | "polygon" | "curve" | "pixels" | "mirror";
 export const SHAPE_KINDS: NodeKind[] = ["rect", "ellipse", "blob", "blobs", "lathe", "sweep", "sketch", "line", "polygon", "curve", "pixels"];
 
 export type PointName =
@@ -32,7 +32,7 @@ export type Placement =
   | { mode: "inside"; ref: string; fx: number; fy: number }
   | { mode: "on"; ref: string; fx: number; sink: number; embed: boolean };
 
-export interface OutlineEffect { type: "outline"; color: string; mode: "outer" | "inner" | "selective"; corners: boolean; light: string }
+export interface OutlineEffect { type: "outline"; color: string; mode: "outer" | "inner" | "selective" | "tinted"; corners: boolean; light: string }
 export interface ShadeEffect { type: "shade"; light: string; style: "cel" | "soft"; strength: number; highlight: boolean; scope?: "parts" | "whole"; dither?: boolean;
   /** dome (default): inflated silhouette; cylinder: bands along an axis; flat: deliberately unshaded (also exempts the node from a parent group's per-part shading). */
   form?: "dome" | "cylinder" | "flat"; axis?: "vertical" | "horizontal"; tones?: number }
@@ -41,7 +41,7 @@ export interface AAEffect { type: "aa"; against?: string; edges: "inner" | "oute
 /** Linear ramp across the node's box (skies, water, backdrops): steps follow position, not form. */
 export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null; ease?: number; graded?: boolean; seam?: number; wave?: number }
 /** Material texture built from clusters (see core/texture.ts). Several kinds may stack on one node. */
-export interface TextureEffect { type: "texture"; kind: TextureKind; scale: number; scaleAuto?: boolean; tones?: number; density: number; seed: number; light: string; color?: string; tone?: number; dir?: "horizontal" | "vertical" }
+export interface TextureEffect { type: "texture"; kind: TextureKind; scale: number; scaleAuto?: boolean; tones?: number; density: number; seed: number; light: string; color?: string; tone?: number; dir?: "horizontal" | "vertical"; tile?: boolean }
 /** Reflection of another node in this node's pixels (water), below canvas row `line`. */
 export interface ReflectEffect { type: "reflect"; source: string; line: number; style: "mirror" | "column"; mix: number; wobble: number; gaps: number; seed: number; /** source="scene": nodes left out of the reflection */ exclude?: string[] }
 /** Brightens this node's tones around another node (moonlight on sky, lamp halo, light spill). */

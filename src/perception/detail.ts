@@ -15,11 +15,11 @@ export interface DetailFinding { pri: number; text: string; node?: string; x?: n
 
 const FACE_WORDS = /(^|_)(eye|eyes|pupil|iris|nose|nostril|beak|mouth|glint|eye_hi)(\d|_|$)/;
 
-export function detailFindings(doc: ArtDocument, r: Rendered): DetailFinding[] {
+export function detailFindings(doc: ArtDocument, r: Rendered, sheet = false): DetailFinding[] {
   const out: DetailFinding[] = [];
   out.push(...featureChecks(doc, r));
   out.push(...repetition(doc, r));
-  out.push(...tangents(doc, r));
+  out.push(...tangents(doc, r, sheet));
   return out;
 }
 
@@ -75,10 +75,10 @@ function repetition(doc: ArtDocument, r: Rendered): DetailFinding[] {
  * other. The eye cannot tell which is in front, and the two silhouettes merge into one shape (the
  * fox's two front legs). Overlap them clearly or leave a gap.
  */
-function tangents(doc: ArtDocument, r: Rendered): DetailFinding[] {
+function tangents(doc: ArtDocument, r: Rendered, sheet: boolean): DetailFinding[] {
   const out: DetailFinding[] = [];
   for (const g of doc.nodes.values()) {
-    if (g.kind !== "group" || g.hidden || g.children.length > 40) continue;
+    if (g.kind !== "group" || (sheet && g.id === 0) || g.hidden || g.children.length > 40) continue;
     const kids = g.children.map((id) => ({ id, n: doc.get(id), l: r.nodes.get(id) })).filter((k) => k.l && k.l.raster.w && !k.n.hidden && k.n.kind !== "feature" && !k.n.props.clip);
     for (let a = 0; a < kids.length; a++) for (let b = a + 1; b < kids.length; b++) {
       const A = kids[a].l!.raster, B = kids[b].l!.raster;

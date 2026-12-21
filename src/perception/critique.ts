@@ -9,6 +9,7 @@ import { rgbToOklab, oklabToOklch } from "../core/color.js";
 import { lint, Finding } from "./lint.js";
 import { composition } from "./describe.js";
 import { detailFindings } from "./detail.js";
+import { cutSides, isSmall, sheetFindings, sheetSize, smallFindings } from "./small.js";
 
 export function critique(doc: ArtDocument, waived?: Set<string>): string {
   const r = render(doc);
@@ -48,14 +49,18 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
   const cov = n / (w * h);
   if (n && cov < 0.12) todo.push({ pri: 3, text: `subject covers only ${(cov * 100).toFixed(0)}% of the canvas; at ${spec.must_read_at ?? "1x"} it may read as tiny — scale up or crop the canvas` });
   const d = r.canvas.data;
-  const edges: string[] = [];
+  let edges: string[] = [];
   const rowHas = (y: number) => { for (let x = 0; x < w; x++) if (d[y * w + x]) return true; return false; };
   const colHas = (x: number) => { for (let y = 0; y < h; y++) if (d[y * w + x]) return true; return false; };
   if (n) { if (rowHas(0)) edges.push("top"); if (rowHas(h - 1)) edges.push("bottom"); if (colHas(0)) edges.push("left"); if (colHas(w - 1)) edges.push("right"); }
+  // small art fills its canvas on purpose: only a part cut off without its outline is a problem
+  const sheet = sheetSize(doc); // several pictures side by side: judge each cell, not the arrangement
+  if (sheet) edges = [];
+  else if (isSmall(doc)) edges = cutSides(doc, r);
   const scene = cov > 0.9; // a full illustration fills the frame on purpose
   if (edges.length && !spec.tileable && !scene) todo.push({ pri: 3, text: `content touches the canvas ${edges.join("/")} edge — it will look cropped; leave ≥1px margin (or set spec tileable=true for tiles)` });
   const comps = components(r.canvas.data, w, h);
-  if (comps > 3) todo.push({ pri: 3, text: `${comps} separate pixel islands — a fragmented silhouette reads poorly at small sizes (check view silhouette)` });
+  if (comps > 3 && !sheet) todo.push({ pri: 3, text: `${comps} separate pixel islands — a fragmented silhouette reads poorly at small sizes (check view silhouette)` });
 
   // rendering variety: one shader for every material reads as plastic. Pros choose per material:
   // planes for buildings and rock, cylinders for towers and limbs, clumps for foliage, nothing for
@@ -74,20 +79,20 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
     shadedBy.set(how, (shadedBy.get(how) ?? 0) + 1);
   }
   const dome = shadedBy.get("dome") ?? 0;
-  if (dome >= 4 && dome >= 0.6 * parts) todo.push({ pri: 1, text: `${dome} of ${parts} parts use the same dome shading: everything will look like soft plastic. Choose per material — shade form=cylinder (towers, trunks, masts), form=flat (walls, signs, sails, backdrops), texture kind=rock|foliage for rock and trees, and only dome for round soft forms` });
-  if (w * h >= 64 * 64 && n) {
+  if (!sheet && dome >= 4 && dome >= 0.6 * parts) todo.push({ pri: 1, text: `${dome} of ${parts} parts use the same dome shading: everything will look like soft plastic. Choose per material — shade form=cylinder (towers, trunks, masts), form=flat (walls, signs, sails, backdrops), texture kind=rock|foliage for rock and trees, and only dome for round soft forms` });
+  if (!sheet && w * h >= 64 * 64 && n) {
     const st = analyzeFlat(r.canvas.data, w, h);
     if (st > 0.65) todo.push({ pri: 2, text: `${(st * 100).toFixed(0)}% of the picture is large flat single-color areas (professional scenes measured 44-60%): materials need texture — texture kind=bricks|planks|shingles|rock|foliage|waves|grain|grass on the ground and big objects, or break big areas with mid-size shapes (dunes, ridges, cloud masses). Keep skies as clean bands: dithered skies trade flatness for noise` });
     else ok.push(`texture coverage (${(st * 100).toFixed(0)}% large flat areas)`);
   }
-  const outl = styleOutliers(doc);
+  const outl = sheet ? [] : styleOutliers(doc);
   if (outl.length) todo.push({ pri: 1, text: `objects rendered outside the scene's style (mixed 2D/3D reads as amateur): ${outl.map((o) => `${o.name}: ${o.text}`).join(" | ")} — set one \`style preset=\` and let shading/texture follow it, or adjust these objects (measure what=style for the table)` });
   else if (doc.get(0).children.length >= 4) ok.push("objects rendered at a consistent level (style)");
-  if (!textured && parts >= 8 && w * h >= 64 * 64) todo.push({ pri: 2, text: "no part has a material texture: at this size, surfaces read as empty fills (try texture on the largest surfaces)" });
+  if (!sheet && !textured && parts >= 8 && w * h >= 64 * 64) todo.push({ pri: 2, text: "no part has a material texture: at this size, surfaces read as empty fills (try texture on the largest surfaces)" });
 
   // noise: pros keep most same-color clusters large (27-37% of clusters are ≤2px in the
   // references measured); dither seams, busy textures and glow rings push that to 70-85%
-  if (w * h >= 64 * 64 && n) {
+  if (!sheet && w * h >= 64 * 64 && n) {
     const sp = speckles(doc);
     if (sp.clusters >= 200 && sp.share > 0.55) todo.push({ pri: 2, text: `${(sp.share * 100).toFixed(0)}% of same-color clusters are 1-2 px specks (professional scenes measured 27-37%): the picture reads as noise. Biggest sources: ${sp.by.slice(0, 4).map((b) => `${b.name} (${b.tiny})`).join(", ")} — drop dither on gradients/shading, lower texture density, use fewer glow steps, prefer clean bands and big shapes` });
     else if (sp.clusters >= 200) ok.push(`clean clusters (${(sp.share * 100).toFixed(0)}% specks)`);
@@ -95,8 +100,11 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
     for (const v of r.canvas.data) if (v) used.add(v);
     if (used.size > 26) todo.push({ pri: 2, text: `${used.size} colors on screen (professional scenes measured 6-18): share ramps between materials (e.g. one warm dark for wood shadow and rock shadow), cut ramps to 3-4 steps, and drop near-duplicates` });
   }
+  const small = sheet ? sheetFindings(doc, r, sheet) : smallFindings(doc, r);
+  todo.push(...small);
+  if ((isSmall(doc) || sheet) && n && !small.length) ok.push(sheet ? "every cell holds on dark and light" : spec.tileable ? "no seams" : "parts separate; holds on dark and light");
   // detail: features, repetition, shading clusters, tangents, strokes (perception/detail.ts)
-  const det = detailFindings(doc, r);
+  const det = detailFindings(doc, r, !!sheet);
   for (const f of det) todo.push({ pri: f.pri, text: f.text });
   if (!det.length && [...doc.nodes.values()].some((x) => x.kind === "feature")) ok.push("features read (contrast, glints, pairs)");
 
@@ -134,7 +142,7 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
   todo.forEach((t, i) => lines.push(`${i + 1}. [${label[t.pri]}] ${t.text}`));
   if (ok.length) lines.push(`ok: ${ok.join(" · ")}`);
   lines.push(composition(doc, r));
-  lines.push("not checked automatically: appeal, character, whether the pose/expression reads. Use view actual + view silhouette and judge those yourself.");
+  lines.push(`not checked automatically: appeal, character, whether the pose/expression reads. Use ${isSmall(doc) || sheet ? "view kind=sprite" : "view actual + view silhouette"} and judge those yourself.`);
   return lines.join("\n");
 }
 

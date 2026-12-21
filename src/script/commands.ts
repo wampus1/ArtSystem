@@ -1,10 +1,14 @@
 // ArtScript command registry. Every command declares its syntax, allowed keys and an example;
 // the same table drives validation (unknown keys -> suggestions), `help`, and docs/artscript.md.
 
-import { ArtDocument, ArtNode, Effect, NodeKind, Placement, PointName, POINT_NAMES, ROOT, SHAPE_KINDS } from "../core/document.js";
+import { sheetSize } from "../perception/small.js";
+import { MATERIALS, FINISHES, Finish, finishFor, materialNames } from "../core/materials.js";
+import { LegendEntry, decodeLegend, encodeLegend, expandRows } from "../core/sprite.js";
+import { normalize, presetColors } from "./forgive.js";
+import { Overlay, ArtDocument, ArtNode, Effect, NodeKind, Placement, PointName, POINT_NAMES, ROOT, SHAPE_KINDS } from "../core/document.js";
 import { ArtError, suggest } from "../core/errors.js";
 import { BUILTIN_PALETTES } from "../core/palette.js";
-import { parseHex, toHex as toHexRGB } from "../core/color.js";
+import { parseHex, generateRamp, toHex as toHexRGB } from "../core/color.js";
 import { evalPoint, parseExpr, evalExpr, Val } from "../core/expr.js";
 import { PixelWriter } from "../core/edit.js";
 import { render } from "../core/render.js";
@@ -106,6 +110,7 @@ function need(c: Command, i: number, what: string): string {
 
 function checkKeys(c: Command, def: CommandDef) {
   for (const k of c.kv.keys()) {
+    if (def.verb === "sprite" && k.length === 1) continue; // letters of the legend
     if (!(k in def.keys)) throw new ArtError(`${c.verb}: unknown key "${k}="`, { suggestions: suggest(k, Object.keys(def.keys)), hint: `allowed: ${Object.keys(def.keys).join(", ")}` });
   }
 }
@@ -304,13 +309,131 @@ function featureProps(ctx: ExecCtx, c: Command, kind: string, editing = false): 
   return props;
 }
 
+
+/** cell=(col,row) of a sprite sheet → its rectangle [x, y, w, h]. */
+function sheetCell(ctx: ExecCtx, src: string): [number, number, number, number] {
+  const m = /^\(?\s*(\d+)\s*,\s*(\d+)\s*\)?$/.exec(src), n = /^\d+$/.exec(src);
+  const s = /^(\d+)(?:x(\d+))?$/.exec(String(ctx.doc.spec.cell ?? "16x16"));
+  if (!s) throw new ArtError(`spec cell must look like 16x16, not "${ctx.doc.spec.cell}"`);
+  const cw = +s[1], ch = +(s[2] ?? s[1]), cols = Math.floor(ctx.doc.canvas.w / cw), rows = Math.floor(ctx.doc.canvas.h / ch);
+  if (!m && !n) throw new ArtError(`cell must look like (col,row), counted from 0; got "${src}"`);
+  const c = m ? +m[1] : +n![0] % Math.max(1, cols), r = m ? +m[2] : Math.floor(+n![0] / Math.max(1, cols));
+  if (c >= cols || r >= rows) throw new ArtError(`cell (${c},${r}) is outside the sheet: a ${ctx.doc.canvas.w}x${ctx.doc.canvas.h} canvas has ${cols}x${rows} cells of ${cw}x${ch}`, { hint: "cells count from 0; make the canvas bigger, or set spec cell=WxH" });
+  if (!ctx.doc.spec.cell && (cols > 1 || rows > 1)) { ctx.doc.spec.cell = `${cw}x${ch}`; ctx.info.push(`the canvas is now a sheet of ${cols}x${rows} cells of ${cw}x${ch} (spec cell): each cell is checked as its own picture`); }
+  return [c * cw, r * ch, cw, ch];
+}
+
+/** The outline color to use: the one asked for, else the palette's `outline`, else a new near-black. */
+function outlineColor(ctx: ExecCtx, asked?: string): string {
+  if (asked !== undefined) return colorName(ctx.doc, asked);
+  const p = ctx.doc.palette;
+  if (p.singles.has("outline")) return "outline";
+  if (p.ramps.has("outline")) return "outline.0";
+  p.addColor("outline", parseHex("#1c1426")!);
+  ctx.info.push('added palette color "outline" #1c1426');
+  return "outline";
+}
+
+/** Add a material preset as a 4-step ramp (base = step 2). */
+export function addMaterial(ctx: ExecCtx, name: string) {
+  const m = MATERIALS[name], p = ctx.doc.palette;
+  p.addRamp(name, m.hex.map((h) => parseHex(h)!), 2);
+  const line = ctx.info.find((l) => l.startsWith("materials added: "));
+  const key = p.entry(p.resolve(name))!.key.replace(/\d+$/, "");
+  if (line) ctx.info[ctx.info.indexOf(line)] = `${line}, ${name} (${key}0-${key}3)`;
+  else ctx.info.push(`materials added: ${name} (${key}0-${key}3)`);
+}
+
+/** A color or material reference that may name a preset not in the palette yet ("steel", "steel.1"). */
+function materialColor(ctx: ExecCtx, tok: string): string {
+  const g = tok.split(".")[0], p = ctx.doc.palette;
+  if (!p.ramps.has(g) && !p.singles.has(g) && MATERIALS[g] && !p.has(tok)) addMaterial(ctx, g);
+  try { return colorName(ctx.doc, tok); }
+  catch (e) {
+    if (e instanceof ArtError) e.suggestions = suggest(tok, [...p.groupNames(), ...materialNames()]);
+    throw e;
+  }
+}
+
+function legendEntry(ctx: ExecCtx, src: string, rampName: string): LegendEntry {
+  let s = src.trim();
+  const fixed = s.endsWith("!");
+  if (fixed) s = s.slice(0, -1);
+  let finish: Finish | undefined;
+  const m = /^(.+):([a-z]+)$/.exec(s);
+  if (m) {
+    if (!(FINISHES as readonly string[]).includes(m[2])) throw new ArtError(`unknown finish "${m[2]}"`, { suggestions: suggest(m[2], FINISHES), hint: `finishes: ${FINISHES.join(", ")}` });
+    s = m[1]; finish = m[2] as Finish;
+  }
+  if (s.startsWith("#")) {
+    const rgb = parseHex(s);
+    if (!rgb) throw new ArtError(`"${s}" is not a hex color`);
+    const p = ctx.doc.palette, known = p.nearest(rgb);
+    if (known && known.rgb.r === rgb.r && known.rgb.g === rgb.g && known.rgb.b === rgb.b) s = known.name;
+    else {
+      let nm = rampName;
+      for (let k = 2; p.has(nm); k++) nm = `${rampName}${k}`;
+      if (fixed) p.addColor(nm, rgb); else p.generateRamp(nm, s, { steps: 4, hueShift: 14, dl: 0.13, baseIndex: 2 });
+      ctx.info.push(`${s} added to the palette as "${nm}"`);
+      s = nm;
+    }
+  }
+  const color = materialColor(ctx, s);
+  if (color === "none") throw new ArtError("a letter can't be transparent; use . in the map");
+  const e = ctx.doc.palette.entry(ctx.doc.palette.resolve(color))!;
+  if (!fixed && e.step < 0) ctx.warnings.push(`"${color}" is a single color, not a ramp, so ${rampName.split("_").pop()} gets no light and shadow`);
+  return { color, finish: finish ?? finishFor(e.group), fixed };
+}
+
+/** "[steel=gold, red=blue]" → palette group swaps; presets are added on the way. */
+function recolorMap(ctx: ExecCtx, src: string): Map<string, string> {
+  const m = new Map<string, string>(), p = ctx.doc.palette;
+  for (const t of splitList(src.startsWith("[") ? src : `[${src}]`).map((x) => x.trim()).filter(Boolean)) {
+    const q = /^([a-z_][a-z0-9_]*)(?:=|->|:)([a-z_][a-z0-9_]*)$/.exec(t);
+    if (!q) throw new ArtError(`recolor: "${t}" should look like old=new`, { hint: "palette ramp or color names, e.g. recolor=[steel=gold, red=blue]" });
+    if (!p.ramps.has(q[1]) && !p.singles.has(q[1])) throw new ArtError(`recolor: no palette entry "${q[1]}"`, { suggestions: suggest(q[1], p.groupNames()) });
+    materialColor(ctx, q[2]);
+    m.set(q[1], q[2]);
+  }
+  if (!m.size) throw new ArtError("recolor needs [old=new, ...]");
+  return m;
+}
+
+/** Swap palette groups in a node, its children, their effects and hand edits. */
+function recolorNode(ctx: ExecCtx, root: ArtNode, m: Map<string, string>) {
+  const p = ctx.doc.palette;
+  let hits = 0;
+  const to = (idx: number): number => {
+    const e = p.entry(idx), g = e && m.get(e.group);
+    if (!e || !g) return idx;
+    hits++;
+    const r = p.ramps.get(g);
+    if (!r) return p.singles.get(g)!;
+    if (e.step < 0) return r.indices[r.baseStep];
+    const o = p.ramps.get(e.group)!; // same distance from the base; ramps may differ in length
+    return r.indices[Math.max(0, Math.min(r.indices.length - 1, r.baseStep + e.step - o.baseStep))];
+  };
+  const name = (tok: string) => { if (!p.has(tok)) return tok; const i = p.resolve(tok); return i ? p.entry(to(i))!.name : tok; };
+  for (const id of [root.id, ...descendants(ctx.doc, root.id)]) {
+    const n = ctx.doc.get(id);
+    for (const k of ["fill", "stroke", "color", "pupil", "glint", "white", "outline", "center"]) if (n.props[k]) n.props[k] = name(n.props[k]);
+    if (n.kind === "sprite") n.props.legend = encodeLegend(new Map([...decodeLegend(n.props.legend)].map(([k, e]) => { const color = name(e.color), g = p.entry(p.resolve(color))!.group; return [k, { ...e, color, finish: color === e.color ? e.finish : finishFor(g) === "matte" ? e.finish : finishFor(g) }]; })));
+    for (const e of n.effects) {
+      if (e.type === "patch") e.rows = e.rows.map((r) => r.map(name));
+      else for (const k of ["color", "shine", "against", "outline"] as const) { const o = e as unknown as Record<string, unknown>; if (typeof o[k] === "string") o[k] = name(o[k] as string); }
+    }
+    n.overlay.map(to);
+  }
+  if (!hits) ctx.warnings.push(`recolor: ${[...m.keys()].join(", ")} is not used in ${ctx.doc.path(root.id)}`);
+}
+
 // ---------------------------------------------------------------- commands
 
 const defs: CommandDef[] = [
   {
     verb: "canvas", topic: "Document", syntax: "canvas pixel WxH [bg=COLOR|transparent]",
     summary: "Set the canvas mode and size (vector mode is planned for v0.3).",
-    keys: { bg: "background: transparent or a palette color (exports only)" },
+    keys: { size: "WxH", bg: "background: transparent or a palette color (exports only)" },
     example: "canvas pixel 32x32 bg=transparent",
     run(ctx, c) {
       const mode = need(c, 0, "mode (pixel)");
@@ -326,14 +449,32 @@ const defs: CommandDef[] = [
   },
   {
     verb: "palette", topic: "Palette",
-    syntax: "palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=16] [dl=0.12] [key=K] | palette set NAME #hex | palette grade color=#hex|C [amount=0.2] [except=[outline,...]] | palette remove NAME | palette show",
-    summary: "Manage the semantic palette. Ramps are generated in OKLCH with hue shifting; index 0 is darkest. `palette grade` pulls every color's hue/chroma toward the scene's light (a warm sunset, a cold moon) so separately chosen ramps belong to one light — run it after defining the ramps.",
+    syntax: "palette add MATERIAL ... | palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=16] [dl=0.12] [key=K] | palette ramp NAME #dark ... #light | palette set NAME #hex | palette grade color=#hex|C [amount=0.2] [except=[outline,...]] | palette remove NAME | palette show",
+    summary: "Manage the semantic palette. Ramps are generated in OKLCH with hue shifting; index 0 is darkest. `palette add steel gold skin` adds ready-made 4-step material ramps (help materials). Giving an existing name again recolors it everywhere it is used. `palette grade` pulls every color's hue/chroma toward the scene's light (a warm sunset, a cold moon) so separately chosen ramps belong to one light — run it after defining the ramps.",
     keys: { color: "grade: the light color (#hex or a palette color)", amount: "grade: 0..0.8 how far hues move toward the light (default 0.2)", except: "grade: [groups] to leave as they are (outline, a lamp)", base: "base color of a ramp", steps: "number of ramp steps (2-12)", hue_shift: "degrees of hue rotation per step (lighter→warm, darker→cool); default 16, measured pro references use 13-43", dl: "lightness change per step (OKLab L, default 0.12)", key: "explicit short key prefix for grids", base_step: "which step the base color sits at (default middle)" },
     example: "palette ramp skin base=#d9a066 steps=4 hue_shift=10\npalette color outline #1b1325",
     run(ctx, c) {
-      const sub = need(c, 0, "subcommand (use|color|ramp|set|remove|show)");
+      const sub = ({ colour: "color", colors: "color", ramps: "ramp", delete: "remove", list: "show" } as Record<string, string>)[c.pos[0]] ?? need(c, 0, "subcommand (use|color|ramp|set|remove|show)");
       const p = ctx.doc.palette;
+      /** Recolor an existing ramp or color in place: everything painted with it follows. */
+      const recolor = (name: string, cols: { r: number; g: number; b: number }[]): boolean => {
+        const old = p.ramps.get(name)?.indices ?? (p.singles.has(name) ? [p.singles.get(name)!] : null);
+        if (!old) return false;
+        if (old.length !== cols.length) throw new ArtError(`"${name}" already exists with ${old.length} color${old.length > 1 ? "s" : ""}, not ${cols.length}`, { hint: `give ${old.length} to recolor it in place, or palette remove ${name} first` });
+        old.forEach((i, k) => p.setColor(i, cols[k]));
+        ctx.info.push(`${name} recolored in place`);
+        return true;
+      };
       switch (sub) {
+        case "add": {
+          const names = c.pos.slice(1).flatMap((x) => x.split(",")).filter(Boolean);
+          if (!names.length) throw new ArtError("palette add needs material names", { hint: `materials: ${materialNames().join(" ")}` });
+          for (const nm of names) {
+            if (!MATERIALS[nm]) throw new ArtError(`no material "${nm}"`, { suggestions: suggest(nm, materialNames()), hint: `materials: ${materialNames().join(" ")}; or palette ramp ${nm} base=#hex` });
+            if (p.has(nm)) ctx.info.push(`${nm} is already in the palette`); else addMaterial(ctx, nm);
+          }
+          break;
+        }
         case "use": {
           const name = need(c, 1, "palette name");
           const pal = BUILTIN_PALETTES[name];
@@ -347,6 +488,7 @@ const defs: CommandDef[] = [
           const name = need(c, 1, "color name"), hex = need(c, 2, "#hex");
           const rgb = parseHex(hex);
           if (!rgb) throw new ArtError(`"${hex}" is not a hex color like #1b1325`);
+          if (recolor(name, [rgb])) break;
           p.addColor(name, rgb, c.kv.get("key"));
           ctx.info.push(`color ${name} key=${p.entry(p.resolve(name))!.key}`);
           break;
@@ -354,7 +496,21 @@ const defs: CommandDef[] = [
         case "ramp": {
           const name = need(c, 1, "ramp name");
           const base = c.kv.get("base");
-          if (!base) throw new ArtError("palette ramp needs base=#hex");
+          const listed = c.pos.slice(2);
+          if (listed.length > 1 && listed.every((h) => parseHex(h))) {
+            const cols = listed.map((h) => parseHex(h)!);
+            if (recolor(name, cols)) break;
+            const ix = p.addRamp(name, cols, Math.ceil((cols.length - 1) / 2), c.kv.get("key"));
+            ctx.info.push(`ramp ${name}: ${ix.map((i) => p.entry(i)!.key).join(" ")} (dark→light)`);
+            break;
+          }
+          if (!base) throw new ArtError("palette ramp needs base=#hex", { hint: `palette ramp ${name} base=#c07a40, or list the steps dark to light: palette ramp ${name} #3a2018 #7a4a2c #c07a40` });
+          if (p.has(name)) {
+            const rgb = parseHex(base); if (!rgb) throw new ArtError(`"${base}" is not a hex color`);
+            const n0 = p.ramps.get(name)?.indices.length ?? 1, steps = Number(c.kv.get("steps") ?? n0);
+            recolor(name, generateRamp(rgb, { steps, hueShift: Number(c.kv.get("hue_shift") ?? 16), dl: Number(c.kv.get("dl") ?? 0.12), baseIndex: c.kv.has("base_step") ? Number(c.kv.get("base_step")) : p.ramps.get(name)?.baseStep }));
+            break;
+          }
           const steps = Number(c.kv.get("steps") ?? 4);
           const idx = p.generateRamp(name, base, {
             steps, hueShift: Number(c.kv.get("hue_shift") ?? 16), dl: Number(c.kv.get("dl") ?? 0.12),
@@ -391,7 +547,7 @@ const defs: CommandDef[] = [
           break;
         }
         case "show": ctx.info.push(p.describe()); return;
-        default: throw new ArtError(`unknown palette subcommand "${sub}"`, { suggestions: suggest(sub, ["use", "color", "ramp", "set", "grade", "remove", "show"]) });
+        default: throw new ArtError(`unknown palette subcommand "${sub}"`, { suggestions: suggest(sub, ["add", "use", "color", "ramp", "set", "grade", "remove", "show"]) });
       }
       ctx.doc.touch();
     },
@@ -451,6 +607,81 @@ const defs: CommandDef[] = [
       }
       // check now that the style/size combination draws
       featureGrid(featureOpts({ props: { ...props, feature: kind } } as unknown as ArtNode));
+    },
+  },
+  {
+    verb: "sprite", topic: "Nodes",
+    syntax: "sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] LETTER=MATERIAL ...\n  ROW\n  ...\nend",
+    summary: "THE tool for small art (8x8 to 32x32 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, gem, glass, glow, flat). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.",
+    keys: { ...PLACEMENT_KEYS, cell: "(col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH)", mirror: "rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11)", light: "light direction (default: spec light, else top_left)", outline: "dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color", legend: "[b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols", size: "WxH check: fail if the rows give another size", rows: 'the rows inline: ["..bb..", ...] instead of a block', note: "free-text note" },
+    flags: ["touching"],
+    example: "sprite thing a=#8a5a9c b=#c8b060:metal x=#201828! mirror=even\n  ..aa\n  .aaa\n  aaxa\n  aaaa\n  .bbb\nend",
+    run(ctx, c) {
+      const name = need(c, 0, "name"), doc = ctx.doc;
+      const old = doc.get(ctx.parent).children.map((id) => doc.get(id)).find((n) => n.name === name);
+      if (old && old.kind !== "sprite") throw new ArtError(`"${name}" exists and is a ${old.kind}`, { hint: `delete ${name} first, or use another name` });
+      let mirror = (c.kv.get("mirror") ?? "none") as "none" | "even" | "odd";
+      if ((mirror as string) === "true") mirror = "even";
+      if ((mirror as string) === "false") mirror = "none";
+      if (!["none", "even", "odd"].includes(mirror)) throw new ArtError(`mirror must be even, odd or none, not "${mirror}"`);
+      const raw = c.kv.has("rows") ? splitList(c.kv.get("rows")!).map((t) => ({ text: unquote(t.trim()), line: c.line })) : c.rows ?? [];
+      if (!raw.length) throw new ArtError("the map is empty", { hint: "one row of letters per line, then end" });
+      const size = c.kv.get("size"), sm = size ? /^(\d+)x(\d+)$/i.exec(size) : null;
+      if (size && !sm) throw new ArtError(`size must look like 14x14, got "${size}"`);
+      const rows = expandRows(raw, mirror, sm ? [+sm[1], +sm[2]] : undefined);
+      if (rows[0].length > 64 || rows.length > 64) throw new ArtError("a sprite map is at most 64x64", { hint: "bigger pictures: shapes, blobs and figure groups" });
+      const defs = [...c.kv].filter(([k]) => k.length === 1).map(([k, v]) => `${k}=${v}`).concat(c.kv.has("legend") ? splitList(c.kv.get("legend")!).map((x) => x.trim()) : [], c.pos.slice(1).filter((p) => /^\S=./.test(p)));
+      const used = new Set(rows.join("").replace(/\./g, ""));
+      const ol = c.kv.get("outline") ?? "dark";
+      const oc = outlineColor(ctx, !["dark", "tinted", "selective", "none"].includes(ol) ? ol : undefined);
+      const legend = new Map<string, LegendEntry>([["#", { color: oc, finish: "flat", fixed: true }]]);
+      if (old) for (const [k, e] of decodeLegend(old.props.legend)) if (used.has(k)) legend.set(k, e); // an edited map may leave out what stays the same
+      const unused: string[] = [];
+      for (const t of defs) {
+        const k = t[0];
+        if (k === "." || k === "_") throw new ArtError(`"${k}" always means empty; use another letter`);
+        if (!used.has(k)) { unused.push(k); continue; }
+        legend.set(k, legendEntry(ctx, t.slice(2), `${name}_${/[a-z0-9]/.test(k) ? k : "c"}`));
+      }
+      const missing = [...used].filter((k) => !legend.has(k));
+      if (missing.length) throw new ArtError(`no material given for ${missing.map((k) => `"${k}"`).join(", ")}`, { hint: `add ${missing.map((k) => (/[a-z]/.test(k) ? `${k}=MATERIAL` : `legend=[${k}=MATERIAL]`)).join(" ")} to the sprite line; materials: help materials` });
+      if (unused.length) ctx.warnings.push(`line ${c.line}: ${unused.map((k) => `"${k}"`).join(", ")} is given a material but never used in the map`);
+      const light = c.kv.get("light") ?? old?.props.light ?? (doc.spec.light as string) ?? "top_left";
+      lightDir(light);
+      const props: Record<string, string> = { rows: rows.join("/"), legend: encodeLegend(legend), light };
+      if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
+      for (const k of ["layer", "behind", "in_front_of", "keep"]) if (c.kv.has(k)) props[k] = c.kv.get(k)!;
+      const w = rows[0].length, h = rows.length, W = doc.canvas.w, H = doc.canvas.h;
+      const cell = c.kv.has("cell") ? sheetCell(ctx, c.kv.get("cell")!) : null;
+      if (cell && parsePlacement(c)) throw new ArtError("give cell= or a placement, not both");
+      const [CX, CY, CW, CH] = cell ?? [0, 0, W, H];
+      const place = parsePlacement(c) ?? (cell ? null : old?.place) ?? { mode: "at" as const, at: `(${CX + Math.max(0, Math.floor((CW - w) / 2))},${CY + Math.max(0, Math.floor((CH - h) / 2))})` };
+      let n: ArtNode;
+      if (old) {
+        if (old.overlay.size) ctx.warnings.push(`line ${c.line}: ${old.overlay.size} pixels painted by hand on the old ${name} were dropped with it; put them in the map as fixed letters (x=COLOR!)`);
+        n = old; n.props = props; n.place = place; n.overlay = new Overlay(); doc.touch();
+        ctx.info.push(`${name}: map replaced (${w}x${h})`);
+      } else { n = doc.addNode(ctx.parent, name, "sprite", props, place); ctx.created.push(doc.path(n.id)); }
+      if (c.kv.has("note")) n.note = unquote(c.kv.get("note")!);
+      if (!old || c.kv.has("outline")) {
+        n.effects = n.effects.filter((e) => e.type !== "outline");
+        if (ol !== "none") n.effects.push({ type: "outline", color: oc, mode: ol === "tinted" ? "tinted" : ol === "selective" ? "selective" : "outer", corners: false, light });
+      }
+      markChanged(ctx, n.id);
+      // does the outline fit?
+      if (n.effects.some((e) => e.type === "outline")) {
+        const b = render(doc).layout.boxes.get(n.id);
+        if (b) {
+          const cut: string[] = [];
+          const col = (x: number) => rows.some((r) => r[x] !== "."), row = (y: number) => /[^.]/.test(rows[y]);
+          const bx = b.x - CX, by = b.y - CY;
+          if (bx <= 0 && col(Math.max(0, -bx))) cut.push("left");
+          if (bx + w >= CW && col(Math.min(w - 1, CW - 1 - bx))) cut.push("right");
+          if (by <= 0 && row(Math.max(0, -by))) cut.push("top");
+          if (by + h >= CH && row(Math.min(h - 1, CH - 1 - by))) cut.push("bottom");
+          if (cut.length) ctx.warnings.push(`line ${c.line}: ${name} (${w}x${h}) leaves no room for its outline at the ${cut.join(", ")} of the ${CW}x${CH} ${cell ? "cell" : "canvas"}: use at most ${CW - 2}x${CH - 2}, or outline=none`);
+        }
+      }
     },
   },
   {
@@ -535,7 +766,7 @@ const defs: CommandDef[] = [
     run(ctx, c) {
       const name = need(c, 0, "name");
       const kind = need(c, 1, "kind") as GeneratorKind;
-      if (!(GENERATORS as readonly string[]).includes(kind)) throw new ArtError(`unknown generator "${kind}"`, { suggestions: suggest(kind, GENERATORS), hint: `generators: ${GENERATORS.join(", ")}` });
+      if (!(GENERATORS as readonly string[]).includes(kind)) throw new ArtError(`unknown generator "${kind}"`, { suggestions: suggest(kind, GENERATORS), hint: `generators: ${GENERATORS.join(", ")}. Anything else you draw yourself: a small thing as a map (sprite ${name} ...), a big one from shapes` });
       const sz = /^(\d+)x(\d+)$/.exec(c.kv.get("size") ?? "");
       if (!sz) throw new ArtError("make needs size=WxH");
       const w = Number(sz[1]), h = Number(sz[2]);
@@ -608,13 +839,66 @@ const defs: CommandDef[] = [
     },
   },
   {
+    verb: "copy", topic: "Nodes",
+    syntax: "copy NAME SOURCE [at=(x,y) | by=(dx,dy) | cell=(col,row)] [recolor=[from=to, ...]]",
+    summary: "Make an independent copy of a node (or whole group, effects and hand edits included), optionally somewhere else and in other colors: item tiers, monster variants, team colors, animation frames to edit. recolor swaps palette groups step for step (recolor=[steel=gold]). Unlike mirror, later edits to the source don't change the copy.",
+    keys: { at: "(x,y): top-left of the copy", by: "(dx,dy): shift from the source", cell: "(col,row): center it in that cell of a sprite sheet", recolor: "[old=new, ...] palette ramps/colors to swap; a material preset is added by itself" },
+    example: "copy sword2 sword by=(16,0) recolor=[steel=gold, leather=red]",
+    run(ctx, c) {
+      const name = need(c, 0, "name"), doc = ctx.doc, src = nodeArg(ctx, c, 1);
+      if (["at", "by", "cell"].filter((k) => c.kv.has(k)).length > 1) throw new ArtError("copy: give one of at=, by=, cell=");
+      const inside = new Set([src.id, ...descendants(doc, src.id)]);
+      if (inside.has(ctx.parent)) throw new ArtError(`can't copy ${src.name} into itself`);
+      const swap = c.kv.has("recolor") ? recolorMap(ctx, c.kv.get("recolor")!) : null;
+      const srcPath = doc.path(src.id), box = render(doc).layout.boxes.get(src.id);
+      const dup = (s: ArtNode, parent: number, nm: string): ArtNode => {
+        const n = doc.addNode(parent, nm, s.kind, { ...s.props }, s.place ? { ...s.place } : null);
+        n.effects = s.effects.map((e) => structuredClone(e)); n.overlay = s.overlay.clone(); n.hidden = s.hidden; n.note = s.note;
+        for (const k of [...s.children]) dup(doc.get(k), n.id, doc.get(k).name);
+        return n;
+      };
+      const n = dup(src, ctx.parent, name);
+      // references by full path into the source now mean the copy's own parts
+      const newPath = doc.path(n.id), re = new RegExp(`(^|[^A-Za-z0-9_.])${srcPath.replace(/\./g, "\\.")}\\.`, "g");
+      if (src.kind === "group") for (const id of [n.id, ...descendants(doc, n.id)]) {
+        const k = doc.get(id), fix = (o: Record<string, unknown>) => { for (const q of Object.keys(o)) if (typeof o[q] === "string") o[q] = (o[q] as string).replace(re, `$1${newPath}.`); };
+        fix(k.props); if (k.place) fix(k.place as unknown as Record<string, unknown>); for (const e of k.effects) fix(e as unknown as Record<string, unknown>);
+      }
+      if (swap) recolorNode(ctx, n, swap);
+      doc.touch();
+      ctx.created.push(newPath); markChanged(ctx, n.id);
+      if (c.kv.has("cell")) {
+        if (!box) throw new ArtError(`${src.name} has no resolved position`);
+        const [x, y, w, h] = sheetCell(ctx, c.kv.get("cell")!);
+        c.kv.set("by", `(${x + Math.floor((w - box.w) / 2) - box.x},${y + Math.floor((h - box.h) / 2) - box.y})`);
+      }
+      if (c.kv.has("by") || c.kv.has("at")) {
+        const mv: Command = { verb: "move", pos: [newPath], kv: new Map(), line: c.line, src: c.src };
+        if (c.kv.has("by")) mv.kv.set("by", c.kv.get("by")!);
+        else { const [x, y] = parsePixelPoint(doc, c.kv.get("at")!); mv.kv.set("by", `(${x - (box?.x ?? 0)},${y - (box?.y ?? 0)})`); }
+        REGISTRY.get("move")!.run(ctx, mv);
+      }
+    },
+  },
+  {
     verb: "edit", topic: "Nodes",
     syntax: "edit NAME key=value ...",
     summary: "Change a node's size, colors, points or placement. Giving any placement key replaces the whole placement.",
-    keys: { ...FEATURE_KEYS, ...SHAPE_KEYS, source: "mirror source", across: "mirror axis", axis: "mirror axis direction" }, flags: ["touching"],
+    keys: { ...FEATURE_KEYS, ...SHAPE_KEYS, x: "left edge in canvas pixels (y= the top edge)", y: "top edge in canvas pixels", recolor: "[steel=gold, red=blue]: swap palette groups in this node, its children and their effects", source: "mirror source", across: "mirror axis", axis: "mirror axis direction" }, flags: ["touching"],
     example: "edit head size=11x9 fill=skin.3\nedit hat above=head gap=0 align=start",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
+      if (c.kv.has("recolor")) {
+        recolorNode(ctx, n, recolorMap(ctx, c.kv.get("recolor")!));
+        ctx.doc.touch(); markChanged(ctx, n.id);
+        c.kv.delete("recolor");
+        if (!c.kv.size) return;
+      }
+      if (n.kind === "sprite") {
+        const ok = new Set([...Object.keys(PLACEMENT_KEYS), "x", "y", "light", "layer", "behind", "in_front_of", "note", "touching"]);
+        for (const k of c.kv.keys()) if (!ok.has(k)) throw new ArtError(`edit: "${k}=" doesn't apply to a sprite`, { hint: `redraw it with "sprite ${n.name} ..." (letters you don't mention keep their material), or swap colors with recolor=[old=new]` });
+        if (c.kv.has("light")) { lightDir(c.kv.get("light")!); n.props.light = c.kv.get("light")!; }
+      }
       if (n.kind === "feature") {
         for (const k of c.kv.keys()) if (!(k in FEATURE_KEYS)) throw new ArtError(`edit: "${k}=" is not a feature key`, { suggestions: suggest(k, Object.keys(FEATURE_KEYS)), hint: `feature keys: ${Object.keys(FEATURE_KEYS).join(", ")}` });
         Object.assign(n.props, featureProps(ctx, c, n.props.feature, true));
@@ -630,6 +914,11 @@ const defs: CommandDef[] = [
       for (const k of ["source", "across", "axis"]) if (c.kv.has(k)) props[k] = c.kv.get(k)!;
       if (c.kv.has("note")) n.note = unquote(c.kv.get("note")!);
       Object.assign(n.props, props);
+      if (c.kv.has("x") || c.kv.has("y")) {
+        const b = render(ctx.doc).layout.boxes.get(n.id);
+        for (const k of ["x", "y"]) if (c.kv.has(k) && !Number.isInteger(Number(c.kv.get(k)))) throw new ArtError(`${k}= must be a whole pixel`, { hint: "for an expression use at=(X,Y)" });
+        c.kv.set("at", `(${c.kv.get("x") ?? b?.x ?? 0},${c.kv.get("y") ?? b?.y ?? 0})`);
+      }
       const place = parsePlacement(c);
       if (place !== undefined) { n.place = place; if (!c.kv.has("offset")) delete n.props.offset; }
       ctx.doc.touch();
@@ -638,14 +927,19 @@ const defs: CommandDef[] = [
   },
   {
     verb: "move", topic: "Nodes",
-    syntax: "move NAME by=(dx,dy)",
+    syntax: "move NAME by=(dx,dy) | move NAME at=(x,y)",
     summary: "Shift a node. For a group, the shift is applied to the children that aren't placed relative to siblings, so internal relations stay intact.",
-    keys: { by: "(dx,dy) in pixels" },
+    keys: { by: "(dx,dy) in pixels, relative", at: "(x,y): move its top-left corner there" },
     example: "move hero by=(2,0)",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
-      const by = c.kv.get("by");
-      if (!by) throw new ArtError("move needs by=(dx,dy)");
+      let by = c.kv.get("by");
+      if (!by && c.kv.has("at")) {
+        const b = render(ctx.doc).layout.boxes.get(n.id), [x, y] = parsePixelPoint(ctx.doc, c.kv.get("at")!);
+        if (!b) throw new ArtError(`${n.name} has no resolved position to move from`);
+        by = `(${x - b.x},${y - b.y})`;
+      }
+      if (!by) throw new ArtError("move needs by=(dx,dy) or at=(x,y)");
       const [dx, dy] = evalPoint(by, () => { throw new ArtError("by= must be numbers like (2,-1)"); });
       const shift = (node: ArtNode, groupMembers: Set<number> | null) => {
         if (node.kind === "group") {
@@ -665,7 +959,7 @@ const defs: CommandDef[] = [
   },
   {
     verb: "delete", topic: "Nodes",
-    syntax: "delete NAME [force=true]",
+    syntax: "delete NAME [NAME ...] [force=true]",
     summary: "Delete a node (and its children). Refuses if other nodes reference it, unless force=true.",
     keys: { force: "true to delete even if referenced" },
     example: "delete hat",
@@ -782,16 +1076,23 @@ const defs: CommandDef[] = [
   },
   {
     verb: "draw", topic: "Pixels",
-    syntax: "draw line|curve points=[(x,y),...] color=C [in=NODE]",
-    summary: "Paint a pixel-perfect stroke as edits (not a node). Use shapes for structure and draw for details like strands, cracks or highlights.",
+    syntax: "draw line|curve|rect|box points=[(x,y),...] color=C [in=NODE]",
+    summary: "Paint a pixel-perfect stroke as edits (not a node); rect fills and box outlines the rectangle between two corners. Use shapes for structure and draw for details like strands, cracks or highlights.",
     keys: { points: "[(x,y), ...]", color: "palette color", in: "store edits on this node", tension: "curve tension 0..1" },
     example: "draw curve points=[(10,4),(12,2),(15,3)] color=hair.1",
     run(ctx, c) {
-      const kind = need(c, 0, "line or curve");
-      if (kind !== "line" && kind !== "curve") throw new ArtError(`draw ${kind}: use line or curve`);
+      const kind = need(c, 0, "line, curve, rect or box");
+      if (!["line", "curve", "rect", "box"].includes(kind)) throw new ArtError(`draw ${kind}: use line, curve, rect or box`, { hint: "round or lasting shapes: shape NAME ellipse ..." });
       const pts = splitList(c.kv.get("points") ?? "").map((s) => parsePixelPoint(ctx.doc, s) as Pt);
       if (pts.length < 2) throw new ArtError("draw needs points=[(x,y),(x,y),...] with at least 2 points");
       const col = ctx.doc.palette.resolve(c.kv.get("color") ?? (() => { throw new ArtError("draw needs color="); })());
+      if (kind === "rect" || kind === "box") {
+        if (pts.length !== 2) throw new ArtError(`draw ${kind} takes two opposite corners`);
+        const [x0, x1] = [pts[0][0], pts[1][0]].sort((a, b) => a - b), [y0, y1] = [pts[0][1], pts[1][1]].sort((a, b) => a - b);
+        const wr = new PixelWriter(ctx.doc, forcedTarget(ctx, c));
+        for (let y = Math.max(y0, -1); y <= Math.min(y1, ctx.doc.canvas.h); y++) for (let x = Math.max(x0, -1); x <= Math.min(x1, ctx.doc.canvas.w); x++) if (kind === "rect" || x === x0 || x === x1 || y === y0 || y === y1) wr.write(x, y, col);
+        finishWriter(ctx, wr, c); return;
+      }
       const px = kind === "curve" ? curvePoints(pts, Number(c.kv.get("tension") ?? 0.5)) : polylinePoints(pts);
       const w = new PixelWriter(ctx.doc, forcedTarget(ctx, c));
       for (const [x, y] of px) w.write(x, y, col);
@@ -838,16 +1139,16 @@ const defs: CommandDef[] = [
   },
   {
     verb: "outline", topic: "Effects",
-    syntax: "outline NAME color=C [mode=outer|inner|selective] [corners=false] [light=top_left] | outline NAME off",
-    summary: "Attach a live outline effect. outer: 1px ring outside the form; inner: recolor the form's edge; selective: outer ring that uses a darker shade of the adjacent color on the lit side (sel-out). corners=true includes diagonal corner pixels (blockier).",
-    keys: { color: "outline color", mode: "outer|inner|selective (default from style: selective, else outer)", corners: "true to include diagonal corners", light: "light direction for selective mode" },
+    syntax: "outline NAME [color=C] [mode=outer|inner|selective|tinted] [corners=false] [light=top_left] | outline NAME off",
+    summary: "Attach a live outline effect. outer: 1px ring outside the form; inner: recolor the form's edge; selective: outer ring that uses a darker shade of the adjacent color on the lit side (sel-out); tinted: every edge pixel takes the darkest tone of the material it borders (soft, colorful). corners=true includes diagonal corner pixels (blockier).",
+    keys: { color: "outline color (default: the palette color outline; added if missing)", mode: "outer|inner|selective|tinted (default from style: selective, else outer)", corners: "true to include diagonal corners", light: "light direction for selective mode" },
     example: "outline hero color=outline mode=selective light=top_left",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
       if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "outline"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
-      const color = colorName(ctx.doc, c.kv.get("color") ?? (() => { throw new ArtError("outline needs color="); })());
+      const color = outlineColor(ctx, c.kv.get("color"));
       const mode = (c.kv.get("mode") ?? (ctx.doc.style.outline === "selective" ? "selective" : "outer")) as "outer";
-      if (!["outer", "inner", "selective"].includes(mode)) throw new ArtError(`unknown outline mode "${mode}"`, { suggestions: suggest(mode, ["outer", "inner", "selective"]) });
+      if (!["outer", "inner", "selective", "tinted"].includes(mode)) throw new ArtError(`unknown outline mode "${mode}"`, { suggestions: suggest(mode, ["outer", "inner", "selective", "tinted"]) });
       const light = c.kv.get("light") ?? (ctx.doc.spec.light as string) ?? "top_left";
       lightDir(light);
       const e: Effect = { type: "outline", color, mode, corners: c.kv.get("corners") === "true", light };
@@ -867,6 +1168,10 @@ const defs: CommandDef[] = [
       if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "shade"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
       const light = c.kv.get("light") ?? (ctx.doc.spec.light as string) ?? "top_left";
       lightDir(light);
+      if (n.kind === "sprite") {
+        if ([...c.kv.keys()].some((k) => k !== "light")) throw new ArtError(`${n.name} is a sprite: it lights itself from its map`, { hint: "shade NAME light=DIR turns its light; change a letter's finish (r=red:metal) or fix a tone (r=red.3!) for the rest" });
+        n.props.light = light; ctx.doc.touch(); markChanged(ctx, n.id); return;
+      }
       const style = (c.kv.get("style") ?? "cel") as "cel";
       if (style !== "cel" && style !== "soft") throw new ArtError(`style must be cel or soft`);
       const scope = (c.kv.get("scope") ?? "parts") as "parts";
@@ -929,10 +1234,10 @@ const defs: CommandDef[] = [
   },
   {
     verb: "texture", topic: "Effects",
-    syntax: `texture NAME kind=${TEXTURE_KINDS.join("|")} [scale=N] [density=0.5] [seed=N] [light=…] [color=C] [tone=-1] [dir=horizontal|vertical] | texture NAME off [kind=K]`,
-    summary: "Attach a material texture built from deliberate clusters (never per-pixel noise), the way pixel artists render materials. foliage: rebuilds a canopy from overlapping lit leaf clumps with a scalloped silhouette and leaf ticks (replaces shading). rock: chiseled flat planes with cracks and pits (replaces shading). bricks/planks/shingles: courses, joints and grain on walls, boards, roofs. waves: crest and trough dashes with perspective (long in front, short at the horizon). craters: maria and lit-rim craters (moons, asteroids). grain: sparse 2-3px clusters (sand, dirt, plaster). grass: tufted blades growing out of the top edge. stars: varied stars over a sky (needs color=). Patterns shift tones relative to the current color, so they sit on top of a gradient or shade. Several kinds can stack on one node.",
-    keys: { tones: "max tones for this texture (default: the style's)", kind: TEXTURE_KINDS.join(" | "), scale: "feature size in px (default scales with style detail) (clump radius, facet size, course height, dash length, blade height)", density: "0..1 how much detail (default 0.5)", seed: "random seed (default from the node name)", light: "light direction (default spec light)", color: "stars: star color (a ramp color: dim stars use one step darker)", tone: "grain: step offset of the clusters (-1 darker, 1 lighter)", dir: "planks: horizontal (default) or vertical boards" },
-    example: "texture canopy kind=foliage scale=5\ntexture wall kind=bricks scale=4\ntexture sea kind=waves density=0.6",
+    syntax: `texture NAME kind=${TEXTURE_KINDS.join("|")} [scale=N] [density=0.5] [seed=N] [light=…] [color=C] [tone=-1] [dir=horizontal|vertical] [tile=true] | texture NAME off [kind=K]`,
+    summary: "Attach a material texture built from deliberate clusters (never per-pixel noise), the way pixel artists render materials. foliage: rebuilds a canopy from overlapping lit leaf clumps with a scalloped silhouette and leaf ticks (replaces shading). rock: chiseled flat planes with cracks and pits (replaces shading). bricks/planks/shingles: courses, joints and grain on walls, boards, roofs. waves: crest and trough dashes with perspective (long in front, short at the horizon). craters: maria and lit-rim craters (moons, asteroids). grain: sparse 2-3px clusters (sand, dirt, plaster). grass: tufted blades growing out of the top edge. stars: varied stars over a sky (needs color=). cobble: rounded stones with recesses between them. tile=true makes the node's box one period of a SEAMLESS surface, with whole courses and evenly spread accents: use it for game tiles and any small (8-64 px) surface. Patterns shift tones relative to the current color, so they sit on top of a gradient or shade. Several kinds can stack on one node.",
+    keys: { tones: "max tones for this texture (default: the style's)", kind: TEXTURE_KINDS.join(" | "), scale: "feature size in px (default scales with style detail) (clump radius, facet size, course height, dash length, blade height)", density: "0..1 how much detail (default 0.5)", seed: "random seed (default from the node name)", light: "light direction (default spec light)", color: "stars: star color (a ramp color: dim stars use one step darker)", tone: "grain: step offset of the clusters (-1 darker, 1 lighter)", dir: "planks: horizontal (default) or vertical boards", tile: "true: seamless; the node's box is one period (default true on canvases up to 48 px, and when spec tileable=true and the node covers the canvas)" },
+    example: "texture canopy kind=foliage scale=5\ntexture wall kind=bricks scale=4\ntexture sea kind=waves density=0.6\ntexture ground kind=cobble scale=5 tile=true",
     run(ctx, c) {
       const n = nodeArg(ctx, c);
       if (c.pos[1] === "off") {
@@ -941,20 +1246,35 @@ const defs: CommandDef[] = [
         ctx.doc.touch(); markChanged(ctx, n.id); return;
       }
       const kind = c.kv.get("kind") as TextureKind | undefined;
-      if (!kind || !(TEXTURE_KINDS as readonly string[]).includes(kind)) throw new ArtError(`texture needs kind=one of ${TEXTURE_KINDS.join(", ")}`, { suggestions: kind ? suggest(kind, TEXTURE_KINDS) : undefined });
+      if (!kind || !(TEXTURE_KINDS as readonly string[]).includes(kind)) throw new ArtError(kind ? `no texture kind "${kind}"` : "texture needs kind=", { suggestions: kind ? suggest(kind, TEXTURE_KINDS) : undefined, hint: `kinds: ${TEXTURE_KINDS.join(", ")}` });
       const scale = Number(c.kv.get("scale") ?? TEXTURE_DEFAULT_SCALE[kind]);
       const density = Number(c.kv.get("density") ?? 0.5);
       if (!(scale >= 1 && scale <= 64)) throw new ArtError("scale must be 1..64");
       if (!(density >= 0 && density <= 1)) throw new ArtError("density must be 0..1");
       const light = c.kv.get("light") ?? (ctx.doc.spec.light as string) ?? "top_left";
       lightDir(light);
-      const color = c.kv.get("color");
+      let color = c.kv.get("color");
+      if (kind === "stars" && !color) { // the lightest step of the sky's own ramp
+        const ramp = String(n.props.fill ?? "").split(".")[0], rp = ctx.doc.palette.ramps.get(ramp);
+        if (rp && rp.indices.length > 2) color = `${ramp}.${rp.indices.length - 1}`;
+      }
       if (kind === "stars" && !color) throw new ArtError("stars need color=", { hint: "a light ramp color, e.g. color=moon.3" });
+      let tile = c.kv.get("tile") === "true";
+      if (!c.kv.has("tile")) {
+        // small canvases always get the version drawn for small surfaces; leaves and blades keep
+        // growing out of a shape's edge unless the node is the whole picture
+        const { w: W, h: H } = ctx.doc.canvas, b = render(ctx.doc).layout.boxes.get(n.id);
+        const covers = !!b && b.x <= 0 && b.y <= 0 && b.w >= W && b.h >= H;
+        tile = (covers && (!!ctx.doc.spec.tileable || (W <= 48 && H <= 48))) || (W <= 48 && H <= 48 && kind !== "grass" && kind !== "foliage");
+        // a sheet of tiles: a node that fills one cell exactly is a tile
+        const cs = sheetSize(ctx.doc);
+        if (cs && b && b.w === cs.w && b.h === cs.h && b.x % cs.w === 0 && b.y % cs.h === 0) tile = true;
+      }
       const dir = (c.kv.get("dir") ?? "horizontal") as "horizontal";
       if (dir !== "horizontal" && dir !== "vertical") throw new ArtError("dir must be horizontal or vertical");
       const tones = c.kv.has("tones") ? Number(c.kv.get("tones")) : undefined;
       if (tones !== undefined && !(tones >= 2 && tones <= 4)) throw new ArtError("tones must be 2..4");
-      const e: Effect = { type: "texture", kind, scale, ...(c.kv.has("scale") ? {} : { scaleAuto: true }), ...(tones ? { tones } : {}), density, seed: Number(c.kv.get("seed") ?? nameSeed(n.name + kind)), light, ...(color ? { color: colorName(ctx.doc, color) } : {}), ...(c.kv.has("tone") ? { tone: Math.max(-2, Math.min(2, Number(c.kv.get("tone")))) } : {}), ...(dir !== "horizontal" ? { dir } : {}) };
+      const e: Effect = { type: "texture", kind, scale, ...(c.kv.has("scale") ? {} : { scaleAuto: true }), ...(tones ? { tones } : {}), density, seed: Number(c.kv.get("seed") ?? nameSeed(n.name + kind)), light, ...(color ? { color: colorName(ctx.doc, color) } : {}), ...(c.kv.has("tone") ? { tone: Math.max(-2, Math.min(2, Number(c.kv.get("tone")))) } : {}), ...(dir !== "horizontal" ? { dir } : {}), ...(tile || kind === "cobble" ? { tile: true } : {}) };
       n.effects = [...n.effects.filter((x) => x.type !== "texture" || x.kind !== kind), e];
       ctx.doc.touch();
       markChanged(ctx, n.id);
@@ -1005,7 +1325,7 @@ const defs: CommandDef[] = [
         ctx.doc.touch(); markChanged(ctx, n.id); return;
       }
       const source = c.kv.get("source");
-      if (!source) throw new ArtError("glow needs source=NODE");
+      if (!source) throw new ArtError("glow needs source=NODE", { hint: "the light that brightens this node, e.g. glow wall source=lamp radius=8. To make a thing itself glow in a sprite use the :glow finish" });
       const sid = ctx.doc.find(source);
       if (sid === n.id) throw new ArtError("a node can't glow on itself; apply glow to the backdrop around it");
       const sb = render(ctx.doc).layout.boxes.get(sid);
@@ -1116,7 +1436,7 @@ const defs: CommandDef[] = [
       if (c.pos[1] === "off") { d.haze = d.haze.filter((h) => h.layer !== layer); d.touch(); return; }
       const amount = Number(c.kv.get("amount") ?? 0.4);
       if (!(amount >= 0.05 && amount <= 0.9)) throw new ArtError("amount must be 0.05..0.9");
-      const color = colorName(d, c.kv.get("color") ?? (() => { throw new ArtError("haze needs color= (a sky tone near the horizon)"); })());
+      const color = colorName(d, c.kv.get("color") ?? (() => { throw new ArtError("haze needs color= (a sky tone near the horizon)", { hint: `e.g. haze ${layer} amount=0.4 color=sky.3` }); })());
       d.haze = [...d.haze.filter((h) => h.layer !== layer), { layer, amount, color }];
       d.touch();
     },
@@ -1167,7 +1487,7 @@ const defs: CommandDef[] = [
       const n = nodeArg(ctx, c);
       if (c.pos[1] === "off") { n.effects = n.effects.filter((e) => e.type !== "marks"); ctx.doc.touch(); markChanged(ctx, n.id); return; }
       const glyph = c.kv.get("glyph") ?? (() => { throw new ArtError(`marks needs glyph= (${MARK_GLYPHS.join(", ")})`); })();
-      if (!(MARK_GLYPHS as readonly string[]).includes(glyph)) throw new ArtError(`unknown glyph "${glyph}"`, { suggestions: suggest(glyph, MARK_GLYPHS) });
+      if (!(MARK_GLYPHS as readonly string[]).includes(glyph)) throw new ArtError(`unknown glyph "${glyph}"`, { suggestions: suggest(glyph, MARK_GLYPHS), hint: `glyphs: ${MARK_GLYPHS.join(", ")}` });
       const zone = c.kv.get("zone") ?? "terminator";
       if (!(MARK_ZONES as readonly string[]).includes(zone)) throw new ArtError(`unknown zone "${zone}"`, { suggestions: suggest(zone, MARK_ZONES) });
       const num = (k: string, d: number, lo: number, hi: number) => { const v = Number(c.kv.get(k) ?? d); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be ${lo}..${hi}`); return v; };
@@ -1220,8 +1540,8 @@ const defs: CommandDef[] = [
       if (!n.props.fill) throw new ArtError(`${n.name} needs a fill (the liquid color) for glass`);
       const level = Number(c.kv.get("level") ?? 0.6);
       if (!(level >= 0 && level <= 1)) throw new ArtError("level must be 0..1");
-      const color = colorName(ctx.doc, c.kv.get("color") ?? (() => { throw new ArtError("glass needs color= (the dark empty-glass tone)"); })());
-      const shine = colorName(ctx.doc, c.kv.get("shine") ?? (() => { throw new ArtError("glass needs shine= (the highlight color)"); })());
+      const color = colorName(ctx.doc, c.kv.get("color") ?? materialColor(ctx, "glass.1"));
+      const shine = colorName(ctx.doc, c.kv.get("shine") ?? materialColor(ctx, "white.3"));
       const bubbles = Number(c.kv.get("bubbles") ?? 0.5);
       if (!(bubbles >= 0 && bubbles <= 1)) throw new ArtError("bubbles must be 0..1");
       const light = c.kv.get("light") ?? String(ctx.doc.spec.light ?? "top_left");
@@ -1238,12 +1558,13 @@ const defs: CommandDef[] = [
     verb: "spec", topic: "Document",
     syntax: "spec key=value ...",
     summary: "Record the brief that critique checks against: subject, size, palette_max, light, style, parts=[a,b,...], must_read_at.",
-    keys: { subject: "what this is", size: "WxH target", palette_max: "maximum colors used", light: "light direction", style: "style notes", parts: "[part, part, ...] node names that must exist", must_read_at: "e.g. 1x", background: "expected background (for contrast checks)" },
+    keys: { subject: "what this is", size: "WxH target", palette_max: "maximum colors used", light: "light direction", style: "style notes", parts: "[part, part, ...] node names that must exist", must_read_at: "e.g. 1x", cell: "WxH of one cell when the canvas is a sprite sheet (default 16x16)", tileable: "true for a tile: edges are checked for seams", background: "expected background (for contrast checks)" },
     example: 'spec subject="knight, idle, facing right" palette_max=16 light=top_left parts=[helmet,sword,shield]',
     run(ctx, c) {
       for (const [k, v] of c.kv) {
         if (k === "parts") ctx.doc.spec.parts = splitList(v).map(unquote);
         else if (k === "palette_max") ctx.doc.spec.palette_max = Number(v);
+        else if (k === "tileable") { if (v === "true") ctx.doc.spec.tileable = true; else delete ctx.doc.spec.tileable; }
         else ctx.doc.spec[k] = unquote(v);
       }
       if (ctx.doc.spec.light) lightDir(String(ctx.doc.spec.light));
@@ -1282,12 +1603,30 @@ function dependsOnAny(doc: ArtDocument, n: ArtNode, ids: Set<number>): boolean {
   return false;
 }
 
-export function runCommand(ctx: ExecCtx, c: Command) {
+export function runCommand(ctx: ExecCtx, src: Command) {
+  const nz = normalize(ctx.doc, src, ctx.parent, (v) => REGISTRY.get(v));
+  const c = nz.cmd;
   const def = REGISTRY.get(c.verb);
   if (!def) throw new ArtError(`unknown command "${c.verb}"`, { suggestions: suggest(c.verb, REGISTRY.keys()), hint: "call help for the command list" });
   checkKeys(c, def);
   for (const p of c.pos) if (p === "touching" && !def.flags?.includes("touching")) throw new ArtError(`"touching" doesn't apply to ${c.verb}`);
-  def.run(ctx, c);
+  const outer = ctx.parent, info = ctx.info.length, warns = ctx.warnings.length, had = new Set(ctx.doc.palette.groupNames());
+  if (nz.note) ctx.info.push(nz.note);
+  ctx.parent = nz.parent;
+  try {
+    for (const col of c.verb === "palette" ? [] : presetColors(c)) materialColor(ctx, col);
+    // delete a b c / hide a b c: the same command for each name
+    if ((c.verb === "delete" || c.verb === "hide" || c.verb === "show") && c.pos.length > 1) {
+      for (const p of c.pos) ctx.doc.find(p); // all or nothing
+      for (const p of c.pos) if (ctx.doc.tryFind(p) !== null) def.run(ctx, { ...c, pos: [p] });
+    } else def.run(ctx, c);
+  } catch (e) {
+    // a failed line leaves nothing behind: take back colors it added on the way
+    for (const g of ctx.doc.palette.groupNames()) if (!had.has(g)) ctx.doc.palette.remove(g);
+    ctx.info.length = nz.note ? info + 1 : info; ctx.warnings.length = warns;
+    throw e;
+  } finally { ctx.parent = outer; }
+  (src as Command & { _groupId?: number })._groupId = (c as Command & { _groupId?: number })._groupId;
 }
 
 export { ROOT };

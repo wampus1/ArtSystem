@@ -106,6 +106,13 @@ export class Overlay {
     }
   }
 
+  /** Replace every edit's color (a recolor). */
+  map(fn: (v: number) => number) {
+    const ch: [number, number, number][] = [];
+    this.forEach((x, y, v) => { const n = fn(v); if (n !== v) ch.push([x, y, n]); });
+    for (const [x, y, v] of ch) this.set(x, y, v);
+  }
+
   /** Exact bounds [x0,y0,x1,y1) of all edits, or null. */
   bounds(): [number, number, number, number] | null {
     if (!this.count) return null;
@@ -149,7 +156,8 @@ export class Overlay {
 
   clone(): Overlay {
     const o = new Overlay();
-    o.tiles = new Map(this.tiles); // shared buffers; owned is empty so writes copy
+    o.tiles = new Map(this.tiles); // shared buffers; owned is empty on BOTH sides so writes copy
+    this.owned.clear();
     o.count = this.count;
     o.stamp = this.stamp;
     return o;

@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.4). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.8). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,25 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.8: small art and friendlier tools
+
+16×16 items, monsters, characters and tiles, all original. There are no templates, starters or house style in the system: an agent chooses subject, silhouette, palette and finish from the brief.
+
+<img src="examples/small/relics.png" width="512" alt="eight relics: sickle, conch, lantern, amphora, mask, compass, trident, octopus idol">
+<img src="examples/small/critters.png" width="512" alt="eight monsters: toad, mushroom, hermit crab, moth, angler fish, imp, shade, beetle">
+<img src="examples/small/folk.png" width="512" alt="four characters without outlines: baker, herbalist, fisher, acrobat">
+<img src="examples/small/ground.png" width="512" alt="eight seamless tiles">
+
+- **Sprite maps:** `sprite NAME a=#hex b=#hex:metal e=#hex!` followed by rows of letters. The agent draws the silhouette and parts; the engine lights each form by its finish, separates parts and adds the outline. Sending the map again edits it.
+- **Seamless tiles:** eleven textures redrawn for small surfaces; they wrap by themselves.
+- **Sheets and variants:** `cell=(col,row)`, `copy NEW OLD recolor=[old=new]`, `export cells=16x16` or `node=NAME`.
+- **`view kind=sprite`:** pixels, real sizes, dark/mid/light backgrounds, silhouette and values in one image.
+- **Forgiving input:** a near miss with one possible meaning runs, and the receipt says how the line was read. Others fail with the exact correction. Effects that change no pixel say so.
+- **Critique for small art:** merging materials, tile seams and holes, drawings that vanish on dark or light floors; sheets are judged cell by cell.
+- **Fixed:** undo could leave hand-painted pixels behind.
+
+`help small` teaches the method. `help materials` lists optional ready-made ramps.
 
 ## What's new in v0.7: fine detail
 

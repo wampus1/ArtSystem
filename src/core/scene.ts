@@ -53,7 +53,7 @@ export function deliberateOwners(doc: ArtDocument, boxes?: Map<number, { w: numb
   const out = new Set<number>();
   for (const n of doc.nodes.values()) {
     // drawn strokes, hand-placed pixels, features and nodes marked keep are meant exactly as drawn
-    if (n.kind === "line" || n.kind === "curve" || n.kind === "pixels" || n.kind === "feature" || n.props.keep === "true") { out.add(n.id); continue; }
+    if (n.kind === "line" || n.kind === "curve" || n.kind === "pixels" || n.kind === "feature" || n.kind === "sprite" || n.props.keep === "true") { out.add(n.id); continue; }
     // a shape of a few pixels is a decision (an eye glint, a nostril), never quantization noise
     const b = boxes?.get(n.id);
     if (b && n.kind !== "group" && b.w * b.h <= TINY_NODE_PX) { out.add(n.id); continue; }
@@ -162,7 +162,7 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
         const r = node(order[k]).raster, x = X - r.x, y = Y - r.y;
         if (x >= 0 && y >= 0 && x < r.w && y < r.h) c = r.data[y * r.w + x];
       }
-      if (c) R.data[i] = mixNearest(pal, c, g.tint, g.amount);
+      if (c) R.data[i] = mixNearest(pal, c, g.tint, g.amount, true);
     }
   }
 

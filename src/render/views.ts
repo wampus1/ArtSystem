@@ -12,7 +12,7 @@ import { encodeRGBA } from "./png.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -229,6 +229,34 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       const s = fitScale(cols, rows, budget, 0, 0, 8);
       img = gridPanel(reg, s, (x, y) => (paint(x, y) ? [0, 0, 0] : [255, 255, 255]), { grid: false, labels: false });
       note = `solid silhouette at ${s}x: can you tell what it is from the shape alone?`;
+      break;
+    }
+    case "sprite": {
+      // everything one asks of small art in one picture: pixels, 1x-3x size, light/dark/mid
+      // backgrounds, silhouette and values
+      if (cols > 64 || rows > 64) throw new ArtError(`kind=sprite is for small art (up to 64x64); this is ${cols}x${rows}`, { hint: "view a region or node, or kind=actual" });
+      const s = Math.max(4, Math.min(16, Math.floor(256 / Math.max(cols, rows))));
+      const big = gridPanel(reg, s, paint, { grid: opt.grid ?? false, labels: true });
+      const k = Math.max(1, Math.min(4, Math.floor(80 / Math.max(cols, rows)))), pad = 4;
+      const cell = (bg: [number, number, number], z: number, f: (x: number, y: number) => [number, number, number] | null) => {
+        const im = new Img(cols * z + 2 * pad, rows * z + 2 * pad, bg);
+        for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const c = f(reg.x0 + x, reg.y0 + y); if (c) im.rect(pad + x * z, pad + y * z, z, z, c); }
+        return im;
+      };
+      const gray = (x: number, y: number): [number, number, number] | null => { const c = paint(x, y); if (!c) return null; const v = Math.round(255 * Math.min(1, lightness({ r: c[0], g: c[1], b: c[2] }))); return [v, v, v]; };
+      const DARK: [number, number, number] = [30, 28, 38], MID: [number, number, number] = [96, 128, 88], LIGHT: [number, number, number] = [232, 232, 226];
+      const cells: [string, Img][] = [["dark", cell(DARK, k, paint)], ["mid", cell(MID, k, paint)], ["light", cell(LIGHT, k, paint)], ["shape", cell([255, 255, 255], k, (x, y) => (paint(x, y) ? [0, 0, 0] : null))], ["values", cell(LIGHT, k, gray)]];
+      const cw = cells[0][1].w + 8, ch = cells[0][1].h + 18, per = 3;
+      const ones = [1, 2, 3].map((z) => cell(MID, z, paint));
+      const rightW = Math.max(cw * per, ones.reduce((a, o) => a + o.w + 8, 0)), rightH = ch * 2 + 18 + ones[2].h;
+      img = new Img(big.w + 12 + rightW, Math.max(big.h, rightH), [255, 255, 255]);
+      const blit = (im: Img, X: number, Y: number) => { for (let y = 0; y < im.h; y++) img.data.set(im.data.subarray(y * im.w * 4, (y + 1) * im.w * 4), ((Y + y) * img.w + X) * 4); };
+      blit(big, 0, 0);
+      const X0 = big.w + 12;
+      cells.forEach(([t, im], i) => { const X = X0 + (i % per) * cw, Y = Math.floor(i / per) * ch; img.text(X, Y + 2, t, 1); blit(im, X, Y + 10); });
+      img.text(X0, ch * 2 + 2, "1x 2x 3x", 1);
+      let X = X0; for (const o of ones) { blit(o, X, ch * 2 + 10); X += o.w + 8; }
+      note = `${s}px per art pixel; right: ${k}x on dark, mid and light backgrounds, silhouette, values, and real sizes 1x-3x. Ask: is it recognizable at 1x, does the silhouette alone say what it is, do the parts separate in values?`;
       break;
     }
     case "tile": {

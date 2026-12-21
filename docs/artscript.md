@@ -5,7 +5,8 @@ _Generated from the command registry by `npm run docs`. Do not edit by hand._
 ## Conventions
 
 ```
-- One command per line: verb positional... key=value... (no spaces inside a value unless quoted or inside () or []).
+- One command per line: verb positional... key=value... Near misses with one possible meaning are accepted and the receipt says how the line was read.
+  (no spaces inside a value unless quoted or inside () or []).
 - Comments start with "# " (a # followed by a space). #ff0000 is a color, not a comment.
 - Nodes are referenced by NAME: a unique leaf name (head) or a dotted path (hero.head).
 - Node properties in expressions: x y w h left right top bottom center_x center_y, and points
@@ -19,6 +20,7 @@ _Generated from the command registry by `npm run docs`. Do not edit by hand._
 - Placement (pick one): at=(x,y) | anchor=POINT [pin=POINT] | above=/below=/left_of=/right_of=NODE [gap=N|touching] [align=start|center|end]
   | inside=NODE [at=(fx,fy) fractions] | center=NODE. Add offset=(dx,dy) to nudge.
 - Pixel edits (set/grid/draw/fill) use canvas coordinates; each edit is stored on the node that owns the pixel and moves with it.
+  set also takes a color after a point and rectangles: set (3,4) red.1 · set (0,0)-(3,1)=red.
   Manual edits are applied last: effects (shade/outline) never overwrite them.
 - Grid rows: space-separated keys, one token per cell. "_" keeps the existing pixel. Rows may keep the "y:" labels and the
   column ruler that inspect_region prints, so its output can be edited and pasted back.
@@ -36,6 +38,7 @@ canvas pixel WxH [bg=COLOR|transparent]
 
 | key | meaning |
 |---|---|
+| `size=` | WxH |
 | `bg=` | background: transparent or a palette color (exports only) |
 
 Example:
@@ -87,6 +90,8 @@ spec key=value ...
 | `style=` | style notes |
 | `parts=` | [part, part, ...] node names that must exist |
 | `must_read_at=` | e.g. 1x |
+| `cell=` | WxH of one cell when the canvas is a sprite sheet (default 16x16) |
+| `tileable=` | true for a tile: edges are checked for seams |
 | `background=` | expected background (for contrast checks) |
 
 Example:
@@ -113,10 +118,10 @@ note hero.plume "tried darker red: too low contrast"
 
 ### `palette`
 
-Manage the semantic palette. Ramps are generated in OKLCH with hue shifting; index 0 is darkest. `palette grade` pulls every color's hue/chroma toward the scene's light (a warm sunset, a cold moon) so separately chosen ramps belong to one light — run it after defining the ramps.
+Manage the semantic palette. Ramps are generated in OKLCH with hue shifting; index 0 is darkest. `palette add steel gold skin` adds ready-made 4-step material ramps (help materials). Giving an existing name again recolors it everywhere it is used. `palette grade` pulls every color's hue/chroma toward the scene's light (a warm sunset, a cold moon) so separately chosen ramps belong to one light — run it after defining the ramps.
 
 ```
-palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=16] [dl=0.12] [key=K] | palette set NAME #hex | palette grade color=#hex|C [amount=0.2] [except=[outline,...]] | palette remove NAME | palette show
+palette add MATERIAL ... | palette use NAME | palette color NAME #hex [key=K] | palette ramp NAME base=#hex [steps=4] [hue_shift=16] [dl=0.12] [key=K] | palette ramp NAME #dark ... #light | palette set NAME #hex | palette grade color=#hex|C [amount=0.2] [except=[outline,...]] | palette remove NAME | palette show
 ```
 
 | key | meaning |
@@ -245,6 +250,57 @@ Example:
 ```
 feature eye eye style=round size=5 at=(44,20) pair=(52,20) color=amber look=right
 feature beak beak style=hooked size=3 at=(48,26)
+```
+
+### `sprite`
+
+THE tool for small art (8x8 to 32x32 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, gem, glass, glow, flat). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.
+
+```
+sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] LETTER=MATERIAL ...
+  ROW
+  ...
+end
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) top-left in canvas pixels; with inside=, fractional position (0..1, 0..1) within the free space |
+| `anchor=` | point expression; the node's own `pin` point is placed there (e.g. canvas.bottom_center+(0,-2)) |
+| `pin=` | which point of this node goes to anchor (top_left\|top_center\|top_right\|center_left\|center\|center_right\|bottom_left\|bottom_center\|bottom_right); defaults to the anchor's point name |
+| `above=` | node name: place directly above it |
+| `below=` | node name: place directly below it |
+| `left_of=` | node name: place to its left |
+| `right_of=` | node name: place to its right |
+| `gap=` | pixels between this node and the above/below/left_of/right_of reference (default 0 = touching) |
+| `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
+| `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
+| `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `on=` | node name: stand on its top surface (the engine finds the surface under this node's footprint); at=fx (0..1) slides along it; sink=px |
+| `embedded=` | node name: sit IN it — sunk to the lowest surface point under the footprint, the part below the surface hidden (houses on rock, posts in sand) |
+| `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
+| `offset=` | (dx,dy) extra shift applied after placement |
+| `cell=` | (col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH) |
+| `mirror=` | rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11) |
+| `light=` | light direction (default: spec light, else top_left) |
+| `outline=` | dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color |
+| `legend=` | [b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols |
+| `size=` | WxH check: fail if the rows give another size |
+| `rows=` | the rows inline: ["..bb..", ...] instead of a block |
+| `note=` | free-text note |
+
+Flags: `touching`
+
+Example:
+
+```
+sprite thing a=#8a5a9c b=#c8b060:metal x=#201828! mirror=even
+  ..aa
+  .aaa
+  aaxa
+  aaaa
+  .bbb
+end
 ```
 
 ### `pixels`
@@ -383,6 +439,27 @@ Example:
 mirror eye_r eye_l across=head
 ```
 
+### `copy`
+
+Make an independent copy of a node (or whole group, effects and hand edits included), optionally somewhere else and in other colors: item tiers, monster variants, team colors, animation frames to edit. recolor swaps palette groups step for step (recolor=[steel=gold]). Unlike mirror, later edits to the source don't change the copy.
+
+```
+copy NAME SOURCE [at=(x,y) | by=(dx,dy) | cell=(col,row)] [recolor=[from=to, ...]]
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y): top-left of the copy |
+| `by=` | (dx,dy): shift from the source |
+| `cell=` | (col,row): center it in that cell of a sprite sheet |
+| `recolor=` | [old=new, ...] palette ramps/colors to swap; a material preset is added by itself |
+
+Example:
+
+```
+copy sword2 sword by=(16,0) recolor=[steel=gold, leather=red]
+```
+
 ### `edit`
 
 Change a node's size, colors, points or placement. Giving any placement key replaces the whole placement.
@@ -456,6 +533,9 @@ edit NAME key=value ...
 | `lit=` | false: a figure leaves this part's tones alone |
 | `relief=` | inside a figure: round (default, inflated), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing) |
 | `keep=` | true: the node's pixels are intended exactly as drawn; style cleanup never treats them as noise (automatic for nodes of 6 px or fewer) |
+| `x=` | left edge in canvas pixels (y= the top edge) |
+| `y=` | top edge in canvas pixels |
+| `recolor=` | [steel=gold, red=blue]: swap palette groups in this node, its children and their effects |
 | `source=` | mirror source |
 | `across=` | mirror axis |
 | `axis=` | mirror axis direction |
@@ -474,12 +554,13 @@ edit hat above=head gap=0 align=start
 Shift a node. For a group, the shift is applied to the children that aren't placed relative to siblings, so internal relations stay intact.
 
 ```
-move NAME by=(dx,dy)
+move NAME by=(dx,dy) | move NAME at=(x,y)
 ```
 
 | key | meaning |
 |---|---|
-| `by=` | (dx,dy) in pixels |
+| `by=` | (dx,dy) in pixels, relative |
+| `at=` | (x,y): move its top-left corner there |
 
 Example:
 
@@ -492,7 +573,7 @@ move hero by=(2,0)
 Delete a node (and its children). Refuses if other nodes reference it, unless force=true.
 
 ```
-delete NAME [force=true]
+delete NAME [NAME ...] [force=true]
 ```
 
 | key | meaning |
@@ -626,10 +707,10 @@ end
 
 ### `draw`
 
-Paint a pixel-perfect stroke as edits (not a node). Use shapes for structure and draw for details like strands, cracks or highlights.
+Paint a pixel-perfect stroke as edits (not a node); rect fills and box outlines the rectangle between two corners. Use shapes for structure and draw for details like strands, cracks or highlights.
 
 ```
-draw line|curve points=[(x,y),...] color=C [in=NODE]
+draw line|curve|rect|box points=[(x,y),...] color=C [in=NODE]
 ```
 
 | key | meaning |
@@ -687,16 +768,16 @@ clear hero.head
 
 ### `outline`
 
-Attach a live outline effect. outer: 1px ring outside the form; inner: recolor the form's edge; selective: outer ring that uses a darker shade of the adjacent color on the lit side (sel-out). corners=true includes diagonal corner pixels (blockier).
+Attach a live outline effect. outer: 1px ring outside the form; inner: recolor the form's edge; selective: outer ring that uses a darker shade of the adjacent color on the lit side (sel-out); tinted: every edge pixel takes the darkest tone of the material it borders (soft, colorful). corners=true includes diagonal corner pixels (blockier).
 
 ```
-outline NAME color=C [mode=outer|inner|selective] [corners=false] [light=top_left] | outline NAME off
+outline NAME [color=C] [mode=outer|inner|selective|tinted] [corners=false] [light=top_left] | outline NAME off
 ```
 
 | key | meaning |
 |---|---|
-| `color=` | outline color |
-| `mode=` | outer\|inner\|selective (default from style: selective, else outer) |
+| `color=` | outline color (default: the palette color outline; added if missing) |
+| `mode=` | outer\|inner\|selective\|tinted (default from style: selective, else outer) |
 | `corners=` | true to include diagonal corners |
 | `light=` | light direction for selective mode |
 
@@ -776,16 +857,16 @@ aa hero edges=inner
 
 ### `texture`
 
-Attach a material texture built from deliberate clusters (never per-pixel noise), the way pixel artists render materials. foliage: rebuilds a canopy from overlapping lit leaf clumps with a scalloped silhouette and leaf ticks (replaces shading). rock: chiseled flat planes with cracks and pits (replaces shading). bricks/planks/shingles: courses, joints and grain on walls, boards, roofs. waves: crest and trough dashes with perspective (long in front, short at the horizon). craters: maria and lit-rim craters (moons, asteroids). grain: sparse 2-3px clusters (sand, dirt, plaster). grass: tufted blades growing out of the top edge. stars: varied stars over a sky (needs color=). Patterns shift tones relative to the current color, so they sit on top of a gradient or shade. Several kinds can stack on one node.
+Attach a material texture built from deliberate clusters (never per-pixel noise), the way pixel artists render materials. foliage: rebuilds a canopy from overlapping lit leaf clumps with a scalloped silhouette and leaf ticks (replaces shading). rock: chiseled flat planes with cracks and pits (replaces shading). bricks/planks/shingles: courses, joints and grain on walls, boards, roofs. waves: crest and trough dashes with perspective (long in front, short at the horizon). craters: maria and lit-rim craters (moons, asteroids). grain: sparse 2-3px clusters (sand, dirt, plaster). grass: tufted blades growing out of the top edge. stars: varied stars over a sky (needs color=). cobble: rounded stones with recesses between them. tile=true makes the node's box one period of a SEAMLESS surface, with whole courses and evenly spread accents: use it for game tiles and any small (8-64 px) surface. Patterns shift tones relative to the current color, so they sit on top of a gradient or shade. Several kinds can stack on one node.
 
 ```
-texture NAME kind=foliage|rock|bricks|planks|shingles|waves|craters|grain|grass|stars [scale=N] [density=0.5] [seed=N] [light=…] [color=C] [tone=-1] [dir=horizontal|vertical] | texture NAME off [kind=K]
+texture NAME kind=foliage|rock|bricks|planks|shingles|waves|craters|grain|grass|stars|cobble [scale=N] [density=0.5] [seed=N] [light=…] [color=C] [tone=-1] [dir=horizontal|vertical] [tile=true] | texture NAME off [kind=K]
 ```
 
 | key | meaning |
 |---|---|
 | `tones=` | max tones for this texture (default: the style's) |
-| `kind=` | foliage \| rock \| bricks \| planks \| shingles \| waves \| craters \| grain \| grass \| stars |
+| `kind=` | foliage \| rock \| bricks \| planks \| shingles \| waves \| craters \| grain \| grass \| stars \| cobble |
 | `scale=` | feature size in px (default scales with style detail) (clump radius, facet size, course height, dash length, blade height) |
 | `density=` | 0..1 how much detail (default 0.5) |
 | `seed=` | random seed (default from the node name) |
@@ -793,6 +874,7 @@ texture NAME kind=foliage|rock|bricks|planks|shingles|waves|craters|grain|grass|
 | `color=` | stars: star color (a ramp color: dim stars use one step darker) |
 | `tone=` | grain: step offset of the clusters (-1 darker, 1 lighter) |
 | `dir=` | planks: horizontal (default) or vertical boards |
+| `tile=` | true: seamless; the node's box is one period (default true on canvases up to 48 px, and when spec tileable=true and the node covers the canvas) |
 
 Example:
 
@@ -800,6 +882,7 @@ Example:
 texture canopy kind=foliage scale=5
 texture wall kind=bricks scale=4
 texture sea kind=waves density=0.6
+texture ground kind=cobble scale=5 tile=true
 ```
 
 ### `reflect`

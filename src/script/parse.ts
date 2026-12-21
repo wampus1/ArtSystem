@@ -68,6 +68,8 @@ export function parseScript(text: string): ParseResult {
   const top: Command[] = [];
   const stack: Command[] = []; // open group blocks
   let grid: Command | null = null;
+  // in a sprite map "#" is a letter (the outline), so only "# words" lines are comments there
+  const rowText = (raw: string) => (grid!.verb === "sprite" ? (/^\s*#\s+[^\s]{2,}/.test(raw) ? "" : raw) : stripComment(raw)).trim();
 
   const push = (c: Command) => (stack.length ? (stack[stack.length - 1].children ??= []).push(c) : top.push(c));
 
@@ -75,7 +77,7 @@ export function parseScript(text: string): ParseResult {
     const ln = i + 1;
     const raw = lines[i];
     if (grid) {
-      const t = stripComment(raw).trim();
+      const t = rowText(raw);
       if (t === "end") { push(grid); grid = null; continue; }
       if (t) grid.rows!.push({ text: t, line: ln });
       continue;
@@ -92,7 +94,7 @@ export function parseScript(text: string): ParseResult {
     }
     let cmd: Command;
     try { cmd = toCommand(tokens, ln, t); } catch (e) { errors.push(withLine(e, ln)); continue; }
-    if (cmd.verb === "grid" || (cmd.verb === "patch" && cmd.pos.length < 2)) { cmd.rows = []; grid = cmd; continue; }
+    if (cmd.verb === "grid" || (cmd.verb === "patch" && cmd.pos.length < 2) || (cmd.verb === "sprite" && !cmd.kv.has("rows"))) { cmd.rows = []; grid = cmd; continue; }
     if (cmd.verb === "group" && !cmd.kv.has("children")) { cmd.children = []; stack.push(cmd); continue; }
     push(cmd);
   }

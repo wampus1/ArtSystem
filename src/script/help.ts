@@ -3,9 +3,10 @@
 import { REGISTRY } from "./commands.js";
 import { suggest } from "../core/errors.js";
 import { RULES } from "../perception/lint.js";
+import { MATERIALS } from "../core/materials.js";
 
 export const CONVENTIONS = `CONVENTIONS
-- One command per line: verb positional... key=value... (no spaces inside a value unless quoted or inside () or []).
+- One command per line: verb positional... key=value... Near misses with one possible meaning are accepted and the receipt says how the line was read.\n  (no spaces inside a value unless quoted or inside () or []).
 - Comments start with "# " (a # followed by a space). #ff0000 is a color, not a comment.
 - Nodes are referenced by NAME: a unique leaf name (head) or a dotted path (hero.head).
 - Node properties in expressions: x y w h left right top bottom center_x center_y, and points
@@ -19,9 +20,38 @@ export const CONVENTIONS = `CONVENTIONS
 - Placement (pick one): at=(x,y) | anchor=POINT [pin=POINT] | above=/below=/left_of=/right_of=NODE [gap=N|touching] [align=start|center|end]
   | inside=NODE [at=(fx,fy) fractions] | center=NODE. Add offset=(dx,dy) to nudge.
 - Pixel edits (set/grid/draw/fill) use canvas coordinates; each edit is stored on the node that owns the pixel and moves with it.
+  set also takes a color after a point and rectangles: set (3,4) red.1 · set (0,0)-(3,1)=red.
   Manual edits are applied last: effects (shade/outline) never overwrite them.
 - Grid rows: space-separated keys, one token per cell. "_" keeps the existing pixel. Rows may keep the "y:" labels and the
   column ruler that inspect_region prints, so its output can be edited and pasted back.`;
+
+export const SMALL = `SMALL ART (8x8 to 48x48: items, characters, monsters, tiles)
+The subject, pose, proportions, palette and level of finish are YOUR decisions, taken from the brief. Nothing here is a house style.
+1. canvas 16 · spec subject="..." (light=, tileable=true for a tile). Decide before drawing: what single feature makes the thing
+   recognizable, seen from where, and what fills the frame.
+2. Draw it as a map: sprite NAME LETTER=MATERIAL ... / rows / end. One letter per pixel, "." empty. Think in silhouette first.
+   - Exaggerate the identifying feature; a 1 px bump disappears, 2-3 px reads. Leave notches of empty space so limbs, handles
+     and gaps show in the silhouette.
+   - 14x14 leaves room for a 1 px outline in 16x16. outline=dark | tinted | selective | none | COLOR changes the whole character
+     of the piece: choose it for the brief.
+   - mirror=even|odd saves half the counting for symmetric things. For a pose, a turn or a tool in hand, write the full map.
+   - Two touching forms of one color need two letters (r=#b04030 q=#b04030): each is lit on its own.
+   - A ! fixes an exact color: r=#c04030 e=#101018! makes e an unlit detail. # draws outline-colored lines inside the form.
+   - Finish decides how light behaves: matte, skin, metal, gem, glass, glow, flat (no shading at all: flat styles).
+3. Look: view kind=sprite (1x, three backgrounds, silhouette, values). Then fix the map and send it again under the same name;
+   letters you don't mention keep their material. critique reports merged parts, cut outlines, seams.
+4. Variants: copy B A cell=(1,0) recolor=[old=new]. Sheets: canvas 64x16, sprite NAME cell=(col,row) ... centers each one in its cell
+   (from 0; spec cell=WxH if not 16x16), then export cells=16x16.
+5. Tiles: canvas 16 · spec tileable=true · a rect over the canvas · texture X kind=bricks|planks|shingles|cobble|rock|grass|grain|
+   foliage|waves|craters|stars (seamless by itself), or a sprite map with outline=none. Check with view kind=tile.
+Colors: choose your own ramps for the brief (LETTER=#hex builds one around that base; palette ramp NAME #dark ... #light gives full
+control). The ready-made ramps in help materials are a convenience, not a recommendation.`;
+
+function materialsText(): string {
+  const by = new Map<string, string[]>();
+  for (const [n, m] of Object.entries(MATERIALS)) { const l = by.get(m.finish) ?? []; l.push(`${n} ${m.hex.join(" ")}`); by.set(m.finish, l); }
+  return `READY-MADE RAMPS (dark → light; base = third). Added to the palette when first named: b=steel in a sprite, fill=steel, palette add steel gold.\nThey are a shortcut. A brief with its own mood deserves its own colors: b=#8fa3b8:metal, or palette ramp NAME #dark ... #light.\nThe finish says how light behaves and can be changed: steel:matte.\n` + [...by].map(([f, l]) => `${f}:\n${l.map((x) => "  " + x).join("\n")}`).join("\n");
+}
 
 export function helpText(topic?: string): string {
   if (!topic) {
@@ -31,15 +61,17 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint)"];
+    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
   if (topic === "conventions") return CONVENTIONS;
   if (topic === "lint") return "LINT RULES\n" + Object.entries(RULES).map(([k, v]) => `  ${k.padEnd(22)} ${v}`).join("\n");
+  if (["small", "sprites", "16x16", "items", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
+  if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   const d = REGISTRY.get(topic);
   if (!d) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "materials"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   const keys = Object.entries(d.keys).map(([k, v]) => `  ${(k + "=").padEnd(12)} ${v}`).join("\n");

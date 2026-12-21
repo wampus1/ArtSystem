@@ -6,6 +6,7 @@
 // Per-node pipeline:  base raster (shape / children / mirrored source)
 //                     -> shade effects -> outline effects -> overlay (manual edits, final)
 
+import { paintSprite, decodeLegend } from "./sprite.js";
 import { ArtDocument, ArtNode, ROOT, ShadeEffect, PatchEffect, FigureEffect } from "./document.js";
 import { lightFigure, FigurePart } from "./figure.js";
 import { applyMarks, parseFlow, MarkGlyph, MarksOpts } from "./marks.js";
@@ -184,7 +185,7 @@ function renderUncached(doc: ArtDocument): Rendered {
     for (const e of n.effects) if (e.type === "glow") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyGlow(l, doc.palette, node(s), e.radius, e.strength, e.mode ?? "radial", e.color ? doc.palette.resolve(e.color) : 0, e.fade); }
     for (const e of n.effects) if (e.type === "texture") {
       const scale = e.scaleAuto ? Math.max(1, Math.round(TEXTURE_DEFAULT_SCALE[e.kind] * st.detail)) : e.scale;
-      l = applyTexture(l, doc.palette, { kind: e.kind, scale, density: e.density, seed: e.seed, light: e.light, color: e.color ? doc.palette.resolve(e.color) : null, tone: e.tone ?? -1, dir: e.dir ?? "horizontal", tones: e.tones ?? st.tones, leafTicks: st.leafTicks }, n.id);
+      l = applyTexture(l, doc.palette, { kind: e.kind, scale, density: e.density, seed: e.seed, light: e.light, color: e.color ? doc.palette.resolve(e.color) : null, tone: e.tone ?? -1, dir: e.dir ?? "horizontal", tones: e.tones ?? st.tones, leafTicks: st.leafTicks, tile: e.tile }, n.id);
     }
     for (const e of n.effects) if (e.type === "marks") l = applyMarks(l, doc.palette, { glyph: e.glyph as MarkGlyph, density: e.density, size: e.size, flow: parseFlow(e.flow), zone: e.zone as MarksOpts["zone"], jitter: e.jitter, seed: e.seed, tone: e.tone, color: e.color ? doc.palette.resolve(e.color) : 0, light: lightDir(e.light), tufts: e.tufts });
     for (const e of n.effects) if (e.type === "glass" && n.props.fill) applyGlass(l, doc.palette, { level: e.level, glass: doc.palette.resolve(e.color), shine: doc.palette.resolve(e.shine), fillRamp: doc.palette.resolve(n.props.fill), light: lightDir(e.light), bubbles: e.bubbles, seed: e.seed, clear: e.clear ?? 0 });
@@ -280,6 +281,11 @@ function renderUncached(doc: ArtDocument): Rendered {
         return l;
       }
       case "pixels": return l;
+      case "sprite": {
+        const p = paintSprite(doc.palette, { rows: n.props.rows.split("/"), legend: decodeLegend(n.props.legend), light: n.props.light ?? "top_left" });
+        for (let i = 0; i < p.data.length; i++) if (p.data[i]) { d[i] = p.data[i]; l.owner[i] = n.id; l.lock[i] = p.fixed[i] ? 3 : 2; }
+        return l;
+      }
       case "feature": paintFeature(doc, n, x, y, () => 0, (cx, cy, v) => { const i = (cy - y) * w + (cx - x); d[i] = v; l.owner[i] = n.id; l.lock[i] = 1; }); return l;
     }
     if (mask) {

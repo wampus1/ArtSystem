@@ -99,6 +99,7 @@ function blobsMask(n: ArtNode, w: number, h: number): Uint8Array {
 export function intrinsicSize(n: ArtNode): [number, number] | null {
   if (n.kind === "blobs") { const b = blobParts(n); return [b.w, b.h]; }
   if (n.kind === "feature") return featureSize(n);
+  if (n.kind === "sprite") { const r = n.props.rows.split("/"); return [r[0].length, r.length]; }
   if (n.kind === "lathe") {
     const p = latheProfile(n);
     const max = Math.max(...p.map((q) => q[1]));
@@ -134,7 +135,7 @@ export function baseMask(n: ArtNode, x: number, y: number, w: number, h: number,
   switch (n.kind) {
     case "rect": return new Uint8Array(w * h).fill(1);
     case "ellipse": return ellipseMask(w, h);
-    case "blob": return blobMask(w, h, Number(n.props.seed ?? seed), Number(n.props.lumps ?? 5), n.props.flat === "true");
+    case "blob": return blobMask(w, h, Number(n.props.seed ?? seed), Number(n.props.lumps ?? Math.min(5, Math.max(2, Math.round(w / 6)))), n.props.flat === "true");
     case "polygon": return polygonMask(pts!.map(([px, py]) => [px - x + 0.5, py - y + 0.5] as Pt), w, h);
     case "lathe": return latheMask(n, w, h);
     case "sweep": return sweepMask(n, x, y, w, h, pts!);

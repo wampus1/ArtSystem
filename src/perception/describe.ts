@@ -42,6 +42,7 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
     else parts.push("UNRESOLVED");
     const colors = ["fill", "stroke", "color"].filter((k) => n.props[k]).map((k) => `${k}=${n.props[k]}`);
     if (colors.length) parts.push(colors.join(" "));
+    if (n.kind === "sprite") parts.push(n.props.legend.replace(/#=\S+ ?/, "").replace(/:(matte|flat)\b/g, "") + ` · light ${n.props.light}`);
     const pt = placementText(n.place, n);
     if (pt) parts.push(pt);
     if (n.props.offset) parts.push(`offset ${n.props.offset}`);
@@ -74,6 +75,10 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
   };
   if (start === ROOT) doc.root().children.forEach((c) => emit(c, "", "", 0));
   else emit(start, "", "", 0);
+  if (start !== ROOT && doc.get(start).kind === "sprite") {
+    const n = doc.get(start);
+    lines.push(`map (edit and send it back as: sprite ${n.name} / rows / end; letters keep their materials):`, ...n.props.rows.split("/").map((r) => "  " + r));
+  }
   lines.push(composition(doc, r));
   return lines.join("\n");
 }

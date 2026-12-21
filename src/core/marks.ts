@@ -119,7 +119,8 @@ export function applyMarks(l: Layered, pal: Palette, o: MarksOpts): Layered {
     const f = L[2];
     const band = lam > f + 0.2 ? 0 : lam > f - 0.22 ? 1 : lam > f - 0.55 ? 2 : 3; // light, mid, terminator, shadow
     const W8: Record<string, number[]> = { terminator: [0.12, 0.55, 1, 0.45], shadow: [0, 0.3, 0.8, 1], light: [1, 0.7, 0.2, 0], even: [1, 1, 1, 1] };
-    return W8[o.zone][band];
+    // on a small form the terminator is 1-2 px wide: keep to it strictly and nothing gets placed
+    return Rm <= 8 && o.zone !== "even" ? Math.max(W8[o.zone][band], band === 0 && o.zone !== "light" ? 0.25 : 0.65) : W8[o.zone][band];
   };
   const r = rng(o.seed * 2654435761 + 97);
   const out = { raster: { ...R, data: d.slice() }, owner: l.owner.slice(), lock: l.lock.slice() };
@@ -138,7 +139,7 @@ export function applyMarks(l: Layered, pal: Palette, o: MarksOpts): Layered {
     return false;
   };
   const tries: [number, number][] = [];
-  for (let y = 0; y < H; y += cell) for (let x = 0; x < W; x += cell) tries.push([x + r() * cell, y + r() * cell]);
+  for (let round = 0; round < (Rm <= 8 ? 3 : 1); round++) for (let y = 0; y < H; y += cell) for (let x = 0; x < W; x += cell) tries.push([x + r() * cell, y + r() * cell]);
   for (let i = tries.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [tries[i], tries[j]] = [tries[j], tries[i]]; }
   let marks = 0;
   for (const [fx, fy] of tries) {

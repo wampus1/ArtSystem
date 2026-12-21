@@ -5,7 +5,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { writeFileSync } from "node:fs";
 import { Session } from "../session.js";
 import { ArtError } from "../core/errors.js";
 import { describe } from "../perception/describe.js";
@@ -17,7 +16,10 @@ import { critique } from "../perception/critique.js";
 import { view, VIEW_KINDS } from "../render/views.js";
 import { helpText } from "../script/help.js";
 
-const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). Work semantically, not by coordinates:
+const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). It has no templates: subject, silhouette, proportions, palette and style are yours to decide from the brief.
+SMALL ART (8-48 px: items, characters, monsters, tiles): read help small, then draw a material map. You write the silhouette in letters, the engine lights each form, separates parts and adds the outline:
+   canvas 16 / sprite NAME a=#hex b=#hex:metal e=#hex! / rows of letters / end → view kind=sprite → send the map again to improve it. Tiles: spec tileable=true, texture X kind=... or a map with outline=none, view kind=tile. Variants: copy NEW OLD cell=(1,0) recolor=[old=new].
+BIGGER PICTURES: work semantically, not by coordinates:
 1. Brief → spec: apply \`spec subject="..." palette_max=16 light=top_left parts=[...]\`.
 2. Palette: \`palette ramp NAME base=#hex steps=4\` (dark→light, step 0 darkest; hue-shifted 16°/step by default) and \`palette color outline #hex\`.
 3. Pick ONE scene style first: \`style preset=flat|cel|rendered\` (tones per material, texture chunkiness, projection). Every effect takes its defaults from it, so objects match; \`measure what=style\` / critique flag objects rendered outside it.
@@ -59,10 +61,10 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.7.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.8.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
-    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
+    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
     inputSchema: { topic: z.string().optional() },
   }, guard(({ topic }) => text(helpText(topic))));
 
@@ -105,7 +107,7 @@ export function createServer(): McpServer {
   }, guard((a) => text(inspectRegion(session.s.doc, regionFor(session.s.doc, a), a.format ?? "keyed", a.force, { block: a.block, diff: a.diff }))));
 
   server.registerTool("measure", {
-    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases), silhouette (a: size, fill, symmetry, lean, bumps, thin parts, top profile — in words), style (per-object tones/detail/value range vs the scene and the style profile, with outliers: the 2D-bridge-next-to-3D-tree check).",
+    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: nodes or palette colors; value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases), silhouette (a: size, fill, symmetry, lean, bumps, thin parts, top profile — in words), style (per-object tones/detail/value range vs the scene and the style profile, with outliers: the 2D-bridge-next-to-3D-tree check).",
     inputSchema: {
       what: z.enum(MEASURES), a: z.string().optional(), b: z.string().optional(),
       x: z.number().int().optional(), y: z.number().int().optional(), axis: z.enum(["vertical", "horizontal"]).optional(),
@@ -136,7 +138,7 @@ export function createServer(): McpServer {
   server.registerTool("apply_fixes", {
     description: "Apply the suggested fixes of lint findings by id (or all=true for every fixable finding, optionally limited to rules). Recorded as one transaction (undo-able).",
     inputSchema: { ids: z.array(z.string()).optional(), all: z.boolean().optional(), rules: z.array(z.string()).optional() },
-  }, guard(({ ids, all, rules }) => text(session.s.applyFixes(all ? "all" : ids ?? [], rules).text)));
+  }, guard(({ ids, all, rules }) => !all && !ids?.length && !rules?.length ? text("give ids=[...] from lint, or all=true for every fixable finding", true) : text(session.s.applyFixes(all || !ids?.length ? "all" : ids, rules).text)));
 
   server.registerTool("critique", {
     description: "Check the artwork against its spec (size, parts present and visible, light consistency, color budget) and all lint rules. Returns a ranked to-do list plus composition stats. Use before declaring a piece finished.",
@@ -144,18 +146,19 @@ export function createServer(): McpServer {
   }, guard(() => text(critique(session.s.doc, session.s.waivedSet()))));
 
   server.registerTool("view", {
-    description: "Render an image built for model vision, within a token budget (default 1200). kinds: zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check). Prefer text tools for exact pixels; use views for gestalt.",
+    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check). Prefer text tools for exact pixels; use views for gestalt.",
     inputSchema: {
-      kind: z.enum(VIEW_KINDS), node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
+      kind: z.enum(VIEW_KINDS).optional(), node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
       x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
       budget: z.number().int().min(200).max(4000).optional(), against: z.string().optional(), grid: z.boolean().optional(),
     },
   }, guard((a) => {
     const s = session.s;
     const region = a.node || a.x0 !== undefined ? regionFor(s.doc, a) : undefined;
-    const before = a.kind === "diff" ? s.diff(a.against).before : undefined;
-    const v = view(s.doc, { kind: a.kind, region, budget: a.budget, before, grid: a.grid });
-    return { content: [{ type: "image" as const, data: v.png.toString("base64"), mimeType: "image/png" }, { type: "text" as const, text: `${a.kind} ${v.width}x${v.height} (~${v.tokens} tokens) · ${v.note}` }] as Content[], isError: false };
+    const kind = a.kind ?? (Math.max(region ? region.x1 - region.x0 : s.doc.canvas.w - 1, region ? region.y1 - region.y0 : s.doc.canvas.h - 1) < 64 ? "sprite" : "overview");
+    const before = kind === "diff" ? s.diff(a.against).before : undefined;
+    const v = view(s.doc, { kind, region, budget: a.budget, before, grid: a.grid });
+    return { content: [{ type: "image" as const, data: v.png.toString("base64"), mimeType: "image/png" }, { type: "text" as const, text: `${kind} ${v.width}x${v.height} (~${v.tokens} tokens) · ${v.note}` }] as Content[], isError: false };
   }));
 
   server.registerTool("diff", {
@@ -175,9 +178,9 @@ export function createServer(): McpServer {
     guard(() => text(session.s.doc.palette.describe())));
 
   server.registerTool("export", {
-    description: "Write the artwork as an indexed PNG (exact palette, transparent background unless canvas bg is set). scale = integer nearest-neighbor upscale.",
-    inputSchema: { path: z.string(), scale: z.number().int().min(1).max(32).optional() },
-  }, guard(({ path, scale }) => { writeFileSync(path, session.s.exportPNG(scale ?? 1)); return text(`wrote ${path} (${session.s.doc.canvas.w * (scale ?? 1)}x${session.s.doc.canvas.h * (scale ?? 1)})`); }));
+    description: "Write the artwork as an indexed PNG (exact palette, transparent background unless canvas bg is set). scale = integer nearest-neighbor upscale. node=NAME writes only that node (alone, cropped to its pixels). cells=16x16 cuts a sheet into one file per non-empty cell (PATH-0.png, PATH-1.png, ... row by row).",
+    inputSchema: { path: z.string(), scale: z.number().int().min(1).max(32).optional(), node: z.string().optional(), cells: z.string().optional() },
+  }, guard((a) => text(session.s.exportFiles(a.path, a))));
 
   return server;
 }

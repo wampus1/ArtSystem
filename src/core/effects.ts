@@ -120,7 +120,7 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
   // with the form (two passes ≈ Gaussian), otherwise band edges come out ragged at high res.
   const W = w + 2;
   const rb = R < 12 ? 1 : Math.max(1, Math.round(R / 10));
-  const passes = R < 12 ? 1 : 2;
+  const passes = R < 4 ? 1 : 2; // one pass leaves the terminator of a 12 px ball ragged
   let cur: Float64Array = Float64Array.from(raw);
   const tmp = new Float64Array(w * h), pre = new Float64Array(Math.max(w, h) + 1);
   for (let p = 0; p < passes; p++) {
@@ -229,7 +229,7 @@ export function applyShade(l: Layered, pal: Palette, light: string, strength: nu
 }
 
 /** Returns the (possibly padded) layered raster with the outline applied. */
-export function applyOutline(l0: Layered, pal: Palette, color: number, mode: "outer" | "inner" | "selective", corners: boolean, light: string, ownerId: number): Layered {
+export function applyOutline(l0: Layered, pal: Palette, color: number, mode: "outer" | "inner" | "selective" | "tinted", corners: boolean, light: string, ownerId: number): Layered {
   const l = mode === "inner" ? l0 : pad(l0, 1);
   const { w, h, data } = l.raster;
   const mask = new Uint8Array(w * h);
@@ -249,6 +249,15 @@ export function applyOutline(l0: Layered, pal: Palette, color: number, mode: "ou
     const i = y * w + x;
     if (!ring[i]) continue;
     let c = color;
+    if (mode === "tinted") {
+      // every edge takes the darkest tone of the material it borders (the nearest 4-neighbor away
+      // from the light first, so a corner between two materials takes the shadowed one's)
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+        if (!inside(x + dx, y + dy)) continue;
+        const ramp = pal.rampOf(data[(y + dy) * w + x + dx]);
+        if (ramp) { c = ramp.indices[0]; break; }
+      }
+    }
     if (mode === "selective") {
       let nx = 0, ny = 0, adj = 0, thick = false;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
@@ -537,7 +546,7 @@ export function applyGlass(l: Layered, pal: Palette, o: { level: number; glass: 
         if (o.clear) {
           // clear glass: the edges are thin light lines, the inside shows what is behind it
           // (filled in by the scene pass, tinted toward the glass color)
-          if (edge) data[i] = mixNearest(pal, o.glass, o.shine, 0.45);
+          if (edge) data[i] = mixNearest(pal, o.glass, o.shine, 0.45, true);
           else { data[i] = o.glass; holes.push((l.raster.y + y) * 8192 + l.raster.x + x); }
         } else data[i] = edge || (litLeft ? x === a + 1 : x === b - 1) && b - a >= 4 ? pal.shift(o.glass, 1) : o.glass;
       }

@@ -4,6 +4,7 @@
 
 import { RGB, generateRamp, parseHex, toHex, RampOptions, deltaE, lightness, rgbToOklab, oklabToRgb } from "./color.js";
 import { ArtError, suggest } from "./errors.js";
+import { MATERIALS } from "./materials.js";
 
 export interface PaletteEntry {
   index: number;
@@ -118,6 +119,9 @@ export class Palette {
     return n;
   }
 
+  /** Is this token a known key, name or ramp? */
+  has(token: string): boolean { return this.keyIndex.has(token) || this.nameIndex.has(token) || this.ramps.has(token); }
+
   groupNames(): string[] { return [...this.ramps.keys(), ...this.singles.keys()]; }
 
   /** Assigned key prefixes. Kept STABLE once assigned so earlier references never change meaning. */
@@ -175,15 +179,18 @@ export class Palette {
       });
     }
     const all = [...this.keyIndex.keys(), ...this.nameIndex.keys(), ...this.ramps.keys()];
-    throw new ArtError(`unknown color "${token}"`, { suggestions: suggest(token, all) });
+    const preset = MATERIALS[token.split(".")[0]];
+    if (preset) throw new ArtError(`"${token}" is not in this palette yet`, { hint: `it is a material preset: palette add ${token.split(".")[0]}` });
+    const s = suggest(token, all);
+    throw new ArtError(`unknown color "${token}"`, { suggestions: s, hint: s.length ? undefined : `the palette has: ${this.groupNames().slice(0, 24).join(", ") || "nothing yet"}; add one with palette color ${/^[a-z_]\w*$/.test(token) ? token : "NAME"} #hex` });
   }
 
   entry(index: number): PaletteEntry | null { return this.entries[index] ?? null; }
 
-  nearest(rgb: RGB): PaletteEntry | null {
+  nearest(rgb: RGB, only?: (e: PaletteEntry) => boolean): PaletteEntry | null {
     let best: PaletteEntry | null = null, bd = Infinity;
     for (const e of this.entries) {
-      if (!e) continue;
+      if (!e || (only && !only(e))) continue;
       const d = deltaE(rgb, e.rgb);
       if (d < bd) { bd = d; best = e; }
     }
