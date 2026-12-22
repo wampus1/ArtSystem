@@ -119,6 +119,12 @@ function resculpt(ctx: ExecCtx, n: ArtNode, pose: SPose, model: Sculpt = readScu
   for (const m of q.r.missed) ctx.warnings.push(`${n.name}: ${m.joint} can't reach that point: ${m.by} short; move the body closer or the point`);
   if (q.r.hidden.length) ctx.warnings.push(`${n.name}: not visible from here (covered, or off the body): ${q.r.hidden.join(", ")}`);
   ctx.doc.touch(); markChanged(ctx, n.id);
+  // the map can be large enough and still hang over the edge of the picture
+  const b = render(ctx.doc).layout.boxes.get(n.id), W = ctx.doc.canvas.w, H = ctx.doc.canvas.h; if (!b) return;
+  const over = { left: 0, right: 0, top: 0, bottom: 0 };
+  n.props.rows.split("/").forEach((r, y) => { const x0 = r.search(/[^.]/); if (x0 < 0) return; const x1 = r.search(/\.*$/) - 1; over.left = Math.max(over.left, -(b.x + x0)); over.right = Math.max(over.right, b.x + x1 - W + 1); over.top = Math.max(over.top, -(b.y + y)); over.bottom = Math.max(over.bottom, b.y + y - H + 1); });
+  const cut = Object.entries(over).filter(([, v]) => v > 0);
+  if (cut.length) ctx.warnings.push(`${n.name} is cut off by the ${W}x${H} canvas: ${cut.map(([k, v]) => `${v} px at the ${k}`).join(", ")}; move it with at=(x,y) (its ${model.w}x${model.h} map starts at (${b.x},${b.y})), or enlarge the canvas`);
 }
 /** The deep ramp of a sculpted material: nearly black creases to bright glints around one color. */
 function deepRamp(ctx: ExecCtx, src: string): string {
@@ -965,7 +971,9 @@ const defs: CommandDef[] = [
         const lost = [...ps.filter(([, p]) => !fits(p)), ...as.filter((a) => !okA(a))].map(([k]) => k); if (lost.length) ctx.warnings.push(`${name}: ${lost.join(", ")} used joints that are gone and was dropped`);
         const P = ps.filter(([, p]) => fits(p)), A = as.filter(okA); if (P.length) props.poses = JSON.stringify(Object.fromEntries(P)); if (A.length) props.anims = JSON.stringify(Object.fromEntries(A)); if (fits(posedAs(old.props))) pose = posedAs(old.props);
       }
-      const W = doc.canvas.w, H = doc.canvas.h, place = parsePlacement(c) ?? old?.place ?? { mode: "at" as const, at: `(${Math.floor((W - w) / 2)},${Math.floor((H - h) / 2)})` };
+      const W = doc.canvas.w, H = doc.canvas.h, centered = (mw: number, mh: number) => ({ mode: "at" as const, at: `(${Math.floor((W - mw) / 2)},${Math.floor((H - mh) / 2)})` });
+      // a place nobody chose follows the size of the map; a chosen one stays
+      const auto = !!was && old!.place?.mode === "at" && old!.place.at === centered(was.w, was.h).at, place = parsePlacement(c) ?? (auto ? null : old?.place) ?? centered(w, h);
       const ol = c.kv.get("outline") ?? "dark", oc = !old || c.kv.has("outline") ? outlineColor(ctx, !["dark", "tinted", "selective", "none"].includes(ol) ? ol : undefined) : "";
       let n: ArtNode; if (old) { if (old.overlay.size) ctx.warnings.push(`line ${c.line}: ${old.overlay.size} pixels painted by hand on the old ${name} were dropped with it: finish the model first, touch up last`); n = old; n.props = props; n.place = place; n.overlay = new Overlay(); } else { n = doc.addNode(ctx.parent, name, "sprite", props, place); ctx.created.push(doc.path(n.id)); }
       if (c.kv.has("note")) n.note = unquote(c.kv.get("note")!);

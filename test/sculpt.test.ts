@@ -108,6 +108,12 @@ test("room= leaves space underneath, and an animation that leaves the picture is
   assert.doesNotMatch(s.apply("anim t hop frames=4\n  0 rest\n  2 rest top.move=(0,3,0)\nend").text, /leaves/);
 });
 
+test("a new map size stays centered unless the place was chosen; hanging over the canvas is said", () => {
+  const src = T("size=30x34 yaw=0 pitch=0").replace("size=48x48 ", "").replace("canvas 48", "canvas 60x50"), feet = (s: Session) => { const d = render(s.doc).canvas.data; let n = 0; for (const v of d) if (v) n++; return n; };
+  const s = go(src), n = feet(s), r = s.apply("sculpt t size=60x50"); assert.doesNotMatch(r.text, /cut off/); assert.equal(feet(s), n); assert.deepEqual(node(s).place, { mode: "at", at: "(0,0)" });
+  const k = go(src.replace("sculpt t ", "sculpt t at=(20,10) ")), q = k.apply("sculpt t size=60x50"); assert.deepEqual(node(k).place, { mode: "at", at: "(20,10)" }); assert.match(q.text, /cut off by the 60x50 canvas: .*at the bottom/);
+});
+
 test("the ground shadow lies outside the outline and is not outlined", () => {
   const plain = go(T()), s = go(T("shadow=#204060")), v = s.doc.palette.resolve("ground_shadow"), a = render(plain.doc).canvas.data, b = render(s.doc).canvas.data; let n = 0;
   for (let i = 0; i < b.length; i++) if (b[i] === v) { n++; assert.equal(a[i], 0); } else assert.equal(b[i] === 0, a[i] === 0);
