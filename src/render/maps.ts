@@ -4,7 +4,7 @@
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { decodeLegend } from "../core/sprite.js";
-import { readSculpt } from "../core/sculpt.js";
+import { plainRows, readSculpt } from "../core/sculpt.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
 
 /** RGBA. x right, y UP (OpenGL style, as Godot and Unity expect), z toward the viewer. */
@@ -32,6 +32,17 @@ export function glowMap(doc: ArtDocument): Uint8Array {
   for (const n of doc.nodes.values()) {
     if (n.kind !== "sprite" || n.hidden) continue; const shine = new Set([...decodeLegend(n.props.legend)].filter(([, e]) => e.finish === "glow").map(([k]) => k)), b = r.layout.boxes.get(n.id); if (!shine.size || !b) continue;
     n.props.rows.split("/").forEach((row, y) => { for (let x = 0; x < row.length; x++) { const X: number = b.x + x, Y: number = b.y + y, i: number = Y * w + X; if (X < 0 || Y < 0 || X >= w || Y >= h || !shine.has(row[x]) || r.owner[i] !== n.id) continue; out.set(lut.subarray(data[i] * 4, data[i] * 4 + 4), i * 4); } });
+  }
+  return out;
+}
+/** RGBA: the art almost without its baked light and with none of its colored light, for scenes that the game lights itself through the normal map. */
+export function baseMap(doc: ArtDocument): Uint8Array {
+  const r = render(doc), { w, h, data } = r.canvas, lut = doc.palette.lut(), out = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) if (data[i]) out.set(lut.subarray(data[i] * 4, data[i] * 4 + 4), i * 4);
+  for (const n of doc.nodes.values()) {
+    const model = n.kind === "sprite" ? readSculpt(n.props) : null, b = r.layout.boxes.get(n.id); if (!model || !b || n.hidden) continue; const lg = decodeLegend(n.props.legend), was = [...n.props.rows], plain = [...plainRows(model, n.props.rows)]; let x = 0, y = 0;
+    plain.forEach((c, k) => { if (c === "/") { x = 0; y++; return; } const X = b.x + x++, Y = b.y + y, i = Y * w + X, e = lg.get(c); if (c === "." || !e || X < 0 || Y < 0 || X >= w || Y >= h || r.owner[i] !== n.id || e.finish === "glow" || !data[i]) return;
+      const at = doc.palette.resolve(e.color) * 4, base = lut.subarray(at, at + 3), keep = was[k] === c ? 0.3 : 0; for (let q = 0; q < 3; q++) out[i * 4 + q] = Math.round(base[q] * (1 - keep) + out[i * 4 + q] * keep); });
   }
   return out;
 }

@@ -11,7 +11,7 @@ import { ArtError } from "../core/errors.js";
 import { encodeRGBA } from "./png.js";
 import { frames } from "./frames.js";
 import { boneEnds, posed, readPose, readRig, solve } from "../core/rig.js";
-import { readSculpt, stillPose, extent } from "../core/sculpt.js";
+import { readSculpt, stillPose, extent, project, V3 } from "../core/sculpt.js";
 import { decodeLegend } from "../core/sprite.js";
 import { sculptProps } from "../core/sculptnode.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
@@ -271,8 +271,8 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       // every frame in reading order, then all of them on top of each other: arcs, slipping feet and
       // parts that jump show there at once
       const f = frames(doc, opt.anim, opt.node, opt.frames), n = f.frames.length, lut = doc.palette.lut(), at = (d: Uint8Array) => (x: number, y: number): [number, number, number] | null => { const v = d[y * W + x]; return v ? [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]] : null; };
-      let best = { s: 0, per: 1 };
-      for (let per = 1; per <= n + 1; per++) { const rs = Math.ceil((n + 1) / per); let s = 1; while (s < 12 && (cols * (s + 1) + 6) * per <= MAX_EDGE && (rows * (s + 1) + 16) * rs <= MAX_EDGE && (cols * (s + 1) + 6) * per * (rows * (s + 1) + 16) * rs <= budget * 750) s++; if (s > best.s) best = { s, per }; }
+      let best = { s: 0, per: 1, off: 0 };
+      for (let per = 1; per <= n + 1; per++) { const rs = Math.ceil((n + 1) / per); let s = 1; while (s < 12 && (cols * (s + 1) + 6) * per <= MAX_EDGE && (rows * (s + 1) + 16) * rs <= MAX_EDGE && (cols * (s + 1) + 6) * per * (rows * (s + 1) + 16) * rs <= budget * 750) s++; const off = Math.abs(Math.log((cols * per) / (rows * rs) / 1.4)); if (s > best.s || (s === best.s && off < best.off)) best = { s, per, off }; }
       const { s, per } = best, cw = cols * s + 6, ch = rows * s + 16;
       img = new Img(cw * per, ch * Math.ceil((n + 1) / per), [255, 255, 255]);
       f.frames.forEach((d, k) => { const X = (k % per) * cw, Y = Math.floor(k / per) * ch, p = at(d); img.text(X + 1, Y + 2, String(f.index[k]), 1); img.rect(X, Y + 11, cols * s, rows * s, [120, 144, 112]); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const c = p(reg.x0 + x, reg.y0 + y); if (c) img.rect(X + x * s, Y + 11 + y * s, s, s, c); } });
@@ -322,16 +322,20 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       const tiles = ([["now", m.yaw, m.pitch], ["side", 0, 0], ["front", 90, 0], ["top", 0, 90], ["other side", m.yaw + 180, m.pitch], ["3/4 front", 60, 15]] as const).map(([t, yaw, pitch]) => {
         const q = { ...m, yaw, pitch, w: side, h: side, shadow: undefined }, e = extent(q, stillPose()); q.scale = m.scale * Math.min(1, (side - 2) / Math.max(e[2] - e[0], e[3] - e[1])); const f = extent(q, stillPose());
         q.ox = Math.round(side / 2 - (f[0] + f[2]) / 2); q.oy = Math.round(side / 2 + (f[1] + f[3]) / 2);
-        return { t, joints: t === "side" || t === "front" || t === "top", r: sculptProps(doc, n.props, stillPose(), q) };
+        return { t, joints: t === "side" || t === "front" || t === "top", r: { ...sculptProps(doc, n.props, stillPose(), q), q } };
       });
       const s = Math.max(2, Math.min(8, Math.floor(Math.sqrt((budget * 750) / 6) / side), Math.floor(MAX_EDGE / 3 / side) - 0)), cw = side * s + 6, ch = side * s + 14; img = new Img(cw * 3, ch * 2, [255, 255, 255]);
       const lg = decodeLegend(n.props.legend);
       tiles.forEach(({ t, joints, r }, k) => {
         const X = (k % 3) * cw, Y = Math.floor(k / 3) * ch; img.text(X + 1, Y + 2, t, 1); img.rect(X, Y + 11, side * s, side * s, [150, 164, 146]);
         r.r.rows.forEach((row, y) => { for (let x = 0; x < side; x++) { const c = row[x]; if (c === ".") continue; const e = doc.palette.entry(doc.palette.resolve(lg.get(c)!.color))!, d = r.r.tones[y * side + x], v = d === "." ? e.index : doc.palette.ramps.get(e.group)!.indices[+d] ?? e.index; img.rect(X + x * s, Y + 11 + y * s, s, s, [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]]); } });
+        if (joints) { // a ruler in the creature's own units, so that a place in the picture can be read as (x,y,z)
+          const q = { ...m, yaw: t === "side" ? 0 : t === "front" ? 90 : 0, pitch: t === "top" ? 90 : 0, w: side, h: side, scale: r.q.scale, ox: r.q.ox, oy: r.q.oy }, step = side / q.scale > 160 ? 40 : 20, axes: [number, string][] = t === "side" ? [[0, "x"], [1, "y"]] : t === "front" ? [[2, "z"], [1, "y"]] : [[0, "x"], [2, "z"]];
+          axes.forEach(([k, name]) => { for (let u = -400; u <= 400; u += step) { const v: V3 = [0, 0, 0]; v[k] = u; const p = project(q, stillPose(), v), up = k === axes[1][0], at = up ? p[1] : p[0]; if (at < 1 || at > side - 1) continue; const a = Math.round(at * s); for (let i = 0; i < side * s; i += u ? 6 : 3) up ? img.rect(X + i, Y + 11 + a, 2, 1, [96, 108, 96]) : img.rect(X + a, Y + 11 + i, 1, 2, [96, 108, 96]); img.text(up ? X + 2 : X + a + 2, up ? Y + 11 + a + 2 : Y + 11 + side * s - 8, `${u ? "" : name}${u}`, 1); } });
+        }
         if (joints) for (const j of r.r.joints) { const x = X + Math.round(j.x * s), y = Y + 11 + Math.round(j.y * s); if (j.x < 0 || j.y < 0 || j.x > side || j.y > side) continue; img.rect(x - 2, y - 2, 5, 5, [255, 255, 255]); img.rect(x - 1, y - 1, 3, 3, [210, 20, 60]); }
       });
-      note = `${n.name} from six sides (red = joints), ${s}px per pixel; side and front are level, top looks straight down. Check: limbs attached and not inside the body, both sides present, weight over the feet, eyes and claws on the surface`;
+      note = `${n.name} from six sides (red = joints; lines = every 20 units (40 for large ones), x forward, y up, z its left), ${s}px per pixel; side and front are level, top looks straight down. Check: limbs attached and not inside the body, both sides present, weight over the feet, eyes and claws on the surface`;
       break;
     }
     case "tile": {

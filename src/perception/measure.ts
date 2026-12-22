@@ -8,9 +8,10 @@ import { deltaE, lightness, toHex } from "../core/color.js";
 import { ArtError } from "../core/errors.js";
 import { lint } from "./lint.js";
 import { silhouette, formatStyle } from "./style.js";
+import { motionReport, spaceReport } from "./space.js";
 import { measureCreature } from "./creature.js";
 
-export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast", "hotspots", "silhouette", "style", "creature"] as const;
+export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast", "hotspots", "silhouette", "style", "creature", "space", "motion"] as const;
 export type MeasureKind = (typeof MEASURES)[number];
 
 export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string; b?: string; x?: number; y?: number; axis?: "vertical" | "horizontal" }): string {
@@ -35,6 +36,8 @@ export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string;
     }
     case "style": return formatStyle(doc);
     case "creature": return measureCreature(doc, args.a);
+    case "space": return spaceReport(doc, args.a, args.b, args.x, args.y);
+    case "motion": return motionReport(doc, args.a, args.b);
     case "hotspots": {
       // where to look on a big canvas: tiles ranked by open lint warnings, with the rules involved
       const T = Math.max(16, 2 ** Math.ceil(Math.log2(Math.max(w, h) / 8)));

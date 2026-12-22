@@ -35,6 +35,8 @@ export class Palette {
   private nameIndex = new Map<string, number>();
 
   get size(): number { return this.entries.length - 1; }
+  /** colors that still fit */
+  get free(): number { return MAX_COLORS - this.entries.filter((e, i) => i > 0 && e !== null).length; }
 
   private checkName(name: string) {
     if (!NAME_RE.test(name)) throw new ArtError(`invalid palette name "${name}"`, { hint: "use lowercase letters, digits and _ (start with a letter)" });

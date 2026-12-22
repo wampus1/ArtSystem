@@ -86,7 +86,7 @@ export interface Built { file: string; ok: boolean; text: string; files: string[
 export function buildOne(j: Job): Built {
   try {
     let warn: string[] = [], s: Session; if (/\.json$/i.test(j.file)) s = Session.open(j.file);
-    else { s = new Session(); const r = s.apply(readFileSync(j.file, "utf8"), { label: j.file }); if (r.failed) return { file: j.file, ok: false, text: r.text, files: [] }; warn = r.advice.filter((t) => ![...s.doc.nodes.values()].some((n) => n.props.sculpt && t.startsWith(`${n.name}: `))); }
+    else { s = new Session(); const r = s.apply(readFileSync(j.file, "utf8"), { label: j.file }); if (r.failed) return { file: j.file, ok: false, text: r.text, files: [] }; warn = r.advice.filter((t) => ![...s.doc.nodes.values()].some((n) => n.props.sculpt && (t.startsWith(`${n.name}: `) || t.startsWith(`${n.name} `)))); }
     const b = bundle(s.doc, { ...j.opt, dir: j.dir, name: j.name }); return { file: j.file, ok: true, ...b, advice: [...adviceFor(s.doc), ...warn] };
   } catch (e) { return { file: j.file, ok: false, text: e instanceof ArtError ? e.format() : `internal error: ${(e as Error).stack ?? e}`, files: [] }; }
 }

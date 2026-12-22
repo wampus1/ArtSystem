@@ -26,7 +26,8 @@ SMALL ART (8-48 px: items, characters, monsters, tiles): read help small, then d
    canvas 16 / sprite NAME a=#hex b=#hex:metal e=#hex! / rows of letters / end → view kind=sprite → send the map again to improve it. Tiles: spec tileable=true, texture X kind=... or a map with outline=none, view kind=tile. Variants: copy NEW OLD cell=(1,0) recolor=[old=new].
    CREATURES AND CHARACTERS from 24 to 96 px: read help sculpt. You place joints, masses and limbs in space (x forward, y up, z its left); the engine turns the body to any angle, foreshortens, covers, lights and shadows it, and the result is an ordinary sprite that can be posed and animated. It avoids what goes wrong in drawn figures: flat side views, feet on one line, limbs glued to the body. view kind=sculpt (six sides), measure what=creature (against 1104 creatures drawn by people).
    Objects of 48-96 px and flat graphic styles: read help 64x64 and draw the sprite with path/limb/line instead of rows. Silhouette with gaps first, limbs that start inside the body, far limbs -3, :planes for hard things, then a few hand-placed shadows (-1 path ...).
-   MOTION is worked out by rules in the anim block (help motion): step plants feet, spring gives tails and ropes weight, turn/drive/slide move machines, lamp lights the body; fx makes fire, breath, smoke, sparks, lightning, rain (help fx) and can hang on a joint.
+   Lost where something is? measure what=space (parts, distances, what is at a pixel, what hides or floats). People: help sculpt, PEOPLE. Colored light: light key|fill|rim|lamp in the sculpt block.
+   MOTION is worked out by rules in the anim block (help motion, read LIKE AN ANIMATOR first; measure what=motion shows the timing): step plants feet, spring gives tails and ropes weight, turn/drive/slide move machines, lamp lights the body; fx makes fire, breath, smoke, sparks, lightning, rain (help fx) and can hang on a joint.
    Animating a DRAWN sprite: read help rig before drawing. A rigged creature is drawn in parts (bone / part lines), each one complete, also where another part covers it; then pose and anim, view kind=rig and kind=anim, export anim=NAME.
    24-48 px: read help 32x32 too. One letter per body part, depth (h=#hex+1), surfaces (c=#hex:folds, :fur, :scales, :metal:slab), then edit NAME c=... or sprite NAME row=N to refine in place.
 BIGGER PICTURES: work semantically, not by coordinates:
@@ -72,7 +73,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.18.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.19.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",

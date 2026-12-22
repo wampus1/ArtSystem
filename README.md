@@ -43,6 +43,19 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.19: people, colored light, timing, a sense of place
+
+<img src="examples/sculpt/people-light.png" width="780" alt="an armored king under warm, green and red light, and a sorceress in a folded robe">
+
+<img src="examples/sculpt/people-attack.gif" width="460" alt="the king draws back, waits, strikes and recovers while cape and belt follow">
+
+- **Forms for people**: `foot` (heel, instep and toe with a flat sole), `hand` (palm, fingers and thumb that grip), `cloth` (capes, sashes, sleeves with uneven folds and a hem), `limb ... folds=N` (robes), `blade form=sword`. `help sculpt` has a section on people, and the review names tube feet, lump hands and visible segments. No templates: the figures shown are not in the package.
+- **Colored light**: `light key|fill|rim|lamp color=` in the block of a sculpt, several lamps at once. `maps=true` also writes `NAME_base.png`, the art without its own light, for engines that light the scene themselves.
+- **Animation like animators do it**: keys flow through poses on the way instead of stopping there; `ease=in|out|over`, `hold=N`, and `delay [CHEST,SHOULDER,ELBOW,HAND]` for blows that travel through the body. The answer to `anim` lists what an animator would object to (no wind-up, no settling, everything at once, sliding feet), and `measure what=motion` prints a timing chart.
+- **Where things are**: `measure what=space` lists every part with its place, its pixels, how much is seen and what hides it, what floats or would fall over. With `x= y=` it leads from a pixel to the line that made it and to the point on its joint; `b=JOINT:JOINT` gives a distance in words. `view kind=sculpt` has rulers.
+- **Eyes stay put** in a moving head: details on one joint keep their arrangement to the pixel. **Armor keeps its size**: plates on one joint are rigid (`soft` for leather).
+- Sculpts up to 256x256.
+
 ## What's new in v0.18: from a review by an AI that builds bosses with it
 
 <img src="examples/sculpt/side-claws.png" width="780" alt="a bear in a flat side view: claws merged, then apart with stagger=1.2 and 2">

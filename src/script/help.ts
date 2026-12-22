@@ -109,7 +109,7 @@ function materialsText(): string {
   return `READY-MADE RAMPS (dark → light; base = third; sprites from 21 px up add two in-between steps). Added to the palette when first named: b=steel in a sprite, fill=steel, palette add steel gold.\nThey are a shortcut. A brief with its own mood deserves its own colors: b=#8fa3b8:metal, or palette ramp NAME #dark ... #light.\nThe finish says how light behaves and can be changed: steel:matte.\n` + [...by].map(([f, l]) => `${f}:\n${l.map((x) => "  " + x).join("\n")}`).join("\n");
 }
 
-export const SCULPT = `SCULPT: creatures and characters built in space (24 to 160 px)
+export const SCULPT = `SCULPT: creatures and characters built in space (24 to 256 px)
 Drawing a turned body with contours is what goes wrong most: the figure ends up in a strict side or front
 view, all feet on one line, limbs glued to the body, everything in middle tones. Placing it in space is
 easier to get right, and the engine does the turning, covering, foreshortening, light and shadow.
@@ -133,6 +133,7 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
                                           lie side by side merge without it. Slim at the root, with gaps at the tips
     part PARTNAME                         a name for the lines after it, so that you can replace them later
     LETTER limb (JOINT,r) (JOINT,dx,dy,dz,r) (x,y,z,r)   a tube with a radius at each point, smooth through 3+
+                                          folds=N [deep=N] = a skirt or robe: folds that open toward its last point
     LETTER ball (JOINT,dx,dy,dz,rx,ry,rz)                also (x,y,z,r); tilt=(swing,out,twist) turns it
     LETTER box (JOINT,dx,dy,dz,hx,hy,hz) round=N         half sizes: stone, armor, crates
     LETTER sheet (p) (p) (p) ...                         thin skin or cloth, a fan from the first point
@@ -158,8 +159,15 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
                                           the outer edge is closed. Pose the joints and it folds or opens
     LETTER wing (SHOULDER) (WRIST) form=membrane len=N n=N dir=(x,y,z) to=(x,y,z) bone=LETTER    fingers from dir to to,
                                           skin with hollow edges between them and back to the shoulder
-    LETTER blade (p) (p) ... w=N form=leaf|spade|arrow|fin dir=(x,y,z)    a flat form with a ridge: tail tips, fins,
-                                          leaves, spear heads. dir = across it (up, so that a side view shows it whole)
+    LETTER blade (p) (p) ... w=N form=leaf|spade|arrow|fin|sword dir=(x,y,z)    a flat form with a ridge: tail tips, fins,
+                                          leaves, spear heads; sword = straight ground edges and a point, w = half its width. dir = across it (up, so that a side view shows it whole)
+    LETTER cloth (JOINT,W) (JOINT,W) ... folds=N deep=N dir=(x,y,z) trim=LETTER    capes, sashes, sleeves, banners: hangs along
+                                          its points, W = half the width there, dir = across it (z if left out), trim = its
+                                          hem. Put it on a chain and give that chain a spring. Two to four folds, no more
+    LETTER hand (JOINT,R) dir=(x,y,z) grip=0..1 palm=(x,y,z) len=N    palm, four fingers, thumb. dir = where the knuckles
+                                          point, palm = where the palm looks; grip=1 closes around a handle at the JOINT
+    LETTER foot (JOINT,R) len=N dir=(x,y,z) form=boot|point|bare sole=LETTER    heel, instep and toe with a flat sole. JOINT is
+                                          the ankle, R its radius; the sole reaches the ground by itself
     LETTER branch (JOINT,dx,dy,dz,r) ... n=N len=N dir=(x,y,z)    a curved beam with n tines toward dir: antlers, coral
     LETTER dot (p) size=WxH · LETTER line (p) (p) w=N    single pixels ON the skin: eyes, mouth, teeth, seams.
                                           They move to the nearest surface; loose = free in the air (a string)
@@ -167,6 +175,8 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
   A point with a joint follows it in every pose; plain points follow the root, or at=JOINT.
   mirror (word) = also on the other side · blend=N = how softly it grows into the rest (0 = a hard seam, 1 = a
   muscle, 3 = one mass) · cut (or the letter .) = carve away · paint = color the skin inside this shape only
+  · soft (shell) = bends with the body like leather; without it a plate that hangs on one joint keeps its form and size.
+  Eyes: dot, or a ball with a dot on it. Dots on one joint keep their arrangement to the pixel while the head turns.
   · clear = jelly, glass, ghosts: what is inside shows through in mixed colors, more so the deeper it lies;
   the engine makes those colors itself · ring=N [axis= arc=] = N copies around the
   joint: teeth of a round maw, petals, eyes.
@@ -174,6 +184,37 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
   :shine0 to :shine5 = how many steps above its own color a letter may go at most (LETTER=COLOR:fur:shine0 never gets
   lighter than its color). Fur, feathers and cloth stop at 1 by themselves; use it when something looks wet or plastic.
   Colors given as #hex get a deep ramp, near black to near white.
+
+LIGHT AND ITS COLOR  (lines of the block, before or after the joints)
+    light key color=C [from=DIRECTION|(x,y,z)]     the main light: tints the lit side
+    light fill color=C                             the color of the shadows. Warm key with cool fill, or the other way round
+    light rim color=C [from=...] [power=N]         from behind: a thin colored edge that parts the figure from the background
+    light lamp color=C at=JOINT|(JOINT,dx,dy,dz)|(x,y,z) reach=N [power=N]    a torch, a spell, a glowing core. Several may burn
+    light none                                     takes them away. In motion: lamp at=JOINT color=C flicker=N (help motion)
+  One strong colored light tells more than three. The engine makes the extra colors; the letters stay as they are.
+  For lights of the GAME export with maps=true: NAME_base.png is the art without this light (help export).
+
+WHERE THINGS ARE  Don't guess from the picture, ask:
+    measure what=space a=NAME [b=POSE]        every part: its box in space, its pixels, how much of it is seen and what hides it,
+                                              what it touches; joints in space and pixels; what floats, sinks or would fall over
+    measure what=space a=NAME x=N y=N         what is at this pixel: the line that made it, and the point ON ITS JOINT there,
+                                              ready to paste into a new dot, line or shape
+    measure what=space a=NAME b=JOINT:JOINT   the way from one to the other in units, in words and in pixels
+    view kind=sculpt                          side, front and top have rulers in the same units
+
+PEOPLE  (heroes, villains, human bosses)
+  Proportion is a choice: grown people are 7 to 8 heads tall in life, heroes in comics 8 and more, but a sprite needs its
+  face, so 5 to 6.5 heads for a boss and 3 to 4 for small ones. measure what=space counts them. Wrists reach the hip joint,
+  elbows the waist; hands are as long as the face, feet longer than that. Bones of left and right have the same length.
+  Silhouette first: filled in black it must still say who this is. One big shape (cape, hat, weapon, hair, one huge
+  shoulder) and unequal sides; the rest stays quiet. Shoulders wider than hips says strength, the reverse a robe or grace.
+  No segments: draw a leg as ONE limb from hip to ankle with four or five radii, thickest at thigh and calf, thin above
+  knee and ankle; let foot and hand grow out of it (same letter, blend about 1). Balls only as knee, elbow and shoulder plates.
+  Clothes are not skin in another color: give them edges (collar, cuff, belt, hem), a second layer on top of the first, and
+  let something hang. Armor: plates over plates with a trim, dark cloth between them at the joints.
+  Face: brow ridge, nose and chin leave the outline of the head. In a near side view one eye, 3x2 with its light toward the
+  nose; one pixel changes the expression. Hair is a mass with a hairline and a few strands that end in points.
+  Detail sits where one looks: face, chest, weapon hand. Legs and cape stay calm.
 
 ORDER OF WORK
   1. POSE FIRST. Decide what it is doing, then place the joints: weight over one foot, a bent spine, a head that
@@ -207,7 +248,7 @@ POSES AND ANIMATION
   pose NAME P JOINT.to=(x,y,z)          put a foot or hand there; the two joints above it bend, in a hind leg
                                         (thigh, knee, hock, foot) all three by the same share. Use it to keep
                                         feet planted. JOINT.move=(x,y,z) shifts. yaw=, pitch= turn the view
-  anim NAME A frames=N fps=N            keys: FRAME POSE [swap] [changes] [ease=snap|linear]; swap trades left
+  anim NAME A frames=N fps=N            keys: FRAME POSE [swap] [changes] [ease=in|out|over|linear|snap] [hold=N]; swap trades left
                                         and right, so half a walk makes the other half
     wave [joints] amp=N lag=0.1         tails, wings, breath (move=(0,1,0)); spin 360 = a turntable
   end
@@ -285,11 +326,32 @@ ANIMATING   anim NAME ANIMATION frames=N fps=8-12 [mode=loop|once|pingpong]
 CHANGING IT   sprite NAME add=true / part LIMB / its new lines / end   redraws that part only; poses and
 animations stay. edit NAME c=MATERIAL and copy ... recolor= work as on any sprite, motion included.`;
 
-const MOTION = `MOTION THAT WORKS ITSELF OUT: rules in the anim block of a sculpt (help sculpt first)
+const MOTION = `MOTION: how to time it, and rules that work it out (for the anim block of a sculpt; help sculpt first)
+
+LIKE AN ANIMATOR
+  1. Poses first, few and strong: each must read in solid black and differ clearly from the next. Push it further than
+     looks right in the still; in motion it is seen for a tenth of a second.
+  2. An attack is wind-up, hold, strike, hold, recovery. The WIND-UP goes the opposite way with the whole body, is slow and
+     then waits (hold=N): that is what the player reads. The strike takes one or two frames. Let the blow go past its goal,
+     hold it two or three frames, come back slowly. Boss: long wind-up, short strike. Player: the reverse.
+  3. Force starts at the ground: hip, then chest, shoulder, elbow, hand, weapon. delay [CHEST,SHOULDER,ELBOW,HAND] by=0.5
+     makes each follow the one before. Never everything on the same frame. Eyes and head look first.
+  4. Slow at the ends, fast between. ease=in before a hit (gathers speed), ease=out after it, over = shoots past and
+     settles; the default is slow at both ends but flows THROUGH a key that lies on the way. Never ease=linear for bodies.
+  5. Whatever hangs arrives late: spring for cape, hair, tail, belt; wave with lag for things that move by themselves.
+  6. Weight: before a jump and after a landing the body goes down. A walk is contact (legs wide), DOWN (lowest), passing,
+     UP (highest), then the same for the other side; root.move does it, the chest turns against the hips. Heavy ones: slower, lower.
+  7. Idle: breath of one or two pixels in the chest, arms half a beat later, the feet planted. Not everything moves.
+  8. Plant feet with JOINT.to=(x,y,z) in every key, or they slide.
+  The answer to anim lists what an animator would object to. measure what=motion a=NAME b=ANIM shows the timing chart: how
+  many pixels each joint travels per frame. Then view kind=anim, and look at every frame.
+
+RULES
 A rule stands beside the key frames (FRAME POSE ...) and is worked out for every frame. All of them close
 their loop. There are no ready-made gaits: the numbers are yours. NAME* = a whole chain, sho = both sides.
 
 ANATOMY
+  delay [JOINT,JOINT,...] by=FRAMES   each joint of the list does its keyed move that much later than the one before
   step [FEET] stride=N lift=N lag=0.5 duty=0.6   feet stand on the ground while the body passes over them, then
         swing forward; the leg above bends by itself. lag = how much later each next foot is (1 = a whole
         cycle), duty = share of the time on the ground (over 0.5 walks, under it runs). The answer names the
@@ -322,7 +384,8 @@ export PATH target=T [scale=N] [maps=true] [rig=true] [node=NAME] writes ALL ani
 ${Object.entries(TARGETS).map(([k, v]) => `  ${k.padEnd(10)} ${v}`).join("\n")}
 All frames have one size, cut to what is ever drawn, with a pivot on the ground under the creature, so
 nothing jumps between animations. groundSpeed in the JSON = pixels per second at which feet don't slide.
-maps=true   NAME_n.png, the way every pixel faces (OpenGL style: green is up), and NAME_glow.png, what
+maps=true   NAME_base.png, the art nearly without its own light and with no colored light: use THIS with the normal map when
+            colored lights of the game shine on it, or its light counts twice; NAME_n.png, the way every pixel faces (OpenGL style: green is up), and NAME_glow.png, what
             shines by itself: lights of the game move over the art.
 rig=true    NAME.rig.png + NAME.rig.json: a sculpt cut into one piece per joint. Standing still the pieces
             are exactly the sprite. The runtime (artsystem-rig.js, or artsystem_rig.gd for Godot) plays the
@@ -354,8 +417,8 @@ export function helpText(topic?: string): string {
   if (["small", "sprites", "16x16", "items", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
-  if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
-  if (["motion", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
+  if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
+  if (["motion", "timing", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
   if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "build", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();

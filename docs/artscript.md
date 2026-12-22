@@ -311,14 +311,15 @@ end
 
 ### `sculpt`
 
-Creatures and characters of 24 to 160 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.
+Creatures and characters of 24 to 256 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.
 
 ```
 sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
   joint NAME (x,y,z) [parent=JOINT] [mirror]
   chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]
+  light key|fill|rim|lamp color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N]
   part NAME
-  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
+  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
 end
 ```
 
@@ -780,10 +781,10 @@ Animate a rigged sprite or a sculpt (help sculpt: also swap, spin, waves with am
 
 ```
 anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]
-  FRAME POSE [BONE=ANGLE ...] [ease=snap|linear] [swap=[a:b,...]]
+  FRAME POSE [BONE=ANGLE ...] [ease=in|out|over|linear|snap] [hold=N] [swap=[a:b,...]]
   wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]
   lag [bones] by=FRAMES
-  step|spring|noise|pulse|flex|turn|drive|aim|hold|slide [joints] ...   (sculpts, help motion)
+  step|spring|delay|noise|pulse|flex|turn|drive|aim|hold|slide [joints] ...   (sculpts, help motion)
   lamp|light ...
 end
 ```

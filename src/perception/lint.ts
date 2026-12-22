@@ -568,6 +568,7 @@ function colors(doc: ArtDocument, r: Rendered, add: Add, on: (r: string) => bool
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
       const a = pal.entry(ids[i])!, b = pal.entry(ids[j])!;
       const de = deltaE(a.rgb, b.rgb);
+      if (/_(lit\d*|grade)_|_in\d+(\.|$)/.test(`${a.name} ${b.name}`.replace(/ /g, "_ "))) continue; // colored light and jelly: the engine made them so
       if (de < 0.035) add({ rule: "near_duplicate_colors", severity: small || (a.group === "outline") !== (b.group === "outline") ? "info" : "warn", msg: `${a.name} and ${b.name} are nearly identical (ΔE=${de.toFixed(3)}); use one`, id: `near_duplicate_colors@${a.name}~${b.name}` });
     }
   }

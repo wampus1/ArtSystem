@@ -3,6 +3,7 @@
 
 import { Anim, boneOrder, checkAnim, checkRig, compose, halves, Part, Pose, posed, readRig, restOf, restPose, Rig, rigLetters } from "../core/rig.js";
 import { sheetSize } from "../perception/small.js";
+import { reviewMotion } from "../perception/space.js";
 import { reviewSculpt } from "../perception/creature.js";
 import { checkSculpt, clearLetters, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose, sunk } from "../core/sculpt.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
@@ -17,7 +18,7 @@ import { normalize, presetColors } from "./forgive.js";
 import { Overlay, ArtDocument, ArtNode, Effect, NodeKind, Placement, PointName, POINT_NAMES, ROOT, SHAPE_KINDS } from "../core/document.js";
 import { ArtError, suggest } from "../core/errors.js";
 import { BUILTIN_PALETTES } from "../core/palette.js";
-import { parseHex, generateRamp, oklabToRgb, rgbToOklab, RGB, toHex as toHexRGB } from "../core/color.js";
+import { parseHex, generateRamp, oklabToRgb, rgbToOklab, RGB, OKLab, toHex as toHexRGB } from "../core/color.js";
 import { evalPoint, parseExpr, evalExpr, Val } from "../core/expr.js";
 import { PixelWriter } from "../core/edit.js";
 import { render } from "../core/render.js";
@@ -134,24 +135,32 @@ function resculpt(ctx: ExecCtx, n: ArtNode, pose: SPose, model: Sculpt = readScu
 }
 /** Ramps for what a colored lamp shines on: warm where the fire is, and still inside the palette. */
 function tintLit(ctx: ExecCtx, n: ArtNode, model: Sculpt): void {
-  const p = ctx.doc.palette, lg = decodeLegend(n.props.legend), had = Object.values(model.lit ?? {}); delete model.lit; for (const k of had) lg.delete(k);
-  const lamp = Object.values(JSON.parse(n.props.anims ?? "{}") as Record<string, SAnim>).flatMap((a) => a.drives ?? []).find((d) => d.k === "lamp" && d.color);
-  if (lamp?.k === "lamp" && lamp.color) {
-    const c = rgbToOklab(lamp.color.startsWith("#") ? parseHex(lamp.color) ?? (() => { throw new ArtError(`"${lamp.color}" is not a hex color`); })() : p.entry(p.resolve(lamp.color))!.rgb), lit: Record<string, string> = {}; let i = 0;
-    for (const [k, e] of [...lg]) {
-      const en = p.entry(p.resolve(e.color)); if (e.fixed || !en || en.step < 0 || e.finish === "glow") continue; const R = p.ramps.get(en.group)!;
-      const mixed = R.indices.map((id, q) => { const x = rgbToOklab(p.entry(id)!.rgb), f = 0.2 + 0.35 * (q / Math.max(1, R.indices.length - 1)); return oklabToRgb({ L: x.L + (Math.max(x.L, c.L) - x.L) * 0.25, a: x.a + (c.a - x.a) * f, b: x.b + (c.b - x.b) * f }); });
-      const key = String.fromCharCode(0xf000 + i), name = `${n.name}_lit${i++}`, old = p.ramps.get(name)?.indices;
-      if (old && old.length === mixed.length) old.forEach((id, q) => p.setColor(id, mixed[q])); else { if (old) p.remove(name); p.addRamp(name, mixed, R.baseStep); }
-      lg.set(key, { ...e, color: name }); lit[k] = key;
-    }
-    model.lit = lit;
+  const p = ctx.doc.palette, lg = decodeLegend(n.props.legend); for (const k of [...lg.keys()]) if (k >= "\uf000" && k <= "\uf8ff") lg.delete(k); delete model.lit; delete model.graded; delete model.colors;
+  const lamps = Object.values(JSON.parse(n.props.anims ?? "{}") as Record<string, SAnim>).flatMap((a) => a.drives ?? []).flatMap((d) => (d.k === "lamp" && d.color ? [d.color] : [])), own = model.lights ?? [];
+  const lab = (c: string) => rgbToOklab(c.startsWith("#") ? parseHex(c) ?? (() => { throw new ArtError(`"${c}" is not a hex color`); })() : p.entry(p.resolve(c))!.rgb), kind = (k: string) => { const c = own.find((q) => q.kind === k)?.color; return c ? lab(c) : null; };
+  const key = kind("key"), fill = kind("fill"), colors = [...new Set([...own.flatMap((q) => ((q.kind === "rim" || q.kind === "lamp") && q.color ? [q.color] : [])), ...lamps])], base = [...lg]; let at = 0;
+  for (const r of [...p.ramps.keys()]) if (r.startsWith(`${n.name}_grade_`) || new RegExp(`^${n.name}_lit\\d*_`).test(r)) p.remove(r);
+  const ramp = (k: string, e: LegendEntry, tag: string, mix: (x: OKLab, q: number) => OKLab): string | null => {
+    const en = p.entry(p.resolve(e.color)); if (e.fixed || !en || en.step < 0 || e.finish === "glow") return null; const R = p.ramps.get(en.group)!, name = `${n.name}_${tag}${k.charCodeAt(0) < 128 ? k : k.charCodeAt(0).toString(16)}`;
+    const mixed = R.indices.map((id, q) => oklabToRgb(mix(rgbToOklab(p.entry(id)!.rgb), q / Math.max(1, R.indices.length - 1))));
+    p.addRamp(name, mixed, R.baseStep);
+    const c = String.fromCharCode(0xf000 + at++); lg.set(c, { ...e, color: name }); return c;
+  };
+  const toward = (x: OKLab, c: OKLab, f: number, l = 0): OKLab => ({ L: x.L + (Math.max(x.L, c.L) - x.L) * l, a: x.a + (c.a - x.a) * f, b: x.b + (c.b - x.b) * f });
+  if (key || fill) { model.graded = {}; for (const [k, e] of base) { const c = ramp(k, e, "grade_", (x, q) => { let y = x; if (fill) y = toward(y, fill, 0.55 * Math.max(0, 1 - q * 1.7), 0.12 * Math.max(0, 1 - q * 2)); if (key) y = toward(y, key, 0.42 * Math.max(0, (q - 0.25) / 0.75), 0); return y; }); if (c) model.graded[k] = c; } }
+  if (colors.length) {
+    // many materials under many lights would fill the palette: the ones drawn least then borrow the lit ramp of the material closest to them
+    const live = base.filter(([, e]) => { const en = p.entry(p.resolve(e.color)); return !e.fixed && en && en.step >= 0 && e.finish !== "glow"; }), used = new Map(live.map(([k]) => [k, model.parts.reduce((q, t) => q + t.lines.filter((l) => l.text.startsWith(k) || l.text.includes(`=${k}`)).length, 0)]));
+    let room = Math.max(colors.length * 7, p.free - 36); const steps = (e: LegendEntry) => p.ramps.get(p.entry(p.resolve(e.color))!.group)!.indices.length, own: typeof live = []; for (const q of [...live].sort((x, y) => used.get(y[0])! - used.get(x[0])!)) if (steps(q[1]) * colors.length <= room || !own.length) { own.push(q); room -= steps(q[1]) * colors.length; }
+    const near = (e: LegendEntry) => { const c = lab(e.color), d = (q: LegendEntry) => { const v = lab(q.color); return Math.hypot(c.L - v.L, c.a - v.a, c.b - v.b); }; return own.reduce((x, y) => (d(y[1]) < d(x[1]) ? y : x))[0]; };
+    model.colors = colors; model.lit = colors.map((col, i) => { const c = lab(col), t: Record<string, string> = {}; for (const [k, e] of own) { const l = ramp(k, e, `lit${i || ""}_`, (x, q) => toward(x, c, 0.24 + 0.36 * q, 0.2)); if (l) t[k] = l; } for (const [k, e] of live) t[k] ??= t[near(e)]; return t; });
+    if (own.length < live.length) ctx.info.push(`${n.name}: ${live.length - own.length} of ${live.length} materials share their colors under the colored lights, the palette has no room for more`);
   }
   n.props.legend = encodeLegend(lg);
 }
 /** Colors for what shows through a clear body: its own ones mixed with the body's, less when near the surface, more when deep. */
 function tintInside(ctx: ExecCtx, n: ArtNode, model: Sculpt): void {
-  const lg = decodeLegend(n.props.legend), p = ctx.doc.palette, { clear, solid } = clearLetters(model); for (const k of [...lg.keys()]) if (k >= "\ue000" && k <= "\uf8ff") lg.delete(k);
+  const lg = decodeLegend(n.props.legend), p = ctx.doc.palette, { clear, solid } = clearLetters(model); for (const k of [...lg.keys()]) if (k >= "\ue000" && k < "\uf000") lg.delete(k);
   delete model.tint; if (!clear.length) { n.props.legend = encodeLegend(lg); return; }
   const tint: Record<string, [string, string]> = {}; let i = 0;
   const steps = (e: LegendEntry) => { const id = p.resolve(e.color), en = p.entry(id)!; return e.fixed || en.step < 0 ? [en.rgb] : p.ramps.get(en.group)!.indices.map((k) => p.entry(k)!.rgb); };
@@ -979,8 +988,8 @@ const defs: CommandDef[] = [
   },
   {
     verb: "sculpt", topic: "Nodes",
-    syntax: "sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  joint NAME (x,y,z) [parent=JOINT] [mirror]\n  chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]\n  part NAME\n  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]\nend",
-    summary: "Creatures and characters of 24 to 160 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.",
+    syntax: "sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  joint NAME (x,y,z) [parent=JOINT] [mirror]\n  chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]\n  light key|fill|rim|lamp color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N]\n  part NAME\n  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]\nend",
+    summary: "Creatures and characters of 24 to 256 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.",
     keys: { ...PLACEMENT_KEYS, size: "WxH of the picture (default: the canvas)", yaw: "how far the nose turns from the side view toward the viewer: 0 side, 35 three-quarter (default), 90 front, 180 other side; negative = seen from behind", pitch: "how far the camera looks down: 0 level, 20 (default), 60 steep top-down", face: "left (default) or right", scale: "pixels per unit", room: "free pixels under the lowest point (default 1): space for a lunge or a blow", shadow: "COLOR of the shadow on the ground (default none)", light: "light direction (default: spec light, else top_left)", add: "true: replace only the parts and joints given here", outline: "as for sprite (default dark)", note: "free-text note", layer: "scene layer", behind: "draw behind this node", in_front_of: "draw in front of this node" },
     flags: ["touching"],
     example: "sculpt thing size=48x48 a=#8a5a9c b=#c8b060:metal x=#201828!\n  joint base (0,10,0)\n  joint arm (4,16,6) parent=base mirror\n  part bulk\n    a ball (0,14,0,9,8,7)\n    a limb (arm,3) (arm,6,-6,2,2)\n    b box (0,24,0,4,2,4) tilt=10\n    x dot (8,16,3) mirror\nend",
@@ -991,9 +1000,9 @@ const defs: CommandDef[] = [
       if (!c.rows?.length && !was) throw new ArtError("the model is empty", { hint: "joint, part and shape lines, then end (help sculpt)" });
       const num = (k: string, d: number, lo: number, hi: number) => { if (!c.kv.has(k)) return d; const v = Number(c.kv.get(k)); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be a number from ${lo} to ${hi}, got "${c.kv.get(k)}"`); return v; };
       const sm = c.kv.has("size") ? /^(\d+)x(\d+)$/i.exec(c.kv.get("size")!) : null; if (c.kv.has("size") && !sm) throw new ArtError(`size must look like 48x48, got "${c.kv.get("size")}"`);
-      const w = sm ? +sm[1] : was?.w ?? doc.canvas.w, h = sm ? +sm[2] : was?.h ?? doc.canvas.h; if (w > 192 || h > 192 || w < 8 || h < 8) throw new ArtError(`a sculpt is 8x8 to 192x192, not ${w}x${h}`, { hint: "give size=WxH" });
+      const w = sm ? +sm[1] : was?.w ?? doc.canvas.w, h = sm ? +sm[2] : was?.h ?? doc.canvas.h; if (w > 256 || h > 256 || w < 8 || h < 8) throw new ArtError(`a sculpt is 8x8 to 256x256, not ${w}x${h}`, { hint: "give size=WxH" });
       const face = c.kv.get("face"); if (face && face !== "left" && face !== "right") throw new ArtError(`face must be left or right, not "${face}"`);
-      const got = c.rows?.length ? parseModel(c.rows, add ? was : null) : { joints: was!.joints, parts: was!.parts };
+      const got = c.rows?.length ? parseModel(c.rows, add ? was : null) : { joints: was!.joints, parts: was!.parts, ...(was!.lights ? { lights: was!.lights } : {}) };
       if (!got.parts.length) throw new ArtError("the model has joints but no shapes yet", { hint: "LETTER limb|ball|box|sheet (points) after a `part NAME` line" });
       const model: Sculpt = { w, h, ox: 0, oy: 0, scale: num("scale", was?.scale ?? 1, 0.2, 8), yaw: num("yaw", was?.yaw ?? 35, -360, 360), pitch: num("pitch", was?.pitch ?? 20, 0, 90), right: face ? face === "right" : was?.right ?? false, ...got };
       const sh = c.kv.get("shadow") ?? was?.shadow; if (sh && sh !== "none") { if (sh.startsWith("#")) { const rgb = parseHex(sh); if (!rgb) throw new ArtError(`"${sh}" is not a hex color`); const k = doc.palette.nearest(rgb); if (k && toHexRGB(k.rgb) === toHexRGB(rgb)) model.shadow = k.name; else { let nm = "ground_shadow"; for (let q = 2; doc.palette.has(nm); q++) nm = `ground_shadow${q}`; doc.palette.addColor(nm, rgb); model.shadow = nm; } } else model.shadow = colorName(doc, sh); }
@@ -1093,7 +1102,7 @@ const defs: CommandDef[] = [
   },
   {
     verb: "anim", topic: "Rigs",
-    syntax: "anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]\n  FRAME POSE [BONE=ANGLE ...] [ease=snap|linear] [swap=[a:b,...]]\n  wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]\n  lag [bones] by=FRAMES\n  step|spring|noise|pulse|flex|turn|drive|aim|hold|slide [joints] ...   (sculpts, help motion)\n  lamp|light ...\nend",
+    syntax: "anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]\n  FRAME POSE [BONE=ANGLE ...] [ease=in|out|over|linear|snap] [hold=N] [swap=[a:b,...]]\n  wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]\n  lag [bones] by=FRAMES\n  step|spring|delay|noise|pulse|flex|turn|drive|aim|hold|slide [joints] ...   (sculpts, help motion)\n  lamp|light ...\nend",
     summary: "Animate a rigged sprite or a sculpt (help sculpt: also swap, spin, waves with amp=(swing,out,twist)): poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.",
     keys: { frames: "number of frames (2-64)", fps: "frames per second (default 10)", mode: "loop (default: the last frame leads back to the first), once, pingpong" },
     example: "anim beast breathe frames=8 fps=8\n  0 rest\n  wave [spine] move=(0,1) amp=0\n  wave [tail_a,tail_b] amp=9 lag=0.12\nend",
@@ -1109,7 +1118,8 @@ const defs: CommandDef[] = [
           if (out.size) ctx.warnings.push(`${sc.name} ${name}: leaves the ${model.w}x${model.h} map by up to ${Math.ceil(more)} px at the ${[...out].map(([k, l]) => `${k} (frame ${l.join(", ")})`).join(" and the ")}: a larger size=${out.has("bottom") ? ", room=N for space underneath" : ""}, or a smaller move`);
         }
         const hadLamp = !!model.lit; sc.props.anims = JSON.stringify(all); if (hadLamp || all[name]?.drives?.some((d) => d.k === "lamp" && d.color)) resculpt(ctx, sc, posedAs(sc.props), model, true); ctx.doc.touch(); markChanged(ctx, sc.id);
-        ctx.info.push(all[name] ? `${sc.name}: animation ${name}, ${all[name].frames} frames at ${all[name].fps} fps (${all[name].mode})${speedNote(all[name])}; look at it with view kind=anim anim=${name}` : `${sc.name}: animation ${name} deleted`); return;
+        ctx.info.push(all[name] ? `${sc.name}: animation ${name}, ${all[name].frames} frames at ${all[name].fps} fps (${all[name].mode})${speedNote(all[name])}; look at it with view kind=anim anim=${name}, its timing with measure what=motion a=${sc.name} b=${name}` : `${sc.name}: animation ${name} deleted`);
+        const rough = all[name] ? reviewMotion(model, all[name]) : []; (ctx.advice ??= new Map()).set(`${sc.name} ${name}`, rough); if (rough.length) ctx.info.push(`${name}, as an animator would see it:\n${rough.map((t) => `  - ${t}`).join("\n")}`); return;
       }
       const n = rigArg(ctx, c), rig = readRig(n.props)!, name = need(c, 1, "animation name").toLowerCase(), all: Record<string, Anim> = JSON.parse(n.props.anims ?? "{}");
       if (!c.rows?.length) {

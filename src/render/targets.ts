@@ -13,7 +13,7 @@ import { sculptProps } from "../core/sculptnode.js";
 import { followJoints } from "../core/fxnode.js";
 import { groundSpeed } from "../core/motion.js";
 import { animNames, frames } from "./frames.js";
-import { glowMap, normalMap } from "./maps.js";
+import { baseMap, glowMap, normalMap } from "./maps.js";
 import { cutout } from "./cutout.js";
 import { encodeIndexed, encodeRGBA } from "./png.js";
 
@@ -34,7 +34,7 @@ export const isTarget = (t: string): t is Target => Object.hasOwn(TARGETS, t);
 export interface BundleOptions { target?: string; dir: string; name: string; scale?: number; maps?: boolean; rig?: boolean; trim?: boolean; node?: string }
 
 interface Clip { name: string; fps: number; mode: string; speed: number; first: number; count: number; play: number[] }
-interface Sheet { w: number; h: number; cols: number; W: number; H: number; pivot: [number, number]; clips: Clip[]; frames: Uint8Array[]; lut: Uint8Array; normal?: Uint8Array[]; glow?: Uint8Array[] }
+interface Sheet { w: number; h: number; cols: number; W: number; H: number; pivot: [number, number]; clips: Clip[]; frames: Uint8Array[]; lut: Uint8Array; normal?: Uint8Array[]; base?: Uint8Array[]; glow?: Uint8Array[] }
 
 /** All animations, then all poses nobody animates, as frames of one size cut to what is ever drawn. */
 export function collect(doc: ArtDocument, o: { scale?: number; maps?: boolean; trim?: boolean; node?: string } = {}): Sheet {
@@ -53,7 +53,7 @@ export function collect(doc: ArtDocument, o: { scale?: number; maps?: boolean; t
   const hero = [...base.nodes.values()].find((n) => n.props.sculpt && !n.hidden), box = hero && render(base).layout.boxes.get(hero.id), m = hero && readSculpt(hero.props)!, pivot: [number, number] = box && m ? [(box.x + m.ox - x0) * s, (box.y + m.oy - y0) * s] : [(w * s) / 2, h * s];
   const n = docs.length, W = w * s, H = h * s, cols = Math.max(1, Math.min(n, Math.floor(8192 / W), Math.max(1, Math.ceil(Math.sqrt((n * H) / W))))); if (Math.ceil(n / cols) * H > 16384) throw new ArtError(`${n} frames of ${W}x${H} do not fit on one sheet`, { hint: "a smaller scale=, or fewer animations per file" });
   const glow = o.maps ? docs.map((d) => big(glowMap(d), 4)) : undefined;
-  return { w: W, h: H, cols, W: cols * W, H: Math.ceil(n / cols) * H, pivot, clips, frames: raw.map((r) => big(r, 1)), lut: doc.palette.lut(), ...(o.maps ? { normal: docs.map((d) => big(normalMap(d), 4)) } : {}), ...(glow?.some((g) => g.some((v) => v)) ? { glow } : {}) };
+  return { w: W, h: H, cols, W: cols * W, H: Math.ceil(n / cols) * H, pivot, clips, frames: raw.map((r) => big(r, 1)), lut: doc.palette.lut(), ...(o.maps ? { normal: docs.map((d) => big(normalMap(d), 4)), base: docs.map((d) => big(baseMap(d), 4)) } : {}), ...(glow?.some((g) => g.some((v) => v)) ? { glow } : {}) };
 }
 const sheetOf = (q: Sheet, list: Uint8Array[], b: number, cols = q.cols, fill = 0) => { const W = cols * q.w, out = new Uint8Array(W * Math.ceil(list.length / cols) * q.h * b); if (fill) for (let i = 0; i < out.length; i += 4) { out[i] = out[i + 1] = 128; out[i + 2] = 255; } list.forEach((f, k) => { const X = (k % cols) * q.w, Y = Math.floor(k / cols) * q.h; for (let y = 0; y < q.h; y++) out.set(f.subarray(y * q.w * b, (y + 1) * q.w * b), ((Y + y) * W + X) * b); }); return out; };
 
@@ -72,9 +72,9 @@ export function bundle(doc: ArtDocument, o: BundleOptions): { files: string[]; t
   const strip = target === "gamemaker" || target === "minecraft" || target === "frames";
   if (!strip) {
     put(`${n}.png`, encodeIndexed(q.W, q.H, sheetOf(q, q.frames, 1), q.lut));
-    if (q.normal) put(`${n}_n.png`, encodeRGBA(q.W, q.H, sheetOf(q, q.normal, 4, q.cols, 1))); if (q.glow) put(`${n}_glow.png`, encodeRGBA(q.W, q.H, sheetOf(q, q.glow, 4)));
+    if (q.normal) put(`${n}_n.png`, encodeRGBA(q.W, q.H, sheetOf(q, q.normal, 4, q.cols, 1))); if (q.base) put(`${n}_base.png`, encodeRGBA(q.W, q.H, sheetOf(q, q.base, 4))); if (q.glow) put(`${n}_glow.png`, encodeRGBA(q.W, q.H, sheetOf(q, q.glow, 4)));
   }
-  const maps = { ...(q.normal ? { normal: `${n}_n.png` } : {}), ...(q.glow ? { glow: `${n}_glow.png` } : {}) }, plain = { format: "artsystem-sheet", version: 1, image: `${n}.png`, ...maps, frameWidth: q.w, frameHeight: q.h, columns: q.cols, pivot: { x: q.pivot[0], y: q.pivot[1] }, animations: Object.fromEntries(q.clips.map((c) => [c.name, { fps: c.fps, mode: c.mode, ...(c.speed ? { groundSpeed: +(c.speed * (o.scale ?? 1)).toFixed(1) } : {}), frames: c.play.map((k) => c.first + k) }])), frames: q.frames.map((_, k) => xy(k)) };
+  const maps = { ...(q.normal ? { normal: `${n}_n.png` } : {}), ...(q.base ? { base: `${n}_base.png` } : {}), ...(q.glow ? { glow: `${n}_glow.png` } : {}) }, plain = { format: "artsystem-sheet", version: 1, image: `${n}.png`, ...maps, frameWidth: q.w, frameHeight: q.h, columns: q.cols, pivot: { x: q.pivot[0], y: q.pivot[1] }, animations: Object.fromEntries(q.clips.map((c) => [c.name, { fps: c.fps, mode: c.mode, ...(c.speed ? { groundSpeed: +(c.speed * (o.scale ?? 1)).toFixed(1) } : {}), frames: c.play.map((k) => c.first + k) }])), frames: q.frames.map((_, k) => xy(k)) };
   if (target === "json" || target === "unity") put(`${n}.json`, JSON.stringify(plain, null, 1));
   if (target === "aseprite") put(`${n}.json`, JSON.stringify({ frames: Object.fromEntries(q.clips.flatMap((c) => Array.from({ length: c.count }, (_, k) => [String(c.first + k), { frame: xy(c.first + k), rotated: false, trimmed: false, spriteSourceSize: { x: 0, y: 0, w: q.w, h: q.h }, sourceSize: { w: q.w, h: q.h }, duration: Math.round(1000 / c.fps) }]))), meta: { app: "https://www.aseprite.org/", version: "1.3", image: `${n}.png`, format: "I8", size: { w: q.W, h: q.H }, scale: "1", frameTags: q.clips.map((c) => ({ name: c.name, from: c.first, to: c.first + c.count - 1, direction: c.mode === "pingpong" ? "pingpong" : "forward", ...(c.mode === "once" ? { repeat: "1" } : {}) })), layers: [{ name: n, opacity: 255, blendMode: "normal" }], slices: [{ name: "pivot", color: "#0000ffff", keys: [{ frame: 0, bounds: { x: 0, y: 0, w: q.w, h: q.h }, pivot: { x: Math.round(q.pivot[0]), y: Math.round(q.pivot[1]) } }] }] } }, null, 1));
   if (target === "pixi") { const key = (c: Clip, k: number) => `${n}_${c.name}_${k}`; put(`${n}.json`, JSON.stringify({ frames: Object.fromEntries(q.clips.flatMap((c) => Array.from({ length: c.count }, (_, k) => [key(c, k), { frame: xy(c.first + k), rotated: false, trimmed: false, spriteSourceSize: { x: 0, y: 0, w: q.w, h: q.h }, sourceSize: { w: q.w, h: q.h }, anchor: { x: +(q.pivot[0] / q.w).toFixed(4), y: +(q.pivot[1] / q.h).toFixed(4) } }]))), animations: Object.fromEntries(q.clips.map((c) => [c.name, c.play.map((k) => key(c, k))])), meta: { image: `${n}.png`, size: { w: q.W, h: q.H }, scale: "1" } }, null, 1)); }

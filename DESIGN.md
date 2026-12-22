@@ -1218,7 +1218,19 @@ An AI that builds bosses with v0.14 wrote down where it struggled. Its points an
 - **Speed.** Each pixel now casts only against forms its line of sight can touch, and distances avoid `hypot`. 13 frames of the armored dragon: 31.9 s to 26.2 s on four cores; building the dragon with its poses 28.6 s to 16.9 s, the fox 5.0 s to 3.7 s, the lion 8.1 s to 7.6 s (one run each). A few dozen edge pixels per picture differ from v0.17.
 - **Unread advice.** A tool that prints messages only on failure hid the review. It is now data (`Receipt.advice`, `adviceFor(doc)`), kept by `build` also for unchanged files.
 
-## 52. Remaining gaps
+## 52. v0.19: people, light, timing, place
+
+- **Eyes.** Dots were found on the skin anew in every frame and rounded one by one, so pupil and eye took different steps and the pupil seemed to roll. Now they are found once at rest, carried by their joint, and dots that lie together are rounded as one group. The view also moves by whole pixels per joint. In a test head over 16 frames the pupil stood at 4 different places in its eye before, at 1 now.
+- **Armor.** A shell was cut from the body in every pose, so a breath or a bent neighbor resized it. A shell whose points hang on one joint is now built once at rest and moved as a rigid piece; flesh of the same joint does not swell under it. Same test: the visible area varied by 48 px before, 23 now, and the rest is the arm that passes in front.
+- **People.** The first king was made of tubes: sausage feet, a leaf for a sword, a cape of stripes. A person is judged harder than a monster, so the missing forms were built instead of more advice. A foot is three flowing limbs cut off by the plane of its sole. A sword has flat faces that take one tone each. Folds have uneven width and depth, start at nothing, fade where they would be narrower than a few pixels, and are never cut into with crease lines.
+- **Colored light.** Key and fill grade each ramp once. Rim and lamps add a lit ramp per material and light; cells switch to it where that light dominates. Light that is added does not count when the levels of a picture are set, so a lamp brightens without darkening the rest. When the palette runs short, seldom used materials borrow the lit ramp of the nearest one.
+- **Timing.** Smooth keys stopped at every key. They are now monotone cubic curves: at rest where a movement turns back, in flow where a key lies on the way. The motion review works on the paths of the joints in the picture. It uses rules from the animation literature as rough thresholds: it can miss a dull animation and object to a deliberate one.
+- **Place.** Every cell knows its form and depth, so a pixel can be turned back into a point on a joint. That closes the loop between looking and writing coordinates.
+- **Cost.** Cloth has hundreds of triangles: a 230x170 king takes about 4 s per picture, 1.5 s without cape and sash.
+
+Read for the animation and anatomy guidance: [Pixelblog 17](https://www.slynyrd.com/blog/2019/5/21/pixelblog-17-human-anatomy), [49](https://www.slynyrd.com/blog/2024/3/25/pixelblog-49-realistic-human-anatomy) and [56](https://www.slynyrd.com/blog/2025/5/23/pixelblog-56-top-down-character-attack-animation), [the 12 principles in games](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games), [Twelve basic principles](https://en.wikipedia.org/wiki/Twelve_basic_principles_of_animation), [Walk cycle](https://en.wikipedia.org/wiki/Walk_cycle).
+
+## 53. Remaining gaps
 
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people need several tries. Hand-set pixels don't follow a new angle or pose.
 - Cut-out rigs: pieces only turn, so light does not change and wide bends show their joints. The Unity importer is untested. Effects keep their direction when the joint they hang on turns.

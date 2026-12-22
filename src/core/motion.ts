@@ -3,7 +3,7 @@
 // this tail follows late), and the angles follow. Loops always close: noise is made of whole waves,
 // springs run through the loop several times before their motion is taken.
 
-import { about, Sculpt, SAnim, SJoint, solveJoints, SPose, V3 } from "./sculpt.js";
+import { about, clothJoints, Sculpt, SAnim, SJoint, solveJoints, SPose, V3 } from "./sculpt.js";
 
 /** A point: on a joint (with an offset in its frame) or in space. */
 export interface At { joint?: string; v: V3 }
@@ -13,6 +13,7 @@ export type Drive =
   | { k: "noise"; joints: string[]; amp: V3; move?: V3; speed: number; seed: number }
   | { k: "pulse"; joints: string[]; amp: V3; cycles: number; lag: number; phase: number }
   | { k: "flex"; joints: string[]; by: number }
+  | { k: "delay"; joints: string[]; by: number }
   | { k: "turn"; joints: string[]; turns: number; axis: string; phase: number }
   | { k: "drive"; joints: string[]; from: string; ratio: number; axis: string }
   | { k: "aim"; joints: string[]; at: At; along?: V3; amount: number; max: number }
@@ -79,7 +80,7 @@ function drives(s: Sculpt, a: SAnim, f: number, base: SPose): SPose {
 /** Lamps go last: they hang on joints that springs may have moved. */
 function lamps(s: Sculpt, a: SAnim, f: number, p: SPose): SPose {
   const l = (a.drives ?? []).filter((d) => d.k === "lamp"); if (!l.length) return p; const at = solveJoints(s, p).at;
-  p.lamps = l.map((d) => { const w = d.at.joint ? at.get(d.at.joint)! : null, n = 0.5 + 0.5 * loopNoise(f / a.frames, Math.max(2, Math.round(a.frames / 4)), d.seed); return { at: w ? add(w.p, ap(w.r, d.at.v)) : d.at.v, power: +(d.power * (1 - d.flicker * n)).toFixed(3), reach: +(d.reach * (1 - 0.35 * d.flicker * n)).toFixed(2), ...(d.color ? { color: true } : {}) }; });
+  p.lamps = l.map((d) => { const w = d.at.joint ? at.get(d.at.joint)! : null, n = 0.5 + 0.5 * loopNoise(f / a.frames, Math.max(2, Math.round(a.frames / 4)), d.seed); return { at: w ? add(w.p, ap(w.r, d.at.v)) : d.at.v, power: +(d.power * (1 - d.flicker * n)).toFixed(3), reach: +(d.reach * (1 - 0.35 * d.flicker * n)).toFixed(2), ...(d.color ? { color: Math.max(0, (s.colors ?? []).indexOf(d.color)) } : {}) }; });
   return p;
 }
 
@@ -88,7 +89,7 @@ const sims = new Map<string, Record<string, V3>[]>();
 function springs(s: Sculpt, a: SAnim, base: (f: number) => SPose): Record<string, V3>[] {
   const key = JSON.stringify([s.joints, a]), hit = sims.get(key); if (hit) return hit;
   const n = a.frames, SUB = 6, out = Array.from({ length: n }, () => ({}) as Record<string, V3>), S = (a.drives ?? []).filter((d): d is Extract<Drive, { k: "spring" }> => d.k === "spring");
-  const solved = Array.from({ length: n }, (_, f) => solveJoints(s, base(f)).at);
+  const drape = clothJoints(s), solved = Array.from({ length: n }, (_, f) => solveJoints(s, base(f)).at);
   for (const d of S) {
     const set = new Set(d.joints), chains = d.joints.filter((j) => { const u = s.joints.find((q) => q.name === j)!.parent; return !u || !set.has(u); }).map((j) => { const l = [j]; for (;;) { const c = s.joints.find((q) => q.parent === l[l.length - 1]); if (!c) break; l.push(c.name); if (!set.has(c.name)) break; } return l; }).filter((l) => l.length > 1);
     for (const c of chains) {
@@ -100,7 +101,9 @@ function springs(s: Sculpt, a: SAnim, base: (f: number) => SPose): Record<string
           let want = sub(at(i), at(i - 1)); if (turn) want = rotateLike(want, turn[0], turn[1]);
           const goal = add(X[i - 1], want), v = mul(sub(X[i], old[i]), 0.97 - 0.42 * d.damp); old[i] = X[i];
           X[i] = add(add(add(X[i], v), mul(sub(goal, X[i]), 0.0015 + 0.25 * d.stiff * d.stiff)), mul(d.gravity, 3 / (SUB * SUB)));
-          if (d.floor !== undefined) X[i][1] = Math.max(d.floor, X[i][1]);
+          const floor = d.floor ?? (drape.has(c[i]) ? 0.5 : undefined); if (floor !== undefined) X[i][1] = Math.max(floor, X[i][1]);
+          if (!d.pin && i > 1) { // cloth and tails bend, they don't fold up on themselves
+            const w = unit(want), u = unit(sub(X[i], X[i - 1])), c = dot(w, u); if (c < 0.6) { let q = sub(u, mul(w, c)); if (len(q) < 1e-3) q = [w[1], -w[0], 0.1]; X[i] = add(X[i - 1], mul(add(mul(w, 0.6), mul(unit(q), 0.8)), L[i - 1])); old[i] = add(X[i], mul(sub(old[i], X[i]), 0.3)); } }
           if (!d.pin) { X[i] = add(X[i - 1], mul(unit(sub(X[i], X[i - 1])), L[i - 1])); turn = [unit(sub(at(i), at(i - 1))), unit(sub(X[i], X[i - 1]))]; }
         }
         if (d.pin) { const e = mix(solved[fa].get(d.pin)!.p, solved[fb].get(d.pin)!.p, u); // fixed at both ends: a rope, a bridge, reins

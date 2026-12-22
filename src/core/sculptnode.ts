@@ -21,6 +21,7 @@ function setting(doc: ArtDocument, props: Record<string, string>) {
   const tones = [...lg.keys()].map((c) => { const q = info(c); return [q.n, q.base]; });
   return { info, letters: [...lg.keys()], keyOf: (model: Sculpt, pose: SPose, only?: string) => JSON.stringify([model, pose, only, props.legend, props.light, tones]) };
 }
+export const cellInfo = (doc: ArtDocument, props: Record<string, string>) => setting(doc, props).info;
 /** Cast several poses side by side; sculptProps finds them ready. */
 export function prepare(doc: ArtDocument, want: { props: Record<string, string>; pose: SPose; model: Sculpt; only?: string }[]): void {
   const todo = want.map((q) => { const s = setting(doc, q.props); return { ...q, s, key: s.keyOf(q.model, q.pose, q.only) }; }).filter((q, k, l) => !memo.has(q.key) && l.findIndex((o) => o.key === q.key) === k);
