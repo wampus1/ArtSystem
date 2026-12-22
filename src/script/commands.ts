@@ -4,7 +4,7 @@
 import { Anim, boneOrder, checkAnim, checkRig, compose, halves, Part, Pose, posed, readRig, restOf, restPose, Rig, rigLetters } from "../core/rig.js";
 import { sheetSize } from "../perception/small.js";
 import { reviewSculpt } from "../perception/creature.js";
-import { checkSculpt, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose } from "../core/sculpt.js";
+import { checkSculpt, clearLetters, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose, sunk } from "../core/sculpt.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
 import { parseModel, parseSAnim, parseSPose } from "./sculptcmd.js";
 import { MATERIALS, FINISHES, Finish, Relief, SURFACES, SURFACE_ALIAS, Surface, finishFor, materialNames } from "../core/materials.js";
@@ -114,6 +114,7 @@ const SHAPE_KEYS: Record<string, string> = {
 const POSE_WORDS = new Set(["from", "hide", "show", "turn", "ease", "swap", "rest"]);
 /** Render a sculpt again after its model, pose, light or materials changed. */
 function resculpt(ctx: ExecCtx, n: ArtNode, pose: SPose, model: Sculpt = readSculpt(n.props)!, relevel = false): void {
+  if (relevel) tintInside(ctx, n, model);
   if (relevel) { delete model.levels; model.levels = sculptProps(ctx.doc, n.props, stillPose(), model).r.levels; } // tones stay comparable over all poses
   const q = sculptProps(ctx.doc, n.props, pose, model); n.props = q.props;
   if (q.r.cut.length) { const e = q.r.box, fit = Math.min((model.w - 2) / (e[2] - e[0]), (model.h - 1 - (model.room ?? 1)) / (e[3] - e[1])); ctx.warnings.push(`${n.name} leaves its ${model.w}x${model.h} map at the ${q.r.cut.join(", ")}: at this angle it is ${Math.ceil(e[2] - e[0])}x${Math.ceil(e[3] - e[1])} px; give a larger size=${fit < 1 ? `, or scale=${(Math.floor(model.scale * fit * 100) / 100).toFixed(2)}` : ""}`); }
@@ -126,6 +127,23 @@ function resculpt(ctx: ExecCtx, n: ArtNode, pose: SPose, model: Sculpt = readScu
   n.props.rows.split("/").forEach((r, y) => { const x0 = r.search(/[^.]/); if (x0 < 0) return; const x1 = r.search(/\.*$/) - 1; over.left = Math.max(over.left, -(b.x + x0)); over.right = Math.max(over.right, b.x + x1 - W + 1); over.top = Math.max(over.top, -(b.y + y)); over.bottom = Math.max(over.bottom, b.y + y - H + 1); });
   const cut = Object.entries(over).filter(([, v]) => v > 0);
   if (cut.length) ctx.warnings.push(`${n.name} is cut off by the ${W}x${H} canvas: ${cut.map(([k, v]) => `${v} px at the ${k}`).join(", ")}; move it with at=(x,y) (its ${model.w}x${model.h} map starts at (${b.x},${b.y})), or enlarge the canvas`);
+}
+/** Colors for what shows through a clear body: its own ones mixed with the body's, less when near the surface, more when deep. */
+function tintInside(ctx: ExecCtx, n: ArtNode, model: Sculpt): void {
+  const lg = decodeLegend(n.props.legend), p = ctx.doc.palette, { clear, solid } = clearLetters(model); for (const k of [...lg.keys()]) if (k >= "\ue000" && k <= "\uf8ff") lg.delete(k);
+  delete model.tint; if (!clear.length) { n.props.legend = encodeLegend(lg); return; }
+  const tint: Record<string, [string, string]> = {}; let i = 0;
+  const steps = (e: LegendEntry) => { const id = p.resolve(e.color), en = p.entry(id)!; return e.fixed || en.step < 0 ? [en.rgb] : p.ramps.get(en.group)!.indices.map((k) => p.entry(k)!.rgb); };
+  for (const c of clear) for (const s of solid) {
+    const A = lg.get(s), B = lg.get(c); if (!A || !B) continue; const a = steps(A), b = steps(B);
+    tint[s + c] = [0.38, 0.62].map((f) => {
+      const mixed = a.map((rgb, k) => { const x = rgbToOklab(rgb), y = rgbToOklab(b[Math.round((a.length > 1 ? k / (a.length - 1) : 0.45) * (b.length - 1))]), g = (u: number, v: number) => u + (v - u) * f; return oklabToRgb({ L: g(x.L, y.L), a: g(x.a, y.a), b: g(x.b, y.b) }); });
+      const key = String.fromCharCode(0xe000 + i), name = `${n.name}_in${i++}`, old = p.ramps.get(name)?.indices ?? (p.has(name) ? [p.resolve(name)] : null);
+      if (old && old.length === mixed.length) old.forEach((id, k) => p.setColor(id, mixed[k])); else { if (old) p.remove(name); if (mixed.length > 1) p.addRamp(name, mixed, Math.min(mixed.length - 1, p.ramps.get(p.entry(p.resolve(A.color))!.group)!.baseStep)); else p.addColor(name, mixed[0]); }
+      lg.set(key, { ...A, color: name, finish: A.finish }); return key;
+    }) as [string, string];
+  }
+  model.tint = tint; n.props.legend = encodeLegend(lg);
 }
 /** The deep ramp of a sculpted material: nearly black creases to bright glints around one color. */
 function deepRamp(ctx: ExecCtx, src: string): string {
@@ -938,7 +956,7 @@ const defs: CommandDef[] = [
   },
   {
     verb: "sculpt", topic: "Nodes",
-    syntax: "sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  joint NAME (x,y,z) [parent=JOINT] [mirror]\n  part NAME\n  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]\nend",
+    syntax: "sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  joint NAME (x,y,z) [parent=JOINT] [mirror]\n  chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]\n  part NAME\n  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]\nend",
     summary: "Creatures and characters of 24 to 160 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.",
     keys: { ...PLACEMENT_KEYS, size: "WxH of the picture (default: the canvas)", yaw: "how far the nose turns from the side view toward the viewer: 0 side, 35 three-quarter (default), 90 front, 180 other side; negative = seen from behind", pitch: "how far the camera looks down: 0 level, 20 (default), 60 steep top-down", face: "left (default) or right", scale: "pixels per unit", room: "free pixels under the lowest point (default 1): space for a lunge or a blow", shadow: "COLOR of the shadow on the ground (default none)", light: "light direction (default: spec light, else top_left)", add: "true: replace only the parts and joints given here", outline: "as for sprite (default dark)", note: "free-text note", layer: "scene layer", behind: "draw behind this node", in_front_of: "draw in front of this node" },
     flags: ["touching"],
@@ -998,6 +1016,7 @@ const defs: CommandDef[] = [
         if (p) { all[name] = p; sc.props.poses = JSON.stringify(all); }
         const pose = name === "rest" ? stillPose() : all[name];
         if (!pose) throw new ArtError(`${sc.name} has no pose "${name}"`, { suggestions: Object.keys(all), hint: `define it: pose ${sc.name} ${name} JOINT=ANGLE ...` });
+        const under = sunk(readSculpt(sc.props)!, pose); if (under.length) ctx.warnings.push(`${sc.name}: ${under.map((q) => `${q.joint} is ${q.by} px under the ground`).join(", ")}; plant a foot with JOINT.to=(x,y,z), at rest ${under[0].joint} is at (${under[0].rest.join(",")})`);
         resculpt(ctx, sc, pose); ctx.info.push(`${sc.name}: ${p ? `pose ${name} saved and shown` : `shows ${name}`}`); return;
       }
       const n = rigArg(ctx, c), rig = readRig(n.props)!, name = need(c, 1, "pose name").toLowerCase(), all: Record<string, Pose> = JSON.parse(n.props.poses ?? "{}");

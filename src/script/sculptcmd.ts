@@ -2,11 +2,11 @@
 // are in commands.ts.
 
 import { ArtError, suggest } from "../core/errors.js";
-import { isSculptLine, Sculpt, SAnim, SJoint, SPart, SPose, SWave, stillPose, V3 } from "../core/sculpt.js";
+import { about, chainsOf, isSculptLine, Sculpt, SAnim, SJoint, SPart, SPose, SWave, stillPose, V3 } from "../core/sculpt.js";
 import { splitList } from "../core/layout.js";
 import { Command, toCommand, tokenize } from "./parse.js";
 
-const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · part NAME · LETTER limb|ball|box|sheet|spikes|digits|coat|dot|line (points)";
+const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · LETTER limb|ball|box|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|dot|line (points)";
 function vec(v: string, what: string, one = false): V3 {
   const q = v.replace(/[()]/g, "").split(",").map((t) => (t.trim() ? Number(t) : NaN));
   if (q.some(Number.isNaN) || (q.length !== 3 && !(one && q.length === 1))) throw new ArtError(`${what} must be ${one ? "one number or " : ""}(a,b,c), got "${v}"`);
@@ -33,6 +33,27 @@ export function parseModel(rows: { text: string; line: number }[], old?: Sculpt 
         if (!joints.length) throw new ArtError(`line ${r.line}: the first joint carries everything and can't be mirrored`);
         for (const s of [1, -1] as const) put({ name: name + (s > 0 ? "_l" : "_r"), p: [p[0], p[1], s * p[2]], parent: pair ? par + (s > 0 ? "_l" : "_r") : par, side: s }, r.line);
       } else put({ name, p, ...(par ? { parent: par } : {}), side: 0 }, r.line);
+    } else if (word === "chain") {
+      const c = toCommand(tokenize(r.text), r.line, r.text), name = (c.pos[0] ?? "").toLowerCase(), pts = c.pos.slice(1).filter((w) => w !== "mirror"), at = `line ${r.line}: `;
+      if (!/^[a-z][a-z_]*$/.test(name) || pts.length < 2) throw new ArtError(`${at}a chain is: chain NAME (x,y,z) (x,y,z) ... n=6 parent=JOINT [mirror] [ring=N]`, { hint: "NAME in letters only: its joints are NAME1, NAME2 ... from the root to the tip" });
+      for (const k of c.kv.keys()) if (!["n", "parent", "ring", "arc", "vary", "axis", "stagger"].includes(k)) throw new ArtError(`${at}chain has no "${k}="`, { hint: "n, parent, ring, arc, vary, axis, stagger" });
+      const num = (k: string, d: number, lo: number, hi: number) => { const q = Number(c.kv.get(k) ?? d); if (!(q >= lo && q <= hi)) throw new ArtError(`${at}${k} must be a number from ${lo} to ${hi}`); return q; };
+      const n = Math.round(num("n", Math.max(4, pts.length), 2, 16)), ring = Math.round(num("ring", 1, 1, 16)), arc = num("arc", 360, 1, 360), vary = num("vary", 0, 0, 1), stagger = num("stagger", 0, 0, 40), par = c.kv.get("parent")?.toLowerCase() ?? joints[0]?.name, up = joints.find((j) => j.name === par), mirror = c.pos.includes("mirror");
+      if (!up) throw new ArtError(par ? `${at}there is no joint "${par}" yet` : `${at}a chain needs a joint before it that carries it`, { suggestions: suggest(par ?? "", joints.map((j) => j.name)) });
+      if (ring > 1 && mirror) throw new ArtError(`${at}ring already goes all around; leave out mirror`);
+      const axis = c.kv.get("axis") ?? "y"; if (!/^[xyz]$/.test(axis)) throw new ArtError(`${at}axis is x, y or z`);
+      const path = along(pts.map((p) => vec(p, `${at}a point of ${name}`)), n), rnd = (i: number, k: number) => { const q = Math.sin((r.text.length + 1) * 12.9898 + i * 78.233 + k * 37.719) * 43758.5453; return (q - Math.floor(q)) * 2 - 1; };
+      for (let i = joints.length - 1; i >= 0; i--) if (joints[i].name.replace(/^(.*?)(_[a-z])?\d+(_[lr])?$/, "$1") === name && !fresh.has(joints[i].name)) joints.splice(i, 1); // a new chain replaces all of the old one
+      for (let a = 0; a < ring; a++) {
+        const deg = (arc >= 360 ? (360 * a) / ring : ring > 1 ? arc * (a / (ring - 1) - 0.5) : 0) + vary * rnd(a, 1) * (140 / ring), M = about(axis, deg), long = 1 + vary * 0.35 * rnd(a, 2), lift = vary * 0.5 * rnd(a, 3), tag = ring > 1 ? `_${String.fromCharCode(97 + a)}` : "";
+        path.forEach((q, i) => {
+const d = [0, 1, 2].map((k) => q[k] - up.p[k]), d0 = [0, 1, 2].map((k) => path[0][k] - up.p[k]), v = d.map((u, k) => d0[k] + (u - d0[k]) * long * (k === 1 && axis === "y" ? 1 + lift : 1));
+          const off = ring > 1 ? stagger * (a % 2 ? -1 : 0.6) * Math.min(1, i / 2) : 0, ax = "xyz".indexOf(axis); // every second arm goes behind
+          const p: V3 = ring > 1 ? ([0, 1, 2].map((k) => up.p[k] + M[0][k] * v[0] + M[1][k] * v[1] + M[2][k] * v[2] + (k === ax ? off : 0)) as V3) : q, nm = `${name}${tag}${i + 1}`, before = i ? `${name}${tag}${i}` : up.name;
+          if (mirror) for (const s of [1, -1] as const) put({ name: nm + (s > 0 ? "_l" : "_r"), p: [p[0], p[1], s * p[2]], parent: i ? before + (s > 0 ? "_l" : "_r") : before, side: s }, r.line);
+          else put({ name: nm, p, parent: before, side: 0, ...(ring > 1 && deg ? { az: deg, ...(axis !== "y" ? { axis } : {}) } : {}), ...(stagger && ring > 1 && a % 2 ? { back: true } : {}) }, r.line);
+        });
+      }
     } else if (word === "part") {
       const name = r.text.split(/\s+/)[1]?.toLowerCase(); if (!name) throw new ArtError(`line ${r.line}: part needs a name`);
       cur = { name, lines: [] }; const i = parts.findIndex((p) => p.name === name); if (i < 0) parts.push(cur); else parts[i] = cur;
@@ -46,7 +67,19 @@ export function parseModel(rows: { text: string; line: number }[], old?: Sculpt 
   return { joints, parts: parts.filter((p) => p.lines.length) };
 }
 
+/** n points at even distances on a smooth curve through the given ones. */
+function along(p: V3[], n: number): V3[] {
+  const c: V3[] = []; for (let i = 0; i + 1 < p.length; i++) for (let k = 0; k < 16; k++) { const t = k / 16, a = p[Math.max(0, i - 1)], b = p[i], d = p[i + 1], e = p[Math.min(p.length - 1, i + 2)]; c.push([0, 1, 2].map((j) => 0.5 * (2 * b[j] + (d[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * d[j] - e[j]) * t * t + (3 * b[j] - a[j] - 3 * d[j] + e[j]) * t ** 3)) as V3); }
+  c.push(p[p.length - 1]); const L = [0]; for (let i = 1; i < c.length; i++) L.push(L[i - 1] + Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1], c[i][2] - c[i - 1][2]));
+  return Array.from({ length: n }, (_, i) => { const w = (L[L.length - 1] * i) / (n - 1); let k = 1; while (k < c.length - 1 && L[k] < w) k++; const t = (w - L[k - 1]) / (L[k] - L[k - 1] || 1); return [0, 1, 2].map((j) => +(c[k - 1][j] + (c[k][j] - c[k - 1][j]) * t).toFixed(2)) as V3; });
+}
+/** NAME* is every joint of a chain, or of all chains of a ring: one list per chain and side. */
+function starred(s: Sculpt, n: string): SJoint[][] {
+  const by = (q: string) => s.joints.filter((j) => j.name === q)[0], L = chainsOf(s.joints, n.toLowerCase()).flatMap((c) => (by(c[0]) ? [c.map(by)] : [c.map((q) => by(q + "_l")), c.map((q) => by(q + "_r"))]));
+  if (!L.length) throw new ArtError(`there is no chain "${n}"`, { hint: "chain NAME ... makes NAME1, NAME2 ...; NAME* means all of them" }); return L;
+}
 function jointsNamed(s: Sculpt, n: string): SJoint[] {
+  if (n.includes("*")) return starred(s, n).flat();
   const k = n.toLowerCase(), q = s.joints.filter((j) => j.name === k || j.name === k + "_l" || j.name === k + "_r");
   if (!q.length) throw new ArtError(`there is no joint "${n}"`, { suggestions: suggest(k, s.joints.map((j) => j.name)), hint: `joints: ${s.joints.map((j) => j.name).join(", ")}` });
   return q.some((j) => j.name === k) ? q.filter((j) => j.name === k) : q;
@@ -64,7 +97,7 @@ export function parseSPose(c: Command, words: string[], s: Sculpt, all: Record<s
     for (const j of jointsNamed(s, k)) p.rot[j.name] = vec(v, k, true);
   }
   for (const w of words) {
-    const m = /^([a-z_][a-z0-9_]*)\.(move|to)=(.+)$/i.exec(w);
+    const m = /^([a-z_][a-z0-9_]*(?:\*(?:\d+|_[lr])?)?)\.(move|to)=(.+)$/i.exec(w);
     if (!m) throw new ArtError(`"${w}" is not a pose setting`, { hint: "JOINT=SWING or JOINT=(swing,out,twist), JOINT.move=(x,y,z), JOINT.to=(x,y,z), yaw=, pitch=" });
     const v = vec(m[3], w); for (const j of jointsNamed(s, m[1])) { const q: V3 = [v[0], v[1], j.side < 0 && !/_r$/i.test(m[1]) ? -v[2] : v[2]]; if (m[2].toLowerCase() === "move") p.move[j.name] = q; else { const up = s.joints.find((k) => k.name === j.parent); if (!up?.parent) throw new ArtError(`${j.name}.to needs two joints above it (hip, knee, foot)`); p.to[j.name] = q; } }
   }
@@ -92,6 +125,7 @@ export function parseSAnim(c: Command, s: Sculpt, poses: Record<string, SPose>, 
       const js = splitList(w.pos[0] ?? "").map((q) => q.trim()).filter(Boolean); if (!js.length) throw new ArtError(`line ${r.line}: wave needs [joints]`);
       const cycles = num(w.kv.get("cycles"), 1, "cycles", 0, 32); if (mode === "loop" && cycles % 1) throw new ArtError(`line ${r.line}: in a loop cycles must be a whole number, or the end doesn't meet the start`);
       const base = { amp: w.kv.has("amp") ? vec(w.kv.get("amp")!, "amp", true) : w.kv.has("move") ? ([0, 0, 0] as V3) : ([6, 0, 0] as V3), ...(w.kv.has("move") ? { move: vec(w.kv.get("move")!, "move") } : {}), lag: num(w.kv.get("lag"), 0.1, "lag", -1, 1), cycles, phase: num(w.kv.get("phase"), 0, "phase", -1, 1) };
+      if (js.some((j) => j.includes("*"))) { if (js.length > 1) throw new ArtError(`line ${r.line}: give NAME* alone in a wave`); const L = starred(s, js[0]); L.forEach((l, k) => a.waves.push({ ...base, joints: l.map((j) => j.name), phase: base.phase + (L.length > 2 ? ((k * 0.382) % 1) : 0) })); continue; } // the arms of a ring don't move in step
       const lists = js.map((j) => jointsNamed(s, j)), waves: SWave[] = lists.some((l) => l.length > 1) ? [0, 1].map((k) => ({ ...base, joints: lists.map((l) => (l[k] ?? l[0]).name) })) : [{ ...base, joints: lists.map((l) => l[0].name) }];
       a.waves.push(...waves); continue;
     }

@@ -121,6 +121,15 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     joint ROOT (x,y,z)                    the first one carries everything
     joint NEXT (x,y,z) parent=ROOT        chains: hip, knee, foot; the pose you give here is the rest pose
     joint LIMB (x,y,z) parent=ROOT mirror makes LIMB_l and LIMB_r; "LIMB" in a shape or pose then means both
+    chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror]    joints NAME1 to NAMEn on a curve: tails, tentacles,
+                                          serpents, trunks. In shapes, poses and waves NAME* means all of them, NAME*3
+                                          the third: limb (NAME*,FIRST_R,LAST_R) or (NAME*,FIRST,MIDDLE,LAST) for a bushy one,
+                                          tip=LETTER colors the end of a limb, ball (NAME*,r) = one per segment
+          ... ring=N [axis=y|z|x] [arc=N] [vary=0..1] [stagger=N]    N such chains around the parent: y = a circle on the ground
+                                          (tentacles, many legs), z = a fan seen from the side (tails), x = a star
+                                          around the nose. Give the path of the first; vary makes them unequal,
+                                          stagger puts every second one N behind and into shadow: arms of one color that
+                                          lie side by side merge without it. Slim at the root, with gaps at the tips
     part PARTNAME                         a name for the lines after it, so that you can replace them later
     LETTER limb (JOINT,r) (JOINT,dx,dy,dz,r) (x,y,z,r)   a tube with a radius at each point, smooth through 3+
     LETTER ball (JOINT,dx,dy,dz,rx,ry,rz)                also (x,y,z,r); tilt=(swing,out,twist) turns it
@@ -132,13 +141,29 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER coat [(JOINT,dx,dy,dz,r) ...] on=LETTERS len=N w=N step=N dir=(x,y,z) lift=N form=hair|plate
                                           grows tufts or rows of scales on the shapes of THIS part that have those
                                           letters, or only within the areas given. dir = the way it lies, lift = how far it
-                                          stands off. It leaves the outline, covers seams, follows every pose
+                                          stands off; form=bump = warts, eggs, eyes (pupil=LETTER). It leaves the outline, covers seams, follows every pose
+    LETTER shell (JOINT,dx,dy,dz,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N dir=(x,y,z)    ARMOR and carapace: the
+                                          point and radii are the AREA covered, the plate takes the form of the body in
+                                          it. trim = its edge (w=N wide), bands = overlapping strips along dir
+    LETTER fan (JOINT,dx,dy,dz,length) ... n=N w=N dir=(x,y,z) to=(x,y,z)    overlapping blades along a line, turning from
+                                          dir to to: feathers, fins, leaves, frills. Two or three rows make a wing
+    LETTER wing (SHOULDER) (ELBOW) (WRIST) len=N n=N w=N dir=(x,y,z) cover=LETTER bone=LETTER tip=LETTER    a feathered
+                                          wing on its arm joints: long feathers trail toward dir and swing round over the
+                                          hand, two rows of coverts over them. Pose the joints and it folds or opens
+    LETTER wing (SHOULDER) (WRIST) form=membrane len=N n=N dir=(x,y,z) to=(x,y,z) bone=LETTER    fingers from dir to to,
+                                          skin with hollow edges between them and back to the shoulder
+    LETTER blade (p) (p) ... w=N form=leaf|spade|arrow|fin dir=(x,y,z)    a flat form with a ridge: tail tips, fins,
+                                          leaves, spear heads. dir = across it (up, so that a side view shows it whole)
+    LETTER branch (JOINT,dx,dy,dz,r) ... n=N len=N dir=(x,y,z)    a curved beam with n tines toward dir: antlers, coral
     LETTER dot (p) size=WxH · LETTER line (p) (p) w=N    single pixels ON the skin: eyes, mouth, teeth, seams.
                                           They move to the nearest surface; loose = free in the air (a string)
   end
   A point with a joint follows it in every pose; plain points follow the root, or at=JOINT.
   mirror (word) = also on the other side · blend=N = how softly it grows into the rest (0 = a hard seam, 1 = a
-  muscle, 3 = one mass) · cut (or the letter .) = carve away · paint = color the skin inside this shape only.
+  muscle, 3 = one mass) · cut (or the letter .) = carve away · paint = color the skin inside this shape only
+  · clear = jelly, glass, ghosts: what is inside shows through in mixed colors, more so the deeper it lies;
+  the engine makes those colors itself · ring=N [axis= arc=] = N copies around the
+  joint: teeth of a round maw, petals, eyes.
   Letters take finishes and surfaces as in sprite: :skin :metal :fur :scales :folds :planes (facets) ...
   Colors given as #hex get a deep ramp, near black to near white.
 
@@ -152,6 +177,10 @@ ORDER OF WORK
      socket (3x2) with a bright 2x2 or 1x1 in it.
   4. Gaps: elbows out, knees apart, wings off the back. What leaves the outline tells what it is.
   5. view kind=sculpt shows six sides: something that floats or sinks in hides in one view and shows in the next.
+     Not everything is an animal. Ask first what carries it (legs, coils, arms in a ring, a puddle, nothing), where it
+     looks from, and what repeats. One regular thing plus one that breaks it is stronger than ten odd details.
+     SIDE VIEW GAMES: yaw=10 pitch=4, not 0: the far legs step out, and the engine darkens them. Give left and right
+     their own joints with feet at different x; let antlers, wings and horns of the two sides point apart.
   6. Turn it: sculpt NAME yaw=N alone (no block). Try three angles, keep the one with the clearest silhouette.
   7. BIG ONES (bosses, 80 px and more) need more than bigger shapes. Three to five large areas in different values
      (back, belly, mane, armor, bare skin), not one color with thin lines on it. A form per 3 px of size: shoulder

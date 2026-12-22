@@ -139,6 +139,51 @@ test("a rough big model is told what is missing, a small one is left alone", () 
   for (const w of [/not finished/, /left and right foot/, /one color reads as clay/, /block-out/, /outline/, /strict side view/]) assert.match(big, w); assert.doesNotMatch(new Session().apply(src(0.7)).text, /not finished/);
 });
 
+test("chains, also in a ring, are named, tapered, posed and waved as one", () => {
+  const src = (more: string) => `canvas 64\nsculpt t size=64x64 yaw=0 pitch=0 a=#806040 b=#40a080\n  joint hip (0,24,0)\n${more}end`;
+  const s = go(src("  chain arm (0,24,0) (12,30,0) (24,24,0) n=5 parent=hip\n  part p\n    a ball (hip,5)\n    b limb (arm*,3,1)\n    a ball (arm*5,2)\n")), J = readSculpt(node(s).props)!.joints; assert.deepEqual(J.map((j) => j.name), ["hip", "arm1", "arm2", "arm3", "arm4", "arm5"]); near(J[5].p, [24, 24, 0]);
+  const x = box(s, "b"); assert.ok(s.apply("pose t up arm*=15").ok); assert.ok(box(s, "b").y0 < x.y0, "every joint turned");
+  const r = s.apply("anim t sway frames=4\n  0 rest\n  wave [arm*] amp=8\nend"); assert.ok(r.ok, r.text);
+  const q = go(src("  chain arm (4,24,0) (20,24,0) n=3 parent=hip ring=4\n  part p\n    a ball (hip,5)\n    b limb (arm*,2)\n")), K = readSculpt(node(q).props)!, at = (n: string, p: SPose = stillPose()) => solveJoints(K, p).at.get(n)!.p;
+  near(at("arm_a3"), [20, 24, 0]); near(at("arm_b3"), [0, 24, 20]); near(at("arm_c3"), [-20, 24, 0]);
+  // the same angle lifts each arm in its own plane
+  const p = { ...stillPose(), rot: Object.fromEntries(["a", "b", "c", "d"].map((k) => [`arm_${k}1`, [90, 0, 0] as V3])) }; for (const k of ["a", "b", "c", "d"]) assert.ok(at(`arm_${k}3`, p)[1] > 39, k);
+  const z = go(src("  chain tail (0,24,0) (-20,24,0) n=3 parent=hip ring=3 axis=z arc=90\n  part p\n    a limb (tail*,2)\n")), Z = readSculpt(node(z).props)!.joints.filter((j) => j.name.endsWith("3")).map((j) => Math.round(j.p[1])); assert.deepEqual([...Z].sort((a, b) => a - b), [10, 24, 38]);
+});
+
+test("stagger sets every second arm behind and darker", () => {
+  const src = (w: string) => `canvas 64\nsculpt t size=64x64 yaw=0 pitch=0 a=#c07040\n  joint hip (24,20,0)\n  chain tail (18,20,0) (-14,24,0) n=4 parent=hip ring=5 axis=z arc=110 ${w}\n  part p\n    a limb (tail*,1,4,1)\nend`, s = go(src("stagger=8")), J = readSculpt(node(s).props)!.joints;
+  const z = (n: string) => J.find((j) => j.name === n)!.p[2]; assert.ok(z("tail_a4") > 4 && z("tail_b4") < -7 && z("tail_c4") > 4);
+  const mean = (s: Session) => { const c = render(s.doc).canvas, p = s.doc.palette.lightnessTable(); let q = 0, n = 0; for (const v of c.data) if (v) { q += p[v]; n++; } return q / n; }; assert.ok(mean(s) < mean(go(src(""))) - 0.01);
+});
+
+test("armor takes the form of the body, stays in its area and gets an edge", () => {
+  const s = go("canvas 48\nsculpt t size=48x48 yaw=0 pitch=0 a=#a05030 k=#506080:metal g=#e0b050\n  joint hip (0,24,0)\n  part b\n    a limb (0,6,0,6) (0,42,0,6)\n  part armor\n    k shell (0,24,0,14,7,14) on=a thick=2 trim=g\nend"), k = box(s, "k"), g = box(s, "g"), a = box(s, "a");
+  assert.ok(count(s, "k") > 40 && count(s, "g") > 10); assert.ok(g.x1 - g.x0 + 1 <= 18, "not the whole area"); assert.ok(g.x0 < a.x0, "stands off the skin"); assert.ok(g.y0 <= k.y0 && g.y1 >= k.y1);
+  const r = new Session().apply("canvas 48\nsculpt t a=#a05030 k=#506080\n  joint hip (0,24,0)\n  part b\n    a ball (0,6,0,5)\n    k shell (0,40,0,4)\nend"); assert.match(r.text, /touches no shape/);
+});
+
+test("fans and branches spread out; clear bodies show what they hold", () => {
+  const one = (l: string) => go(`canvas 64\nsculpt t size=64x64 yaw=0 pitch=0 a=#806040 b=#e0d0b0\n  joint hip (0,20,0)\n  part p\n    a ball (hip,4)\n    ${l}\nend`);
+  const f = box(one("b fan (hip,0,2,0,24) n=7 w=2 dir=(-1,0.2,0) to=(1,0.2,0)"), "b"); assert.ok(f.x1 - f.x0 > 36, JSON.stringify(f));
+  const bare = one("b limb (hip,0,0,0,2) (hip,-4,30,0,1)"), tree = one("b branch (hip,0,0,0,2) (hip,-4,30,0,1) n=4 len=14 dir=(1,0,0)"); assert.ok(box(bare, "b").x0 - box(tree, "b").x0 >= 5, "tines reach forward");
+  const jar = (w: string) => go(`canvas 48\nsculpt t size=48x48 yaw=0 pitch=0 a=#60c080 b=#e0d0b0\n  joint hip (0,24,0)\n  part p\n    a ball (hip,16) ${w}\n    b ball (hip,6) blend=0\nend`); assert.equal(count(jar(""), "b"), 0); assert.ok(rows(jar("clear")).join("").replace(/[.a]/g, "").length > 60); assert.ok(count(jar("clear"), "a") > 300);
+});
+
+test("wings follow their arm, blades and tips are drawn, things in a clear body take its color", () => {
+  const one = (l: string, more = "") => go(`canvas 80\nsculpt t size=80x80 yaw=0 pitch=0 a=#806040 b=#e0d0b0 c=#4060a0 ${more}\n  joint hip (0,20,0)\n  joint sho (0,24,2) parent=hip\n  joint wri (-4,48,4) parent=sho\n  part p\n    a ball (hip,5)\n    ${l}\nend`);
+  const f = one("b wing (sho) (wri) len=20 tip=c"), up = box(f, "b"); assert.ok(count(f, "b") > 200 && count(f, "c") > 15); f.apply("pose t down sho=(80,0,0)"); assert.ok(box(f, "b").y1 - box(f, "b").y0 !== up.y1 - up.y0);
+  const m = one("b wing (sho) (wri) form=membrane len=24 n=4 bone=c"); assert.ok(count(m, "b") > 250 && count(m, "c") > 40);
+  for (const k of ["leaf", "spade", "arrow", "fin"]) assert.ok(count(one(`b blade (hip,-4,0,0) (hip,-24,0,0) w=6 form=${k}`), "b") > 50, k);
+  const t = one("b limb (hip,0,0,0,3) (hip,-28,0,0,3) tip=c"); assert.ok(box(t, "c").x0 > box(t, "b").x0 + 10 && count(t, "c") > 20);
+  const jar = go("canvas 48\nsculpt t size=48x48 yaw=0 pitch=0 a=#30c060 b=#f0e0d0\n  joint hip (0,24,0)\n  part p\n    a ball (hip,16) clear\n    b ball (hip,6) blend=0\nend"), px = render(jar.doc).canvas, mid = jar.doc.palette.entry(px.data[24 * 48 + 24])!.rgb; assert.ok(mid.g > mid.r + 15, JSON.stringify(mid)); assert.equal(count(jar, "b"), 0);
+});
+
+test("a pose that pushes a foot into the ground says so", () => {
+  const s = go("canvas 48\nsculpt t size=48x48 a=#806040\n  joint hip (0,20,0)\n  joint knee (3,11,0) parent=hip\n  joint foot (0,2,0) parent=knee\n  part p\n    a limb (hip,4) (knee,3) (foot,2)\nend");
+  assert.match(s.apply("pose t low hip.move=(0,-6,0)").text, /foot is 6 px under the ground/); assert.doesNotMatch(s.apply("pose t bent hip.move=(0,-4,0) foot.to=(0,2,0)").text, /under the ground/);
+});
+
 test("the same script gives the same pixels", () => {
   assert.deepEqual(render(go(T("", "  part fuzz\n    c ball (0,20,0,6)")).doc).canvas.data, render(go(T("", "  part fuzz\n    c ball (0,20,0,6)")).doc).canvas.data);
 });

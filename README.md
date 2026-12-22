@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.15). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.16). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,20 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.16: wings, armor and stranger bodies
+
+<img src="examples/sculpt/side-poses.png" width="920" alt="dragon, bone stag, nine-tailed fox and winged lion, five poses each, from the side">
+
+- **`shell`** is armor and carapace: it covers an area and takes the form of the body there, with a trimmed edge and overlapping bands.
+- **`wing`** builds feathers in three rows, or a membrane between fingers, on the joints of an arm. It opens and folds with them.
+- **`blade`** (tail tips, fins, leaves), **`fan`** (frills, crests), **`branch`** (antlers, coral).
+- **`chain`** makes tails, tentacles and serpents in one line; `ring=N` puts many around a joint, `stagger=` sets every second one behind the others. `NAME*` shapes, poses and waves all of them.
+- **`clear`** bodies tint what they hold: jelly, glass, ghosts.
+- **Side views** (`yaw=10 pitch=4`): far limbs are darkened, so four legs read as four.
+- A pose that pushes a foot into the ground says so.
+
+<img src="examples/sculpt/strange.png" width="780" alt="a many-eyed watcher with eight arms, a slime holding a skull and a sword, a giant centipede">
 
 ## What's new in v0.15: bosses
 

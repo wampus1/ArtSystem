@@ -69,8 +69,8 @@ export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints
   const forms = formCount(model), want = Math.round(size / 3);
   if (size >= 48 && forms < want) out.push(`${forms} forms for ${size} px is a block-out: at this size about ${want} or more. Split chest, shoulder blade, belly, haunch, knee, heel; add digits, a jaw, brows, a coat`);
   const at = (l: string[]) => model.parts.some((p) => p.lines.some((q) => l.includes(q.text.split(/\s+/)[1]?.toLowerCase())));
-  if (size >= 48 && !at(["coat", "spikes"])) out.push("nothing breaks the outline: smooth skin all around looks inflated. coat (hair or plates) on the back, neck, elbows and heels, spikes for a crest");
-  const yaw = ((model.yaw % 180) + 180) % 180; if (model.pitch < 8 && (yaw < 10 || yaw > 170)) out.push("a strict side view hides one half of the body: yaw 20 to 40 and pitch 10 to 20 give depth, even for a game seen from the side");
+  if (size >= 48 && !at(["coat", "spikes", "fan", "branch"])) out.push("nothing breaks the outline: smooth skin all around looks inflated. coat (hair or plates) on the back, neck, elbows and heels, spikes for a crest");
+  const yaw = ((model.yaw % 180) + 180) % 180; if (model.pitch < 8 && (yaw < 10 || yaw > 170)) out.push("a strict side view hides one half of the body: yaw 20 to 40 and pitch 10 to 20 give depth. A game that needs side views still gains from yaw=14 pitch=8: far legs step out from behind the near ones");
   const l = render(doc).nodes.get(id)?.raster; if (l && h <= 140) {
     const T = doc.palette.lightnessTable(), g = n.props.ground ? doc.palette.resolve(n.props.ground.split("|")[0]) : -1, on = Uint8Array.from(l.data, (v) => (v && v !== g ? 1 : 0)), s = creatureStats(Float32Array.from(l.data, (v) => T[v]), on, Uint8Array.from(l.data), l.w, l.h);
     if (s) out.push(...creatureReport(s).tips.filter((t) => !(twins.length && t.startsWith("no limb")) && !(at(["coat"]) && t.startsWith("large smooth"))).slice(0, 3));

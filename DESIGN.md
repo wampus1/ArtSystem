@@ -1185,7 +1185,18 @@ The groups of ours are small and were made by the same author as the tool. The l
 - **What did not work first.** Plates scattered and toned like hair read as blotches. Coats grew through armor until hidden roots were dropped by material.
 - **Cost.** One to three and a half seconds per picture at 116–156 px.
 
-## 49. Remaining gaps
+## 49. v0.16: shapes for unusual bodies
+
+**Finding.** Sheets from the same project (ten creatures, side view, five poses) needed antlers, a fan of tails, feathered wings and a star nose. Built from balls and limbs these cost dozens of coordinates and looked like balls and limbs. Armor built from its own balls sat beside the body instead of on it.
+
+- **Shell.** max(area, body − thickness), with the body's parts joined softly, so metal spans small bumps. The trim is as wide on the skin as asked, also where the area cuts it at a slant.
+- **Wing, blade, branch, digits** expand into simple forms that hang on the author's joints; nothing is posed separately. Feathers take their direction from the arm after the pose.
+- **Chains and rings.** Arms of a ring curl in their own plane: the same angle lifts all of them. In a wave they are out of step.
+- **Clear bodies.** The picture is cast twice, with and without them. Every color inside gets two mixtures with the clear one (38 and 62%) as real palette ramps, so pixels stay indexed and recoloring still works.
+- **Side view.** Below 30° of yaw, limbs of the far side get 58% of their light.
+- **What did not work first.** Trim measured straight to the area's edge became wide blobs. Tines along the beam merged with it. Showing inner things in their own colors looked pasted on.
+
+## 50. Remaining gaps
 
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people need several tries, and there is no cloth that swings by itself. Hand-set pixels don't follow a new angle or pose.
 - Rigs (drawn parts): another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.
