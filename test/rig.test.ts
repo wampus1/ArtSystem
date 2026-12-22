@@ -159,3 +159,78 @@ test("rig: frames are fast enough to iterate", () => {
   for (let f = 0; f < 8; f++) compose(rig, poseAt(rig, a, f + 0.01));
   assert.ok(performance.now() - t < 2000);
 });
+
+// a flat drawing with a mirrored pair, a joint inside a part and facets
+const FLAT = `canvas 32
+sprite box a=#806050:planes b=#5080a0 c=#5080a0:scales q=#e0d060
+  a poly (6,6) (22,6) (24,20) (6,20)
+  b limb (10,16,3) (9,22,2) (8,28,1.5) mirror
+  -1 line (12,8) (18,8) on=a
+  q dot (12,12)
+end`;
+const TAKE = `sprite box add=true ROOM
+  bone base (15,18) (15,6)
+  bone l (10,16) (8,28) parent=base
+  bone r (21,16) (23,28) parent=base
+  part slab bones=base take=[a,q]
+  part one bones=l take=[2a]
+  part two bones=r take=[2b]
+end`;
+
+test("rig: a finished drawing becomes a rig with the same shapes at rest", () => {
+  const flat = go(FLAT), s = go(FLAT), r = s.apply(TAKE.replace(" ROOM", ""));
+  assert.ok(r.ok, r.text);
+  assert.match(r.text, /every shape is where the drawing has it/);
+  assert.deepEqual(rows(s), rows(flat));
+  assert.ok(s.apply("pose box out l=40").ok);
+  assert.notDeepEqual(rows(s), rows(flat));
+});
+
+test("rig: one bone around a whole drawing changes no pixel", () => {
+  const flat = go(FLAT), s = go(FLAT), r = s.apply("sprite box add=true\n  bone base (15,18) (15,6)\n  part all bones=base take=[1-4]\nend");
+  assert.ok(r.ok, r.text);
+  assert.deepEqual([...render(s.doc).canvas.data], [...render(flat.doc).canvas.data]);
+});
+
+test("rig: room= adds space, coordinates stay those of the drawing", () => {
+  const s = go(FLAT.replace("canvas 32", "canvas 48")), r = s.apply(TAKE.replace("ROOM", "room=[8,2,6,4]"));
+  assert.ok(r.ok, r.text);
+  const flat = rows(go(FLAT.replace("canvas 32", "canvas 48"))), now = rows(s);
+  assert.equal(now.length, flat.length + 6); assert.equal(now[0].length, flat[0].length + 14);
+  flat.forEach((row, y) => assert.equal(now[y + 2].slice(8, 8 + row.length), row));
+  assert.ok(s.apply("pose box step l.to=(5,27)").ok);
+  const n = node(s, "box"), rig = readRig(n.props)!; void n;
+  const b = boneEnds(rig, solve(rig, readPose(node(s, "box").props))).find((q) => q.name === "l")!.b;
+  assert.ok(Math.abs((b[1] - 2) / (b[0] - 8) - 27 / 5) < 1.5, `the limb points at the drawing's (5,27): ${b}`);
+});
+
+test("rig: lines left over or taken twice are named", () => {
+  const s = go(FLAT);
+  assert.match(s.apply(TAKE.replace(" ROOM", "").replace("take=[2b]", "")).text, /went to no part.*2/);
+  assert.match(s.apply(TAKE.replace(" ROOM", "").replace("take=[2b]", "take=[2a]")).text, /already went/);
+  assert.match(s.apply(TAKE.replace(" ROOM", "").replace("take=[a,q]", "take=[a,z]")).text, /no such letter/);
+});
+
+test("rig: turning a bone slides what is drawn on it, the outline stays", () => {
+  const src = `canvas 32
+sprite box a=#806050 q=#e0d060
+  bone base (15,26) (15,4)
+  part ball bones=base
+    a oval (15,15,11,11)
+    q dot (15,15)
+end`, s = go(src), before = rows(s);
+  assert.ok(s.apply("pose box side base.turn=(25,0)").ok);
+  const after = rows(s), at = (r: string[]) => r.map((v) => v.indexOf("q")).find((v) => v >= 0)!;
+  assert.ok(at(after) >= at(before) + 2, `${at(before)} -> ${at(after)}`);
+  const w = (r: string[]) => Math.max(...r.map((v) => v.replace(/\./g, "").length));
+  assert.ok(Math.abs(w(after) - w(before)) <= 1);
+  assert.match(s.apply("pose box side base.turn=(80,0)").text, /second drawing/);
+});
+
+test("tile: a 64 px grass tile has patches, not only specks, and wraps", () => {
+  const s = go("canvas 64\nspec subject=\"meadow tile\" tileable=true\nrect a size=64 at=(0,0) fill=grass.2\ntexture a grass seed=3"), d = render(s.doc).canvas.data, m = new Map<number, number>();
+  for (const c of d) m.set(c, (m.get(c) ?? 0) + 1);
+  const by = [...m.entries()].sort((a, b) => b[1] - a[1]);
+  assert.ok(by[0][1] < 64 * 64 * 0.92 && by[0][1] > 64 * 64 * 0.6);
+  assert.ok(by[1][1] > 64 * 64 * 0.05, "a second tone with area");
+});

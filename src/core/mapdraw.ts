@@ -114,7 +114,7 @@ function hairline(pts: Pt[], m: Uint8Array, w: number, h: number) {
   for (const [x, y] of c) if (x >= 0 && y >= 0 && x < w && y < h) m[y * w + x] = 1;
 }
 
-export function drawMap(lines: MapLine[], w: number, h: number, start?: string[], tones0?: string): { rows: string[]; notes: string[]; tones?: string; joins: number[][] } {
+export function drawMap(lines: MapLine[], w: number, h: number, start?: string[], tones0?: string, size = Math.max(w, h)): { rows: string[]; notes: string[]; tones?: string; joins: number[][] } {
   const map: string[] = start ? start.join("").split("") : new Array(w * h).fill(".");
   const tone: string[] = tones0 ? [...tones0] : new Array(w * h).fill("."), joins: number[][] = [];
   const notes: string[] = [], shapes = new Map<string, Uint8Array[]>();
@@ -191,7 +191,7 @@ export function drawMap(lines: MapLine[], w: number, h: number, start?: string[]
   // where two strokes of ONE letter meet, the notch between them is filled: flesh, not two tubes
   for (const [L, ms] of shapes) {
     if (ms.length < 2) continue;
-    for (let pass = 0; pass < Math.max(1, Math.round(Math.max(w, h) / 32)); pass++) {
+    for (let pass = 0; pass < Math.max(1, Math.round(size / 32)); pass++) {
       const add: number[] = [];
       for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
         const i = y * w + x; if (map[i] !== ".") continue;

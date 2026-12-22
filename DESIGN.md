@@ -1136,7 +1136,20 @@ v0.10 creatures still looked assembled. Measured against the public-domain Dunge
 - **Cost:** 10-30 ms per frame at 40-92 px.
 - Not covered: turning a figure to another view (that needs a second drawing), squash that keeps volume, and automatic walk cycles. The last is on purpose: no ready-made motion.
 
-## 46. Remaining gaps
+## 46. v0.13: from the drawing to the rig
+
+**What went wrong.** Comparing v0.11 stills with v0.12 rigs showed two causes. The figures were drawn again as parts, and the redraw lost the face, the color areas and the silhouette. And one bone around an unchanged drawing altered up to 18% of its pixels, so the engine itself changed the look.
+
+- **`take=`.** A sprite made of drawing lines keeps them (`src`). A rig assigns them to parts; tones placed by hand follow the letter they lie on, mirrored lines split into halves `7a` and `7b`, and lines left over are an error. The rest pose is compared with the drawing and the difference reported with its place.
+- **Equal light.** Facet planes are cut in the rest drawing and carried by the part, joints inside a part work as in a flat sprite, and flesh between strokes depends on the size of the drawing instead of the room around it. With a single part the result is identical (tested). With several parts the dragon keeps its shapes, but 9% of its pixels take another tone, because a covered part is lit by its full form. Forcing the flat tones at rest would make that frame flash in every loop.
+- **Joints.** On the side away from the light the edge of a muscle stays as a thin line; before, thigh and body melted together.
+- **Turning.** `BONE.turn` shifts the control points by the height of the part's relief times the sine of the angle. The relief is zero at the silhouette, so the outline stays.
+- **Steady tones.** The light of the whole body and the facet planes come from the rest drawing. Pixels that change color although their form stays: walk 21% per frame (was 27%), roar 16% (17%), archer 6% (7%). The creatures were redrawn too, so this is not the effect of the engine alone. Much of the rest is real movement.
+- **Grass** from 48 px: patches of deeper grass with rows of blades, tufts gathered at their edges.
+
+## 47. Remaining gaps
+
+- Rigs: another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.
 
 - Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.

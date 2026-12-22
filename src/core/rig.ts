@@ -20,7 +20,9 @@ import { drawMap, MapLine } from "./mapdraw.js";
 
 export interface Bone { name: string; x0: number; y0: number; x1: number; y1: number; parent: string | null }
 export interface Part { name: string; bones: string[]; z: number; depth: number; off?: boolean; lines: MapLine[] }
-export interface Rig { w: number; h: number; bones: Bone[]; parts: Part[] }
+/** w, h: the whole grid. With room around the drawing, ox and oy are where the drawing's (0,0) lies on
+ *  it and dw is the drawing's own width; all coordinates the author writes are the drawing's. */
+export interface Rig { ox?: number; oy?: number; dw?: number; dh?: number; w: number; h: number; bones: Bone[]; parts: Part[] }
 /** Everything is relative to the drawing as it was made (the rest pose). Angles in degrees, clockwise. */
 export interface Pose {
   rot: Record<string, number>; len: Record<string, number>; move: Record<string, [number, number]>;
@@ -28,8 +30,9 @@ export interface Pose {
   flip: Record<string, boolean>; // a reaching limb bends the other way
   hold: Record<string, number>; // world angle, whatever the parents do (0 = as drawn): a foot stays flat
   z: Record<string, number>; off: Record<string, boolean>; turn: [number, number];
+  yaw: Record<string, [number, number]>; // degrees a bone's parts turn sideways and up/down, like a head on its neck
 }
-export const restPose = (): Pose => ({ rot: {}, len: {}, move: {}, reach: {}, flip: {}, hold: {}, z: {}, off: {}, turn: [0, 0] });
+export const restPose = (): Pose => ({ rot: {}, len: {}, move: {}, reach: {}, flip: {}, hold: {}, z: {}, off: {}, turn: [0, 0], yaw: {} });
 export const PAD = 24;
 const RAD = Math.PI / 180;
 
@@ -92,7 +95,9 @@ export function solve(rig: Rig, pose: Pose): Skeleton {
   return { xf, missed };
 }
 const norm = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
-export const boneEnds = (rig: Rig, sk: Skeleton) => rig.bones.map((b) => ({ name: b.name, parent: b.parent, a: ap(sk.xf.get(b.name)!, b.x0, b.y0), b: ap(sk.xf.get(b.name)!, b.x1, b.y1) }));
+/** Bones in grid cells. */
+export const boneEnds = (rig: Rig, sk: Skeleton) => rig.bones.map((b) => ({ name: b.name, parent: b.parent, a: shift(rig, ap(sk.xf.get(b.name)!, b.x0, b.y0)), b: shift(rig, ap(sk.xf.get(b.name)!, b.x1, b.y1)) }));
+const shift = (rig: Rig, p: [number, number]): [number, number] => [p[0] + (rig.ox ?? 0), p[1] + (rig.oy ?? 0)];
 
 // ------------------------------------------------------------------ moving a part's lines
 
@@ -131,18 +136,43 @@ function readLines(lines: MapLine[], w: number): Item[] {
   return out;
 }
 
+const back = (it: Item) => `${it.kind === "join" || it.kind === "stamp" ? it.kind : `${it.op} ${it.kind}`} ${it.pts.map((p) => `(${p.n.join(",")})${p.bang}`).join(" ")} ${it.rest}`.trim();
+/** The two halves of a mirrored line, so that each can go to a part of its own. */
+export function halves(line: MapLine, w: number): MapLine[] { return readLines([line], w).map((it) => ({ text: back(it), line: line.line })); }
+
 const fmt = (v: number) => String(+v.toFixed(2));
+
+/** Size of the drawing itself: how much flesh fills the notch between strokes must not depend on the room around it. */
+const sizeOf = (rig: Rig) => Math.max(rig.dw ?? rig.w, rig.dh ?? rig.h);
+const reliefs = new Map<string, (x: number, y: number) => number>();
+/** How far a part bulges toward the viewer at a point of the drawing, in pixels. */
+function relief(rig: Rig, part: Part): (x: number, y: number) => number {
+  const key = JSON.stringify([rig.w, rig.h, rig.ox, rig.oy, rig.dw, part.lines]), hit = reliefs.get(key); if (hit) return hit;
+  const { w, h } = rig, m = drawMap(moveLines(rig, { ...part, bones: [rig.bones[0].name], depth: 0 }, solve(rig, restPose()), restPose()).lines, w + 2 * PAD, h + 2 * PAD, undefined, undefined, sizeOf(rig));
+  const W = w + 2 * PAD, H = h + 2 * PAD, z = new Float32Array(W * H), C: number[] = [];
+  m.rows.forEach((r, y) => { for (let x = 0; x < W; x++) if (r[x] !== "." && x && y && x < W - 1 && y < H - 1) C.push(y * W + x); });
+  for (let k = 0; k < 160; k++) for (const i of C) z[i] += 1.6 * ((4 + z[i - 1] + z[i + 1] + z[i - W] + z[i + W]) / 4 - z[i]);
+  const f = (x: number, y: number) => { const X = Math.round(x) + PAD + (rig.ox ?? 0), Y = Math.round(y) + PAD + (rig.oy ?? 0); return X < 0 || Y < 0 || X >= W || Y >= H ? 0 : Math.sqrt(Math.max(0, z[Y * W + X])); };
+  reliefs.set(key, f); if (reliefs.size > 200) reliefs.delete(reliefs.keys().next().value!);
+  return f;
+}
 
 /** The part's lines after the pose, in the padded grid, plus where a limb begins and ends. */
 function moveLines(rig: Rig, part: Part, sk: Skeleton, pose: Pose): { lines: MapLine[]; ends: number[][]; joins: number[][] } {
   const bs = part.bones.map((n) => rig.bones.find((b) => b.name === n)!), xs = bs.map((b) => sk.xf.get(b.name)!);
   const sx = (pose.turn[0] * part.depth) / 3, sy = (pose.turn[1] * part.depth) / 3;
-  const raw = (x: number, y: number): [number, number] => { const s = shares(bs, x, y); let X = 0, Y = 0; s.forEach((w, i) => { const p = ap(xs[i], x, y); X += w * p[0]; Y += w * p[1]; }); return [X + sx, Y + sy]; };
+  // turning toward or away from the viewer: what is drawn on the round of the part slides over it,
+  // the silhouette stays. The roundness is the height of the part as it was drawn.
+  const turns = bs.map((b) => pose.yaw?.[b.name] ?? [0, 0]), round = turns.some((t) => t[0] || t[1]) ? relief(rig, part) : null;
+  const raw = (x0: number, y0: number): [number, number] => {
+    const s = shares(bs, x0, y0); let X = 0, Y = 0, x = x0, y = y0;
+    if (round) { const z = round(x0, y0); let a = 0, b = 0; s.forEach((w, i) => { a += w * turns[i][0]; b += w * turns[i][1]; }); x += z * Math.sin(a * RAD); y -= z * Math.sin(b * RAD); }
+    s.forEach((w, i) => { const p = ap(xs[i], x, y); X += w * p[0]; Y += w * p[1]; }); return [X + sx, Y + sy]; };
   const turnAt = (x: number, y: number) => { const s = shares(bs, x, y); let a = 0; s.forEach((w, i) => { a += w * xs[i].ang; }); return a; };
   const lenAt = (x: number, y: number) => { const s = shares(bs, x, y); return s.reduce((a, w, i) => a + w * xs[i].len, 0); };
   // whole parts move by whole pixels: contours keep their steps instead of shimmering
   const P0 = raw(bs[0].x0, bs[0].y0), cx = Math.round(P0[0] - bs[0].x0) - (P0[0] - bs[0].x0), cy = Math.round(P0[1] - bs[0].y0) - (P0[1] - bs[0].y0);
-  const items = readLines(part.lines, rig.w);
+  const items = readLines(part.lines, rig.dw ?? rig.w), ox = rig.ox ?? 0, oy = rig.oy ?? 0;
   // small features close to each other form one group and move as one
   const small = new Map<Item, number>(), groups: { x: number; y: number; n: number }[] = [];
   for (const it of items) {
@@ -166,11 +196,11 @@ function moveLines(rig: Rig, part: Part, sk: Skeleton, pose: Pose): { lines: Map
   };
   const lines: MapLine[] = [], ends: number[][] = [], joins: number[][] = [];
   for (const it of items) {
-    if (it.kind === "join") { for (const p of it.pts) { const q = at(it, p.n[0], p.n[1]); joins.push([q[0], q[1], p.n[2]]); } continue; }
+    if (it.kind === "join") { for (const p of it.pts) { const q = at(it, p.n[0], p.n[1]); joins.push([q[0] + ox, q[1] + oy, p.n[2]]); } continue; }
     if (it.kind === "stamp") {
       const [x0, y0] = it.pts[0].n, cells = new Map<string, string[]>();
       const W = Math.max(...it.rows!.map((r) => r.length)), a = norm(turnAt(x0 + W / 2, y0 + it.rows!.length / 2));
-      const put = (c: string, x: number, y: number) => { const l = cells.get(c) ?? []; l.push(`(${Math.round(x) + PAD},${Math.round(y) + PAD})`); cells.set(c, l); };
+      const put = (c: string, x: number, y: number) => { const l = cells.get(c) ?? []; l.push(`(${Math.round(x) + PAD + ox},${Math.round(y) + PAD + oy})`); cells.set(c, l); };
       if (Math.abs(a) <= 14) { const c = at(it, x0, y0), dx = Math.round(c[0] - x0), dy = Math.round(c[1] - y0); it.rows!.forEach((r, y) => [...r].forEach((c, x) => { if (c !== "_") put(c, x0 + x + dx, y0 + y + dy); })); }
       else { // turned: every target cell looks up its source
         const mx = x0 + (W - 1) / 2, my = y0 + (it.rows!.length - 1) / 2, C = at(it, mx, my), R = Math.ceil(Math.hypot(W, it.rows!.length) / 2) + 1, co = Math.cos(a * RAD), si = Math.sin(a * RAD);
@@ -180,12 +210,12 @@ function moveLines(rig: Rig, part: Part, sk: Skeleton, pose: Pose): { lines: Map
       continue;
     }
     const pts = it.pts.map((p) => {
-      const q = at(it, p.n[0], p.n[1]), n = [q[0] + PAD, q[1] + PAD, ...p.n.slice(2)];
+      const q = at(it, p.n[0], p.n[1]), n = [q[0] + PAD + ox, q[1] + PAD + oy, ...p.n.slice(2)];
       if (it.kind === "oval") { if (n.length < 4) n[3] = n[2]; n[4] = (p.n[4] ?? 0) + turnAt(p.n[0], p.n[1]); }
       return `(${n.map(fmt).join(",")})${p.bang}`;
     });
     lines.push({ text: `${it.op} ${it.kind} ${pts.join(" ")} ${it.rest}`.trim(), line: it.line });
-    if (it.kind === "limb" && it.op.length === 1 && it.op !== "." && !/\bloose\b/.test(it.rest)) for (const p of [it.pts[0], it.pts[it.pts.length - 1]]) { const q = at(it, p.n[0], p.n[1]); ends.push([q[0], q[1], p.n[2] ?? 1]); }
+    if (it.kind === "limb" && it.op.length === 1 && it.op !== "." && !/\bloose\b/.test(it.rest)) for (const p of [it.pts[0], it.pts[it.pts.length - 1]]) { const q = at(it, p.n[0], p.n[1]); ends.push([q[0] + ox, q[1] + oy, p.n[2] ?? 1]); }
   }
   return { lines, ends, joins };
 }
@@ -204,24 +234,24 @@ const cache = new Map<string, Composed>();
 export function compose(rig: Rig, pose: Pose): Composed {
   const key = JSON.stringify(rig) + JSON.stringify(pose), hit = cache.get(key);
   if (hit) return hit;
-  const { w, h } = rig, W = w + 2 * PAD, H = h + 2 * PAD, sk = solve(rig, pose), N = w * h;
+  const { w, h } = rig, W = w + 2 * PAD, H = h + 2 * PAD, sk = solve(rig, pose), N = w * h, ox = rig.ox ?? 0, oy = rig.oy ?? 0;
   const order = rig.parts.map((part, index) => ({ part, index })).filter(({ part }) => !(pose.off[part.name] ?? part.off ?? false)).sort((a, b) => (pose.z[a.part.name] ?? a.part.z) - (pose.z[b.part.name] ?? b.part.z) || a.index - b.index);
   const top = new Int16Array(N).fill(-1), layers: Layer[] = [], joins: number[][] = [], clipped: Composed["clipped"] = [], notes: string[] = [];
   const letters: string[] = new Array(N).fill("."), tone: string[] = new Array(N).fill(".");
   for (const { part, index } of order) {
-    const mv = moveLines(rig, part, sk, pose), m = drawMap(mv.lines, W, H);
+    const mv = moveLines(rig, part, sk, pose), m = drawMap(mv.lines, W, H, undefined, undefined, sizeOf(rig));
     const out = { left: 0, right: 0, top: 0, bottom: 0 }; let n = 0;
     m.rows.forEach((r, y) => { for (let x = 0; x < W; x++) if (r[x] !== "." && (x < PAD || y < PAD || x >= PAD + w || y >= PAD + h)) { n++; if (x < PAD) out.left++; else if (x >= PAD + w) out.right++; if (y < PAD) out.top++; else if (y >= PAD + h) out.bottom++; } });
     if (n) clipped.push({ part: part.name, n, sides: Object.entries(out).filter(([, v]) => v).map(([k]) => k).join("/") });
     // a limb grows out of whatever lies under its end
     for (const [x, y, r] of mv.ends) { const X = Math.round(x), Y = Math.round(y); if (X >= 0 && Y >= 0 && X < w && Y < h && letters[Y * w + X] !== ".") joins.push([x, y, r * 0.9 + 1]); }
-    joins.push(...mv.joins);
+    joins.push(...mv.joins, ...m.joins.map(([x, y, r]) => [x - PAD, y - PAD, r])); // and out of its own part
     notes.push(...m.notes);
     const rows = m.rows.slice(PAD, PAD + h).map((r) => r.slice(PAD, PAD + w)), k = layers.length;
     const tones = m.tones ? Array.from({ length: h }, (_, y) => m.tones!.slice((y + PAD) * W + PAD, (y + PAD) * W + PAD + w)).join("") : undefined;
     const bs = part.bones.map((b) => rig.bones.find((q) => q.name === b)!), xs = bs.map((b) => sk.xf.get(b.name)!), ends = bs.map((b, i) => { const a = ap(xs[i], b.x0, b.y0), e = ap(xs[i], b.x1, b.y1); return { x0: a[0], y0: a[1], x1: e[0], y1: e[1] }; });
     const near = (x: number, y: number) => { let b = 0, d = 1e9; ends.forEach((e, i) => { const q = segDist(e, x, y); if (q < d) { d = q; b = i; } }); return b; };
-    layers.push({ part, index, rows, tones, inverse: (x, y) => inv(xs[near(x, y)], x, y), angle: (x, y) => xs[near(x, y)].ang });
+    layers.push({ part, index, rows, tones, inverse: (x, y) => shift(rig, inv(xs[near(x - ox, y - oy)], x - ox, y - oy)), angle: (x, y) => xs[near(x - ox, y - oy)].ang });
     for (let i = 0; i < N; i++) { const c = rows[(i / w) | 0][i % w]; if (c === ".") continue; letters[i] = c; top[i] = k; tone[i] = tones ? tones[i] : "."; }
   }
   const out: Composed = { w, h, rows: Array.from({ length: h }, (_, y) => letters.slice(y * w, (y + 1) * w).join("")), tones: tone.some((c) => c !== ".") ? tone.join("") : undefined, joins, top, layers, clipped, notes, missed: sk.missed };
@@ -256,7 +286,7 @@ export function posed(props: Record<string, string>, pose: Pose): Record<string,
 export function checkRig(rig: Rig): string[] {
   const out: string[] = [], c = restOf(rig), { w, h } = rig;
   const has = (l: Layer, x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && l.rows[y][x] !== ".";
-  const near = (l: Layer, x: number, y: number, r: number) => { for (let yy = Math.ceil(y - r); yy <= y + r; yy++) for (let xx = Math.ceil(x - r); xx <= x + r; xx++) if (Math.hypot(xx - x, yy - y) <= r && has(l, xx, yy)) return true; return false; };
+  const near = (l: Layer, x: number, y: number, r: number) => { x += rig.ox ?? 0; y += rig.oy ?? 0; for (let yy = Math.ceil(y - r); yy <= y + r; yy++) for (let xx = Math.ceil(x - r); xx <= x + r; xx++) if (Math.hypot(xx - x, yy - y) <= r && has(l, xx, yy)) return true; return false; };
   const bone = (n: string) => rig.bones.find((b) => b.name === n)!;
   const used = new Set(rig.parts.flatMap((p) => p.bones));
   const idle = rig.bones.filter((b) => !used.has(b.name) && !rig.bones.some((q) => q.parent === b.name));
@@ -266,6 +296,8 @@ export function checkRig(rig: Rig): string[] {
     const b = l.part.bones.map(bone).find((q) => !q.parent || !l.part.bones.includes(q.parent))!;
     if (!b.parent) continue;
     if (segDist(bone(b.parent), b.x0, b.y0) > 4) continue; // held or riding (a bow, a rider), not grown on
+    // a thing held in the middle (a bow, a staff) reaches well past the grip on both sides
+    if (near(l, b.x0, b.y0, 3.5) && [[1, 0], [0, 1]].some(([ax, ay]) => { let lo = 0, hi = 0; l.rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (r[x] !== ".") { const d = (x - (rig.ox ?? 0) - b.x0) * ax + (y - (rig.oy ?? 0) - b.y0) * ay; lo = Math.min(lo, d); hi = Math.max(hi, d); } }); return lo <= -5 && hi >= 5; }) && !near(l, b.x0, b.y0, 1.5)) continue;
     const hosts = c.layers.filter((q) => q !== l && q.part.bones.includes(b.parent!));
     if (!hosts.length) continue;
     if (!near(l, b.x0, b.y0, 1.5)) out.push(`part ${l.part.name} is not drawn at its joint (${b.x0},${b.y0}): it will tear off when ${b.name} turns; extend it past the joint`);
@@ -276,7 +308,7 @@ export function checkRig(rig: Rig): string[] {
     if (lo.part.bones[0] === up.part.bones[0] && lo.part.bones.length === up.part.bones.length) return;
     let n = 0, on = 0, sx = 0, sy = 0;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (has(lo, x, y) && !has(up, x, y)) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (has(up, x + dx, y + dy)) { n++; if (has(lo, x + dx, y + dy)) on++; else { sx += x; sy += y; } }
-    if (n >= 7 && on / n < 0.35) out.push(`part ${lo.part.name} stops at the edge of ${up.part.name} (near (${Math.round(sx / (n - on))},${Math.round(sy / (n - on))})): draw all of ${lo.part.name}, also what ${up.part.name} hides, or a hole shows when ${up.part.name} moves`);
+    if (n >= 7 && on / n < 0.35) out.push(`part ${lo.part.name} stops at the edge of ${up.part.name} (near (${Math.round(sx / (n - on)) - (rig.ox ?? 0)},${Math.round(sy / (n - on)) - (rig.oy ?? 0)})): draw all of ${lo.part.name}, also what ${up.part.name} hides, or a hole shows when ${up.part.name} moves`);
   }));
   return out;
 }
@@ -317,6 +349,7 @@ export function poseAt(rig: Rig, a: Anim, f: number): Pose {
   for (const b of some((p) => p.move)) out.move[b] = [val((k) => k.pose.move[b]?.[0] ?? 0), val((k) => k.pose.move[b]?.[1] ?? 0)];
   for (const b of some((p) => p.reach)) { const B = rig.bones.find((q) => q.name === b)!, tip = (k: AnimKey) => k.pose.reach[b] ?? ap(sk(k).xf.get(b)!, B.x1, B.y1); out.reach[b] = [val((k) => tip(k)[0]), val((k) => tip(k)[1])]; }
   for (const b of some((p) => p.hold)) out.hold[b] = val((k) => k.pose.hold[b] ?? sk(k).xf.get(b)!.ang);
+  for (const b of some((p) => p.yaw ?? {})) out.yaw[b] = [val((k) => k.pose.yaw?.[b]?.[0] ?? 0), val((k) => k.pose.yaw?.[b]?.[1] ?? 0)];
   out.turn = [val((k) => k.pose.turn[0]), val((k) => k.pose.turn[1])];
   // stacking and visibility switch at their key
   const t = period ? ((f % period) + period) % period : f, last = [...keys].reverse().find((k) => k.f <= t) ?? (period ? keys[keys.length - 1] : keys[0]);

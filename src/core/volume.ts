@@ -18,13 +18,16 @@ import type { Finish, Relief, Surface } from "./materials.js";
 import { hash2, rng } from "./rng.js";
 
 export interface VolumeForm { finish: Finish; surface?: Surface; relief?: Relief; depth: number; seed: number; group?: string; whole?: WholeForm }
+export interface Planes { pts: number[]; nr: number[][] }
 /** Rigged sprites know every form completely, also where another part covers it. */
 export interface WholeForm {
   cells: number[]; // all its cells, hidden ones included
   local: Int16Array; // the forms of its own layer, as if nothing lay in front
   order: number; // layer, back to front
   rest: { cells: number[]; at: (x: number, y: number) => [number, number]; angle: (x: number, y: number) => number;
-    step?: (x: number, y: number) => number | undefined }; // the tone this cell has in the drawing, when known
+    step?: (x: number, y: number) => number | undefined;
+    planes?: Planes; // facets as cut in the drawing
+    body?: (x: number, y: number) => [number, number, number] | undefined }; // the tone this cell has in the drawing, when known
   // where a cell was in the drawing: texture sticks to the form
 }
 export interface VolumeInput {
@@ -45,7 +48,7 @@ const DRAWN = new Set<Surface>(["bricks", "cracks", "stone"]); // joints show in
 const STILL = 0.12;
 const LZ = 0.766, LXY = 0.643; // 50 degrees of elevation
 
-export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: number, b: number) => boolean; joined: (a: number, b: number) => boolean; seamless: Uint8Array } {
+export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: number, b: number) => boolean; joined: (a: number, b: number) => boolean; seamless: Uint8Array; planes: (Planes | undefined)[]; body: Float32Array | null } {
   const { w, h, form, forms } = v, N = w * h;
   const [lx0, ly0] = typeof v.light === "string" ? lightDir(v.light) : v.light, ll = Math.hypot(lx0, ly0) || 1;
   const lx = lx0 / ll, ly = ly0 / ll;
@@ -82,14 +85,19 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
     let bn = 0; for (const [o, n] of cnt) if (n > bn) { bn = n; host[f] = o; }
     if (host[f] >= 0) for (const i of cells[f]) regions[host[f]][i] = 1;
   }
-  const field: Float32Array[] = [];
+  const field: Float32Array[] = [], planes: (Planes | undefined)[] = [];
   const order = forms.map((_, i) => i).sort((a, b) => +(host[a] >= 0) - +(host[b] >= 0));
   const layered = (a: number, b: number) => !!forms[a].whole && !!forms[b].whole && forms[a].whole!.order !== forms[b].whole!.order;
   /** Is form a in front of form b (as far as known)? */
   const front = (a: number, b: number) => host[a] === b || host[b] === a || (host[a] >= 0 && host[a] === host[b]) ? false : layered(a, b) ? forms[a].whole!.order > forms[b].whole!.order : forms[a].depth !== forms[b].depth ? forms[a].depth > forms[b].depth : inlay.has(a * F + b) && !inlay.has(b * F + a);
 
   const steps = new Int8Array(N), seamless = new Uint8Array(N);
-  for (const [cx, cy, r] of v.joins ?? []) for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(h - 1, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(w - 1, cx + r); x++) if (Math.hypot(x - cx, y - cy) <= r) seamless[y * w + x] = 1;
+  for (const [cx, cy, r] of v.joins ?? []) for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(h - 1, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(w - 1, cx + r); x++) {
+    // a limb grows out of the body on its lit side; on the side away from the light the edge of its
+    // muscle stays visible as a thin line, or shoulder and haunch vanish into one sausage
+    const d = Math.hypot(x - cx, y - cy); if (d > r) continue;
+    const away = r >= 3 && d > r * 0.6 && ((x - cx) * lx + (y - cy) * ly) / d < -0.25; if (!away) seamless[y * w + x] = 1; else if (!seamless[y * w + x]) seamless[y * w + x] = 2;
+  }
   // around a joint the line between the parts comes in gradually (2 = a thin line only)
   for (const [cx, cy, r] of v.joins ?? []) { const R = r * 1.7 + 1; for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(h - 1, cy + R); y++) for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(w - 1, cx + R); x++) if (!seamless[y * w + x] && Math.hypot(x - cx, y - cy) <= R) seamless[y * w + x] = 2; }
   const flows = (i: number, j: number) => seamless[i] === 1 && seamless[j] === 1 && forms[form[i]].group !== undefined && forms[form[i]].group === forms[form[j]].group;
@@ -110,7 +118,7 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
       const x = (i % w) + dx, y = ((i / w) | 0) + dy, j = y * w + x;
       if (x < 0 || y < 0 || x >= w || y >= h || (own[j] < 0 && (!hid || form[j] < 0))) nb[k * 4 + q] = -1;
       else if (R[j]) nb[k * 4 + q] = j;
-      else if ((!hid || form[i] === f) && form[j] >= 0 && flows(i, j)) nb[k * 4 + q] = -2;
+      else if ((!hid || form[i] === f || (own[i] >= 0 && form[i] === own[i])) && form[j] >= 0 && flows(i, j)) nb[k * 4 + q] = -2;
       else if (own[j] < 0) nb[k * 4 + q] = -1;
       else nb[k * 4 + q] = ["glow", "glass", "gem"].includes(spec.finish) ? -1 : front(own[j], f) || (v.above !== false && dy === -1 && ly <= 0 && !front(f, own[j])) ? -2 : -1;
     }));
@@ -150,11 +158,11 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
       if (spec.relief === "membrane") { nx *= -0.6; ny *= -0.6; }
       const nl = Math.hypot(nx, ny, nz) || 1; PX[i] = nx / nl; PY[i] = ny / nl; PZ[i] = nz / nl;
     }
-    if (spec.relief === "planes") facet(all, w, PX, PY, PZ, spec.seed, unit, lx, ly, spec.whole?.rest);
+    if (spec.relief === "planes") planes[f] = facet(all, w, PX, PY, PZ, spec.seed, unit, lx, ly, spec.whole?.rest);
     if (hid) for (const i of C) { NX[i] = PX[i]; NY[i] = PY[i]; NZ[i] = PZ[i]; }
     later.push(() => { for (const i of C) {
       const k = at.get(i)! * 4; let nx = NX[i], ny = NY[i], nz = NZ[i];
-      if (bodyN && spec.relief !== "slab" && BODY.has(spec.finish)) { const q = spec.finish === "metal" ? 0.35 : 0.75; nx += q * bodyN[i * 3]; ny += q * bodyN[i * 3 + 1]; nz += q * bodyN[i * 3 + 2]; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; }
+      if (bodyN && spec.relief !== "slab" && BODY.has(spec.finish)) { const q = spec.finish === "metal" ? 0.35 : 0.75; const B = spec.whole?.rest.body?.(i % w, (i / w) | 0) ?? [bodyN[i * 3], bodyN[i * 3 + 1], bodyN[i * 3 + 2]]; nx += q * B[0]; ny += q * B[1]; nz += q * B[2]; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; }
       const x = i % w, y = (i / w) | 0;
       // cast shadow: something nearer between here and the light
       let sh = 0;
@@ -185,10 +193,11 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
       if (sh) d = Math.min(d, 0.76) - 0.4 * (v.shadow ?? 1);
       const tone = (q: number) => toStep(spec.finish, q, { nx, ny, nz, lx, ly, rad, z: z[i] / (zm || 1), sh: !!sh, bump: bump ? bump[i] : 0, tex: !!bump }, v.down[i], v.up[i]);
       steps[i] = tone(d);
+      if (v.whole && spec.relief === "membrane") steps[i] = Math.min(0, steps[i]); // skin stretched thin has no shine: single bright cells would flash as a wing beats
       // a cell near the border of two tones keeps the one it has in the drawing: without this the
       // bands crawl from frame to frame although hardly anything moved
       const was = spec.whole?.rest.step?.(x, y);
-      if (was !== undefined && was !== steps[i]) { const a = tone(d - STILL), b = tone(d + STILL); if (was >= Math.min(a, b) && was <= Math.max(a, b)) steps[i] = was; }
+      if (was !== undefined && was !== steps[i] && !(spec.relief === "membrane" && was > 0)) { const a = tone(d - STILL), b = tone(d + STILL); if (was >= Math.min(a, b) && was <= Math.max(a, b)) steps[i] = was; }
     } });
   }
   // inside a joint both surfaces turn into each other
@@ -203,7 +212,7 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
   }
   for (const go of later) go();
   for (let r = 0; r < 2; r++) mergeSmallBands(steps, form, w, h, r ? 2 : unit > 1.4 ? 5 : 3, (f) => forms[f].finish === "glow" || forms[f].finish === "gem" || forms[f].relief === "slab");
-  return { steps, seamless, nearer: (a, b) => front(a, b), joined: (a, b) => host[a] === b || host[b] === a || (host[a] >= 0 && host[a] === host[b]) };
+  return { steps, seamless, planes, body: bodyN, nearer: (a, b) => front(a, b), joined: (a, b) => host[a] === b || host[b] === a || (host[a] >= 0 && host[a] === host[b]) };
 }
 
 const BODY = new Set<Finish>(["matte", "skin", "wet", "metal"]);
@@ -218,18 +227,15 @@ function wholeNormals(form: Int16Array, w: number, h: number): Float32Array {
 }
 
 /** Cut a form into flat planes with straight edges: rock, armor, carapace, horn. */
-function facet(C: number[], w: number, NX: Float32Array, NY: Float32Array, NZ: Float32Array, seed: number, u: number, lx: number, ly: number, rest?: WholeForm["rest"]) {
-  const S = rest?.cells.length ? rest.cells : C; // the planes are cut once, in the drawing, and turn with the part
-  const R = rng(seed * 7 + 3), n = Math.max(1, Math.round(S.length / (24 * u * u))), own = new Map<number, number>(), pts: number[] = [];
-  for (let k = 0; k < n; k++) { let best = S[0], bd = -1; for (let t = 0; t < 24; t++) { const i = S[Math.floor(R() * S.length)]; let d = 1e9; for (const p of pts) d = Math.min(d, Math.hypot((p % w) - (i % w), ((p / w) | 0) - ((i / w) | 0))); if (d > bd) { bd = d; best = i; } } pts.push(best); }
+function facet(C: number[], w: number, NX: Float32Array, NY: Float32Array, NZ: Float32Array, seed: number, u: number, lx: number, ly: number, given?: WholeForm["rest"]): Planes {
+  const rest = given?.planes ? given : undefined, S = C; // the planes are cut once, in the drawing, and turn with the part
+  const R = rng(seed * 7 + 3), n = Math.max(1, Math.round(S.length / (24 * u * u))), own = new Map<number, number>(), pts: number[] = rest ? [...rest.planes!.pts] : [];
+  if (!rest) for (let k = 0; k < n; k++) { let best = S[0], bd = -1; for (let t = 0; t < 24; t++) { const i = S[Math.floor(R() * S.length)]; let d = 1e9; for (const p of pts) d = Math.min(d, Math.hypot((p % w) - (i % w), ((p / w) | 0) - ((i / w) | 0))); if (d > bd) { bd = d; best = i; } } pts.push(best); }
   if (rest) for (const i of C) { const [x, y] = rest.at(i % w, (i / w) | 0); let b = 0, bd = 1e9; pts.forEach((p, k) => { const d = Math.hypot((p % w) - x, ((p / w) | 0) - y); if (d < bd) { bd = d; b = k; } }); own.set(i, b); }
+  // where a plane is now: the middle of its cells
+  const forward = (q: number): [number, number] => { let X = 0, Y = 0, n = 0; for (const [i, k] of own) if (k === q) { X += i % w; Y += (i / w) | 0; n++; } return [X / (n || 1), Y / (n || 1)]; };
   const nr = pts.map((p, q) => {
-    if (rest) { // the average normal of the plane's own cells, tilted the same way relative to the part in every pose
-      let x = 0, y = 0, z = 0, X = 0, Y = 0, n = 0; for (const [i, k] of own) if (k === q) { x += NX[i]; y += NY[i]; z += NZ[i]; X += i % w; Y += (i / w) | 0; n++; }
-      const jx = (R() - 0.5) * 0.5, jy = (R() - 0.5) * 0.5; if (!n) return [0, 0, 1];
-      const a = (rest.angle(X / n, Y / n) * Math.PI) / 180; x = (x / n) * 1.25 + jx * Math.cos(a) - jy * Math.sin(a); y = (y / n) * 1.25 + jx * Math.sin(a) + jy * Math.cos(a); z /= n;
-      const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l];
-    }
+    if (rest) { const [x, y, z] = rest.planes!.nr[q], a = (rest.angle(...forward(q)) * Math.PI) / 180; return [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z]; }
     const x = NX[p] * 1.25 + (R() - 0.5) * 0.5, y = NY[p] * 1.25 + (R() - 0.5) * 0.5, z = NZ[p], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; });
   if (!rest) for (const i of C) { const x = i % w, y = (i / w) | 0; let b = 0, bd = 1e9; pts.forEach((p, k) => { const d = Math.hypot((p % w) - x, ((p / w) | 0) - y);  if (d < bd) { bd = d; b = k; } }); own.set(i, b); }
   const lam = nr.map(([x, y, z]) => (x * lx + y * ly) * LXY + z * LZ);
@@ -241,6 +247,7 @@ function facet(C: number[], w: number, NX: Float32Array, NY: Float32Array, NZ: F
     if ([q, q2].some((k) => k !== undefined && k !== b && lam[k] < lam[b] - 0.12)) { x += lx * 0.3; y += ly * 0.3; }
     const l = Math.hypot(x, y, z) || 1; NX[i] = x / l; NY[i] = y / l; NZ[i] = z / l;
   }
+  return { pts, nr };
 }
 
 const clamp = (s: number, down: number, up: number) => Math.max(-down, Math.min(up, s));

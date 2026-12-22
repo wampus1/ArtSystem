@@ -83,7 +83,8 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
       lines.push(`poses: ${["rest", ...Object.keys(JSON.parse(n.props.poses ?? "{}"))].join(", ")} · animations: ${Object.entries<Anim>(JSON.parse(n.props.anims ?? "{}")).map(([k, a]) => `${k} (${a.frames} frames, ${a.fps} fps, ${a.mode})`).join(", ") || "none"}`);
       lines.push(`parts (redraw one with: sprite ${n.name} add=true / part NAME / its lines / end):`);
       for (const p of rig.parts) lines.push(`  part ${p.name} bones=[${p.bones.join(",")}] z=${p.z}${p.depth ? ` depth=${p.depth}` : ""}${p.off ? " off" : ""}`, ...p.lines.map((l) => "    " + l.text));
-    } else lines.push(`map (edit and send it back as: sprite ${n.name} / rows / end; letters keep their materials):`, ...n.props.rows.split("/").map((r) => "  " + r));
+    } else if (n.props.src) lines.push(`drawn with these lines (add more with sprite ${n.name} add=true; give them to parts of a rig by letter or number: part NAME bones=... take=[...]):`, ...(JSON.parse(n.props.src) as { text: string }[]).map((l, i) => `  ${String(i + 1).padStart(2)} ${l.text}`));
+    if (!rig) lines.push(`map (edit and send it back as: sprite ${n.name} / rows / end; letters keep their materials):`, ...n.props.rows.split("/").map((r) => "  " + r));
   }
   lines.push(composition(doc, r));
   return lines.join("\n");

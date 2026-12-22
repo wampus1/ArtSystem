@@ -1,10 +1,10 @@
 // ArtScript command registry. Every command declares its syntax, allowed keys and an example;
 // the same table drives validation (unknown keys -> suggestions), `help`, and docs/artscript.md.
 
-import { Anim, boneOrder, checkAnim, checkRig, compose, Part, Pose, posed, readRig, restOf, restPose, Rig, rigLetters } from "../core/rig.js";
+import { Anim, boneOrder, checkAnim, checkRig, compose, halves, Part, Pose, posed, readRig, restOf, restPose, Rig, rigLetters } from "../core/rig.js";
 import { sheetSize } from "../perception/small.js";
 import { MATERIALS, FINISHES, Finish, Relief, SURFACES, SURFACE_ALIAS, Surface, finishFor, materialNames } from "../core/materials.js";
-import { drawMap, enlarge, isDrawing } from "../core/mapdraw.js";
+import { MapLine, drawMap, enlarge, isDrawing } from "../core/mapdraw.js";
 import { LegendEntry, VOLUME_FROM, decodeLegend, encodeLegend, expandRows } from "../core/sprite.js";
 import { normalize, presetColors } from "./forgive.js";
 import { Overlay, ArtDocument, ArtNode, Effect, NodeKind, Placement, PointName, POINT_NAMES, ROOT, SHAPE_KINDS } from "../core/document.js";
@@ -123,9 +123,10 @@ function pairOf(v: string, what: string): [number, number] {
 }
 
 /** bone and part lines of a sprite block. With `old`, the parts and bones given replace those of the same name. */
-function parseRig(raw: { text: string; line: number }[], w: number, h: number, old: Rig | null): Rig {
-  const rig: Rig = { w, h, bones: old ? [...old.bones] : [], parts: old ? [...old.parts] : [] }, seen = new Set<string>();
+function parseRig(raw: { text: string; line: number }[], w: number, h: number, old: Rig | null, source: MapLine[] | null, room?: string): Rig {
+  const rig: Rig = { ...(old ? { ox: old.ox, oy: old.oy, dw: old.dw, dh: old.dh } : {}), w, h, bones: old ? [...old.bones] : [], parts: old ? [...old.parts] : [] }, seen = new Set<string>();
   let part: Part | null = null;
+  const taken = new Map<string, [Part, MapLine]>(); // lines of the flat drawing and the part they went to
   const put = <T extends { name: string }>(l: T[], v: T, line: number, what: string) => {
     if (!/^[a-z_][a-z0-9_]*$/.test(v.name) || (what === "bone" && POSE_WORDS.has(v.name))) throw new ArtError(`line ${line}: "${v.name}" can't be a ${what} name`, { hint: "use letters, digits and _, starting with a letter" });
     if (seen.has(what + v.name)) throw new ArtError(`line ${line}: ${what} ${v.name} is given twice`); seen.add(what + v.name);
@@ -145,14 +146,43 @@ function parseRig(raw: { text: string; line: number }[], w: number, h: number, o
       if (Math.hypot(x1 - x0, y1 - y0) < 0.5) throw new ArtError(`line ${r.line}: bone ${name} has no length`);
       put(rig.bones, { name, x0, y0, x1, y1, parent: q.kv.get("parent")?.toLowerCase() ?? null }, r.line, "bone");
     } else {
-      only(["bones", "bone", "z", "depth"]);
+      only(["bones", "bone", "z", "depth", "take"]);
       const bones = splitList(q.kv.get("bones") ?? q.kv.get("bone") ?? "").map((b) => b.trim().toLowerCase()).filter(Boolean);
       const num = (k: string, d: number) => { const v = Number(q.kv.get(k) ?? d); if (!Number.isFinite(v)) throw new ArtError(`line ${r.line}: ${k} must be a number`); return v; };
       const was = old?.parts.find((p) => p.name === name);
       if (!bones.length && !was) throw new ArtError(`line ${r.line}: part ${name} needs bones=BONE, or bones=[a,b] to bend along several`);
       part = { name, bones: bones.length ? bones : was!.bones, z: num("z", was?.z ?? 0), depth: num("depth", was?.depth ?? 0), ...(q.pos.includes("off") ? { off: true } : {}), lines: [] };
       put(rig.parts, part, r.line, "part");
+      for (const t of splitList(q.kv.get("take") ?? "").map((v) => v.trim()).filter(Boolean)) {
+        if (!source) throw new ArtError(`line ${r.line}: take= hands lines of an existing drawing to a part`, { hint: "draw the sprite first (drawing lines, no letter rows), then: sprite NAME add=true / bone ... / part NAME bones=... take=[LETTERS or line numbers] / end; describe node=NAME numbers the lines" });
+        const m = /^(\d+)(?:-(\d+)|([ab]))?$/.exec(t), hit = source.map((_, i) => i).filter((i) => (m ? i + 1 >= +m[1] && i + 1 <= +(m[2] ?? m[1]) : source[i].text.startsWith(t + " ")));
+        if (!hit.length) throw new ArtError(`line ${r.line}: take=${t}: the drawing has no such ${m ? `line (it has ${source.length})` : "letter"}`);
+        for (const i of hit) {
+          const key = m?.[3] ? `${i}${m[3]}` : `${i}`;
+          if (taken.has(key) || (m?.[3] && taken.has(`${i}`)) || (!m?.[3] && (taken.has(`${i}a`) || taken.has(`${i}b`)))) { if (m) throw new ArtError(`line ${r.line}: line ${i + 1} already went to another part`); continue; }
+          if (m?.[3]) { const two = halves(source[i], w); if (two.length < 2) throw new ArtError(`line ${r.line}: line ${i + 1} has no mirrored half`); taken.set(key, [part, two[m[3] === "a" ? 0 : 1]]); }
+          else taken.set(key, [part, source[i]]);
+        }
+      }
     }
+  }
+  if (source && taken.size) {
+    // hand-placed tones go where the letters they lie on went; everything must go somewhere
+    source.forEach((l, i) => {
+      if (taken.has(`${i}`) || taken.has(`${i}a`) || taken.has(`${i}b`) || !/^([+-]\d|=\d)\s/.test(l.text)) return;
+      const on = /\bon=(\S)/.exec(l.text)?.[1], of = [...taken].filter(([k]) => { const j = parseInt(k); return j < i && (!on || source[j].text.startsWith(on + " ")); }).sort((a, b) => parseInt(b[0]) - parseInt(a[0]))[0];
+      if (of) taken.set(`${i}`, [of[1][0], l]);
+    });
+    const left = source.map((l, i) => ({ l, i })).filter(({ i }) => !taken.has(`${i}`) && !(taken.has(`${i}a`) && taken.has(`${i}b`)));
+    if (left.length) throw new ArtError(`these lines of the drawing went to no part: ${left.slice(0, 8).map(({ l, i }) => `${i + 1} (${l.text.slice(0, 24)}${taken.has(`${i}a`) || taken.has(`${i}b`) ? ", one half" : ""})`).join(", ")}${left.length > 8 ? ` and ${left.length - 8} more` : ""}`, { hint: "every line needs a home: add its letter or number to a part's take=" });
+    for (const p of rig.parts) { const mine = [...taken].filter(([, [q]]) => q === p).sort((a, b) => parseInt(a[0]) - parseInt(b[0]) || a[0].localeCompare(b[0])).map(([, [, l]]) => l); p.lines = [...mine, ...p.lines]; }
+  }
+  if (room) {
+    const v = splitList(room).map(Number); if (![1, 4].includes(v.length) || v.some((n) => !Number.isInteger(n) || n < 0 || n > 64)) throw new ArtError(`room must be a number or [left,top,right,bottom], got "${room}"`);
+    const [l, t, r, b] = v.length === 1 ? [v[0], v[0], v[0], v[0]] : v, dw = rig.dw ?? w, dh = h - (rig.oy ?? 0);
+    if (old?.ox !== undefined) throw new ArtError("this rig already has its room", { hint: "send the whole sprite again to change it" });
+    rig.ox = l; rig.oy = t; rig.dw = dw; rig.dh = dh; rig.w = dw + l + r; rig.h = dh + t + b;
+    if (rig.w > 128 || rig.h > 128) throw new ArtError(`with this room the sprite is ${rig.w}x${rig.h}; at most 128x128`);
   }
   if (!rig.bones.length || !rig.parts.length) throw new ArtError("a rig needs bone lines and part lines", { hint: "help rig" });
   boneOrder(rig);
@@ -169,7 +199,7 @@ function rigDrawing(rig: Rig) {
 /** Poses and animations survive a redrawn sprite as long as their bones still exist. */
 function keepMotion(ctx: ExecCtx, old: ArtNode, props: Record<string, string>, rig: Rig) {
   const bones = new Set(rig.bones.map((b) => b.name)), parts = new Set(rig.parts.map((p) => p.name)), lost = new Set<string>();
-  const fit = (p: Pose) => { for (const t of [p.rot, p.len, p.move, p.reach, p.flip, p.hold] as Record<string, unknown>[]) for (const b of Object.keys(t)) if (!bones.has(b)) { delete t[b]; lost.add(b); } for (const t of [p.z, p.off] as Record<string, unknown>[]) for (const b of Object.keys(t)) if (!parts.has(b)) { delete t[b]; lost.add(b); } };
+  const fit = (p: Pose) => { for (const t of [p.rot, p.len, p.move, p.reach, p.flip, p.hold, p.yaw ?? {}] as Record<string, unknown>[]) for (const b of Object.keys(t)) if (!bones.has(b)) { delete t[b]; lost.add(b); } for (const t of [p.z, p.off] as Record<string, unknown>[]) for (const b of Object.keys(t)) if (!parts.has(b)) { delete t[b]; lost.add(b); } };
   const poses: Record<string, Pose> = JSON.parse(old.props.poses ?? "{}"), anims: Record<string, Anim> = JSON.parse(old.props.anims ?? "{}");
   Object.values(poses).forEach(fit);
   for (const a of Object.values(anims)) { a.keys.forEach((k) => fit(k.pose)); for (const w of [...a.waves, ...a.lags]) w.bones = w.bones.filter((b) => bones.has(b) || (lost.add(b), false)); a.waves = a.waves.filter((w) => w.bones.length); a.lags = a.lags.filter((w) => w.bones.length); }
@@ -191,16 +221,17 @@ function parsePose(c: Command, words: string[], rig: Rig, all: Record<string, Po
   for (const [k, v] of c.kv) { if (POSE_WORDS.has(k)) continue; boneNamed(rig, k); p.rot[k] = num(v, k); delete p.reach[k]; delete p.hold[k]; }
   for (const w of words) {
     const m = /^([a-z_][a-z0-9_]*)\.([a-z]+)=(.+)$/is.exec(w);
-    if (!m) throw new ArtError(`"${w}" is not a pose setting`, { hint: "BONE=ANGLE, BONE.len=, BONE.move=(dx,dy), BONE.to=(x,y), BONE.flip=1, BONE.hold=ANGLE, PART.z=N" });
+    if (!m) throw new ArtError(`"${w}" is not a pose setting`, { hint: "BONE=ANGLE, BONE.len=, BONE.move=(dx,dy), BONE.to=(x,y), BONE.flip=1, BONE.turn=(sideways,up), BONE.hold=ANGLE, PART.z=N" });
     const b = m[1].toLowerCase(), k = m[2].toLowerCase(), v = m[3];
     if (k === "z") { if (!rig.parts.some((x) => x.name === b)) throw new ArtError(`there is no part "${b}"`, { suggestions: suggest(b, rig.parts.map((x) => x.name)) }); p.z[b] = num(v, w); continue; }
     boneNamed(rig, b);
     if (k === "len") { p.len[b] = num(v, w); if (p.len[b] < 0.05 || p.len[b] > 3) throw new ArtError(`${w}: .len is a factor from 0.05 to 3 (1 = as drawn)`); }
     else if (k === "move") p.move[b] = pairOf(v, w);
     else if (k === "to") { if (!rig.bones.find((x) => x.name === b)!.parent) throw new ArtError(`${b} has no parent to bend with, so it can't reach for a point`, { hint: `use ${b}.move=(dx,dy)` }); p.reach[b] = pairOf(v, w); delete p.rot[b]; }
+    else if (k === "turn") { const q = v.includes(",") ? pairOf(v, w) : [num(v, w), 0] as [number, number]; if (Math.abs(q[0]) > 60 || Math.abs(q[1]) > 45) throw new ArtError(`${w}: a drawing can turn about 35 degrees before it needs a second drawing (show=/hide=)`); p.yaw = { ...p.yaw, [b]: q }; }
     else if (k === "hold") p.hold[b] = num(v, w);
     else if (k === "flip") p.flip[b] = !["0", "false", "no"].includes(v);
-    else throw new ArtError(`"${w}": bones have .len, .move, .to, .flip and .hold; parts have .z`);
+    else throw new ArtError(`"${w}": bones have .len, .move, .to, .flip, .turn and .hold; parts have .z`);
   }
   return p;
 }
@@ -209,7 +240,7 @@ function parsePose(c: Command, words: string[], rig: Rig, all: Record<string, Po
 function swapPose(rig: Rig, p: Pose, pairs: [string, string][]): Pose {
   const q = structuredClone(p), tip = (b: string) => { const x = rig.bones.find((k) => k.name === b)!; return [x.x1, x.y1]; };
   for (const [a, b] of pairs) {
-    for (const t of ["rot", "len", "move", "hold", "flip"] as const) { const s = p[t] as Record<string, any>, d = q[t] as Record<string, any>; delete d[a]; delete d[b]; if (s[a] !== undefined) d[b] = s[a]; if (s[b] !== undefined) d[a] = s[b]; }
+    for (const t of ["rot", "len", "move", "hold", "flip", "yaw"] as const) { const s = (p[t] ?? {}) as Record<string, any>, d = (q[t] ??= {} as any) as Record<string, any>; delete d[a]; delete d[b]; if (s[a] !== undefined) d[b] = s[a]; if (s[b] !== undefined) d[a] = s[b]; }
     delete q.reach[a]; delete q.reach[b];
     const go = (f: string, t: string) => { const r = p.reach[f]; if (r) { const A = tip(f), B = tip(t); q.reach[t] = [r[0] - A[0] + B[0], r[1] - A[1] + B[1]]; } };
     go(a, b); go(b, a);
@@ -743,7 +774,7 @@ const defs: CommandDef[] = [
     verb: "sprite", topic: "Nodes",
     syntax: "sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [row=N | add=true] [scale=2] LETTER=COLOR[:FINISH][:SURFACE][+DEPTH] ...\n  ROW   (or drawing lines: LETTER path|poly|limb|oval|line|dot|spikes (x,y) ... [mirror] [on=LETTERS] [under]; -1 path ... places a shadow, +1 a light; join (x,y,r); stamp (x,y) + rows)\n  ...\nend",
     summary: "THE tool for small art (8x8 to 64x64 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, wet, gem, glass, glow, flat), a surface for bigger forms (folds, fur, feathers, scales, stone, cracks, bricks, wood, leaves, rough), slab for flat plates, planes for faceted rock and armor, soft for a bulge that grows out of its neighbor, and +1/-1 for nearer/farther: c=#4a6a80:folds-1. Maps from 21 px up are lit as real volumes (help 32x32). Above about 32 px draw the map with contour lines instead of typing rows (help 64x64). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.",
-    keys: { ...PLACEMENT_KEYS, cell: "(col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH)", mirror: "rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11)", light: "light direction (default: spec light, else top_left)", add: "true: paint the drawing lines onto the sprite as it is, instead of starting over", scale: "2 or 3: enlarge the map with smooth contours (write 32x32, get 64x64), then refine", size: "WxH of the map (drawing lines: default the whole canvas or cell)", row: "N: replace the rows from row N on (0 = top) and keep the rest of the drawing", shading: "auto (default): maps from 21 px up, or using surfaces, are lit as volumes; simple = the few-tone look of tiny sprites at any size; volume = force it", outline: "dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color", legend: "[b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols", rows: 'the rows inline: ["..bb..", ...] instead of a block', note: "free-text note" },
+    keys: { ...PLACEMENT_KEYS, cell: "(col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH)", mirror: "rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11)", light: "light direction (default: spec light, else top_left)", add: "true: paint the drawing lines onto the sprite as it is, instead of starting over", scale: "2 or 3: enlarge the map with smooth contours (write 32x32, get 64x64), then refine", size: "WxH of the map (drawing lines: default the whole canvas or cell)", room: "a rig: N or [left,top,right,bottom] pixels of space around the drawing for its poses; coordinates stay those of the drawing", row: "N: replace the rows from row N on (0 = top) and keep the rest of the drawing", shading: "auto (default): maps from 21 px up, or using surfaces, are lit as volumes; simple = the few-tone look of tiny sprites at any size; volume = force it", outline: "dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color", legend: "[b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols", rows: 'the rows inline: ["..bb..", ...] instead of a block', note: "free-text note" },
     flags: ["touching"],
     example: "sprite thing a=#8a5a9c b=#c8b060:metal x=#201828! mirror=even\n  ..aa\n  .aaa\n  aaxa\n  aaaa\n  .bbb\nend",
     run(ctx, c) {
@@ -758,7 +789,7 @@ const defs: CommandDef[] = [
       // legend lines inside the block: "a=#hex:folds b=steel"
       const inBlock: string[] = [];
       for (let i = raw.length - 1; i >= 0; i--) if (/^\S=[#a-zA-Z]\S+(\s+\S=[#a-zA-Z]\S+)*$/.test(raw[i].text)) inBlock.unshift(...raw.splice(i, 1)[0].text.split(/\s+/));
-      const rigged = raw.some((r) => /^(bone|part)\s/i.test(r.text)), partial = c.kv.get("add") === "true" && !!old?.props.rig;
+      const partial0 = c.kv.get("add") === "true", rigged = raw.some((r) => /^(bone|part)\s/i.test(r.text)), partial = c.kv.get("add") === "true" && !!old?.props.rig;
       if (old?.props.rig && !rigged && (c.kv.has("row") || c.kv.has("add"))) throw new ArtError(`${name} is rigged: its pixels come from its parts`, { hint: `sprite ${name} add=true / part NAME ... / its lines / end redraws that part and keeps the others, the poses and animations` });
       if (rigged && (c.kv.has("row") || c.kv.has("scale") || c.kv.has("mirror"))) throw new ArtError("row=, scale= and mirror= don't work with parts; mirror is a word at the end of a drawing line");
       const drawing = rigged || isDrawing(raw);
@@ -770,9 +801,9 @@ const defs: CommandDef[] = [
       if (drawing) {
         const add = c.kv.get("add") === "true", all = add ? old!.props.rows.split("/") : undefined;
         const [dw, dh] = all ? [all[0].length, all.length] : sm ? [+sm[1], +sm[2]] : c.kv.has("cell") ? sheetCell(ctx, c.kv.get("cell")!).slice(2) : [doc.canvas.w, doc.canvas.h];
-        if (dw > 96 || dh > 96) throw new ArtError("a sprite is at most 96x96", { hint: "give size=WxH, or build bigger pictures from several nodes" });
+        if (!all && (dw > 96 || dh > 96)) throw new ArtError("a sprite is at most 96x96", { hint: "give size=WxH, or build bigger pictures from several nodes" });
         if (c.kv.has("mirror")) throw new ArtError("with drawing lines, mirror is a word at the end of a line (a limb (…) (…) mirror), not a key of the sprite");
-        if (rigged) rig = parseRig(raw, dw, dh, partial ? readRig(old!.props) : null);
+        if (rigged) rig = parseRig(raw, dw, dh, partial ? readRig(old!.props) : null, add && old!.props.src ? JSON.parse(old!.props.src) : null, c.kv.get("room"));
         const r = rig ? rigDrawing(rig) : drawMap(raw, dw, dh, all, add ? old!.props.tones : undefined);
         rows = r.rows; tones = r.tones;
         joins = [...(!rig && add && old!.props.joins ? [old!.props.joins] : []), ...r.joins.map((q) => q.map((n) => +n.toFixed(1)).join(","))].join(";") || undefined; ctx.warnings.push(...r.notes);
@@ -800,7 +831,7 @@ const defs: CommandDef[] = [
         if (k > 1 && joins) joins = joins.split(";").map((q) => { const [x, y, r] = q.split(",").map(Number); return [(x + 0.5) * k - 0.5, (y + 0.5) * k - 0.5, r * k].join(","); }).join(";");
         if (k > 1) rows = enlarge(rows, k, (q) => fx.has(q));
       }
-      if (rows[0].length > 96 || rows.length > 96) throw new ArtError("a sprite map is at most 96x96", { hint: "bigger pictures: shapes, blobs and figure groups" });
+      if (!rig && (rows[0].length > 96 || rows.length > 96)) throw new ArtError("a sprite map is at most 96x96", { hint: "bigger pictures: shapes, blobs and figure groups" });
       const defs = defs0(c).concat(inBlock, c.kv.has("legend") ? splitList(c.kv.get("legend")!).map((x) => x.trim()) : [], c.pos.slice(1).filter((p) => /^\S=./.test(p)));
       const used = rig ? rigLetters(rig) : new Set(rows.join("").replace(/\./g, ""));
       const ol = c.kv.get("outline") ?? "dark";
@@ -827,9 +858,17 @@ const defs: CommandDef[] = [
         ctx.warnings.push(...checkRig(rig).map((q) => `${name}: ${q}`));
         ctx.info.push(`${name}: ${rig.bones.length} bones, ${rig.parts.length} parts; see them with view kind=rig, then pose ${name} NAME BONE=ANGLE`);
         if (old?.props.rig) keepMotion(ctx, old, props, rig);
+        else if (partial0 && old?.props.src) { // how faithful is the rig to the drawing it came from?
+          const was = old.props.rows.split("/"), ox = rig.ox ?? 0, oy = rig.oy ?? 0, off: [number, number][] = [];
+          was.forEach((r, y) => [...r].forEach((q, x) => { if (rows[y + oy][x + ox] !== q) off.push([x, y]); }));
+          const mx = off.map((q) => q[0]).sort((a, b) => a - b), my = off.map((q) => q[1]).sort((a, b) => a - b);
+          ctx.info.push(off.length ? `${name}: at rest the rig differs from the drawing in ${off.length} px, around (${mx[mx.length >> 1]},${my[my.length >> 1]}) in x ${mx[0]}-${mx[mx.length - 1]}, y ${my[0]}-${my[my.length - 1]}: check the order of the parts there (listed back to front, or z=) and what you added to complete them` : `${name}: at rest every shape is where the drawing has it (a tone may shift where a covered part now has its full form)`);
+        }
       }
       if (tones) props.tones = tones;
       if (joins) props.joins = joins;
+      // remember the lines: a finished drawing can be rigged later without drawing it again
+      if (drawing && !rig && !c.kv.has("scale") && (c.kv.get("add") !== "true" || old!.props.src)) props.src = JSON.stringify([...(c.kv.get("add") === "true" ? JSON.parse(old!.props.src) : []), ...raw]);
       const shading = c.kv.get("shading") ?? old?.props.shading;
       if (shading && !["auto", "simple", "volume"].includes(shading)) throw new ArtError(`shading must be auto, simple or volume, not "${shading}"`);
       if (shading && shading !== "auto") props.shading = shading;
@@ -839,7 +878,7 @@ const defs: CommandDef[] = [
       const cell = c.kv.has("cell") ? sheetCell(ctx, c.kv.get("cell")!) : null;
       if (cell && parsePlacement(c)) throw new ArtError("give cell= or a placement, not both");
       const [CX, CY, CW, CH] = cell ?? [0, 0, W, H];
-      const place = parsePlacement(c) ?? (cell ? null : old?.place) ?? { mode: "at" as const, at: `(${CX + Math.max(0, Math.floor((CW - w) / 2))},${CY + Math.max(0, Math.floor((CH - h) / 2))})` };
+      const place = parsePlacement(c) ?? (cell ? null : rig?.ox !== undefined && !old?.props.rig ? null : old?.place) ?? { mode: "at" as const, at: `(${CX + Math.max(0, Math.floor((CW - w) / 2))},${CY + Math.max(0, Math.floor((CH - h) / 2))})` };
       let n: ArtNode;
       if (old) {
         if (old.overlay.size) ctx.warnings.push(`line ${c.line}: ${old.overlay.size} pixels painted by hand on the old ${name} were dropped with it; put them in the map as fixed letters (x=COLOR!)`);
@@ -870,8 +909,8 @@ const defs: CommandDef[] = [
   },
   {
     verb: "pose", topic: "Rigs",
-    syntax: "pose SPRITE NAME [from=POSE] [BONE=ANGLE] [BONE.len=0.8] [BONE.move=(dx,dy)] [BONE.to=(x,y)] [BONE.flip=1] [BONE.hold=0] [PART.z=N] [hide=[parts]] [show=[parts]] [turn=(dx,dy)]",
-    summary: "Pose a rigged sprite (help rig) and show it. Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.",
+    syntax: "pose SPRITE NAME [from=POSE] [BONE=ANGLE] [BONE.len=0.8] [BONE.move=(dx,dy)] [BONE.to=(x,y)] [BONE.flip=1] [BONE.hold=0] [BONE.turn=(20,0)] [PART.z=N] [hide=[parts]] [show=[parts]] [turn=(dx,dy)]",
+    summary: "Pose a rigged sprite (help rig) and show it. Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); .turn=(right,up) turns what the bone carries on its axis by degrees, up to about 35: eyes, nose and markings slide over the round of the head while its outline stays; PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.",
     keys: { from: "start from this pose instead of the drawing", hide: "[parts] not drawn", show: "[parts] drawn though marked off", turn: "(dx,dy): parts of depth 3 slide this far, depth -3 the other way" },
     example: "pose beast crouch spine=12 leg_a.to=(20,55) neck=-10\npose beast crouch",
     run(ctx, c) {

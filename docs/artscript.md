@@ -287,6 +287,7 @@ end
 | `add=` | true: paint the drawing lines onto the sprite as it is, instead of starting over |
 | `scale=` | 2 or 3: enlarge the map with smooth contours (write 32x32, get 64x64), then refine |
 | `size=` | WxH of the map (drawing lines: default the whole canvas or cell) |
+| `room=` | a rig: N or [left,top,right,bottom] pixels of space around the drawing for its poses; coordinates stay those of the drawing |
 | `row=` | N: replace the rows from row N on (0 = top) and keep the rest of the drawing |
 | `shading=` | auto (default): maps from 21 px up, or using surfaces, are lit as volumes; simple = the few-tone look of tiny sprites at any size; volume = force it |
 | `outline=` | dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color |
@@ -643,10 +644,10 @@ show hat
 
 ### `pose`
 
-Pose a rigged sprite (help rig) and show it. Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.
+Pose a rigged sprite (help rig) and show it. Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); .turn=(right,up) turns what the bone carries on its axis by degrees, up to about 35: eyes, nose and markings slide over the round of the head while its outline stays; PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.
 
 ```
-pose SPRITE NAME [from=POSE] [BONE=ANGLE] [BONE.len=0.8] [BONE.move=(dx,dy)] [BONE.to=(x,y)] [BONE.flip=1] [BONE.hold=0] [PART.z=N] [hide=[parts]] [show=[parts]] [turn=(dx,dy)]
+pose SPRITE NAME [from=POSE] [BONE=ANGLE] [BONE.len=0.8] [BONE.move=(dx,dy)] [BONE.to=(x,y)] [BONE.flip=1] [BONE.hold=0] [BONE.turn=(20,0)] [PART.z=N] [hide=[parts]] [show=[parts]] [turn=(dx,dy)]
 ```
 
 | key | meaning |

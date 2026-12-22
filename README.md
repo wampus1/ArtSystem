@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.12). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.13). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,22 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.13: rigs that keep the character
+
+<img src="examples/rigs/before-after-v13.png" width="640" alt="dragon, lynx and archer: v0.12 above, v0.13 below">
+
+Some characters lost their look when they were rigged (v0.12 above, v0.13 below). They had been drawn again from scratch as parts, and the engine lit a rig differently from a flat drawing.
+
+- **Rig a finished drawing.** `sprite NAME add=true` with `bone` and `part ... take=[lines]` hands the lines of an existing drawing to parts. Only what was hidden has to be added. `describe` numbers the lines, and the answer says in how many pixels the rig at rest differs from the drawing.
+- **`room=`** adds space around the drawing for its poses; coordinates stay those of the drawing.
+- **`BONE.turn=(right,up)`** turns a head on its neck: eyes, mouth and markings slide over its round form while the outline stays. It works up to about 35 degrees; another view still needs a second drawing.
+- **Same light.** A drawing carried by one bone now renders identically to the flat one. Cut into parts it keeps every shape, and some tones shift where a covered part now has its full form.
+- **Shoulders and haunches keep their form.** A joint opens on the lit side only.
+- **Grass tiles from 48 px** have clumps of taller blades with calm ground between them.
+- **Gallery:** dragon, lynx and archer were rigged again, a troll is new, and the lizard and the heron went back to their better, earlier drawings.
+
+<img src="examples/rigs/troll-slam.gif" width="400" alt="a troll swinging its club"> <img src="examples/rigs/troll-parts.png" width="400" alt="bones over the troll, and each of its parts alone">
 
 ## What's new in v0.12: rigs, poses and animation
 
@@ -91,7 +107,7 @@ The 32×32 golem, before and after:
 
 At 32×32 the v0.8 engine drew enlarged 16×16 art: two or three tones, blocky bands, bare surfaces. Sprites from 21 to 64 px now have their own light model.
 
-<img src="examples/small32/gallery.png" width="720" alt="golem, lynx, archer, lizard, heron scribe, jellyfish, chest, gourd cottage, axe, and four tiles at 32x32">
+<img src="examples/small32/gallery.png" width="720" alt="archer, golem, lynx, lizard, heron scribe, jellyfish, chest, gourd cottage and axe at 32x32">
 
 The same maps and colors, v0.8 lighting above, v0.9 below:
 

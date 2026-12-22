@@ -191,7 +191,31 @@ export function applyTileTexture(l: Layered, pal: Palette, p: TextureParams): La
     case "grass": {
       // seen from above: tufts of 2-3 blades, lit tips over a dark root
       const n = Math.max(3, Math.round((W * H * (0.35 + p.density)) / (s >= 5 ? 42 : 24)));
-      spread(n).forEach(([x, y], k) => {
+      let spots = spread(n);
+      if (Math.min(W, H) >= 48) {
+        // a big tile needs something big on it: patches of deeper grass, the lighter grass in front
+        // of them reaching up into them blade by blade, tufts bunched at the edges, calm in between
+        const lobes = spread(Math.max(3, Math.round((W * H) / 800))).flatMap(([x, y]) => Array.from({ length: 3 }, () => ({ x: x + (R() - 0.5) * 16, y: y + (R() - 0.5) * 8, r: 5 + R() * 4 })));
+        const tor = (d: number, n: number) => { const q = mod(d, n); return Math.min(q, n - q); };
+        const deep = new Uint8Array(W * H), was = new Uint8Array(W * H);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (lobes.some((o) => Math.hypot(tor(x - o.x, W) / o.r, tor(y - o.y, H) / (o.r * 0.62)) < 1)) was[at(x, y)] = deep[at(x, y)] = 1;
+        const reach = Array.from({ length: W }, (_, x) => (x % 3 === 1 ? 2 + Math.floor(R() * 3) : x % 3 === 2 ? Math.floor(R() * 2) : 0));
+        for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) {
+          if (was[at(x, y)] && !was[at(x, y + 1)]) { const n = reach[mod(x + y, W)]; for (let q = 0; q < n; q++) deep[at(x, y - q)] = 0; if (n > 2) set(x, y - n + 1, 1); }
+          else if (!was[at(x, y)] && was[at(x, y + 1)]) { const n = reach[mod(x + 2 * y, W)]; for (let q = 0; q < n - 1; q++) deep[at(x, y - q)] = 1; } // and its own blades stand up behind
+        }
+        // inside a patch: rows of taller blades over the dark, or it reads as a hole in the ground
+        const rows = cuts(H, 5, 2), cols = cuts(W, 4), jit = Array.from({ length: rows.length * cols.length }, () => R());
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+          const i = at(x, y); if (!deep[i] || st[i]) continue;
+          const r = cellOf(rows, y), X = mod(x + (r & 1 ? 2 : 0), W), c = cellOf(cols, X), u = X - cols[c], v = y - rows[r], j = jit[r * cols.length + c], lean = j < 0.5 ? 1 : 2;
+          const blade = j < 0.85 && ((u === lean && v >= (j < 0.3 ? 0 : 1)) || (u === 3 - lean && v >= 3));
+          st[i] = blade ? 0 : -1;
+        }
+        const edge = (x: number, y: number) => { let a = 0; for (let k = 0; k < 8; k++) a += was[at(x + Math.round(6 * Math.cos(k * 0.785)), y + Math.round(5 * Math.sin(k * 0.785)))]; return a; };
+        spots = spots.filter(([x, y], k) => { const e = edge(x, y); return was[at(x, y)] ? k % 3 === 0 : e > 0 ? k % 4 > 0 : k % 4 === 0; });
+      }
+      spots.forEach(([x, y], k) => {
         if (s >= 5 && k % 3 !== 2) { // a fan of three blades, the middle one tallest
           const m = k % 2 ? 1 : -1;
           for (let q = 0; q < 4; q++) set(x + (q > 2 ? m : 0), y - q, q > 1 ? 1 : 0);

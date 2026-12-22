@@ -112,7 +112,20 @@ export const RIG = `RIGS: draw once, pose and animate (16 to 96 px)
 A rigged sprite is drawn in PARTS on BONES. A pose moves the drawing lines through the bones; the
 engine rasterizes, stacks and lights every part again. Contours stay clean at every angle, the light
 stays where it is, a chest keeps its form when the arm before it swings away.
-Decide BEFORE drawing: a flat drawing can't be rigged afterwards, because what a limb hides was never drawn.
+BEST WAY: make the still first, look at it until it is good, then rig THAT drawing. Drawing straight into
+parts tends to lose the face, the color areas and the silhouette.
+
+FROM A FINISHED DRAWING (made of drawing lines, not of letter rows)
+  describe node=NAME                      numbers its lines
+  sprite NAME add=true room=12            space around it for the poses (or [left,top,right,bottom]);
+    bone ...                              all coordinates stay those of the drawing
+    part BODY bones=BODY take=[a,12-15]   takes lines by letter or number; 7a and 7b are the two halves of
+      LETTER path (x,y) ...               a mirrored line. Lines below add what was hidden (under = behind)
+  end
+Every line must go to a part. List parts back to front. The answer says in how many pixels the rig at
+rest differs from the drawing, and where. Lines that cross two limbs (a row of claws) should be split first.
+
+DRAWN AS A RIG FROM THE START
 
   sprite NAME LETTER=MATERIAL ...
     bone BODY (x,y) (x,y)                 from the joint to the tip; one bone without a parent carries all
@@ -129,7 +142,8 @@ THE CREATURE MUST BE WHOLE
   thigh, the neck inside the collar, the back of the head behind the ear.
 - Both sides of a joint overlap: the limb starts INSIDE the body, about its own radius past the joint,
   and the body is solid around that point. Then no angle opens a gap.
-- One bone per thing that turns: jaw, ears, tail in 2-4 pieces, cloak, weapon (a bone of the hand).
+- One bone per thing that turns: jaw, ears, tail in 2-4 pieces, cloak, weapon (a bone of the hand that
+  starts at the GRIP, or it swings away when the arm turns; what bends both ways from it gets two).
 - Letters per part: the same ramp may repeat with its own letter. Far limbs -3, as in help 64x64; far
   parts depth=-1..-3, near ones 1..3, so turn=(dx,dy) can slide them.
 - Leave room on the canvas for the widest pose plus 1 px for the outline.
@@ -139,6 +153,8 @@ THE CREATURE MUST BE WHOLE
 POSING   pose NAME POSE ...   angles in degrees from the drawing, clockwise
   BONE=25  BONE.move=(dx,dy)  BONE.len=0.7 (toward the viewer)  BONE.to=(x,y) (its tip goes there; it and its
   parent bend)  BONE.flip=1 (the elbow or knee points the other way)  BONE.hold=0 (stays flat)
+  BONE.turn=(20,0) (turns what it carries right/up on its own axis, up to 35: eyes, mouth and markings slide
+  over the round of a head, the outline stays; beyond that draw a second head and show= it)
   PART.z=5  hide=[..] show=[..]  turn=(2,0)  from=POSE (start from another pose)
 - Start with the body, then the head, then limbs. One curve should run through the whole figure; a
   pose where only an arm moves looks like a puppet.
