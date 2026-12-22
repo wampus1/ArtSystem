@@ -120,6 +120,25 @@ test("the ground shadow lies outside the outline and is not outlined", () => {
   assert.ok(n > 40, String(n));
 });
 
+test("digits make toes with claws, pointing where they are told", () => {
+  const s = go(T("yaw=0 pitch=0 k=#ffffff!", "  part foot\n    c digits (0,3,16,3) n=3 len=4 claw=k")), k = box(s, "k"); assert.ok(count(s, "k") > 0);
+  const b = go(T("yaw=0 pitch=0 k=#ffffff!", "  part foot\n    c digits (0,3,16,3) n=3 len=4 claw=k dir=(-1,0,0)")); assert.ok(box(b, "k").x0 > k.x1, "forward is left at yaw 0");
+});
+
+test("a coat leaves the outline, stays on its own letters and is the same every time", () => {
+  const base = (more: string) => go(`canvas 48\nsculpt t size=48x48 yaw=0 pitch=0 b=#804020 g=#40a040 m=#8090a0\n  joint hip (0,22,0)\n  part body\n    b ball (0,22,0,12)\n${more}end`), n = (s: Session) => rows(s).join("").replace(/\./g, "").length;
+  const bare = base(""), hair = base("    b coat on=b len=6 w=1.5 step=4 lift=0.6\n"), plate = base("    g coat on=b len=5 w=2.5 step=5 form=plate\n");
+  assert.ok(n(hair) > n(bare) * 1.08, `${n(hair)} ${n(bare)}`); assert.ok(count(plate, "g") > n(bare) * 0.5); assert.deepEqual(rows(hair), rows(base("    b coat on=b len=6 w=1.5 step=4 lift=0.6\n")));
+  // armor over the skin stays clean, an area limits the growth
+  const armor = base("    m ball (0,22,0,13.5) blend=0\n    g coat on=b len=5 w=1.5 step=4\n"); assert.equal(count(armor, "g"), 0);
+  const top = base("    g coat (0,34,0,7) on=b len=5 w=1.5 step=4\n"); assert.ok(count(top, "g") > 5); assert.ok(box(top, "g").y1 < 30, String(box(top, "g").y1));
+});
+
+test("a rough big model is told what is missing, a small one is left alone", () => {
+  const src = (n: number) => `canvas 96\nsculpt t yaw=0 pitch=0 scale=${n} b=#804020\n  joint hip (0,12,0)\n  joint foot (6,2,3) parent=hip mirror\n  part body\n    b ball (0,14,0,14,9,6)\n    b limb (hip,4) (foot,2.5)\nend`, big = new Session().apply(src(3)).text;
+  for (const w of [/not finished/, /left and right foot/, /one color reads as clay/, /block-out/, /outline/, /strict side view/]) assert.match(big, w); assert.doesNotMatch(new Session().apply(src(0.7)).text, /not finished/);
+});
+
 test("the same script gives the same pixels", () => {
   assert.deepEqual(render(go(T("", "  part fuzz\n    c ball (0,20,0,6)")).doc).canvas.data, render(go(T("", "  part fuzz\n    c ball (0,20,0,6)")).doc).canvas.data);
 });

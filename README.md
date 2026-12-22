@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.14). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.15). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,21 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.15: bosses
+
+<img src="examples/sculpt/bosses.png" width="780" alt="a bear, a mammoth, a plated jackal and a drake">
+
+Large sculpts made in a real project came out as smooth balloons: one ball per haunch, mitten feet, near and far legs on top of each other, one color with thin lines on it. The engine made that easy and said nothing.
+
+- **`coat`** grows hair or rows of scales on the shapes of a part. It has direction, length and lift, breaks the outline, keeps the big light of the body under it, stops at armor, and follows every pose.
+- **`digits`** makes toes and fingers with knuckles and claws.
+- **Wings and cloth** billow: light turns across a `sheet`.
+- **The answer to `sculpt` says what is unfinished:** legs that coincide in this view, one color for everything, too few forms for the size, a bare outline, a strict side view.
+- **Up to 192×192**, and a section on large creatures in `help sculpt`.
+- A resized sculpt stays centered, and one cut off by the canvas is reported.
+
+<img src="examples/sculpt/bear-attack.gif" width="380" alt="the bear striking"> <img src="examples/sculpt/drake-roar.gif" width="380" alt="the drake roaring">
 
 ## What's new in v0.14: creatures built in space
 

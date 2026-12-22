@@ -311,13 +311,13 @@ end
 
 ### `sculpt`
 
-Creatures and characters of 24 to 96 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.
+Creatures and characters of 24 to 160 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.
 
 ```
 sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
   joint NAME (x,y,z) [parent=JOINT] [mirror]
   part NAME
-  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
+  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
 end
 ```
 

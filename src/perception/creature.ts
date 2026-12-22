@@ -6,6 +6,7 @@
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { ArtError } from "../core/errors.js";
+import { formCount, Sculpt } from "../core/sculpt.js";
 
 interface Norm { key: string; what: string; small: number[]; big: number[]; low?: string; high?: string; style?: boolean; pct?: boolean }
 // 10th, 25th, 50th, 75th, 90th percentile
@@ -46,14 +47,35 @@ export function creatureStats(L: Float32Array, on: Uint8Array, color: Uint8Array
 }
 
 /** Rows of [value, percentile among drawn creatures, advice]. */
-export function creatureReport(s: CreatureStats): { text: string; off: number } {
-  const big = s.h > 38, P = [10, 25, 50, 75, 90]; let off = 0;
+export function creatureReport(s: CreatureStats): { text: string; off: number; tips: string[] } {
+  const big = s.h > 38, P = [10, 25, 50, 75, 90]; let off = 0; const tips: string[] = [];
   const lines = NORMS.map((n) => {
     const t = big ? n.big : n.small, v = s[n.key]; let p = v <= t[0] ? 5 : v >= t[4] ? 95 : 0; if (!p) for (let i = 0; i < 4; i++) if (v >= t[i] && v <= t[i + 1]) { p = t[i + 1] > t[i] ? P[i] + ((P[i + 1] - P[i]) * (v - t[i])) / (t[i + 1] - t[i]) : P[i + 1]; break; }
-    const eps = 1e-9, lo = v < t[0] - eps, hi = v > t[4] + eps, tip = lo ? n.low : hi ? n.high : undefined; if (tip) off++;
+    const eps = 1e-9, lo = v < t[0] - eps, hi = v > t[4] + eps, tip = lo ? n.low : hi ? n.high : undefined; if (tip) { off++; tips.push(tip); }
     return `  ${tip ? "!" : " "} ${n.what.padEnd(46)} ${v.toFixed(2)}   drawn ${t[0].toFixed(2)}-${t[4].toFixed(2)}, middle ${t[2].toFixed(2)}${tip ? `\n      ${lo ? "lower" : "higher"} than 9 of 10 drawn creatures${n.style ? " (partly a matter of style)" : ""}: ${tip}` : ""}`;
   });
-  return { text: lines.join("\n"), off };
+  return { text: lines.join("\n"), off, tips };
+}
+
+/** What a sculpt still lacks, said without being asked: rough models look finished to their author. */
+export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints: { name: string; x: number; y: number }[]): string[] {
+  const n = doc.get(id), out: string[] = [], letters = n.props.rows.replace(/[./]/g, ""), rows = n.props.rows.split("/"), h = rows.filter((r) => /[^.]/.test(r)).length;
+  if (h < 24 || !letters.length) return out;
+  const W = Math.max(...rows.map((r) => r.search(/\.*$/))) - Math.min(...rows.map((r) => { const q = r.search(/[^.]/); return q < 0 ? 999 : q; })), size = Math.max(W, h);
+  const twins = joints.filter((j) => j.name.endsWith("_l") && !model.joints.some((k) => k.parent === j.name)).filter((j) => { const o = joints.find((k) => k.name === j.name.slice(0, -2) + "_r"); return o && Math.hypot(o.x - j.x, o.y - j.y) < 0.09 * size; }).map((j) => j.name.slice(0, -2));
+  if (twins.length) out.push(`the left and right ${twins.join(", ")} lie on top of each other in this view and read as one: give the two sides their own joints, one forward, one back`);
+  const count = new Map<string, number>(); for (const c of letters) count.set(c, (count.get(c) ?? 0) + 1); const [top, k] = [...count].sort((a, b) => b[1] - a[1])[0];
+  if (size >= 48 && k > 0.74 * letters.length) out.push(`"${top}" covers ${Math.round((100 * k) / letters.length)}% of the figure: one color reads as clay. Give it two or three large areas (belly, mane, back plates, armor) in other values, small accents last`);
+  const forms = formCount(model), want = Math.round(size / 3);
+  if (size >= 48 && forms < want) out.push(`${forms} forms for ${size} px is a block-out: at this size about ${want} or more. Split chest, shoulder blade, belly, haunch, knee, heel; add digits, a jaw, brows, a coat`);
+  const at = (l: string[]) => model.parts.some((p) => p.lines.some((q) => l.includes(q.text.split(/\s+/)[1]?.toLowerCase())));
+  if (size >= 48 && !at(["coat", "spikes"])) out.push("nothing breaks the outline: smooth skin all around looks inflated. coat (hair or plates) on the back, neck, elbows and heels, spikes for a crest");
+  const yaw = ((model.yaw % 180) + 180) % 180; if (model.pitch < 8 && (yaw < 10 || yaw > 170)) out.push("a strict side view hides one half of the body: yaw 20 to 40 and pitch 10 to 20 give depth, even for a game seen from the side");
+  const l = render(doc).nodes.get(id)?.raster; if (l && h <= 140) {
+    const T = doc.palette.lightnessTable(), g = n.props.ground ? doc.palette.resolve(n.props.ground.split("|")[0]) : -1, on = Uint8Array.from(l.data, (v) => (v && v !== g ? 1 : 0)), s = creatureStats(Float32Array.from(l.data, (v) => T[v]), on, Uint8Array.from(l.data), l.w, l.h);
+    if (s) out.push(...creatureReport(s).tips.filter((t) => !(twins.length && t.startsWith("no limb")) && !(at(["coat"]) && t.startsWith("large smooth"))).slice(0, 3));
+  }
+  return out;
 }
 
 export function measureCreature(doc: ArtDocument, a?: string): string {

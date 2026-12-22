@@ -108,7 +108,7 @@ function materialsText(): string {
   return `READY-MADE RAMPS (dark → light; base = third; sprites from 21 px up add two in-between steps). Added to the palette when first named: b=steel in a sprite, fill=steel, palette add steel gold.\nThey are a shortcut. A brief with its own mood deserves its own colors: b=#8fa3b8:metal, or palette ramp NAME #dark ... #light.\nThe finish says how light behaves and can be changed: steel:matte.\n` + [...by].map(([f, l]) => `${f}:\n${l.map((x) => "  " + x).join("\n")}`).join("\n");
 }
 
-export const SCULPT = `SCULPT: creatures and characters built in space (24 to 96 px)
+export const SCULPT = `SCULPT: creatures and characters built in space (24 to 160 px)
 Drawing a turned body with contours is what goes wrong most: the figure ends up in a strict side or front
 view, all feet on one line, limbs glued to the body, everything in middle tones. Placing it in space is
 easier to get right, and the engine does the turning, covering, foreshortening, light and shadow.
@@ -127,6 +127,12 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER box (JOINT,dx,dy,dz,hx,hy,hz) round=N         half sizes: stone, armor, crates
     LETTER sheet (p) (p) (p) ...                         thin skin or cloth, a fan from the first point
     LETTER spikes (JOINT,dx,dy,dz,length) ... step=N dir=(x,y,z)    a row: crest, mane, claws, spines
+    LETTER digits (JOINT,dx,dy,dz,r) n=N len=N spread=DEGREES dir=(x,y,z) claw=LETTER    toes or fingers in a fan from
+                                          a foot or hand of radius r, each with a knuckle and a claw
+    LETTER coat [(JOINT,dx,dy,dz,r) ...] on=LETTERS len=N w=N step=N dir=(x,y,z) lift=N form=hair|plate
+                                          grows tufts or rows of scales on the shapes of THIS part that have those
+                                          letters, or only within the areas given. dir = the way it lies, lift = how far it
+                                          stands off. It leaves the outline, covers seams, follows every pose
     LETTER dot (p) size=WxH · LETTER line (p) (p) w=N    single pixels ON the skin: eyes, mouth, teeth, seams.
                                           They move to the nearest surface; loose = free in the air (a string)
   end
@@ -147,7 +153,12 @@ ORDER OF WORK
   4. Gaps: elbows out, knees apart, wings off the back. What leaves the outline tells what it is.
   5. view kind=sculpt shows six sides: something that floats or sinks in hides in one view and shows in the next.
   6. Turn it: sculpt NAME yaw=N alone (no block). Try three angles, keep the one with the clearest silhouette.
-  7. view kind=sprite, and measure what=creature a=NAME: compares it with 1104 creatures drawn by people.
+  7. BIG ONES (bosses, 80 px and more) need more than bigger shapes. Three to five large areas in different values
+     (back, belly, mane, armor, bare skin), not one color with thin lines on it. A form per 3 px of size: shoulder
+     blade, elbow, knee, heel, brow, jaw. Coats of different length on back, belly and legs; keep face and feet
+     bare, so the eye finds them. A clear near and far leg. Detail in groups, with calm areas between them.
+     The answer to sculpt lists what still looks unfinished: work through it before you show the picture.
+  8. view kind=sprite, and measure what=creature a=NAME: compares it with 1104 creatures drawn by people.
   8. Repair part by part: sculpt NAME add=true / part PARTNAME / all its lines / end. Last touches on single
      pixels with set, draw, grid (in=NAME): any later sculpt line removes them.
 

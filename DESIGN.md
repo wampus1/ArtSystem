@@ -1176,7 +1176,16 @@ The groups of ours are small and were made by the same author as the tool. The l
 
 **What did not work first.** Stretching the values evenly over the ramp looked like a small rendered image; the anchors fixed that. Random strands for fur read as noise and became overlapping tufts. Tilting normals at random made stone look soft; one normal per facet made it stone. A wing lit from one side flipped between black and white; thin sheets now let light through.
 
-## 48. Remaining gaps
+## 48. v0.15: large sculpts
+
+**Finding.** Four bosses made with v0.14 in another project (about 80 px) shared their faults: 1 material on nearly all of the body, few forms, paired legs within a few pixels, side view, no surface that leaves the outline. Nothing in the answer mentioned any of it.
+
+- **Coat.** Points are spread over each host shape (scattered for hair, staggered rows for plates) and planted on the joined surface; those under another form or another material are dropped. A tuft is a cone, a plate a flat ellipsoid. Both take most of their normal from the skin below, so the body keeps its large light, and get a tone of their own: hair lighter to the tip, plates a dark edge. Coats cast no long shadows, which keeps them fast and quiet.
+- **Review.** Five checks on model and picture run with every `sculpt` from 24 px (three of them from 48 px), as information, never as an error. Thresholds are judgment, not measurement.
+- **What did not work first.** Plates scattered and toned like hair read as blotches. Coats grew through armor until hidden roots were dropped by material.
+- **Cost.** One to three and a half seconds per picture at 116–156 px.
+
+## 49. Remaining gaps
 
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people need several tries, and there is no cloth that swings by itself. Hand-set pixels don't follow a new angle or pose.
 - Rigs (drawn parts): another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.

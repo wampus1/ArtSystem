@@ -78,23 +78,26 @@ export function solveJoints(s: Sculpt, pose: SPose): Solved {
 
 // --- the author's lines ------------------------------------------------------------------------
 
-const KINDS = ["limb", "ball", "box", "sheet", "spikes", "dot", "line"] as const;
+const KINDS = ["limb", "ball", "box", "sheet", "spikes", "digits", "coat", "dot", "line"] as const;
 type Kind = (typeof KINDS)[number];
 interface SPoint { joint?: string; v: number[] }
-interface Shape3 { letter: string; kind: Kind; pts: SPoint[]; at?: string; blend?: number; cut: boolean; paint: boolean; on?: string; mirror: boolean; tilt: V3; round: number; step: number; dir: V3; thick: number; size: [number, number]; w: number; loose: boolean; r: number; part: number; line: number; side: 0 | 1 | -1 }
+interface Shape3 { letter: string; kind: Kind; pts: SPoint[]; at?: string; blend?: number; cut: boolean; paint: boolean; on?: string; mirror: boolean; tilt: V3; round: number; step: number; dir: V3; thick: number; size: [number, number]; w: number; loose: boolean; r: number; n: number; len: number; spread: number; claw: string; lift: number; form: "hair" | "plate"; dirSet: boolean; part: number; line: number; side: 0 | 1 | -1 }
 export const isSculptLine = (t: string) => new RegExp(`^(\\S)\\s+(${KINDS.join("|")})\\b`, "i").test(t);
 
 function parse(l: SLine, part: number): Shape3 {
   const m = /^(\S)\s+([a-z]+)\s*(.*)$/i.exec(l.text), kind = m?.[2].toLowerCase() as Kind;
   if (!m || !KINDS.includes(kind)) throw new ArtError(`line ${l.line}: "${l.text.slice(0, 40)}" is not a sculpt line`, { hint: `LETTER ${KINDS.join("|")} (points) [flags], joint NAME (x,y,z), or part NAME` });
-  const o: Shape3 = { letter: m[1], kind, pts: [], cut: m[1] === ".", paint: false, mirror: false, tilt: [0, 0, 0], round: 0.8, step: 3, dir: [-0.5, 1, 0], thick: 0.45, size: [1, 1], w: 1, loose: false, r: 0.9, part, line: l.line, side: 0 };
+  const o: Shape3 = { letter: m[1], kind, pts: [], cut: m[1] === ".", paint: false, mirror: false, tilt: [0, 0, 0], round: 0.8, step: 3, dir: [-0.5, 1, 0], thick: 0.45, size: [1, 1], w: 1, loose: false, r: 0.9, n: 4, len: 4, spread: 50, claw: "", lift: 0.35, form: "hair", dirSet: false, part, line: l.line, side: 0 };
   let rest = m[3];
   const nums = (v: string, n: number[]) => { const q = v.replace(/[()]/g, "").split(/[,x]/).map(Number); if (q.some(Number.isNaN) || !n.includes(q.length)) throw new ArtError(`line ${l.line}: "${v}" needs ${n.join(" or ")} numbers`); return q; };
   rest = rest.replace(/(\w+)=(\([^)]*\)|\S+)/g, (_, k: string, v: string) => {
     if (k === "at") o.at = v.toLowerCase(); else if (k === "on") o.on = v.replace(/,/g, ""); else if (k === "blend") o.blend = nums(v, [1])[0]; else if (k === "tilt") { const q = nums(v, [1, 3]); o.tilt = [q[0], q[1] ?? 0, q[2] ?? 0]; }
-    else if (k === "round") o.round = nums(v, [1])[0]; else if (k === "step") o.step = Math.max(1, nums(v, [1])[0]); else if (k === "dir") o.dir = nums(v, [3]) as V3; else if (k === "thick") o.thick = nums(v, [1])[0];
+    else if (k === "round") o.round = nums(v, [1])[0]; else if (k === "step") o.step = Math.max(1, nums(v, [1])[0]); else if (k === "dir") { o.dir = nums(v, [3]) as V3; o.dirSet = true; } else if (k === "thick") o.thick = nums(v, [1])[0];
     else if (k === "size") { const q = nums(v, [1, 2]); o.size = [q[0], q[1] ?? q[0]]; } else if (k === "w") o.w = nums(v, [1])[0]; else if (k === "r") o.r = nums(v, [1])[0];
-    else throw new ArtError(`line ${l.line}: unknown setting ${k}=`, { hint: "at=JOINT blend= tilt=(swing,out,twist) on=LETTERS (paint) · box: round= · sheet: thick= · spikes: step= dir=(x,y,z) r= · dot: size=WxH · line: w=" });
+    else if (k === "n") o.n = Math.max(1, Math.min(8, Math.round(nums(v, [1])[0]))); else if (k === "len") o.len = nums(v, [1])[0]; else if (k === "spread") o.spread = nums(v, [1])[0]; else if (k === "lift") o.lift = nums(v, [1])[0];
+    else if (k === "claw") { if (v.length !== 1) throw new ArtError(`line ${l.line}: claw= takes the letter of the claws`); o.claw = v; }
+    else if (k === "form") { if (v !== "hair" && v !== "plate") throw new ArtError(`line ${l.line}: form must be hair or plate, not "${v}"`); o.form = v; }
+    else throw new ArtError(`line ${l.line}: unknown setting ${k}=`, { hint: "at=JOINT blend= tilt=(swing,out,twist) on=LETTERS (paint) · box: round= · sheet: thick= · spikes: step= dir=(x,y,z) r= · digits: n= len= spread= dir= claw=LETTER · coat: on=LETTERS len= w= step= dir= lift= form=hair|plate · dot: size=WxH · line: w=" });
     return " ";
   });
   rest = rest.replace(/\(([^)]*)\)/g, (_, t: string) => {
@@ -102,15 +105,30 @@ function parse(l: SLine, part: number): Shape3 {
     if (v.some(Number.isNaN)) throw new ArtError(`line ${l.line}: can't read the point (${t})`, { hint: "(x,y,z,radius), (JOINT,radius) or (JOINT,dx,dy,dz,radius)" });
     o.pts.push({ joint: named ? q[0].toLowerCase() : undefined, v }); return " ";
   });
+  if (kind === "coat" && !/\bw=/.test(l.text)) o.w = 1.8;
   for (const f of rest.split(/\s+/).filter(Boolean)) { if (f === "mirror") o.mirror = true; else if (f === "cut") o.cut = true; else if (f === "paint") o.paint = true; else if (f === "loose") o.loose = true; else throw new ArtError(`line ${l.line}: unknown word "${f}"`, { hint: "flags: mirror, cut, paint, loose" }); }
-  const need = { limb: [1, 4], ball: [1, 3, 4, 6], box: [3, 6], sheet: [0, 3], spikes: [1, 4], dot: [0, 3], line: [0, 3] }[kind], say = { limb: "radius", ball: "radius or rx,ry,rz", box: "half sizes hx,hy,hz", sheet: "nothing more", spikes: "length", dot: "nothing more", line: "nothing more" }[kind];
-  const least = { limb: 1, ball: 1, box: 1, sheet: 3, spikes: 2, dot: 1, line: 2 }[kind];
+  const need = { limb: [1, 4], ball: [1, 3, 4, 6], box: [3, 6], sheet: [0, 3], spikes: [1, 4], digits: [1, 4], coat: [1, 4], dot: [0, 3], line: [0, 3] }[kind], say = { limb: "radius", ball: "radius or rx,ry,rz", box: "half sizes hx,hy,hz", sheet: "nothing more", spikes: "length", digits: "radius of the foot or hand", coat: "radius of the area", dot: "nothing more", line: "nothing more" }[kind];
+  const least = { limb: 1, ball: 1, box: 1, sheet: 3, spikes: 2, digits: 1, coat: 0, dot: 1, line: 2 }[kind];
   if (o.pts.length < least) throw new ArtError(`line ${l.line}: ${kind} needs at least ${least} point${least > 1 ? "s" : ""}`);
   for (const p of o.pts) {
-    const ok = p.joint ? need : kind === "limb" || kind === "spikes" ? [4] : kind === "ball" ? [4, 6] : kind === "box" ? [6] : [3];
+    const ok = p.joint ? need : kind === "limb" || kind === "spikes" || kind === "digits" || kind === "coat" ? [4] : kind === "ball" ? [4, 6] : kind === "box" ? [6] : [3];
     if (!ok.includes(p.v.length)) throw new ArtError(`line ${l.line}: a ${kind} point is (x,y,z) or (JOINT) or (JOINT,dx,dy,dz), then ${say}`);
   }
   return o;
+}
+/** Toes and fingers: a fan of short limbs with a raised knuckle each, and a claw in its own letter. */
+function digits(o: Shape3): Shape3[] {
+  const D = unit(o.dirSet ? o.dir : [1, 0, 0]), up = cross([0, 0, 1], D), out: Shape3[] = [];
+  for (const p of o.pts) {
+    const r = p.v[p.v.length - 1], c: V3 = p.v.length === 4 ? [p.v[0], p.v[1], p.v[2]] : [0, 0, 0], toe = Math.max(0.8, Math.min(r * 0.62, (r * 1.75) / o.n));
+    for (let i = 0; i < o.n; i++) {
+      const f = o.n > 1 ? (i / (o.n - 1)) * 2 - 1 : 0, a = f * o.spread * 0.5 * RAD, d: V3 = add(mul(D, Math.cos(a)), [0, 0, Math.sin(a)]), b = add(c, [0, 0, f * (r - toe * 0.6)]), L = o.len * (1 - 0.18 * f * f);
+      const at = (t: number, u: number, q: number): SPoint => ({ joint: p.joint, v: [...add(add(b, mul(d, t)), mul(up, u)), q] });
+      out.push({ ...o, kind: "limb", pts: [at(0, 0, toe), at(L * 0.5, toe * 0.45, toe), at(L, -toe * 0.25, toe * 0.8)], blend: o.blend ?? 0.35 });
+      if (o.claw) out.push({ ...o, letter: o.claw, kind: "limb", pts: [at(L + toe * 0.3, toe * 0.1, Math.max(0.6, toe * 0.55)), at(L + toe * 1.7, -toe * 0.75, 0.3)], blend: 0 });
+    }
+  }
+  return out;
 }
 /** Lines as shapes, mirrored ones twice. */
 const parsed = new Map<string, Shape3[]>();
@@ -118,23 +136,27 @@ function shapes(s: Sculpt): Shape3[] {
   const key = JSON.stringify([s.joints, s.parts]), hit = parsed.get(key); if (hit) return hit;
   const names = new Set(s.joints.map((j) => j.name)), out: Shape3[] = [];
   s.parts.forEach((p, k) => p.lines.forEach((l) => {
-    const o = parse(l, k), refs = [...o.pts.map((q) => q.joint), o.at].filter((v): v is string => !!v);
+    const line = parse(l, k); for (const o of line.kind === "digits" ? digits(line) : [line]) {
+    const refs = [...o.pts.map((q) => q.joint), o.at].filter((v): v is string => !!v);
     for (const r of refs) if (!names.has(r) && !names.has(r + "_l")) throw new ArtError(`line ${o.line}: there is no joint "${r}"`, { hint: `joints: ${s.joints.map((j) => j.name).join(", ")}` });
     const two = o.mirror || refs.some((r) => !names.has(r));
     for (const side of two ? ([1, -1] as const) : ([0] as const)) {
       const nm = (r?: string) => (r === undefined ? undefined : names.has(r) ? r : r + (side < 0 ? "_r" : "_l"));
-      const flip = (v: number[], named: boolean) => { const c = v.slice(), z = named && (o.kind === "box" ? c.length === 6 : o.kind === "ball" ? c.length !== 1 && c.length !== 3 : o.kind === "limb" || o.kind === "spikes" ? c.length === 4 : c.length === 3); if (side < 0 && (z || !named)) c[2] = -c[2]; return c; };
+      const flip = (v: number[], named: boolean) => { const c = v.slice(), z = named && (o.kind === "box" ? c.length === 6 : o.kind === "ball" ? c.length !== 1 && c.length !== 3 : o.kind === "limb" || o.kind === "spikes" || o.kind === "coat" ? c.length === 4 : c.length === 3); if (side < 0 && (z || !named)) c[2] = -c[2]; return c; };
       out.push({ ...o, side, at: nm(o.at), pts: o.pts.map((q) => ({ joint: nm(q.joint), v: flip(q.v, !!q.joint) })), tilt: side < 0 ? [o.tilt[0], -o.tilt[1], -o.tilt[2]] : o.tilt, dir: side < 0 ? [o.dir[0], o.dir[1], -o.dir[2]] : o.dir });
+    }
     }
   }));
   parsed.set(key, out); if (parsed.size > 60) parsed.delete(parsed.keys().next().value!);
   return out;
 }
+/** How many forms (not decals) the author described. */
+export const formCount = (s: Sculpt): number => s.parts.reduce((q, p, k) => q + p.lines.filter((l) => !["dot", "line"].includes(parse(l, k).kind)).length, 0);
 export function checkSculpt(s: Sculpt): Set<string> { return new Set(shapes(s).map((q) => q.letter).filter((c) => c !== ".")); }
 
 // --- geometry in view space: X right, Y up, D toward the viewer ----------------------------------
 
-interface Prim { t: 0 | 1 | 2 | 3; a: V3; b: V3; ra: number; rb: number; ab: V3; l2: number; L: number; u0: number; ax: M3; r: V3; round: number; c?: V3; n?: V3; ref: V3; bc: V3; br: number }
+interface Prim { t: 0 | 1 | 2 | 3; a: V3; b: V3; ra: number; rb: number; ab: V3; l2: number; L: number; u0: number; ax: M3; r: V3; round: number; c?: V3; n?: V3; /** hair and plates: the skin under them, and a tone of their own */ N?: V3; hue?: number; ref: V3; bc: V3; br: number }
 interface Solid { s: Shape3; prims: Prim[]; k: number; id: number; thin: boolean; rad: number; box: [number, number, number, number]; c: V3; R: number }
 
 function spline(p: { v: V3; r: number }[], per: number): { v: V3; r: number }[] {
@@ -159,10 +181,11 @@ function camera(s: Sculpt, pose: SPose) {
 function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo) {
   const sk = solveJoints(s, pose), cam = camera(s, pose), S = s.scale, root = s.joints[0], solids: Solid[] = [], decals: { s: Shape3; pts: V3[] }[] = [];
   const frame = (j?: string) => { const n = j ?? root.name, J = s.joints.find((q) => q.name === n)!, a = sk.at.get(n)!; return { r: a.r, w: (v: V3): V3 => add(a.p, ap(a.r, sub(v, J.p))), o: J.p }; };
-  const place = (o: Shape3, p: SPoint): { v: V3; rest: number[]; r: M3 } => { const f = frame(p.joint ?? o.at), n = { limb: 1, spikes: 1, ball: p.v.length > 4 ? 3 : p.joint && p.v.length === 3 ? 3 : 1, box: 3, sheet: 0, dot: 0, line: 0 }[o.kind], off = p.v.slice(0, p.v.length - n), at: V3 = p.joint ? add(f.o, off.length ? (off as V3) : [0, 0, 0]) : (off as V3); return { v: f.w(at), rest: p.v.slice(p.v.length - n), r: f.r }; };
+  const place = (o: Shape3, p: SPoint): { v: V3; rest: number[]; r: M3 } => { const f = frame(p.joint ?? o.at), n = { limb: 1, spikes: 1, digits: 1, coat: 1, ball: p.v.length > 4 ? 3 : p.joint && p.v.length === 3 ? 3 : 1, box: 3, sheet: 0, dot: 0, line: 0 }[o.kind], off = p.v.slice(0, p.v.length - n), at: V3 = p.joint ? add(f.o, off.length ? (off as V3) : [0, 0, 0]) : (off as V3); return { v: f.w(at), rest: p.v.slice(p.v.length - n), r: f.r }; };
   const V = (v: V3) => mul(cam(v), S), D = (v: V3) => cam(v);
   const seg = (a: V3, b: V3, ra: number, rb: number, u0: number, ref: V3): Prim => { const ab = sub(b, a), l2 = dot(ab, ab), L = Math.sqrt(l2); return { t: 0, a, b, ra, rb, ab, l2: l2 || 1e-6, L, u0, ax: I3, r: [0, 0, 0], round: 0, ref, bc: mul(add(a, b), 0.5), br: L / 2 + Math.max(ra, rb) }; };
-  shapes(s).forEach((o) => {
+  const all = shapes(s), rots = new Map<Solid, M3>(); let core: Solid[] = [];
+  [...all.filter((o) => o.kind !== "coat"), ...all.filter((o) => o.kind === "coat")].forEach((o) => {
     if (o.kind === "dot" || o.kind === "line") { decals.push({ s: o, pts: o.pts.map((p) => V(place(o, p).v)) }); return; }
     const prims: Prim[] = [];
     if (o.kind === "limb") {
@@ -177,6 +200,39 @@ function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo) {
     } else if (o.kind === "sheet") {
       const P = o.pts.map((p) => V(place(o, p).v));
       for (let i = 1; i + 1 < P.length; i++) { const a = P[0], b = P[i], c = P[i + 1], n = unit(cross(sub(b, a), sub(c, a))), bc = mul(add(add(a, b), c), 1 / 3); prims.push({ t: 3, a, b, c, n, ra: Math.max(0.3, o.thick * S), rb: 0, ab: [0, 0, 0], l2: 1, L: 0, u0: 0, ax: I3, r: [0, 0, 0], round: 0, ref: n, bc, br: Math.max(len(sub(a, bc)), len(sub(b, bc)), len(sub(c, bc))) + 1 }); }
+    } else if (o.kind === "coat") {
+      if (!core.length) core = solids.filter((q) => !q.s.paint);
+      const area = o.pts.map((p) => { const q = place(o, p); return { c: V(q.v), r: q.rest[0] * S }; }), W = Math.max(0.55, o.w * S), H = o.len * S, step = o.step * S, plate = o.form === "plate";
+      const near = (q: Solid) => core.filter((k) => len(sub(k.c, q.c)) < k.R + q.R + 3);
+      const plant = (p: V3, N: V3, about: Solid[], m: M3, k: number) => {
+        if (N[2] < -0.45) return; // the far side never shows
+        if (area.length && !area.some((q) => len(sub(p, q.c)) < q.r)) return;
+        const f = field(about, ...add(p, mul(N, 0.4))) - 0.4; const over = about.find((q) => q.id === hitId)?.s; if (f < -Math.max(1.2, H * 0.45) || (f < -0.35 && over && over.letter !== o.letter && !(o.on ?? "").includes(over.letter))) return; // under another form, or covered by another material
+        const h1 = hash(k, 3, o.line), h2 = hash(k, 7, o.line), h3 = hash(k, 11, o.line), root = add(p, mul(N, Math.max(0, -f) - W * 0.35));
+        let d = D(ap(m, o.dirSet ? o.dir : [-0.8, -0.8, 0])); d = add(d, mul(cross(N, d), plate ? 0 : (h1 - 0.5) * 0.55)); d = sub(d, mul(N, dot(d, N))); if (len(d) < 0.15) return; d = unit(add(unit(d), mul(N, o.lift)));
+        const l = H * (plate ? 0.94 + 0.12 * h2 : 0.75 + 0.5 * h2);
+        if (o.form === "hair") prims.push({ ...seg(root, add(root, mul(d, l)), W, 0.25, 0, N), N, hue: h3 - 0.5 });
+        else { const sd = unit(cross(N, d)), up = unit(cross(d, sd)), r: V3 = [l * 0.62, W, Math.max(0.5, W * 0.38)], c = add(root, mul(d, l * 0.35)); prims.push({ ...seg(c, c, 0, 0, 0, N), t: 1, ax: [d, sd, up], r, br: Math.max(...r), bc: c, N, hue: h3 - 0.5 }); }
+      };
+      for (const q of core.filter((q) => q.s.part === o.part && !q.s.cut && (!o.on || o.on.includes(q.s.letter)) && q.s.kind !== "sheet" && q.s.kind !== "spikes")) {
+        const about = near(q), m = rots.get(q)!; let k = q.id * 1000;
+        for (const [i, a] of q.prims.entries()) {
+          if (a.t === 0) {
+            const ax = a.L > 0.01 ? unit(a.ab) : ([0, 1, 0] as V3), e1 = unit(sub(a.ref, mul(ax, dot(a.ref, ax)))), e2 = cross(ax, e1), first = Math.ceil(a.u0 / step - 1e-6);
+            for (let g = first; g * step < a.u0 + a.L || (a.L < 0.01 && g === first); g++) { const t = a.L > 0.01 ? (g * step - a.u0) / a.L : 0, r = a.ra + (a.rb - a.ra) * t, n = Math.max(4, Math.round((2 * Math.PI * r) / (step * 0.95))); for (let j = 0; j < n; j++) { const an = ((j + (g & 1) * 0.5 + (plate ? 0 : (hash(g, j, k) - 0.5) * 0.4)) / n) * 2 * Math.PI, N = add(mul(e1, Math.cos(an)), mul(e2, Math.sin(an))); plant(add(add(a.a, mul(a.ab, t)), mul(N, r)), N, about, m, k + g * 61 + j); } }
+            for (const [end, dir, r] of [[a.a, -1, a.ra], [a.b, 1, a.rb]] as const) if ((dir < 0 && i === 0) || (dir > 0 && i === q.prims.length - 1)) { const n = Math.round((2 * Math.PI * r * r) / (step * step)); for (let j = 0; j < n; j++) { const y = (j + 0.5) / n, w = Math.sqrt(1 - y * y), an = j * 2.39996, N = add(mul(ax, dir * y), add(mul(e1, w * Math.cos(an)), mul(e2, w * Math.sin(an)))); plant(add(end, mul(N, r)), N, about, m, k + 700 + j * 3 + dir); } }
+          } else {
+            const [A, B, C] = a.r, n = Math.round((4 * Math.PI * ((((A * B) ** 1.6 + (A * C) ** 1.6 + (B * C) ** 1.6) / 3) ** (1 / 1.6))) / (step * step));
+            // hair is scattered; plates stand in staggered rows across the way they point
+            const us: V3[] = [], dir = D(ap(m, o.dirSet ? o.dir : [-0.8, -0.8, 0])), al = a.ax.map((v) => Math.abs(dot(v, dir))), I = al.indexOf(Math.max(...al)), J = (I + 1) % 3, K = (I + 2) % 3;
+            if (plate) { const R = Math.max(2, Math.round((Math.PI * (a.r[I] + (a.r[J] + a.r[K]) / 2)) / 2 / step)); for (let g = 0; g < R; g++) { const th = ((g + 0.5) / R) * Math.PI, w = Math.sin(th), m = Math.max(1, Math.round((Math.PI * w * (a.r[J] + a.r[K])) / (step * 0.95))); for (let j = 0; j < m; j++) { const an = ((j + (g & 1) * 0.5) / m) * 2 * Math.PI, u: V3 = [0, 0, 0]; u[I] = Math.cos(th); u[J] = w * Math.cos(an); u[K] = w * Math.sin(an); us.push(u); } } }
+            else for (let j = 0; j < n; j++) { const y = 1 - (2 * (j + 0.5)) / n, w = Math.sqrt(1 - y * y), an = j * 2.39996; us.push([w * Math.cos(an), y, w * Math.sin(an)]); }
+            for (let j = 0; j < us.length; j++) { let u = us[j]; if (a.t === 2) u = mul(u, 1 / Math.max(...u.map(Math.abs))); const at = (v: V3) => add(add(mul(a.ax[0], v[0]), mul(a.ax[1], v[1])), mul(a.ax[2], v[2])), N = unit(at([u[0] / A, u[1] / B, u[2] / C])); plant(add(a.a, at([u[0] * A, u[1] * B, u[2] * C])), N, about, m, k + j); }
+          }
+          k += 97;
+        }
+      }
+      if (!prims.length) return;
     } else { // spikes: cones along a path
       const P = o.pts.map((p) => { const q = place(o, p); return { v: q.v, r: q.rest[0], m: q.r }; }), c = P.length > 2 ? spline(P, 8) : P; let run = 0, next = 0, k = 0; const total = c.reduce((q, p, i) => q + (i ? len(sub(p.v, c[i - 1].v)) : 0), 0);
       for (let i = 0; i + 1 < c.length; i++) { const L = len(sub(c[i + 1].v, c[i].v)); while (next <= run + L + 1e-6 && next <= total) { const t = L ? (next - run) / L : 0, b = add(c[i].v, mul(sub(c[i + 1].v, c[i].v), t)), h = (c[i].r + (c[i + 1].r - c[i].r) * t) * (k++ % 2 ? 0.75 : 1), m = P[Math.min(P.length - 1, Math.floor((next / (total || 1)) * P.length))].m, d = unit(ap(m, o.dir)); prims.push(seg(V(b), V(add(b, mul(d, h))), Math.max(0.5, o.r * S), 0.25, 0, D(m[2]))); next += o.step; } run += L; }
@@ -184,7 +240,8 @@ function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo) {
     const box: [number, number, number, number] = [1e9, 1e9, -1e9, -1e9];
     for (const q of prims) for (const [c, rx, ry] of q.t === 0 ? [[q.a, q.ra, q.ra], [q.b, q.rb, q.rb]] as [V3, number, number][] : q.t === 1 ? [[q.a, Math.hypot(q.ax[0][0] * q.r[0], q.ax[1][0] * q.r[1], q.ax[2][0] * q.r[2]), Math.hypot(q.ax[0][1] * q.r[0], q.ax[1][1] * q.r[1], q.ax[2][1] * q.r[2])]] as [V3, number, number][] : q.t === 2 ? [[q.a, Math.abs(q.ax[0][0] * q.r[0]) + Math.abs(q.ax[1][0] * q.r[1]) + Math.abs(q.ax[2][0] * q.r[2]), Math.abs(q.ax[0][1] * q.r[0]) + Math.abs(q.ax[1][1] * q.r[1]) + Math.abs(q.ax[2][1] * q.r[2])]] as [V3, number, number][] : [q.a, q.b, q.c!].map((v) => [v, 0.6, 0.6]) as [V3, number, number][]) { box[0] = Math.min(box[0], c[0] - rx); box[1] = Math.min(box[1], c[1] - ry); box[2] = Math.max(box[2], c[0] + rx); box[3] = Math.max(box[3], c[1] + ry); }
     const r = Math.max(...prims.map((q) => (q.t === 0 ? Math.max(q.ra, q.rb) : q.t === 3 ? 0.5 : Math.min(...q.r))));
-    solids.push({ s: o, prims, k: o.blend !== undefined ? o.blend * S : Math.min(1.8 * Math.max(1, S), r * 0.7), id: solids.length, thin: r < 1.15, rad: r, box, ...ball(prims) });
+    solids.push({ s: o, prims, k: o.kind === "coat" ? 0 : o.blend !== undefined ? o.blend * S : Math.min(1.8 * Math.max(1, S), r * 0.7), id: solids.length, thin: r < 1.15 && o.kind !== "coat", rad: r, box, ...ball(prims) });
+    if (o.kind !== "coat") rots.set(solids[solids.length - 1], frame(o.pts[0].joint ?? o.at).r);
   });
   void info;
   return { sk, cam, solids, decals };
@@ -274,7 +331,7 @@ export function extent(s: Sculpt, pose: SPose): [number, number, number, number]
 const SS = 3;
 export function renderSculpt(s: Sculpt, pose: SPose, light: string, info: (l: string) => CellInfo): Rendered3 {
   const { w, h } = s, N = w * h, { sk, cam, solids, decals } = build(s, pose, info), [lx, ly] = lightDir(light), L = unit([lx * 0.72, -ly * 0.72, 0.55]);
-  const paints = solids.filter((o) => o.s.paint), body = solids.filter((o) => !o.s.paint), T = 4, tiles = new Map<number, { close: Solid[]; wide: Solid[]; near: number; far: number }>();
+  const paints = solids.filter((o) => o.s.paint), body = solids.filter((o) => !o.s.paint), core = body.filter((o) => o.s.kind !== "coat"), T = 4, tiles = new Map<number, { close: Solid[]; wide: Solid[]; near: number; far: number }>();
   const tile = (cx: number, cy: number) => {
     const k = Math.floor(cy / T) * 1000 + Math.floor(cx / T); let t = tiles.get(k); if (t) return t;
     const x0 = Math.floor(cx / T) * T - s.ox, x1 = x0 + T, y1 = s.oy - Math.floor(cy / T) * T, y0 = y1 - T, pick = (m: number) => body.flatMap((o) => {
@@ -297,13 +354,21 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
       const full = ((sx + sy) & 1) === 0 || o.thin; // light is smoother than form: five of nine samples carry it
       let c = o.s.letter; for (const q of paints) if ((!q.s.on || q.s.on.includes(c)) && sdSolid(q, X, Y, z, 1e9) < 0) c = q.s.letter;
       const C = info(c); let v = 0.5;
+      // a tuft or plate is lit partly like the skin it grows on: the body keeps its form
+      let own = 0;
+      if (o.s.kind === "coat") { let q = o.prims[0], bd = 1e9; for (const k of close.find((k) => k.id === o.id)!.prims) { const f = dist(k, ...p); if (f < bd) { bd = f; q = k; } } const w = sub(p, q.a);
+        if (q.t === 0) { own = 0.26 * (Math.max(0, Math.min(1, dot(w, q.ab) / q.l2)) - 0.5) + 0.16 * q.hue!; n = unit(add(mul(n, 0.5), mul(q.N!, 0.6))); }
+        else { const a = dot(w, q.ax[0]) / q.r[0], b = dot(w, q.ax[1]) / q.r[1]; own = (a * a * (a > 0 ? 1 : 0.2) + b * b * 0.7 > 0.55 ? -0.17 : 0.05 + 0.08 * a) + 0.05 * q.hue!; n = unit(add(mul(n, 0.2), mul(q.N!, 0.8))); } // a dark edge, light just before it
+      }
+      // skin stretched between fingers billows: its light turns across the sheet instead of standing still
+      if (o.s.kind === "sheet") { const w = sub(p, o.c); n = unit(add(n, mul(sub(w, mul(n, dot(w, n))), 0.55 / Math.max(1, o.R)))); }
       if (!C.fixed && full) {
         const smooth = n; if (C.relief === "planes") n = faceted(o, p);
         // covering and cast shadow change slowly: once per form and pixel is enough
         const nl = dot(n, L); let known = seen.get(o.id);
         if (!known) {
           let ao = 0, lit = 1; for (const [q, k] of [[1.2, 0.45], [2.6, 0.3], [4.6, 0.2]]) ao += (k * Math.max(0, q - field(wide, X + smooth[0] * q, Y + smooth[1] * q, z + smooth[2] * q))) / q;
-          if (nl > 0) for (let q = 1.4; q < 34;) { const f = field(body, X + smooth[0] * 0.9 + L[0] * q, Y + smooth[1] * 0.9 + L[1] * q, z + smooth[2] * 0.9 + L[2] * q); lit = Math.min(lit, Math.max(0, (6 * f) / q)); if (lit < 0.05) break; q += Math.max(0.8, f); }
+          if (nl > 0) for (let q = 1.4; q < 34;) { const f = field(core, X + smooth[0] * 0.9 + L[0] * q, Y + smooth[1] * 0.9 + L[1] * q, z + smooth[2] * 0.9 + L[2] * q); lit = Math.min(lit, Math.max(0, (6 * f) / q)); if (lit < 0.05) break; q += Math.max(0.8, f); }
           known = [Math.max(0, 1 - 1.25 * ao), lit]; if (nl > 0) seen.set(o.id, known);
         }
         const [ao, lit] = known;
@@ -315,7 +380,8 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
         else if (C.finish === "glow") v = 0.55 + 0.45 * n[2];
         else if (C.finish === "skin") v = 0.18 + 0.82 * v;
         else if (C.finish === "flat") v = 0.5;
-        if (C.surface) v += grain(C.surface, o, p, o.id * 7 + 3) * (0.45 + 0.55 * ao) * Math.max(0.35, Math.min(1, o.rad / 4.4)); // little texture on thin limbs: it would read as noise
+        v += own;
+        if (C.surface && o.s.kind !== "coat") v += grain(C.surface, o, p, o.id * 7 + 3) * (0.45 + 0.55 * ao) * Math.max(0.35, Math.min(1, o.rad / 4.4)); // little texture on thin limbs: it would read as noise
       }
       const g = got.get(c) ?? { n: 0, m: 0, v: 0, d: 0, id: hitId, w: 0, g: false }; g.n++; if (full || C.fixed) { g.v += v; g.m++; } g.d += z; g.w += o.thin || C.fixed ? 2.2 : 1; g.g ||= !!C.surface; g.id = o.id; got.set(c, g);
     }
@@ -355,7 +421,7 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
   }
   const tone = Array.from({ length: N }, (_, i) => (letter[i] === "." || info(letter[i]).fixed ? "." : String(Math.min(9, step[i])))), hidden: string[] = [];
   // decals sit ON the skin: a point a little under or over it moves to the nearest surface first
-  const snap = (p: V3): V3 => { for (let k = 0; k < 4; k++) { const f = field(body, ...p), e = 0.3; if (Math.abs(f) < 0.15 || Math.abs(f) > 7 * Math.max(1, s.scale)) break; const g = unit([field(body, p[0] + e, p[1], p[2]) - f, field(body, p[0], p[1] + e, p[2]) - f, field(body, p[0], p[1], p[2] + e) - f]); p = sub(p, mul(g, f)); } return p; };
+  const snap = (p: V3): V3 => { const body = core; for (let k = 0; k < 4; k++) { const f = field(body, ...p), e = 0.3; if (Math.abs(f) < 0.15 || Math.abs(f) > 7 * Math.max(1, s.scale)) break; const g = unit([field(body, p[0] + e, p[1], p[2]) - f, field(body, p[0], p[1] + e, p[2]) - f, field(body, p[0], p[1], p[2] + e) - f]); p = sub(p, mul(g, f)); } return p; };
   for (const q of decals) {
     if (!q.s.loose) q.pts = (q.s.kind === "line" ? (q.pts.length > 2 ? spline(q.pts.map((v) => ({ v, r: 0 })), 6) : [0, 1, 2, 3, 4, 5, 6].map((k) => ({ v: add(mul(q.pts[0], 1 - k / 6), mul(q.pts[1], k / 6)), r: 0 }))).map((c) => c.v) : q.pts).map(snap);
     const C = info(q.s.letter), at = (p: V3): [number, number, number] => [p[0] + s.ox, s.oy - p[1], p[2]]; let shown = 0;
@@ -367,7 +433,7 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
   }
   // shadow on the ground, from a light that stands higher than the one on the body
   const shadow: number[] = [], tilt = (s.pitch + (pose.pitch ?? 0)) * RAD;
-  if (s.shadow && tilt > 0.1) { const Ls = unit(add(mul(cam([0, 1, 0]), 1.3), L)); for (let i = 0; i < N; i++) { if (letter[i] !== ".") continue; const X = (i % w) + 0.5 - s.ox, Y = s.oy - ((i / w) | 0) - 0.5, z = (-Y / Math.sin(tilt)) * Math.cos(tilt); for (let q = 0.4; q < 70;) { const f = field(body, X + Ls[0] * q, Y + Ls[1] * q, z + Ls[2] * q); if (f < 0.35) { shadow.push(i); break; } if (f > 60) break; q += Math.max(0.5, f); } } }
+  if (s.shadow && tilt > 0.1) { const Ls = unit(add(mul(cam([0, 1, 0]), 1.3), L)); for (let i = 0; i < N; i++) { if (letter[i] !== ".") continue; const X = (i % w) + 0.5 - s.ox, Y = s.oy - ((i / w) | 0) - 0.5, z = (-Y / Math.sin(tilt)) * Math.cos(tilt); for (let q = 0.4; q < 70;) { const f = field(core, X + Ls[0] * q, Y + Ls[1] * q, z + Ls[2] * q); if (f < 0.35) { shadow.push(i); break; } if (f > 60) break; q += Math.max(0.5, f); } } }
   const e = extent(s, pose), cut: string[] = []; if (e[0] + s.ox < -0.4) cut.push("left"); if (e[2] + s.ox > w + 0.4) cut.push("right"); if (s.oy - e[3] < -0.4) cut.push("top"); if (s.oy - e[1] > h + 0.4) cut.push("bottom");
   const rows = Array.from({ length: h }, (_, y) => letter.slice(y * w, (y + 1) * w).join(""));
   const joints = s.joints.map((j) => { const q = mul(cam(sk.at.get(j.name)!.p), s.scale); return { name: j.name, x: q[0] + s.ox, y: s.oy - q[1] }; });

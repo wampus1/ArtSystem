@@ -3,6 +3,7 @@
 
 import { Anim, boneOrder, checkAnim, checkRig, compose, halves, Part, Pose, posed, readRig, restOf, restPose, Rig, rigLetters } from "../core/rig.js";
 import { sheetSize } from "../perception/small.js";
+import { reviewSculpt } from "../perception/creature.js";
 import { checkSculpt, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose } from "../core/sculpt.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
 import { parseModel, parseSAnim, parseSPose } from "./sculptcmd.js";
@@ -937,8 +938,8 @@ const defs: CommandDef[] = [
   },
   {
     verb: "sculpt", topic: "Nodes",
-    syntax: "sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  joint NAME (x,y,z) [parent=JOINT] [mirror]\n  part NAME\n  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]\nend",
-    summary: "Creatures and characters of 24 to 96 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.",
+    syntax: "sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  joint NAME (x,y,z) [parent=JOINT] [mirror]\n  part NAME\n  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]\nend",
+    summary: "Creatures and characters of 24 to 160 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.",
     keys: { ...PLACEMENT_KEYS, size: "WxH of the picture (default: the canvas)", yaw: "how far the nose turns from the side view toward the viewer: 0 side, 35 three-quarter (default), 90 front, 180 other side; negative = seen from behind", pitch: "how far the camera looks down: 0 level, 20 (default), 60 steep top-down", face: "left (default) or right", scale: "pixels per unit", room: "free pixels under the lowest point (default 1): space for a lunge or a blow", shadow: "COLOR of the shadow on the ground (default none)", light: "light direction (default: spec light, else top_left)", add: "true: replace only the parts and joints given here", outline: "as for sprite (default dark)", note: "free-text note", layer: "scene layer", behind: "draw behind this node", in_front_of: "draw in front of this node" },
     flags: ["touching"],
     example: "sculpt thing size=48x48 a=#8a5a9c b=#c8b060:metal x=#201828!\n  joint base (0,10,0)\n  joint arm (4,16,6) parent=base mirror\n  part bulk\n    a ball (0,14,0,9,8,7)\n    a limb (arm,3) (arm,6,-6,2,2)\n    b box (0,24,0,4,2,4) tilt=10\n    x dot (8,16,3) mirror\nend",
@@ -949,7 +950,7 @@ const defs: CommandDef[] = [
       if (!c.rows?.length && !was) throw new ArtError("the model is empty", { hint: "joint, part and shape lines, then end (help sculpt)" });
       const num = (k: string, d: number, lo: number, hi: number) => { if (!c.kv.has(k)) return d; const v = Number(c.kv.get(k)); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be a number from ${lo} to ${hi}, got "${c.kv.get(k)}"`); return v; };
       const sm = c.kv.has("size") ? /^(\d+)x(\d+)$/i.exec(c.kv.get("size")!) : null; if (c.kv.has("size") && !sm) throw new ArtError(`size must look like 48x48, got "${c.kv.get("size")}"`);
-      const w = sm ? +sm[1] : was?.w ?? doc.canvas.w, h = sm ? +sm[2] : was?.h ?? doc.canvas.h; if (w > 128 || h > 128 || w < 8 || h < 8) throw new ArtError(`a sculpt is 8x8 to 128x128, not ${w}x${h}`, { hint: "give size=WxH" });
+      const w = sm ? +sm[1] : was?.w ?? doc.canvas.w, h = sm ? +sm[2] : was?.h ?? doc.canvas.h; if (w > 192 || h > 192 || w < 8 || h < 8) throw new ArtError(`a sculpt is 8x8 to 192x192, not ${w}x${h}`, { hint: "give size=WxH" });
       const face = c.kv.get("face"); if (face && face !== "left" && face !== "right") throw new ArtError(`face must be left or right, not "${face}"`);
       const got = c.rows?.length ? parseModel(c.rows, add ? was : null) : { joints: was!.joints, parts: was!.parts };
       if (!got.parts.length) throw new ArtError("the model has joints but no shapes yet", { hint: "LETTER limb|ball|box|sheet (points) after a `part NAME` line" });
@@ -979,7 +980,8 @@ const defs: CommandDef[] = [
       if (c.kv.has("note")) n.note = unquote(c.kv.get("note")!);
       if (oc) { n.effects = n.effects.filter((q) => q.type !== "outline"); if (ol !== "none") n.effects.push({ type: "outline", color: oc, mode: ol === "tinted" ? "tinted" : ol === "selective" ? "selective" : "outer", corners: false, light }); }
       resculpt(ctx, n, pose, model, true);
-      ctx.info.push(`${name}: ${Math.ceil(e[2] - e[0])}x${Math.ceil(e[3] - e[1])} px at yaw ${model.yaw}, pitch ${model.pitch}; ${model.joints.length} joints, parts ${model.parts.map((p) => p.name).join(", ")}. Check the model from all sides with view kind=sculpt, the result with view kind=sprite and measure what=creature a=${name}`);
+      ctx.info.push(`${name}: ${Math.ceil(e[2] - e[0])}x${Math.ceil(e[3] - e[1])} px at yaw ${model.yaw}, pitch ${model.pitch}; ${model.joints.length} joints, parts ${model.parts.map((p) => p.name).join(", ")}. Check the model from all sides with view kind=sculpt, the result with view kind=sprite`);
+      const rough = reviewSculpt(doc, n.id, model, sculptProps(doc, n.props, pose, model).r.joints); if (rough.length) ctx.info.push(`${name} is not finished yet (for creatures; ignore what a plain object does not need):\n${rough.map((t) => `  - ${t}`).join("\n")}`);
     },
   },
   {
