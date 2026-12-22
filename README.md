@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.16). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.17). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,39 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.17: motion, effects, any engine
+
+<img src="examples/sculpt/dragon-breath.gif" width="480" alt="a dragon draws breath and spits fire"> <img src="examples/sculpt/lion-walk.gif" width="320" alt="a winged lion walks">
+
+<img src="examples/sculpt/machine.gif" width="360" alt="gears drive a piston beside a lamp"> <img src="examples/sculpt/fx.gif" width="400" alt="fire, breath, smoke, sparks, lightning, an explosion, rain and snow">
+
+<img src="examples/sculpt/unusual-2.png" width="780" alt="winged lion, nine-tailed fox, slime with a skull inside, giant centipede">
+
+- **Motion rules** in an animation: `step` plants feet and says how fast the game must move the creature, `spring` gives tails and ropes weight, `turn`, `drive` and `slide` move gears and pistons, `lamp` and `light` move light. See `help motion`.
+- **`fx`**: fire, jets, smoke, sparks, lightning, bursts, rain. They loop without a seam and can hang on a joint.
+- **Ten export targets**: Godot, Unity, Phaser and others in Aseprite's format, PixiJS, GameMaker, Tiled, Minecraft, web, plain JSON, single frames. `maps` adds normal and glow maps.
+- **Cut-out rigs** for motion the game computes, with a small runtime for JavaScript and Godot. At rest the pieces are exactly the sprite.
+
+The Godot files were opened and drawn in Godot 4.4. The Unity importer has not been run in Unity yet.
+
+### Use it in a project
+
+```bash
+npm install github:wampus1/ArtSystem
+```
+
+```bash
+npx artsystem init
+```
+
+`init` recognizes the engine and writes `artsystem.json`, an `art/` folder with notes for AI agents, and the MCP entry. From then on the AI draws, saves into `art/`, and the engine's files are there. By hand:
+
+```bash
+npx artsystem build --watch
+```
+
+As a library: `import { Session, bundle } from "artsystem"`. The rig runtime is `artsystem/rig`.
 
 ## What's new in v0.16: wings, armor and stranger bodies
 

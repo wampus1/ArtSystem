@@ -1198,9 +1198,19 @@ The groups of ours are small and were made by the same author as the tool. The l
 - **Closed wings.** Feathers spaced evenly along the arm leave gaps at the hand, where they turn. They are now spaced evenly along the outer edge, and their number follows from its length.
 - **What did not work first.** Trim measured straight to the area's edge became wide blobs. Tines along the beam merged with it. Showing inner things in their own colors looked pasted on.
 
-## 50. Remaining gaps
+## 50. v0.17: motion rules, effects, output for engines
 
-- Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people need several tries, and there is no cloth that swings by itself. Hand-set pixels don't follow a new angle or pose.
+- **Rules, not clips.** A walk is not stored anywhere. `step` moves a foot target evenly back while it stands and the leg follows by two-bone IK, so ground speed can be told to the game. Every rule closes its loop; springs run several loops first and keep the last.
+- **Rigid parts.** A `disc` is round across one axis. A slider finds its place on the rail from the crank, so the rod keeps its length.
+- **Effects** write steps of one ramp per cell, never transparency. Things with an age show only between `young` and `old`, which lets a stream begin and end inside another animation.
+- **Cut-out rigs, second attempt.** At first each piece was lit and outlined alone and sorted by mean depth. In Godot the lion fell apart into balls. Now the drawing order comes from which piece hides which in the finished sprite, visible pixels keep the finished sprite's tone, outlines exist only where the sprite has one or another piece covers them, and a piece of another material that pokes through gets an opening. Assembled at rest, the difference is 0 pixels, and a test holds it there.
+- **Targets** share one collected sheet: all clips, one frame size, one pivot on the ground.
+- **Builds** are incremental by content hash and run one thread per picture. A script with a failed line builds nothing. The frames of one animation are cast on all cores: a 13-frame dragon took 31 s instead of 75 on four, with the same pixels.
+
+## 51. Remaining gaps
+
+- Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people need several tries. Hand-set pixels don't follow a new angle or pose.
+- Cut-out rigs: pieces only turn, so light does not change and wide bends show their joints. The Unity importer is untested. Effects keep their direction when the joint they hang on turns.
 - Rigs (drawn parts): another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.
 
 - Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.

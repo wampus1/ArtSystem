@@ -3,10 +3,12 @@
 
 import { ArtError, suggest } from "../core/errors.js";
 import { about, chainsOf, isSculptLine, Sculpt, SAnim, SJoint, SPart, SPose, SWave, stillPose, V3 } from "../core/sculpt.js";
+import { At, Drive, groundSpeed } from "../core/motion.js";
+import { lightDir } from "../core/effects.js";
 import { splitList } from "../core/layout.js";
 import { Command, toCommand, tokenize } from "./parse.js";
 
-const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · LETTER limb|ball|box|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|dot|line (points)";
+const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · LETTER limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|dot|line (points)";
 function vec(v: string, what: string, one = false): V3 {
   const q = v.replace(/[()]/g, "").split(",").map((t) => (t.trim() ? Number(t) : NaN));
   if (q.some(Number.isNaN) || (q.length !== 3 && !(one && q.length === 1))) throw new ArtError(`${what} must be ${one ? "one number or " : ""}(a,b,c), got "${v}"`);
@@ -45,10 +47,10 @@ export function parseModel(rows: { text: string; line: number }[], old?: Sculpt 
       const path = along(pts.map((p) => vec(p, `${at}a point of ${name}`)), n), rnd = (i: number, k: number) => { const q = Math.sin((r.text.length + 1) * 12.9898 + i * 78.233 + k * 37.719) * 43758.5453; return (q - Math.floor(q)) * 2 - 1; };
       for (let i = joints.length - 1; i >= 0; i--) if (joints[i].name.replace(/^(.*?)(_[a-z])?\d+(_[lr])?$/, "$1") === name && !fresh.has(joints[i].name)) joints.splice(i, 1); // a new chain replaces all of the old one
       for (let a = 0; a < ring; a++) {
-        const deg = (arc >= 360 ? (360 * a) / ring : ring > 1 ? arc * (a / (ring - 1) - 0.5) : 0) + vary * rnd(a, 1) * (140 / ring), M = about(axis, deg), long = 1 + vary * 0.35 * rnd(a, 2), lift = vary * 0.5 * rnd(a, 3), tag = ring > 1 ? `_${String.fromCharCode(97 + a)}` : "";
+        const deg = (arc >= 360 ? (360 * a) / ring : ring > 1 ? arc * (a / (ring - 1) - 0.5) : 0) + vary * rnd(a, 1) * (140 / ring), M = about(axis, deg), long = (1 + vary * 0.35 * rnd(a, 2)) * (stagger && a % 2 ? 0.87 : 1), lift = vary * 0.5 * rnd(a, 3), tag = ring > 1 ? `_${String.fromCharCode(97 + a)}` : "";
         path.forEach((q, i) => {
 const d = [0, 1, 2].map((k) => q[k] - up.p[k]), d0 = [0, 1, 2].map((k) => path[0][k] - up.p[k]), v = d.map((u, k) => d0[k] + (u - d0[k]) * long * (k === 1 && axis === "y" ? 1 + lift : 1));
-          const off = ring > 1 ? stagger * (a % 2 ? -1 : 0.6) * Math.min(1, i / 2) : 0, ax = "xyz".indexOf(axis); // every second arm goes behind
+          const off = ring > 1 ? stagger * (a % 2 ? -1 : 0.6) * Math.min(1, i / 2) : 0, ax = "xyz".indexOf(axis); // every second arm goes behind and ends shorter, so that no two tips meet
           const p: V3 = ring > 1 ? ([0, 1, 2].map((k) => up.p[k] + M[0][k] * v[0] + M[1][k] * v[1] + M[2][k] * v[2] + (k === ax ? off : 0)) as V3) : q, nm = `${name}${tag}${i + 1}`, before = i ? `${name}${tag}${i}` : up.name;
           if (mirror) for (const s of [1, -1] as const) put({ name: nm + (s > 0 ? "_l" : "_r"), p: [p[0], p[1], s * p[2]], parent: i ? before + (s > 0 ? "_l" : "_r") : before, side: s }, r.line);
           else put({ name: nm, p, parent: before, side: 0, ...(ring > 1 && deg ? { az: deg, ...(axis !== "y" ? { axis } : {}) } : {}), ...(stagger && ring > 1 && a % 2 ? { back: true } : {}) }, r.line);
@@ -116,8 +118,10 @@ export function parseSAnim(c: Command, s: Sculpt, poses: Record<string, SPose>, 
   const mode = (c.kv.get("mode") ?? old?.mode ?? "loop") as SAnim["mode"];
   if (!["loop", "once", "pingpong"].includes(mode)) throw new ArtError(`mode must be loop, once or pingpong, not "${mode}"`);
   const a: SAnim = { frames: Math.round(num(c.kv.get("frames"), old?.frames ?? 8, "frames", 2, 64)), fps: num(c.kv.get("fps"), old?.fps ?? 10, "fps", 1, 50), mode, keys: [], waves: [] };
+  const rules: Drive[] = [];
   for (const r of c.rows ?? []) {
     const w = toCommand(tokenize(r.text), r.line, r.text);
+    if (RULES[w.verb]) { rules.push(...parseRule(w, r.line, s, mode, a.frames)); continue; }
     if (w.verb === "spin") { a.spin = num(w.pos[0], 360, "spin", -3600, 3600); continue; }
     if (w.verb === "lag") throw new ArtError(`line ${r.line}: a sculpt has no lag line`, { hint: "wave [joints] ... lag=0.1 swings each joint a bit later than the one before" });
     if (w.verb === "wave") {
@@ -130,7 +134,7 @@ export function parseSAnim(c: Command, s: Sculpt, poses: Record<string, SPose>, 
       a.waves.push(...waves); continue;
     }
     const f = Number(w.verb);
-    if (!Number.isInteger(f) || f < 0 || f >= a.frames) throw new ArtError(`line ${r.line}: a key starts with its frame, 0 to ${a.frames - 1}; got "${w.verb}"`, { hint: "FRAME POSE [swap] [JOINT=... ...], wave [joints] ..., or spin 360" });
+    if (!Number.isInteger(f) || f < 0 || f >= a.frames) throw new ArtError(`line ${r.line}: a key starts with its frame, 0 to ${a.frames - 1}; got "${w.verb}"`, { hint: `FRAME POSE [swap] [JOINT=... ...], wave [joints] ..., spin 360, or a motion rule: ${Object.keys(RULES).join(", ")} (help motion)` });
     if (a.keys.some((k) => k.f === f)) throw new ArtError(`line ${r.line}: frame ${f} has two keys`);
     const ease = w.kv.get("ease"); w.kv.delete("ease"); if (ease && !["snap", "linear", "smooth"].includes(ease)) throw new ArtError(`line ${r.line}: ease must be snap, linear or smooth`);
     const swap = w.pos.includes("swap"); w.pos = w.pos.filter((q) => q !== "swap");
@@ -139,5 +143,56 @@ export function parseSAnim(c: Command, s: Sculpt, poses: Record<string, SPose>, 
     if (swap) p = swapSides(s, p);
     a.keys.push({ f, pose: parseSPose(w, w.pos, s, poses, p) ?? p, ...(ease && ease !== "smooth" ? { ease: ease as "snap" | "linear" } : {}) });
   }
-  a.keys.sort((x, y) => x.f - y.f); return a;
+  a.keys.sort((x, y) => x.f - y.f); if (rules.length) a.drives = rules; return a;
 }
+
+/** Motion rules and what each one takes. */
+export const RULES: Record<string, { keys: string[]; say: string }> = {
+  step: { keys: ["stride", "lift", "duty", "phase", "lag", "cycles", "dir"], say: "step [FOOT,FOOT] stride=N lift=N lag=0.5" },
+  spring: { keys: ["stiff", "damp", "gravity", "pin", "floor"], say: "spring [JOINTS or NAME*] stiff=0..1 damp=0..1 gravity=N [pin=JOINT] [floor=Y]" },
+  noise: { keys: ["amp", "move", "speed", "seed"], say: "noise [JOINTS] amp=(swing,out,twist) speed=N" },
+  pulse: { keys: ["amp", "cycles", "lag", "phase"], say: "pulse [JOINTS] amp=0.06 or (x,y,z)" },
+  flex: { keys: ["by"], say: "flex [ELBOW,KNEE] by=0.2" },
+  turn: { keys: ["turns", "axis", "phase"], say: "turn [JOINT] turns=N axis=z|x|y" },
+  drive: { keys: ["from", "ratio", "axis"], say: "drive [JOINT] from=JOINT ratio=-0.5 axis=z" },
+  aim: { keys: ["at", "along", "amount", "max"], say: "aim [JOINT] at=JOINT or (x,y,z) [along=(x,y,z)] [amount=1] [max=DEG]" },
+  hold: { keys: ["at"], say: "hold [HAND] at=JOINT or (JOINT,dx,dy,dz)" },
+  slide: { keys: ["along", "rod"], say: "slide [JOINT] along=(x,y,z) rod=JOINT" },
+  lamp: { keys: ["at", "power", "reach", "flicker", "seed", "color"], say: "lamp at=JOINT or (x,y,z) reach=N power=1 [flicker=0..1] [color=COLOR]" },
+  light: { keys: ["from", "to", "orbit", "flicker", "seed"], say: "light from=DIRECTION [to=DIRECTION] [orbit=360] [flicker=0..1]" },
+};
+function parseRule(w: Command, line: number, s: Sculpt, mode: string, frames: number): Drive[] {
+  const k = w.verb, R = RULES[k], bad = (m: string): never => { throw new ArtError(`line ${line}: ${m}`, { hint: R.say }); };
+  for (const q of w.kv.keys()) if (!R.keys.includes(q)) bad(`${k} has no "${q}="`);
+  const num = (n: string, d: number, lo: number, hi: number) => { const v = Number(w.kv.get(n) ?? d); if (!(v >= lo && v <= hi)) bad(`${n} must be a number from ${lo} to ${hi}, got "${w.kv.get(n)}"`); return v; };
+  const whole = (n: string, d: number, lo: number, hi: number) => { const v = num(n, d, lo, hi); if (mode === "loop" && v % 1) bad(`in a loop ${n} must be a whole number, or the end doesn't meet the start`); return v; };
+  const v3 = (n: string, d: V3, one = false) => (w.kv.has(n) ? vec(w.kv.get(n)!, `line ${line}: ${n}`, one) : d), one = (n: string) => { const q = jointsNamed(s, w.kv.get(n) ?? bad(`${k} needs ${n}=`)); if (q.length !== 1) bad(`${n}= means one joint; "${w.kv.get(n)}" is ${q.map((j) => j.name).join(" and ")}`); return q[0].name; };
+  const point = (): At => { const v = w.kv.get("at") ?? bad(`${k} needs at=`), q = v.replace(/[()]/g, "").split(",").map((x) => x.trim()); if (/^[a-z_]/i.test(q[0])) { const j = jointsNamed(s, q[0]); if (j.length !== 1) bad(`at= means one joint; "${q[0]}" is ${j.map((x) => x.name).join(" and ")}`); return { joint: j[0].name, v: q.length > 1 ? vec(q.slice(1).join(","), "at") : [0, 0, 0] }; } return { v: vec(v, `line ${line}: at`) }; };
+  const words = w.pos.length ? (w.pos[0].startsWith("[") ? splitList(w.pos[0]) : w.pos).map((q) => q.trim()).filter(Boolean) : [];
+  const joints = [...new Set(words.flatMap((q) => jointsNamed(s, q).map((j) => j.name)))], seed = num("seed", 1, 0, 9999), cyc = () => whole("cycles", 1, 1, 32);
+  if (!joints.length && k !== "lamp" && k !== "light") bad(`${k} needs [joints]`);
+  const J = (n: string) => s.joints.find((q) => q.name === n)!;
+  if (k === "step") {
+    for (const j of joints) if (!J(j).parent || !J(J(j).parent!).parent) bad(`${j} needs two joints above it (hip, knee, foot)`);
+    const stride = num("stride", 0, 0.5, 200), legs = joints.map((j) => { let l = 0, q = J(j); for (let i = 0; i < 2; i++) { const u = J(q.parent!); l += Math.hypot(...q.p.map((v, n) => v - u.p[n])); q = u; } return l; });
+    if (stride > 1.7 * Math.min(...legs)) bad(`stride=${stride} is more than these legs reach (${Math.min(...legs).toFixed(0)} px long from hip to foot)`);
+    return [{ k, joints, stride, lift: num("lift", stride * 0.3, 0, 100), duty: num("duty", 0.6, 0.1, 0.95), phase: num("phase", 0, -1, 1), lag: num("lag", joints.length > 1 ? 1 / joints.length : 0, -1, 1), cycles: cyc(), dir: v3("dir", [1, 0, 0]) }];
+  }
+  if (k === "spring") { if (!joints.some((j) => s.joints.some((q) => q.parent === j))) bad("a spring needs a joint with another one after it: the bone between them swings");
+    if (w.kv.has("pin")) { const p = one("pin"), end = J(joints[joints.length - 1]); if (p === end.name) bad("pin= is the OTHER thing the end is tied to, not the chain itself"); }
+    const g = w.kv.get("gravity"), G: V3 = g === undefined ? [0, w.kv.has("pin") ? -0.5 : 0, 0] : g.startsWith("(") ? vec(g, "gravity") : [0, -num("gravity", 0, -10, 10), 0];
+    return [{ k, joints, stiff: num("stiff", w.kv.has("pin") ? 0 : 0.4, 0, 1), damp: num("damp", 0.3, 0, 1), gravity: G, ...(w.kv.has("pin") ? { pin: one("pin") } : {}), ...(w.kv.has("floor") ? { floor: num("floor", 0, -200, 200) } : {}) }]; }
+  if (k === "noise") return [{ k, joints, amp: v3("amp", w.kv.has("move") ? [0, 0, 0] : [4, 0, 0], true), ...(w.kv.has("move") ? { move: v3("move", [0, 0, 0]) } : {}), speed: num("speed", 2, 1, Math.max(1, Math.floor(frames / 3))), seed }];
+  if (k === "pulse") { const a = w.kv.get("amp"), v = a?.startsWith("(") ? v3("amp", [0, 0, 0]) : ([1, 1, 1].map((q) => q * num("amp", 0.06, -0.9, 3)) as V3); return [{ k, joints, amp: v, cycles: cyc(), lag: num("lag", 0, -1, 1), phase: num("phase", 0, -1, 1) }]; }
+  if (k === "flex") return [{ k, joints, by: num("by", 0.2, -1, 1) }];
+  const axis = w.kv.get("axis") ?? "z"; if (!/^[xyz]$/.test(axis)) bad("axis is x, y or z (z = the way a wheel turns in the side view)");
+  if (k === "turn") return [{ k, joints, turns: whole("turns", 1, -32, 32), axis, phase: num("phase", 0, -1, 1) }];
+  if (k === "drive") return [{ k, joints, from: one("from"), ratio: num("ratio", -1, -50, 50), axis }];
+  if (k === "aim") return [{ k, joints, at: point(), ...(w.kv.has("along") ? { along: v3("along", [1, 0, 0]) } : {}), amount: num("amount", 1, 0, 1), max: num("max", 180, 1, 180) }];
+  if (k === "hold") { for (const j of joints) if (!J(j).parent || !J(J(j).parent!).parent) bad(`${j} needs two joints above it (shoulder, elbow, hand); one bone alone: aim`); return [{ k, joints, at: point() }]; }
+  if (k === "slide") return [{ k, joints, along: v3("along", [0, 1, 0]), rod: one("rod") }];
+  if (k === "lamp") return [{ k, joints: [], at: point(), power: num("power", 1, 0, 3), reach: num("reach", 40, 2, 400), flicker: num("flicker", 0, 0, 1), seed, ...(w.kv.has("color") ? { color: w.kv.get("color")! } : {}) }];
+  const way = (n: string, d: V3): V3 => { const v = w.kv.get(n); if (!v) return d; if (v.startsWith("(")) return vec(v, n); const [x, y] = lightDir(v); return [x * 0.72, -y * 0.72, 0.55]; }, from = way("from", [-0.51, 0.51, 0.55]);
+  return [{ k: "light", joints: [], from, to: way("to", from), orbit: whole("orbit", 0, -3600, 3600), flicker: num("flicker", 0, 0, 1), seed }];
+}
+export const speedNote = (a: SAnim): string => { const v = groundSpeed(a); return v ? `; feet stand still when the game moves it ${v} px per second` : ""; };

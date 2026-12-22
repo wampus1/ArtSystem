@@ -6,7 +6,10 @@ import { sheetSize } from "../perception/small.js";
 import { reviewSculpt } from "../perception/creature.js";
 import { checkSculpt, clearLetters, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose, sunk } from "../core/sculpt.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
-import { parseModel, parseSAnim, parseSPose } from "./sculptcmd.js";
+import { parseModel, parseSAnim, parseSPose, speedNote } from "./sculptcmd.js";
+import { checkFx, Fx, FX_KINDS, FxKind } from "../core/fx.js";
+import { followJoints, setFx } from "../core/fxnode.js";
+import { jointsOf } from "../core/motion.js";
 import { MATERIALS, FINISHES, Finish, Relief, SURFACES, SURFACE_ALIAS, Surface, finishFor, materialNames } from "../core/materials.js";
 import { MapLine, drawMap, enlarge, isDrawing } from "../core/mapdraw.js";
 import { LegendEntry, VOLUME_FROM, decodeLegend, encodeLegend, expandRows } from "../core/sprite.js";
@@ -114,7 +117,7 @@ const SHAPE_KEYS: Record<string, string> = {
 const POSE_WORDS = new Set(["from", "hide", "show", "turn", "ease", "swap", "rest"]);
 /** Render a sculpt again after its model, pose, light or materials changed. */
 function resculpt(ctx: ExecCtx, n: ArtNode, pose: SPose, model: Sculpt = readSculpt(n.props)!, relevel = false): void {
-  if (relevel) tintInside(ctx, n, model);
+  if (relevel) { tintInside(ctx, n, model); tintLit(ctx, n, model); }
   if (relevel) { delete model.levels; model.levels = sculptProps(ctx.doc, n.props, stillPose(), model).r.levels; } // tones stay comparable over all poses
   const q = sculptProps(ctx.doc, n.props, pose, model); n.props = q.props;
   if (q.r.cut.length) { const e = q.r.box, fit = Math.min((model.w - 2) / (e[2] - e[0]), (model.h - 1 - (model.room ?? 1)) / (e[3] - e[1])); ctx.warnings.push(`${n.name} leaves its ${model.w}x${model.h} map at the ${q.r.cut.join(", ")}: at this angle it is ${Math.ceil(e[2] - e[0])}x${Math.ceil(e[3] - e[1])} px; give a larger size=${fit < 1 ? `, or scale=${(Math.floor(model.scale * fit * 100) / 100).toFixed(2)}` : ""}`); }
@@ -127,6 +130,23 @@ function resculpt(ctx: ExecCtx, n: ArtNode, pose: SPose, model: Sculpt = readScu
   n.props.rows.split("/").forEach((r, y) => { const x0 = r.search(/[^.]/); if (x0 < 0) return; const x1 = r.search(/\.*$/) - 1; over.left = Math.max(over.left, -(b.x + x0)); over.right = Math.max(over.right, b.x + x1 - W + 1); over.top = Math.max(over.top, -(b.y + y)); over.bottom = Math.max(over.bottom, b.y + y - H + 1); });
   const cut = Object.entries(over).filter(([, v]) => v > 0);
   if (cut.length) ctx.warnings.push(`${n.name} is cut off by the ${W}x${H} canvas: ${cut.map(([k, v]) => `${v} px at the ${k}`).join(", ")}; move it with at=(x,y) (its ${model.w}x${model.h} map starts at (${b.x},${b.y})), or enlarge the canvas`);
+}
+/** Ramps for what a colored lamp shines on: warm where the fire is, and still inside the palette. */
+function tintLit(ctx: ExecCtx, n: ArtNode, model: Sculpt): void {
+  const p = ctx.doc.palette, lg = decodeLegend(n.props.legend), had = Object.values(model.lit ?? {}); delete model.lit; for (const k of had) lg.delete(k);
+  const lamp = Object.values(JSON.parse(n.props.anims ?? "{}") as Record<string, SAnim>).flatMap((a) => a.drives ?? []).find((d) => d.k === "lamp" && d.color);
+  if (lamp?.k === "lamp" && lamp.color) {
+    const c = rgbToOklab(lamp.color.startsWith("#") ? parseHex(lamp.color) ?? (() => { throw new ArtError(`"${lamp.color}" is not a hex color`); })() : p.entry(p.resolve(lamp.color))!.rgb), lit: Record<string, string> = {}; let i = 0;
+    for (const [k, e] of [...lg]) {
+      const en = p.entry(p.resolve(e.color)); if (e.fixed || !en || en.step < 0 || e.finish === "glow") continue; const R = p.ramps.get(en.group)!;
+      const mixed = R.indices.map((id, q) => { const x = rgbToOklab(p.entry(id)!.rgb), f = 0.2 + 0.35 * (q / Math.max(1, R.indices.length - 1)); return oklabToRgb({ L: x.L + (Math.max(x.L, c.L) - x.L) * 0.25, a: x.a + (c.a - x.a) * f, b: x.b + (c.b - x.b) * f }); });
+      const key = String.fromCharCode(0xf000 + i), name = `${n.name}_lit${i++}`, old = p.ramps.get(name)?.indices;
+      if (old && old.length === mixed.length) old.forEach((id, q) => p.setColor(id, mixed[q])); else { if (old) p.remove(name); p.addRamp(name, mixed, R.baseStep); }
+      lg.set(key, { ...e, color: name }); lit[k] = key;
+    }
+    model.lit = lit;
+  }
+  n.props.legend = encodeLegend(lg);
 }
 /** Colors for what shows through a clear body: its own ones mixed with the body's, less when near the surface, more when deep. */
 function tintInside(ctx: ExecCtx, n: ArtNode, model: Sculpt): void {
@@ -986,7 +1006,7 @@ const defs: CommandDef[] = [
       for (const k of ["layer", "behind", "in_front_of"]) { const v = c.kv.get(k) ?? old?.props[k]; if (v) props[k] = v; } if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
       let pose = stillPose(); const names = new Set(model.joints.map((j) => j.name)), fits = (p: SPose) => [...Object.keys(p.rot), ...Object.keys(p.move), ...Object.keys(p.to)].every((j) => names.has(j));
       if (old) { // poses and animations live on while their joints do
-        const ps = Object.entries(JSON.parse(old.props.poses ?? "{}") as Record<string, SPose>), as = Object.entries(JSON.parse(old.props.anims ?? "{}") as Record<string, SAnim>), okA = ([, a]: [string, SAnim]) => a.keys.every((k) => fits(k.pose)) && a.waves.every((v) => v.joints.every((j) => names.has(j)));
+        const ps = Object.entries(JSON.parse(old.props.poses ?? "{}") as Record<string, SPose>), as = Object.entries(JSON.parse(old.props.anims ?? "{}") as Record<string, SAnim>), okA = ([, a]: [string, SAnim]) => a.keys.every((k) => fits(k.pose)) && a.waves.every((v) => v.joints.every((j) => names.has(j))) && (a.drives ?? []).every((d) => jointsOf(d).every((j) => names.has(j)));
         const lost = [...ps.filter(([, p]) => !fits(p)), ...as.filter((a) => !okA(a))].map(([k]) => k); if (lost.length) ctx.warnings.push(`${name}: ${lost.join(", ")} used joints that are gone and was dropped`);
         const P = ps.filter(([, p]) => fits(p)), A = as.filter(okA); if (P.length) props.poses = JSON.stringify(Object.fromEntries(P)); if (A.length) props.anims = JSON.stringify(Object.fromEntries(A)); if (fits(posedAs(old.props))) pose = posedAs(old.props);
       }
@@ -1000,6 +1020,40 @@ const defs: CommandDef[] = [
       resculpt(ctx, n, pose, model, true);
       ctx.info.push(`${name}: ${Math.ceil(e[2] - e[0])}x${Math.ceil(e[3] - e[1])} px at yaw ${model.yaw}, pitch ${model.pitch}; ${model.joints.length} joints, parts ${model.parts.map((p) => p.name).join(", ")}. Check the model from all sides with view kind=sculpt, the result with view kind=sprite`);
       const rough = reviewSculpt(doc, n.id, model, sculptProps(doc, n.props, pose, model).r.joints); if (rough.length) ctx.info.push(`${name} is not finished yet (for creatures; ignore what a plain object does not need):\n${rough.map((t) => `  - ${t}`).join("\n")}`);
+    },
+  },
+  {
+    verb: "fx", topic: "Nodes",
+    syntax: "fx NAME fire|jet|smoke|sparks|bolt|burst|fall size=WxH color=#hex|RAMP|[#dark,...,#light] [dir=90] [n=N] [sway=1] [len=N] [speed=1] [frames=N] [fps=12] [seed=N] [follow=SCULPT.JOINT] [offset=(dx,dy)] [start=FRAME] [stop=FRAME] [PLACEMENT]",
+    summary: "An effect that moves by itself and loops without a seam: fire (tongues that bend and let go of licks), jet (a stream that opens into a cone: breath, steam, a hose), smoke (lit puffs), sparks (thrown, falling, cooling), bolt (lightning that strikes anew), burst (an explosion, plays once), fall (rain, snow, ash, leaves; tiles in both directions). It draws in the flat steps of one ramp. follow= hangs it on a joint, so a torch burns in a moving hand and breath leaves a turning head. It burns along in every animation of the picture; alone its animation is called loop. A glow or point light with source=NAME flickers with it. A second fx in another color behind or in front makes it richer.",
+    keys: { ...PLACEMENT_KEYS, size: "WxH of its box", color: "its color (five steps are made), a palette ramp, or a list from dark to light", dir: "where it goes, in degrees: 90 up (default), 0 right, 180 left, 270 down (default for fall)", n: "tongues (3), clouds of a jet (12), puffs (7), sparks (14), side branches (3), balls (9), drops (24)", sway: "restlessness 0 to 2 (default 1)", len: "sparks and drops: length in px; bolt: width", speed: "whole number: how often it repeats inside its loop", frames: "2 to 64 (default 12; burst 10)", fps: "default 12", seed: "another one of its kind", follow: "SCULPT.JOINT", offset: "(dx,dy) in pixels from that joint", start: "in the animation of a sculpt or rig: the frame at which it begins (a jet reaches out, a burst goes off)", stop: "the frame at which it is turned off; what is in the air flies on", layer: "scene layer", behind: "draw behind this node", in_front_of: "draw in front of this node", note: "free-text note" },
+    example: "fx flame fire size=24x32 color=#ff7a20 n=3",
+    run(ctx, c) {
+      const doc = ctx.doc, name = need(c, 0, "name"), old = doc.get(ctx.parent).children.map((id) => doc.get(id)).find((n) => n.name === name), was: Fx | null = old?.props.fx ? JSON.parse(old.props.fx) : null;
+      if (old && !was) throw new ArtError(`"${name}" exists and is not an effect`, { hint: "use another name" });
+      const kind = (c.pos[1]?.toLowerCase() ?? was?.kind) as FxKind; if (!FX_KINDS.includes(kind)) throw new ArtError(kind ? `there is no effect "${kind}"` : "which effect?", { suggestions: [...FX_KINDS], hint: `fx NAME ${FX_KINDS.join("|")}` });
+      const base = was?.kind === kind ? was : null, num = (k: string, d: number, lo: number, hi: number) => { const v = Number(c.kv.get(k) ?? d); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be a number from ${lo} to ${hi}, got "${c.kv.get(k)}"`); return v; };
+      const sm = /^(\d+)x(\d+)$/i.exec(c.kv.get("size") ?? (base ? `${base.w}x${base.h}` : "")); if (!sm) throw new ArtError("an effect needs size=WxH");
+      const wasA = old ? JSON.parse(old.props.anims).loop : null, frames = Math.round(num("frames", base?.frames ?? (kind === "burst" ? 10 : 12), 2, 64)), fps = num("fps", wasA?.fps ?? 12, 1, 50), speed = num("speed", base?.speed ?? 1, 1, 16); if (speed % 1) throw new ArtError("speed must be a whole number, or the loop has a seam");
+      let ramp = old && !c.kv.has("color") ? old.props.fxramp : ""; const col = c.kv.get("color");
+      if (!ramp) {
+        if (!col) throw new ArtError("an effect needs color=", { hint: "color=#hex, a palette ramp, or [#dark,...,#light]" });
+        if (doc.palette.ramps.has(col)) ramp = col;
+        else {
+          const list = splitList(col), rgb = list.map((h) => parseHex(h) ?? (() => { throw new ArtError(`"${h}" is neither a hex color nor a palette ramp`, { suggestions: [...doc.palette.ramps.keys()] }); })()); if (rgb.length > 9) throw new ArtError("at most 9 colors");
+          ramp = `${name}_fx`; if (doc.palette.ramps.has(ramp)) doc.palette.remove(ramp);
+          if (rgb.length > 1) doc.palette.addRamp(ramp, rgb, rgb.length >> 1); else doc.palette.generateRamp(ramp, list[0], { steps: 5, baseIndex: 2, hueShift: kind === "smoke" || kind === "fall" ? 8 : 24, dl: 0.13, dc: 0 } as never);
+        }
+      }
+      const ids = doc.palette.ramps.get(ramp)!.indices.slice(0, 10), many = { fire: 3, jet: 12, smoke: 7, sparks: 14, bolt: 3, burst: 9, fall: 24 }[kind], at = c.kv.get("offset"), off = at ? at.replace(/[()]/g, "").split(",").map(Number) : [base?.dx ?? 0, base?.dy ?? 0]; if (off.length !== 2 || off.some(Number.isNaN)) throw new ArtError(`offset must be (dx,dy), got "${at}"`);
+      const q: Fx = { kind, w: +sm[1], h: +sm[2], steps: ids.length, frames, seed: num("seed", base?.seed ?? 1, 0, 99999), n: Math.round(num("n", base?.n ?? many, 1, 400)), dir: num("dir", base?.dir ?? (kind === "fall" ? 270 : 90), -360, 360), sway: num("sway", base?.sway ?? (kind === "fall" ? 0 : 1), 0, 2), size: num("len", base?.size ?? { fire: 1, jet: 1, smoke: 1, sparks: 3, bolt: 1, burst: 1, fall: 4 }[kind], 1, 64), speed, dx: off[0], dy: off[1] };
+      const fo = c.kv.get("follow") ?? base?.follow; if (fo && fo !== "none") q.follow = fo; const st = c.kv.has("start") ? num("start", 0, 0, 63) : base?.start; if (st !== undefined) q.start = st; const en = c.kv.has("stop") ? num("stop", 0, 0, 63) : base?.stop; if (en !== undefined) q.stop = en; checkFx(q);
+      const props: Record<string, string> = { rows: "", legend: ids.map((id, k) => `${k}=${ramp}.${doc.palette.entry(id)!.step}:glow!`).join(" "), light: "top_left", shading: "simple", fx: JSON.stringify(q), fxramp: ramp, anims: JSON.stringify({ loop: { frames, fps, mode: kind === "burst" ? "once" : "loop", keys: [], waves: [], lags: [] } }) };
+      for (const k of ["layer", "behind", "in_front_of"]) { const v = c.kv.get(k) ?? old?.props[k]; if (v) props[k] = v; }
+      const place = parsePlacement(c) ?? old?.place ?? { mode: "at" as const, at: `(${Math.floor((doc.canvas.w - q.w) / 2)},${Math.floor((doc.canvas.h - q.h) / 2)})` };
+      const n = old ?? doc.addNode(ctx.parent, name, "sprite", props, place); if (old) { n.props = props; n.place = place; } else ctx.created.push(doc.path(n.id)); if (c.kv.has("note")) n.note = unquote(c.kv.get("note")!);
+      setFx(n, kind === "burst" ? 0.3 : 0); doc.touch(); try { followJoints(doc, n); } catch (e) { if (!old) doc.removeNode(n.id); throw e; } doc.touch(); markChanged(ctx, n.id);
+      ctx.info.push(`${name}: ${kind}, ${frames} frames at ${fps} fps${kind === "burst" ? ", once" : ", loops"}${q.follow ? `, on ${q.follow}` : ""}; look at it with view kind=anim`);
     },
   },
   {
@@ -1017,7 +1071,7 @@ const defs: CommandDef[] = [
         const pose = name === "rest" ? stillPose() : all[name];
         if (!pose) throw new ArtError(`${sc.name} has no pose "${name}"`, { suggestions: Object.keys(all), hint: `define it: pose ${sc.name} ${name} JOINT=ANGLE ...` });
         const under = sunk(readSculpt(sc.props)!, pose); if (under.length) ctx.warnings.push(`${sc.name}: ${under.map((q) => `${q.joint} is ${q.by} px under the ground`).join(", ")}; plant a foot with JOINT.to=(x,y,z), at rest ${under[0].joint} is at (${under[0].rest.join(",")})`);
-        resculpt(ctx, sc, pose); ctx.info.push(`${sc.name}: ${p ? `pose ${name} saved and shown` : `shows ${name}`}`); return;
+        resculpt(ctx, sc, pose); followJoints(ctx.doc); ctx.doc.touch(); ctx.info.push(`${sc.name}: ${p ? `pose ${name} saved and shown` : `shows ${name}`}`); return;
       }
       const n = rigArg(ctx, c), rig = readRig(n.props)!, name = need(c, 1, "pose name").toLowerCase(), all: Record<string, Pose> = JSON.parse(n.props.poses ?? "{}");
       const sets = c.pos.slice(2), p = parsePose(c, sets, rig, all);
@@ -1036,7 +1090,7 @@ const defs: CommandDef[] = [
   },
   {
     verb: "anim", topic: "Rigs",
-    syntax: "anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]\n  FRAME POSE [BONE=ANGLE ...] [ease=snap|linear] [swap=[a:b,...]]\n  wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]\n  lag [bones] by=FRAMES\nend",
+    syntax: "anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]\n  FRAME POSE [BONE=ANGLE ...] [ease=snap|linear] [swap=[a:b,...]]\n  wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]\n  lag [bones] by=FRAMES\n  step|spring|noise|pulse|flex|turn|drive|aim|hold|slide [joints] ...   (sculpts, help motion)\n  lamp|light ...\nend",
     summary: "Animate a rigged sprite or a sculpt (help sculpt: also swap, spin, waves with amp=(swing,out,twist)): poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.",
     keys: { frames: "number of frames (2-64)", fps: "frames per second (default 10)", mode: "loop (default: the last frame leads back to the first), once, pingpong" },
     example: "anim beast breathe frames=8 fps=8\n  0 rest\n  wave [spine] move=(0,1) amp=0\n  wave [tail_a,tail_b] amp=9 lag=0.12\nend",
@@ -1051,8 +1105,8 @@ const defs: CommandDef[] = [
           for (let f = 0; f < all[name].frames; f++) { const e = extent(model, sculptAt(model, all[name], f)); for (const [side, by] of [["left", -e[0] - model.ox], ["right", e[2] + model.ox - model.w], ["top", e[3] - model.oy], ["bottom", model.oy - e[1] - model.h]] as const) if (by > 0.5) { out.set(side, [...(out.get(side) ?? []), f]); more = Math.max(more, by); } }
           if (out.size) ctx.warnings.push(`${sc.name} ${name}: leaves the ${model.w}x${model.h} map by up to ${Math.ceil(more)} px at the ${[...out].map(([k, l]) => `${k} (frame ${l.join(", ")})`).join(" and the ")}: a larger size=${out.has("bottom") ? ", room=N for space underneath" : ""}, or a smaller move`);
         }
-        sc.props.anims = JSON.stringify(all); ctx.doc.touch(); markChanged(ctx, sc.id);
-        ctx.info.push(all[name] ? `${sc.name}: animation ${name}, ${all[name].frames} frames at ${all[name].fps} fps (${all[name].mode}); look at it with view kind=anim anim=${name}` : `${sc.name}: animation ${name} deleted`); return;
+        const hadLamp = !!model.lit; sc.props.anims = JSON.stringify(all); if (hadLamp || all[name]?.drives?.some((d) => d.k === "lamp" && d.color)) resculpt(ctx, sc, posedAs(sc.props), model, true); ctx.doc.touch(); markChanged(ctx, sc.id);
+        ctx.info.push(all[name] ? `${sc.name}: animation ${name}, ${all[name].frames} frames at ${all[name].fps} fps (${all[name].mode})${speedNote(all[name])}; look at it with view kind=anim anim=${name}` : `${sc.name}: animation ${name} deleted`); return;
       }
       const n = rigArg(ctx, c), rig = readRig(n.props)!, name = need(c, 1, "animation name").toLowerCase(), all: Record<string, Anim> = JSON.parse(n.props.anims ?? "{}");
       if (!c.rows?.length) {

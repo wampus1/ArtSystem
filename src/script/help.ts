@@ -1,5 +1,6 @@
 // Help text generated from the command registry (single source of truth for syntax).
 
+import { TARGETS } from "../render/targets.js";
 import { REGISTRY } from "./commands.js";
 import { suggest } from "../core/errors.js";
 import { RULES } from "../perception/lint.js";
@@ -275,6 +276,58 @@ ANIMATING   anim NAME ANIMATION frames=N fps=8-12 [mode=loop|once|pingpong]
 CHANGING IT   sprite NAME add=true / part LIMB / its new lines / end   redraws that part only; poses and
 animations stay. edit NAME c=MATERIAL and copy ... recolor= work as on any sprite, motion included.`;
 
+const MOTION = `MOTION THAT WORKS ITSELF OUT: rules in the anim block of a sculpt (help sculpt first)
+A rule stands beside the key frames (FRAME POSE ...) and is worked out for every frame. All of them close
+their loop. There are no ready-made gaits: the numbers are yours. NAME* = a whole chain, sho = both sides.
+
+ANATOMY
+  step [FEET] stride=N lift=N lag=0.5 duty=0.6   feet stand on the ground while the body passes over them, then
+        swing forward; the leg above bends by itself. lag = how much later each next foot is (1 = a whole
+        cycle), duty = share of the time on the ground (over 0.5 walks, under it runs). The answer names the
+        speed at which the game must move the creature so that no foot slides.
+  spring [CHAIN] stiff=0..1 damp=0..1 gravity=N [pin=JOINT] [floor=Y]   weight that arrives late: tails, ears,
+        ropes, chains, cloaks. pin holds the far end, floor keeps it above a height.
+  noise [JOINTS] amp=(swing,out,twist) speed=N   small restless movement that never repeats inside the loop
+  pulse [JOINTS] amp=0.05   swells and shrinks what hangs on a joint: breath, a heart, a throat
+  flex [ELBOW,KNEE] by=0.2   the muscle above a joint thickens as it bends
+  aim [JOINT] at=JOINT|(x,y,z) [max=DEG]   looks at, points at;   hold [HAND] at=JOINT   grips what moves
+
+RIGID PIECES (blend=0, or they melt together; wheels are "LETTER disc (JOINT,0,0,0, RADIUS, HALF THICKNESS)")
+  turn [JOINT] turns=N axis=z   drive [JOINT] from=JOINT ratio=-R   gears: R = teeth of the first / teeth of the second
+  slide [JOINT] along=(x,y,z) rod=JOINT   a piston on a rail; its rod to that joint keeps its length. Draw the
+        rod as a limb from one joint to the other.
+
+LIGHT
+  lamp at=JOINT reach=N power=1 [flicker=0..1] [color=COLOR]   a light in the scene of the body: it brightens and
+        tints the sides that face it
+  light from=DIRECTION [to=DIRECTION] [orbit=360] [flicker=0..1]   moves the main light
+FIRE, SMOKE, BREATH, SPARKS, LIGHTNING, RAIN: fx (help fx). follow=SCULPT.JOINT hangs it on a joint.
+
+ORDER: key frames and waves, then step/hold/slide, then springs over everything. Check with view kind=anim:
+planted feet dark in the last picture, tails fanned out evenly.
+MOTION COMPUTED BY THE GAME (a hand that follows the mouse, feet on real ground): help export, rig=true.`;
+
+const EXPORT = `INTO ANY PROGRAM
+export PATH target=T [scale=N] [maps=true] [rig=true] [node=NAME] writes ALL animations and poses at once.
+(CLI: artsystem export FILE.art --target T --out FOLDER --maps --rig)
+${Object.entries(TARGETS).map(([k, v]) => `  ${k.padEnd(10)} ${v}`).join("\n")}
+All frames have one size, cut to what is ever drawn, with a pivot on the ground under the creature, so
+nothing jumps between animations. groundSpeed in the JSON = pixels per second at which feet don't slide.
+maps=true   NAME_n.png, the way every pixel faces (OpenGL style: green is up), and NAME_glow.png, what
+            shines by itself: lights of the game move over the art.
+rig=true    NAME.rig.png + NAME.rig.json: a sculpt cut into one piece per joint. Standing still the pieces
+            are exactly the sprite. The runtime (artsystem-rig.js, or artsystem_rig.gd for Godot) plays the
+            animations and adds rules at play time: reach, aim, spring, step, plant, rotate. Use the frames
+            wherever a fixed animation will do: they are redrawn and relit for every frame, while pieces of a
+            rig only turn, so wide bends show their joints.
+
+SET UP A PROJECT ONCE
+  artsystem init [DIR]    recognizes the engine; writes artsystem.json, an art folder with notes for AI
+                          agents, and the MCP server's entry (--client cursor|vscode|gemini|all)
+  artsystem build [DIR] [--watch]    every NAME.art / NAME.art.json in the art folder → files for the engine
+In artsystem.json, "files": {"NAME": {"scale": 2, "rig": true}} changes options for one source.
+Through MCP: setup, then project_save into the art folder builds as well; build does all of it.`;
+
 export function helpText(topic?: string): string {
   if (!topic) {
     const byTopic = new Map<string, string[]>();
@@ -283,7 +336,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -293,10 +346,12 @@ export function helpText(topic?: string): string {
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
   if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
+  if (["motion", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
+  if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "build", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "sculpt", "rig", "materials"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

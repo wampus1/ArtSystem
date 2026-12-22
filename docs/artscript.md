@@ -370,6 +370,55 @@ sculpt thing size=48x48 a=#8a5a9c b=#c8b060:metal x=#201828!
 end
 ```
 
+### `fx`
+
+An effect that moves by itself and loops without a seam: fire (tongues that bend and let go of licks), jet (a stream that opens into a cone: breath, steam, a hose), smoke (lit puffs), sparks (thrown, falling, cooling), bolt (lightning that strikes anew), burst (an explosion, plays once), fall (rain, snow, ash, leaves; tiles in both directions). It draws in the flat steps of one ramp. follow= hangs it on a joint, so a torch burns in a moving hand and breath leaves a turning head. It burns along in every animation of the picture; alone its animation is called loop. A glow or point light with source=NAME flickers with it. A second fx in another color behind or in front makes it richer.
+
+```
+fx NAME fire|jet|smoke|sparks|bolt|burst|fall size=WxH color=#hex|RAMP|[#dark,...,#light] [dir=90] [n=N] [sway=1] [len=N] [speed=1] [frames=N] [fps=12] [seed=N] [follow=SCULPT.JOINT] [offset=(dx,dy)] [start=FRAME] [stop=FRAME] [PLACEMENT]
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) top-left in canvas pixels; with inside=, fractional position (0..1, 0..1) within the free space |
+| `anchor=` | point expression; the node's own `pin` point is placed there (e.g. canvas.bottom_center+(0,-2)) |
+| `pin=` | which point of this node goes to anchor (top_left\|top_center\|top_right\|center_left\|center\|center_right\|bottom_left\|bottom_center\|bottom_right); defaults to the anchor's point name |
+| `above=` | node name: place directly above it |
+| `below=` | node name: place directly below it |
+| `left_of=` | node name: place to its left |
+| `right_of=` | node name: place to its right |
+| `gap=` | pixels between this node and the above/below/left_of/right_of reference (default 0 = touching) |
+| `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
+| `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
+| `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `on=` | node name: stand on its top surface (the engine finds the surface under this node's footprint); at=fx (0..1) slides along it; sink=px |
+| `embedded=` | node name: sit IN it — sunk to the lowest surface point under the footprint, the part below the surface hidden (houses on rock, posts in sand) |
+| `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
+| `offset=` | (dx,dy) in pixels from that joint |
+| `size=` | WxH of its box |
+| `color=` | its color (five steps are made), a palette ramp, or a list from dark to light |
+| `dir=` | where it goes, in degrees: 90 up (default), 0 right, 180 left, 270 down (default for fall) |
+| `n=` | tongues (3), clouds of a jet (12), puffs (7), sparks (14), side branches (3), balls (9), drops (24) |
+| `sway=` | restlessness 0 to 2 (default 1) |
+| `len=` | sparks and drops: length in px; bolt: width |
+| `speed=` | whole number: how often it repeats inside its loop |
+| `frames=` | 2 to 64 (default 12; burst 10) |
+| `fps=` | default 12 |
+| `seed=` | another one of its kind |
+| `follow=` | SCULPT.JOINT |
+| `start=` | in the animation of a sculpt or rig: the frame at which it begins (a jet reaches out, a burst goes off) |
+| `stop=` | the frame at which it is turned off; what is in the air flies on |
+| `layer=` | scene layer |
+| `behind=` | draw behind this node |
+| `in_front_of=` | draw in front of this node |
+| `note=` | free-text note |
+
+Example:
+
+```
+fx flame fire size=24x32 color=#ff7a20 n=3
+```
+
 ### `pixels`
 
 Create an empty pixel-layer node to paint into with grid/set/draw (in=NAME).
@@ -734,6 +783,8 @@ anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]
   FRAME POSE [BONE=ANGLE ...] [ease=snap|linear] [swap=[a:b,...]]
   wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]
   lag [bones] by=FRAMES
+  step|spring|noise|pulse|flex|turn|drive|aim|hold|slide [joints] ...   (sculpts, help motion)
+  lamp|light ...
 end
 ```
 

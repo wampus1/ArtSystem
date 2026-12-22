@@ -1,8 +1,25 @@
 {
   "name": "artsystem",
-  "version": "0.16.1",
+  "version": "0.17.0",
   "description": "An AI-first pixel & vector art engine: semantic scene graph, tokenizer-aware grid I/O, text-first perception, lint-driven refinement.",
   "type": "module",
+  "main": "dist/src/index.js",
+  "types": "dist/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/src/index.d.ts",
+      "default": "./dist/src/index.js"
+    },
+    "./rig": "./runtime/artsystem-rig.js",
+    "./runtime/*": "./runtime/*",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist/src",
+    "runtime",
+    "docs",
+    "README.md"
+  ],
   "license": "MIT",
   "bin": {
     "artsystem": "dist/src/cli.js",
@@ -13,7 +30,8 @@
     "test": "npm run build && node --test \"dist/test/*.test.js\"",
     "bench": "npm run build && node dist/bench/bench.js",
     "docs": "npm run build && node dist/src/tools/gen-docs.js > docs/artscript.md",
-    "mcp": "node dist/src/mcp/server.js"
+    "mcp": "node dist/src/mcp/server.js",
+    "prepare": "tsc -p ."
   },
   "engines": {
     "node": ">=20"

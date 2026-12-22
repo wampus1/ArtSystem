@@ -15,10 +15,25 @@ import { inspectRegion, regionFor } from "./perception/grid.js";
 import { view, VIEW_KINDS, ViewKind } from "./render/views.js";
 import { helpText } from "./script/help.js";
 import { ArtError } from "./core/errors.js";
+import { TARGETS } from "./render/targets.js";
 
-function main(argv: string[]) {
+async function main(argv: string[]) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help") { console.log(cmd === "help" ? helpText(rest[0]) : USAGE); return 0; }
+  if (cmd === "mcp") { await (await import("./mcp/server.js")).serve(); return undefined; } // lives as long as its input
+  if (cmd === "init" || cmd === "build" || cmd === "export") {
+    const pos: string[] = [], o: Record<string, string | boolean> = {}, flags = ["maps", "rig", "watch", "force", "json"], keys = ["target", "scale", "art", "out", "client", "only", "node"];
+    for (let i = 0; i < rest.length; i++) {
+      const a = rest[i], k = a.replace(/^--/, "").split("=")[0]; if (!a.startsWith("--")) pos.push(a); else if (flags.includes(k)) o[k] = true;
+      else if (keys.includes(k)) { const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : rest[++i]; if (v === undefined) throw new ArtError(`--${k} needs a value`); o[k] = v; } else throw new ArtError(`unknown option ${a}`, { suggestions: [...flags, ...keys].map((q) => `--${q}`) });
+    }
+    const scale = o.scale !== undefined ? Number(o.scale) : undefined; if (scale !== undefined && !(scale >= 1 && scale <= 16)) throw new ArtError("--scale is a whole number from 1 to 16");
+    const opt = { ...(o.target ? { target: String(o.target) } : {}), ...(scale ? { scale } : {}), ...(o.maps ? { maps: true } : {}), ...(o.rig ? { rig: true } : {}), ...(o.node ? { node: String(o.node) } : {}) }, w = await import("./workflow.js");
+    if (cmd === "init") { console.log(w.init(pos[0] ?? ".", { ...opt, ...(o.art ? { art: String(o.art) } : {}), ...(o.out ? { out: String(o.out) } : {}), ...(o.client ? { clients: o.client === "none" ? [] : o.client === "all" ? Object.keys(w.CLIENTS) : String(o.client).split(",") } : {}) })); return 0; }
+    if (cmd === "export") { if (!pos.length) throw new ArtError("export needs a source", { hint: "artsystem export FILE.art --target T --out FOLDER" }); let bad = 0; for (const f of pos) { const r = w.buildOne({ file: f, dir: String(o.out ?? "."), name: f.split(/[\\/]/).pop()!.replace(/\.art(\.json)?$/i, ""), opt }); console.log(o.json ? JSON.stringify(r) : r.text); if (!r.ok) bad++; } return bad ? 1 : 0; }
+    if (o.watch) return w.watchBuild(pos[0] ?? ".", (t) => console.log(t), opt);
+    const r = await w.build(pos[0] ?? ".", { ...opt, only: o.only as string | undefined, force: !!o.force }); console.log(o.json ? JSON.stringify(r) : r.text); return r.ok ? 0 : 1;
+  }
   if (cmd !== "run") { console.error(`unknown command "${cmd}"\n${USAGE}`); return 2; }
   const opts = { scripts: [] as string[], views: [] as [ViewKind, string][], flags: new Set<string>(), kv: new Map<string, string>() };
   for (let i = 0; i < rest.length; i++) {
@@ -34,7 +49,7 @@ function main(argv: string[]) {
   const s = opts.kv.has("--open") ? Session.open(opts.kv.get("--open")!) : new Session();
   let failed = 0;
   for (const f of opts.scripts) {
-    const r = s.apply(readFileSync(f, "utf8"), { label: f });
+    const r = s.apply(readFileSync(f === "-" ? 0 : f, "utf8"), { label: f });
     console.log(`== ${f}\n${r.text}`);
     failed += r.failed;
   }
@@ -54,11 +69,19 @@ function main(argv: string[]) {
 }
 
 const USAGE = `usage:
-  artsystem run FILE.art... [--open P.art.json] [--save P.art.json] [--png OUT.png] [--scale N]
+  artsystem init [DIR] [--target T] [--maps] [--rig] [--client claude|cursor|vscode|gemini|all|none]
+                prepare a project: finds its engine, writes artsystem.json, the art folder and the MCP entry
+  artsystem build [DIR] [--watch] [--only NAME] [--force] [--json]
+                art folder → files for the engine, only what changed
+  artsystem export FILE.art --target T [--out FOLDER] [--scale N] [--maps] [--rig]
+                one picture, no project needed
+  artsystem mcp the server for AI tools
+  artsystem run FILE.art|-... [--open P.art.json] [--save P.art.json] [--png OUT.png] [--scale N]
                 [--view KIND:OUT.png]... [--budget TOKENS] [--describe] [--lint] [--critique] [--inspect NODE]
                 [--anim NAME] [--gif OUT.gif]
   artsystem help [verb|conventions|lint]
+targets: ${Object.keys(TARGETS).join(", ")}
 view kinds: ${VIEW_KINDS.join(", ")}`;
 
-try { process.exitCode = main(process.argv.slice(2)); }
+try { process.exitCode = await main(process.argv.slice(2)); }
 catch (e) { console.error(e instanceof ArtError ? `error: ${e.format()}` : e); process.exitCode = 2; }

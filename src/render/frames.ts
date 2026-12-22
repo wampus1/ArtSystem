@@ -7,7 +7,9 @@ import { ArtError } from "../core/errors.js";
 import { render } from "../core/render.js";
 import { Anim, playOrder, poseAt, posed, readRig } from "../core/rig.js";
 import { readSculpt, SAnim, sculptAt } from "../core/sculpt.js";
-import { sculptProps } from "../core/sculptnode.js";
+import { prepare, sculptProps } from "../core/sculptnode.js";
+import { breathe, followJoints, fxNodes, setFx } from "../core/fxnode.js";
+import { readFx } from "../core/fx.js";
 import { encodeIndexed } from "./png.js";
 import { encodeGIF } from "./gif.js";
 
@@ -15,29 +17,41 @@ export interface Frames { name: string; anim: Anim; w: number; h: number; frames
 
 const anims = (n: ArtNode): Record<string, Anim> => (n.props.anims ? JSON.parse(n.props.anims) : {});
 
-/** All sprites that have an animation of this name move together (a rider and a horse). */
+/** Names of all animations in the picture; effects alone loop as "loop". */
+export function animNames(doc: ArtDocument, node?: string): string[] {
+  const only = node ? doc.find(node) : null, l = [...doc.nodes.values()].filter((n) => !n.hidden && (only === null || n.id === only)), own = [...new Set(l.filter((n) => n.props.rig || n.props.sculpt).flatMap((n) => Object.keys(anims(n))))];
+  return own.length ? own : l.some((n) => n.props.fx) ? ["loop"] : [];
+}
+/** All sprites that have an animation of this name move together (a rider and a horse); effects burn along. */
 export function frames(doc: ArtDocument, name?: string, node?: string): Frames {
-  const only = node ? doc.find(node) : null;
-  const rigs = [...doc.nodes.values()].filter((n) => n.kind === "sprite" && (n.props.rig || n.props.sculpt) && !n.hidden && (only === null || n.id === only));
-  const all = [...new Set(rigs.flatMap((n) => Object.keys(anims(n))))];
-  if (!all.length) throw new ArtError("there is no animation yet", { hint: "anim SPRITE NAME frames=8 ... end (help rig)" });
+  const all = animNames(doc, node); if (!all.length) throw new ArtError("there is no animation yet", { hint: "anim SPRITE NAME frames=8 ... end (help motion), or fx NAME fire ... (help fx)" });
   if (!name && all.length > 1) throw new ArtError(`which animation? ${all.join(", ")}`, { hint: "give anim=NAME" });
-  const want = (name ?? all[0]).toLowerCase(), who = rigs.filter((n) => anims(n)[want]);
-  if (!who.length) throw new ArtError(`there is no animation "${want}"`, { suggestions: all });
-  const lead = who.map((n) => anims(n)[want]).sort((a, b) => b.frames - a.frames)[0];
+  const want = (name ?? all[0]).toLowerCase(); if (!all.includes(want)) throw new ArtError(`there is no animation "${want}"`, { suggestions: all });
+  const only = node ? doc.find(node) : null, who = [...doc.nodes.values()].filter((n) => !n.hidden && !n.props.fx && (n.props.rig || n.props.sculpt) && (only === null || n.id === only) && anims(n)[want]), fx = fxNodes(doc);
+  const lead = [...who, ...(who.length ? [] : fx)].map((n) => anims(n)[who.length ? want : "loop"]).sort((a, b) => b.frames - a.frames)[0];
+  const own = (a: Anim, f: number) => { const order = playOrder(a); return a === lead || a.frames === lead.frames ? f : a.mode === "once" ? Math.min(f, a.frames - 1) : order[f % order.length]; };
+  prepare(doc, who.filter((n) => n.props.sculpt).flatMap((n) => { const s = readSculpt(n.props)!, a = anims(n)[want]; return Array.from({ length: lead.frames }, (_, f) => ({ props: n.props, model: s, pose: sculptAt(s, a as unknown as SAnim, own(a, f)) })); }));
   const docs = Array.from({ length: lead.frames }, (_, f) => {
-    const d = doc.clone();
+    const d = doc.clone(), times = new Map<string, [number, number]>();
     for (const n of who) {
-      const a = anims(n)[want], m = d.nodes.get(n.id)!, order = playOrder(a);
-      const own = a === lead || a.frames === lead.frames ? f : a.mode === "once" ? Math.min(f, a.frames - 1) : order[f % order.length];
-      if (m.props.sculpt) { const s = readSculpt(m.props)!; m.props = sculptProps(d, m.props, sculptAt(s, a as unknown as SAnim, own), s).props; }
-      else m.props = posed(m.props, poseAt(readRig(m.props)!, a, own));
+      const a = anims(n)[want], m = d.nodes.get(n.id)!, at = own(a, f);
+      if (m.props.sculpt) { const s = readSculpt(m.props)!; m.props = sculptProps(d, m.props, sculptAt(s, a as unknown as SAnim, at), s).props; }
+      else m.props = posed(m.props, poseAt(readRig(m.props)!, a, at));
     }
+    for (const n of fx) {
+      const a = anims(n).loop, q = readFx(n.props)!; let t: number | null, young = 0, old = 1;
+      if (a.mode === "once") { const at = ((f - (q.start ?? 0)) / lead.fps) * a.fps; t = at < 0 || at >= a.frames ? null : at / a.frames; }
+      else { const turns = Math.max(1, Math.round((lead.frames / lead.fps) * (a.fps / a.frames))); t = ((f / lead.frames) * turns) % 1;
+        // begun at start=, turned off at stop=: a stream reaches out first, and its rest flies on after
+        const life = lead.frames / turns / q.speed, from = q.start, to = q.stop; if (who.length && (from !== undefined || to !== undefined)) { if (from !== undefined) old = f < from ? 0 : Math.min(1, (f - from + 1) / life); if (to !== undefined && f >= to) young = (f - to + 1) / life; if (old <= 0 || young >= Math.min(1, old + 1e-9) || ((q.kind === "bolt" || q.kind === "fall") && young > 0)) t = null; } } // whole turns, so that both loops close together
+      times.set(n.name, [t ?? 1, t === null ? 0 : Math.max(0, old - young)]); setFx(d.nodes.get(n.id)!, t, young, old);
+    }
+    followJoints(d); if (fx.length) breathe(d, times);
     d.touch();
     return d;
   });
   const bg = doc.canvas.bg !== "transparent" ? doc.palette.resolve(doc.canvas.bg) : 0;
-  return { name: want, anim: lead, w: doc.canvas.w, h: doc.canvas.h, docs, nodes: who.map((n) => n.name), frames: docs.map((d) => { const c = render(d).canvas.data; return bg ? c.map((v) => v || bg) : c.slice(); }) };
+  return { name: want, anim: lead, w: doc.canvas.w, h: doc.canvas.h, docs, nodes: [...who, ...fx].map((n) => n.name), frames: docs.map((d) => { const c = render(d).canvas.data; return bg ? c.map((v) => v || bg) : c.slice(); }) };
 }
 
 const enlarge = (d: Uint8Array, w: number, h: number, s: number) => { if (s === 1) return d; const o = new Uint8Array(w * s * h * s); for (let y = 0; y < h * s; y++) for (let x = 0; x < w * s; x++) o[y * w * s + x] = d[((y / s) | 0) * w + ((x / s) | 0)]; return o; };
