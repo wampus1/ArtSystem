@@ -17,7 +17,16 @@ import { lightDir } from "./effects.js";
 import type { Finish, Relief, Surface } from "./materials.js";
 import { hash2, rng } from "./rng.js";
 
-export interface VolumeForm { finish: Finish; surface?: Surface; relief?: Relief; depth: number; seed: number; group?: string }
+export interface VolumeForm { finish: Finish; surface?: Surface; relief?: Relief; depth: number; seed: number; group?: string; whole?: WholeForm }
+/** Rigged sprites know every form completely, also where another part covers it. */
+export interface WholeForm {
+  cells: number[]; // all its cells, hidden ones included
+  local: Int16Array; // the forms of its own layer, as if nothing lay in front
+  order: number; // layer, back to front
+  rest: { cells: number[]; at: (x: number, y: number) => [number, number]; angle: (x: number, y: number) => number;
+    step?: (x: number, y: number) => number | undefined }; // the tone this cell has in the drawing, when known
+  // where a cell was in the drawing: texture sticks to the form
+}
 export interface VolumeInput {
   w: number; h: number;
   form: Int16Array; // form per cell, -1 = empty
@@ -28,10 +37,12 @@ export interface VolumeInput {
   above?: boolean; // forms of one depth: the upper one covers and shades the lower (maps; default true)
   joins?: number[][]; // circles (x, y, r) inside which forms of one color group share one surface
   whole?: boolean; // light the figure as a whole too: parts far from the light and far away stay darker
+  span?: [number, number]; // top and bottom row of the figure (animations: the same in every frame)
   shadow?: number; // cast shadow strength (1 = normal)
 }
 
 const DRAWN = new Set<Surface>(["bricks", "cracks", "stone"]); // joints show in full light too
+const STILL = 0.12;
 const LZ = 0.766, LXY = 0.643; // 50 degrees of elevation
 
 export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: number, b: number) => boolean; joined: (a: number, b: number) => boolean; seamless: Uint8Array } {
@@ -41,8 +52,9 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
   const D4 = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
   const inlay = new Set<number>(); // a * F + b: form a lies on form b
   const F = forms.length;
-  const cells: number[][] = forms.map(() => []);
-  for (let i = 0; i < N; i++) if (form[i] >= 0) cells[form[i]].push(i);
+  const seen: number[][] = forms.map(() => []); // visible cells; `cells` has the covered ones too
+  for (let i = 0; i < N; i++) if (form[i] >= 0) seen[form[i]].push(i);
+  const cells = forms.map((q, f) => q.whole?.cells ?? seen[f]);
 
   // regions: a form plus what lies on it (an eye, a badge), so it keeps one surface
   const regions: Uint8Array[] = forms.map(() => new Uint8Array(N));
@@ -50,6 +62,7 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
     const R = regions[f];
     for (const i of cells[f]) R[i] = 1;
     if (cells[f].length < 6) continue;
+    const form = forms[f].whole?.local ?? v.form;
     const cover = new Map<number, number>(), add: number[] = [];
     for (let i = 0; i < N; i++) {
       if (form[i] < 0 || form[i] === f) continue;
@@ -64,36 +77,42 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
   const host = new Int16Array(F).fill(-1);
   for (let f = 0; f < F; f++) {
     if (forms[f].relief !== "soft" && forms[f].relief !== "dent") continue;
-    const cnt = new Map<number, number>();
+    const cnt = new Map<number, number>(), form = forms[f].whole?.local ?? v.form;
     for (const i of cells[f]) for (const [dx, dy] of D4) { const x = (i % w) + dx, y = ((i / w) | 0) + dy, o = x < 0 || y < 0 || x >= w || y >= h ? -1 : form[y * w + x]; if (o >= 0 && o !== f && forms[o].relief !== "soft" && forms[o].relief !== "dent" && !v.noCast?.[y * w + x]) cnt.set(o, (cnt.get(o) ?? 0) + 1); }
     let bn = 0; for (const [o, n] of cnt) if (n > bn) { bn = n; host[f] = o; }
     if (host[f] >= 0) for (const i of cells[f]) regions[host[f]][i] = 1;
   }
   const field: Float32Array[] = [];
   const order = forms.map((_, i) => i).sort((a, b) => +(host[a] >= 0) - +(host[b] >= 0));
+  const layered = (a: number, b: number) => !!forms[a].whole && !!forms[b].whole && forms[a].whole!.order !== forms[b].whole!.order;
   /** Is form a in front of form b (as far as known)? */
-  const front = (a: number, b: number) => host[a] === b || host[b] === a || (host[a] >= 0 && host[a] === host[b]) ? false : forms[a].depth !== forms[b].depth ? forms[a].depth > forms[b].depth : inlay.has(a * F + b) && !inlay.has(b * F + a);
+  const front = (a: number, b: number) => host[a] === b || host[b] === a || (host[a] >= 0 && host[a] === host[b]) ? false : layered(a, b) ? forms[a].whole!.order > forms[b].whole!.order : forms[a].depth !== forms[b].depth ? forms[a].depth > forms[b].depth : inlay.has(a * F + b) && !inlay.has(b * F + a);
 
   const steps = new Int8Array(N), seamless = new Uint8Array(N);
   for (const [cx, cy, r] of v.joins ?? []) for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(h - 1, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(w - 1, cx + r); x++) if (Math.hypot(x - cx, y - cy) <= r) seamless[y * w + x] = 1;
-  const flows = (i: number, j: number) => seamless[i] && seamless[j] && forms[form[i]].group !== undefined && forms[form[i]].group === forms[form[j]].group;
+  // around a joint the line between the parts comes in gradually (2 = a thin line only)
+  for (const [cx, cy, r] of v.joins ?? []) { const R = r * 1.7 + 1; for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(h - 1, cy + R); y++) for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(w - 1, cx + R); x++) if (!seamless[y * w + x] && Math.hypot(x - cx, y - cy) <= R) seamless[y * w + x] = 2; }
+  const flows = (i: number, j: number) => seamless[i] === 1 && seamless[j] === 1 && forms[form[i]].group !== undefined && forms[form[i]].group === forms[form[j]].group;
   // the silhouette as one body: its normals pull every part toward one light
   const bodyN = v.whole && forms.filter((_, f) => cells[f].length > 5).length > 1 ? wholeNormals(form, w, h) : null;
   let top = h, bot = 0; for (let i = 0; i < N; i++) if (form[i] >= 0) { const y = (i / w) | 0; top = Math.min(top, y); bot = Math.max(bot, y); }
+  if (v.span) [top, bot] = v.span;
   const NX = new Float32Array(N), NY = new Float32Array(N), NZ = new Float32Array(N), later: (() => void)[] = [];
   const unit = Math.max(1, Math.min(1.8, Math.max(w, h) / 36));
+  const spec0 = (f: number) => forms[f].whole;
   for (const f of order) {
-    const C = cells[f]; if (!C.length) continue;
+    const C = seen[f], all = cells[f], own = spec0(f)?.local ?? form, hid = !!spec0(f); if (!C.length && !(hid && all.length)) continue;
     const R = regions[f], spec = forms[f];
     const list: number[] = []; for (let i = 0; i < N; i++) if (R[i]) list.push(i);
     // neighbor index, or -1 = silhouette (z = 0), -2 = covered by something nearer (open)
     const nb = new Int32Array(list.length * 4);
     list.forEach((i, k) => D4.forEach(([dx, dy], q) => {
       const x = (i % w) + dx, y = ((i / w) | 0) + dy, j = y * w + x;
-      if (x < 0 || y < 0 || x >= w || y >= h || form[j] < 0) nb[k * 4 + q] = -1;
+      if (x < 0 || y < 0 || x >= w || y >= h || (own[j] < 0 && (!hid || form[j] < 0))) nb[k * 4 + q] = -1;
       else if (R[j]) nb[k * 4 + q] = j;
-      else if (flows(i, j)) nb[k * 4 + q] = -2;
-      else nb[k * 4 + q] = ["glow", "glass", "gem"].includes(spec.finish) ? -1 : front(form[j], f) || (v.above !== false && dy === -1 && ly <= 0 && !front(f, form[j])) ? -2 : -1;
+      else if ((!hid || form[i] === f) && form[j] >= 0 && flows(i, j)) nb[k * 4 + q] = -2;
+      else if (own[j] < 0) nb[k * 4 + q] = -1;
+      else nb[k * 4 + q] = ["glow", "glass", "gem"].includes(spec.finish) ? -1 : front(own[j], f) || (v.above !== false && dy === -1 && ly <= 0 && !front(f, own[j])) ? -2 : -1;
     }));
     const z = new Float32Array(N);
     const iters = Math.min(400, 30 + list.length), om = 1.7;
@@ -109,11 +128,16 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
     }
     field[f] = z;
     const hz = host[f] >= 0 ? field[host[f]] : null, hR = hz ? regions[host[f]] : null, hk = spec.relief === "dent" ? -1 : 0.65;
-    let zm = 0; for (const i of C) zm = Math.max(zm, z[i]);
+    let zm = 0; for (const i of all) zm = Math.max(zm, z[i]);
     const rad = Math.sqrt(zm); // about the half width in px
     const at = new Map(list.map((i, k) => [i, k]));
-    const bump = spec.surface && rad >= 2 ? surfaceBump(spec.surface, C, w, h, spec.seed, lx, ly, unit) : null;
-    for (const i of C) {
+    let bump = spec.surface && rad >= 2 ? surfaceBump(spec.surface, spec.whole?.rest.cells ?? C, w, h, spec.seed, lx, ly, unit) : null;
+    if (bump && spec.whole) { // look the texture up where this cell was in the drawing
+      const src = bump, at0 = spec.whole.rest.at; bump = new Float32Array(N);
+      for (const i of C) { const [a, b] = at0(i % w, (i / w) | 0), x = Math.round(a), y = Math.round(b); if (x >= 0 && y >= 0 && x < w && y < h) bump[i] = src[y * w + x]; }
+    }
+    const PX = hid ? new Float32Array(N) : NX, PY = hid ? new Float32Array(N) : NY, PZ = hid ? new Float32Array(N) : NZ;
+    for (const i of all) {
       const k = at.get(i)! * 4, g = (q: number) => { const j = nb[k + q]; return j === -2 ? z[i] : j === -1 ? 0 : z[j]; };
       const gx = (g(0) - g(1)) / 2, gy = (g(2) - g(3)) / 2;
       let nx = -gx / 2, ny = -gy / 2, nz = Math.sqrt(Math.max(0.05, z[i]));
@@ -124,9 +148,10 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
       }
       if (spec.relief === "flat") { nx = 0; ny = 0; nz = 1; }
       if (spec.relief === "membrane") { nx *= -0.6; ny *= -0.6; }
-      const nl = Math.hypot(nx, ny, nz) || 1; NX[i] = nx / nl; NY[i] = ny / nl; NZ[i] = nz / nl;
+      const nl = Math.hypot(nx, ny, nz) || 1; PX[i] = nx / nl; PY[i] = ny / nl; PZ[i] = nz / nl;
     }
-    if (spec.relief === "planes") facet(C, w, NX, NY, NZ, spec.seed, unit, lx, ly);
+    if (spec.relief === "planes") facet(all, w, PX, PY, PZ, spec.seed, unit, lx, ly, spec.whole?.rest);
+    if (hid) for (const i of C) { NX[i] = PX[i]; NY[i] = PY[i]; NZ[i] = PZ[i]; }
     later.push(() => { for (const i of C) {
       const k = at.get(i)! * 4; let nx = NX[i], ny = NY[i], nz = NZ[i];
       if (bodyN && spec.relief !== "slab" && BODY.has(spec.finish)) { const q = spec.finish === "metal" ? 0.35 : 0.75; nx += q * bodyN[i * 3]; ny += q * bodyN[i * 3 + 1]; nz += q * bodyN[i * 3 + 2]; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; }
@@ -140,7 +165,7 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
           if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
           const j = cy * w + cx, o = form[j];
           if (o < 0 || o === f || flows(i, j) || v.noCast?.[j] || host[o] === f || host[f] === o || (host[f] >= 0 && host[f] === host[o])) continue;
-          if ((front(o, f) && !(Math.abs(forms[o].depth - spec.depth) < 0.5 && forms[o].depth !== spec.depth)) || (v.above !== false && ly < 0 && cy < y && cx === x && !front(f, o))) { sh = inlay.has(o * F + f) && t > 1 ? 0 : 1; if (sh) break; }
+          if ((front(o, f) && !(!layered(o, f) && Math.abs(forms[o].depth - spec.depth) < 0.5 && forms[o].depth !== spec.depth)) || (v.above !== false && ly < 0 && cy < y && cx === x && !front(f, o))) { sh = inlay.has(o * F + f) && t > 1 ? 0 : 1; if (sh) break; }
         }
       }
       if (spec.relief === "slab") {
@@ -158,14 +183,19 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
         if (spec.depth < 0) d -= 0.16 + 0.16 * Math.min(2, -spec.depth); // far limbs sink back
       }
       if (sh) d = Math.min(d, 0.76) - 0.4 * (v.shadow ?? 1);
-      steps[i] = toStep(spec.finish, d, { nx, ny, nz, lx, ly, rad, z: z[i] / (zm || 1), sh: !!sh, bump: bump ? bump[i] : 0, tex: !!bump }, v.down[i], v.up[i]);
+      const tone = (q: number) => toStep(spec.finish, q, { nx, ny, nz, lx, ly, rad, z: z[i] / (zm || 1), sh: !!sh, bump: bump ? bump[i] : 0, tex: !!bump }, v.down[i], v.up[i]);
+      steps[i] = tone(d);
+      // a cell near the border of two tones keeps the one it has in the drawing: without this the
+      // bands crawl from frame to frame although hardly anything moved
+      const was = spec.whole?.rest.step?.(x, y);
+      if (was !== undefined && was !== steps[i]) { const a = tone(d - STILL), b = tone(d + STILL); if (was >= Math.min(a, b) && was <= Math.max(a, b)) steps[i] = was; }
     } });
   }
   // inside a joint both surfaces turn into each other
   if (v.joins?.length) for (let pass = 0; pass < Math.round(5 * unit); pass++) {
     const X = NX.slice(), Y = NY.slice(), Z = NZ.slice();
     for (let i = 0; i < N; i++) {
-      if (!seamless[i] || form[i] < 0) continue;
+      if (seamless[i] !== 1 || form[i] < 0) continue;
       const x = i % w, y = (i / w) | 0; let a = X[i], b = Y[i], c = Z[i];
       for (const [dx, dy] of D4) { const xx = x + dx, yy = y + dy, j = yy * w + xx; if (xx < 0 || yy < 0 || xx >= w || yy >= h || form[j] < 0 || (form[j] !== form[i] && !flows(i, j))) continue; a += X[j]; b += Y[j]; c += Z[j]; }
       const l = Math.hypot(a, b, c) || 1; NX[i] = a / l; NY[i] = b / l; NZ[i] = c / l;
@@ -188,11 +218,20 @@ function wholeNormals(form: Int16Array, w: number, h: number): Float32Array {
 }
 
 /** Cut a form into flat planes with straight edges: rock, armor, carapace, horn. */
-function facet(C: number[], w: number, NX: Float32Array, NY: Float32Array, NZ: Float32Array, seed: number, u: number, lx: number, ly: number) {
-  const R = rng(seed * 7 + 3), n = Math.max(1, Math.round(C.length / (24 * u * u))), own = new Map<number, number>(), pts: number[] = [];
-  for (let k = 0; k < n; k++) { let best = C[0], bd = -1; for (let t = 0; t < 24; t++) { const i = C[Math.floor(R() * C.length)]; let d = 1e9; for (const p of pts) d = Math.min(d, Math.hypot((p % w) - (i % w), ((p / w) | 0) - ((i / w) | 0))); if (d > bd) { bd = d; best = i; } } pts.push(best); }
-  const nr = pts.map((p) => { const x = NX[p] * 1.25 + (R() - 0.5) * 0.5, y = NY[p] * 1.25 + (R() - 0.5) * 0.5, z = NZ[p], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; });
-  for (const i of C) { const x = i % w, y = (i / w) | 0; let b = 0, bd = 1e9; pts.forEach((p, k) => { const d = Math.hypot((p % w) - x, ((p / w) | 0) - y);  if (d < bd) { bd = d; b = k; } }); own.set(i, b); }
+function facet(C: number[], w: number, NX: Float32Array, NY: Float32Array, NZ: Float32Array, seed: number, u: number, lx: number, ly: number, rest?: WholeForm["rest"]) {
+  const S = rest?.cells.length ? rest.cells : C; // the planes are cut once, in the drawing, and turn with the part
+  const R = rng(seed * 7 + 3), n = Math.max(1, Math.round(S.length / (24 * u * u))), own = new Map<number, number>(), pts: number[] = [];
+  for (let k = 0; k < n; k++) { let best = S[0], bd = -1; for (let t = 0; t < 24; t++) { const i = S[Math.floor(R() * S.length)]; let d = 1e9; for (const p of pts) d = Math.min(d, Math.hypot((p % w) - (i % w), ((p / w) | 0) - ((i / w) | 0))); if (d > bd) { bd = d; best = i; } } pts.push(best); }
+  if (rest) for (const i of C) { const [x, y] = rest.at(i % w, (i / w) | 0); let b = 0, bd = 1e9; pts.forEach((p, k) => { const d = Math.hypot((p % w) - x, ((p / w) | 0) - y); if (d < bd) { bd = d; b = k; } }); own.set(i, b); }
+  const nr = pts.map((p, q) => {
+    if (rest) { // the average normal of the plane's own cells, tilted the same way relative to the part in every pose
+      let x = 0, y = 0, z = 0, X = 0, Y = 0, n = 0; for (const [i, k] of own) if (k === q) { x += NX[i]; y += NY[i]; z += NZ[i]; X += i % w; Y += (i / w) | 0; n++; }
+      const jx = (R() - 0.5) * 0.5, jy = (R() - 0.5) * 0.5; if (!n) return [0, 0, 1];
+      const a = (rest.angle(X / n, Y / n) * Math.PI) / 180; x = (x / n) * 1.25 + jx * Math.cos(a) - jy * Math.sin(a); y = (y / n) * 1.25 + jx * Math.sin(a) + jy * Math.cos(a); z /= n;
+      const l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l];
+    }
+    const x = NX[p] * 1.25 + (R() - 0.5) * 0.5, y = NY[p] * 1.25 + (R() - 0.5) * 0.5, z = NZ[p], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; });
+  if (!rest) for (const i of C) { const x = i % w, y = (i / w) | 0; let b = 0, bd = 1e9; pts.forEach((p, k) => { const d = Math.hypot((p % w) - x, ((p / w) | 0) - y);  if (d < bd) { bd = d; b = k; } }); own.set(i, b); }
   const lam = nr.map(([x, y, z]) => (x * lx + y * ly) * LXY + z * LZ);
   for (const i of C) {
     // mostly the plane, a little of the round form underneath, so a big rock still turns

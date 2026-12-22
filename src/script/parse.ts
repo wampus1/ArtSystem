@@ -49,7 +49,7 @@ export function unquote(s: string): string {
   return s.length >= 2 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s;
 }
 
-function toCommand(tokens: string[], line: number, src: string): Command {
+export function toCommand(tokens: string[], line: number, src: string): Command {
   const [verb, ...rest] = tokens;
   const pos: string[] = [], kv = new Map<string, string>();
   for (const t of rest) {
@@ -94,7 +94,7 @@ export function parseScript(text: string): ParseResult {
     }
     let cmd: Command;
     try { cmd = toCommand(tokens, ln, t); } catch (e) { errors.push(withLine(e, ln)); continue; }
-    if (cmd.verb === "grid" || (cmd.verb === "patch" && cmd.pos.length < 2) || (cmd.verb === "sprite" && !cmd.kv.has("rows"))) { cmd.rows = []; grid = cmd; continue; }
+    if (cmd.verb === "grid" || (cmd.verb === "patch" && cmd.pos.length < 2) || cmd.verb === "anim" || (cmd.verb === "sprite" && !cmd.kv.has("rows"))) { cmd.rows = []; grid = cmd; continue; }
     if (cmd.verb === "group" && !cmd.kv.has("children")) { cmd.children = []; stack.push(cmd); continue; }
     push(cmd);
   }

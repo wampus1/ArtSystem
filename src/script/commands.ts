@@ -1,6 +1,7 @@
 // ArtScript command registry. Every command declares its syntax, allowed keys and an example;
 // the same table drives validation (unknown keys -> suggestions), `help`, and docs/artscript.md.
 
+import { Anim, boneOrder, checkAnim, checkRig, compose, Part, Pose, posed, readRig, restOf, restPose, Rig, rigLetters } from "../core/rig.js";
 import { sheetSize } from "../perception/small.js";
 import { MATERIALS, FINISHES, Finish, Relief, SURFACES, SURFACE_ALIAS, Surface, finishFor, materialNames } from "../core/materials.js";
 import { drawMap, enlarge, isDrawing } from "../core/mapdraw.js";
@@ -20,7 +21,7 @@ import { TEXTURE_KINDS, TEXTURE_DEFAULT_SCALE, TextureKind, nameSeed } from "../
 import { EDGE_STYLES, blobParts } from "../core/shapes.js";
 import { LAYERS } from "../core/scene.js";
 import { STYLE_PRESETS, DEFAULT_STYLE } from "../core/document.js";
-import { Command, unquote, parseScript } from "./parse.js";
+import { Command, unquote, parseScript, toCommand, tokenize } from "./parse.js";
 import { GENERATORS, GeneratorKind, generate } from "./generators.js";
 import { importImage } from "../core/importer.js";
 import { MARK_GLYPHS, MARK_ZONES, parseFlow } from "../core/marks.js";
@@ -104,6 +105,118 @@ const SHAPE_KEYS: Record<string, string> = {
   keep: "true: the node's pixels are intended exactly as drawn; style cleanup never treats them as noise (automatic for nodes of 6 px or fewer)",
 };
 
+// ---- rigs
+
+const POSE_WORDS = new Set(["from", "hide", "show", "turn", "ease", "swap", "rest"]);
+function rigArg(ctx: ExecCtx, c: Command): ArtNode {
+  const n = nodeArg(ctx, c);
+  if (!n.props.rig) throw new ArtError(`${n.name} has no rig`, { hint: "draw the sprite in parts: bone and part lines inside its sprite block (help rig)" });
+  return n;
+}
+function boneNamed(rig: Rig, b: string) {
+  if (!rig.bones.some((q) => q.name === b)) throw new ArtError(`there is no bone "${b}"`, { suggestions: suggest(b, rig.bones.map((q) => q.name)), hint: `bones: ${rig.bones.map((q) => q.name).join(", ")}` });
+}
+function pairOf(v: string, what: string): [number, number] {
+  const m = /^\(?\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\)?$/.exec(v);
+  if (!m) throw new ArtError(`${what} must be (x,y), got "${v}"`);
+  return [Number(m[1]), Number(m[2])];
+}
+
+/** bone and part lines of a sprite block. With `old`, the parts and bones given replace those of the same name. */
+function parseRig(raw: { text: string; line: number }[], w: number, h: number, old: Rig | null): Rig {
+  const rig: Rig = { w, h, bones: old ? [...old.bones] : [], parts: old ? [...old.parts] : [] }, seen = new Set<string>();
+  let part: Part | null = null;
+  const put = <T extends { name: string }>(l: T[], v: T, line: number, what: string) => {
+    if (!/^[a-z_][a-z0-9_]*$/.test(v.name) || (what === "bone" && POSE_WORDS.has(v.name))) throw new ArtError(`line ${line}: "${v.name}" can't be a ${what} name`, { hint: "use letters, digits and _, starting with a letter" });
+    if (seen.has(what + v.name)) throw new ArtError(`line ${line}: ${what} ${v.name} is given twice`); seen.add(what + v.name);
+    const i = l.findIndex((q) => q.name === v.name); if (i >= 0) l[i] = v; else l.push(v);
+  };
+  for (const r of raw) {
+    if (!/^(bone|part)\s/i.test(r.text)) {
+      if (!part) throw new ArtError(`line ${r.line}: "${r.text.slice(0, 40)}" belongs to no part`, { hint: "in a rigged sprite every drawing line comes after a `part NAME bones=...` line" });
+      part.lines.push(r); continue;
+    }
+    const q = toCommand(tokenize(r.text), r.line, r.text), name = (q.pos[0] ?? "").toLowerCase();
+    const only = (ks: string[]) => { for (const k of q.kv.keys()) if (!ks.includes(k)) throw new ArtError(`line ${r.line}: ${q.verb} has no "${k}="`, { hint: `it takes ${ks.join(", ")}` }); };
+    if (q.verb === "bone") {
+      only(["parent"]);
+      if (q.pos.length !== 3) throw new ArtError(`line ${r.line}: a bone is: bone NAME (x,y) (x,y) [parent=BONE], from the joint to the tip`);
+      const [x0, y0] = pairOf(q.pos[1], `bone ${name}: its joint`), [x1, y1] = pairOf(q.pos[2], `bone ${name}: its tip`);
+      if (Math.hypot(x1 - x0, y1 - y0) < 0.5) throw new ArtError(`line ${r.line}: bone ${name} has no length`);
+      put(rig.bones, { name, x0, y0, x1, y1, parent: q.kv.get("parent")?.toLowerCase() ?? null }, r.line, "bone");
+    } else {
+      only(["bones", "bone", "z", "depth"]);
+      const bones = splitList(q.kv.get("bones") ?? q.kv.get("bone") ?? "").map((b) => b.trim().toLowerCase()).filter(Boolean);
+      const num = (k: string, d: number) => { const v = Number(q.kv.get(k) ?? d); if (!Number.isFinite(v)) throw new ArtError(`line ${r.line}: ${k} must be a number`); return v; };
+      const was = old?.parts.find((p) => p.name === name);
+      if (!bones.length && !was) throw new ArtError(`line ${r.line}: part ${name} needs bones=BONE, or bones=[a,b] to bend along several`);
+      part = { name, bones: bones.length ? bones : was!.bones, z: num("z", was?.z ?? 0), depth: num("depth", was?.depth ?? 0), ...(q.pos.includes("off") ? { off: true } : {}), lines: [] };
+      put(rig.parts, part, r.line, "part");
+    }
+  }
+  if (!rig.bones.length || !rig.parts.length) throw new ArtError("a rig needs bone lines and part lines", { hint: "help rig" });
+  boneOrder(rig);
+  for (const p of rig.parts) { p.bones.forEach((b) => boneNamed(rig, b)); if (!p.lines.length) throw new ArtError(`part ${p.name} has no drawing lines`); }
+  return rig;
+}
+
+function rigDrawing(rig: Rig) {
+  const c = compose(rig, restPose()), empty = restOf(rig).layers.filter((l) => l.rows.every((r) => /^\.*$/.test(r)));
+  if (empty.length) throw new ArtError(`part ${empty.map((l) => l.part.name).join(", ")} draws nothing`);
+  return { rows: c.rows, tones: c.tones, joins: c.joins, notes: [...new Set(c.notes)] };
+}
+
+/** Poses and animations survive a redrawn sprite as long as their bones still exist. */
+function keepMotion(ctx: ExecCtx, old: ArtNode, props: Record<string, string>, rig: Rig) {
+  const bones = new Set(rig.bones.map((b) => b.name)), parts = new Set(rig.parts.map((p) => p.name)), lost = new Set<string>();
+  const fit = (p: Pose) => { for (const t of [p.rot, p.len, p.move, p.reach, p.flip, p.hold] as Record<string, unknown>[]) for (const b of Object.keys(t)) if (!bones.has(b)) { delete t[b]; lost.add(b); } for (const t of [p.z, p.off] as Record<string, unknown>[]) for (const b of Object.keys(t)) if (!parts.has(b)) { delete t[b]; lost.add(b); } };
+  const poses: Record<string, Pose> = JSON.parse(old.props.poses ?? "{}"), anims: Record<string, Anim> = JSON.parse(old.props.anims ?? "{}");
+  Object.values(poses).forEach(fit);
+  for (const a of Object.values(anims)) { a.keys.forEach((k) => fit(k.pose)); for (const w of [...a.waves, ...a.lags]) w.bones = w.bones.filter((b) => bones.has(b) || (lost.add(b), false)); a.waves = a.waves.filter((w) => w.bones.length); a.lags = a.lags.filter((w) => w.bones.length); }
+  if (old.props.poses) props.poses = JSON.stringify(poses);
+  if (old.props.anims) props.anims = JSON.stringify(anims);
+  if (old.props.pose) { const p: Pose = JSON.parse(old.props.pose); fit(p); Object.assign(props, posed(props, p)); }
+  if (lost.size) ctx.warnings.push(`poses and animations of ${old.name} dropped what they said about ${[...lost].join(", ")}, which no longer exists`);
+}
+
+/** Pose settings: BONE=ANGLE as keys, BONE.what=value as words. null when nothing is set. */
+function parsePose(c: Command, words: string[], rig: Rig, all: Record<string, Pose>, start?: Pose): Pose | null {
+  if (!words.length && !c.kv.size) return null;
+  const from = c.kv.get("from")?.toLowerCase();
+  if (from && from !== "rest" && !all[from]) throw new ArtError(`there is no pose "${from}"`, { suggestions: Object.keys(all) });
+  const p: Pose = structuredClone(from && from !== "rest" ? all[from] : start ?? restPose()), num = (v: string, what: string) => { const q = Number(v); if (!v.trim() || !Number.isFinite(q)) throw new ArtError(`${what} must be a number, got "${v}"`); return q; };
+  const partList = (k: string, off: boolean) => { for (const q of splitList(c.kv.get(k) ?? "")) { const n = q.trim().toLowerCase(); if (!n) continue; if (!rig.parts.some((x) => x.name === n)) throw new ArtError(`${k}: there is no part "${n}"`, { suggestions: suggest(n, rig.parts.map((x) => x.name)) }); p.off[n] = off; } };
+  partList("hide", true); partList("show", false);
+  if (c.kv.has("turn")) p.turn = pairOf(c.kv.get("turn")!, "turn");
+  for (const [k, v] of c.kv) { if (POSE_WORDS.has(k)) continue; boneNamed(rig, k); p.rot[k] = num(v, k); delete p.reach[k]; delete p.hold[k]; }
+  for (const w of words) {
+    const m = /^([a-z_][a-z0-9_]*)\.([a-z]+)=(.+)$/is.exec(w);
+    if (!m) throw new ArtError(`"${w}" is not a pose setting`, { hint: "BONE=ANGLE, BONE.len=, BONE.move=(dx,dy), BONE.to=(x,y), BONE.flip=1, BONE.hold=ANGLE, PART.z=N" });
+    const b = m[1].toLowerCase(), k = m[2].toLowerCase(), v = m[3];
+    if (k === "z") { if (!rig.parts.some((x) => x.name === b)) throw new ArtError(`there is no part "${b}"`, { suggestions: suggest(b, rig.parts.map((x) => x.name)) }); p.z[b] = num(v, w); continue; }
+    boneNamed(rig, b);
+    if (k === "len") { p.len[b] = num(v, w); if (p.len[b] < 0.05 || p.len[b] > 3) throw new ArtError(`${w}: .len is a factor from 0.05 to 3 (1 = as drawn)`); }
+    else if (k === "move") p.move[b] = pairOf(v, w);
+    else if (k === "to") { if (!rig.bones.find((x) => x.name === b)!.parent) throw new ArtError(`${b} has no parent to bend with, so it can't reach for a point`, { hint: `use ${b}.move=(dx,dy)` }); p.reach[b] = pairOf(v, w); delete p.rot[b]; }
+    else if (k === "hold") p.hold[b] = num(v, w);
+    else if (k === "flip") p.flip[b] = !["0", "false", "no"].includes(v);
+    else throw new ArtError(`"${w}": bones have .len, .move, .to, .flip and .hold; parts have .z`);
+  }
+  return p;
+}
+
+/** The same pose with pairs of bones traded; points keep their distance from the drawn tip. */
+function swapPose(rig: Rig, p: Pose, pairs: [string, string][]): Pose {
+  const q = structuredClone(p), tip = (b: string) => { const x = rig.bones.find((k) => k.name === b)!; return [x.x1, x.y1]; };
+  for (const [a, b] of pairs) {
+    for (const t of ["rot", "len", "move", "hold", "flip"] as const) { const s = p[t] as Record<string, any>, d = q[t] as Record<string, any>; delete d[a]; delete d[b]; if (s[a] !== undefined) d[b] = s[a]; if (s[b] !== undefined) d[a] = s[b]; }
+    delete q.reach[a]; delete q.reach[b];
+    const go = (f: string, t: string) => { const r = p.reach[f]; if (r) { const A = tip(f), B = tip(t); q.reach[t] = [r[0] - A[0] + B[0], r[1] - A[1] + B[1]]; } };
+    go(a, b); go(b, a);
+  }
+  return q;
+}
+
 function need(c: Command, i: number, what: string): string {
   const v = c.pos[i];
   if (v === undefined) throw new ArtError(`${c.verb}: missing ${what}`, { hint: `syntax: ${REGISTRY.get(c.verb)?.syntax}` });
@@ -112,6 +225,7 @@ function need(c: Command, i: number, what: string): string {
 
 function checkKeys(c: Command, def: CommandDef) {
   for (const k of c.kv.keys()) {
+    if (def.verb === "pose") continue; // bones
     if ((def.verb === "sprite" || def.verb === "edit") && k.length === 1) continue; // letters of the legend
     if (!(k in def.keys)) throw new ArtError(`${c.verb}: unknown key "${k}="`, { suggestions: suggest(k, Object.keys(def.keys)), hint: `allowed: ${Object.keys(def.keys).join(", ")}` });
   }
@@ -644,20 +758,24 @@ const defs: CommandDef[] = [
       // legend lines inside the block: "a=#hex:folds b=steel"
       const inBlock: string[] = [];
       for (let i = raw.length - 1; i >= 0; i--) if (/^\S=[#a-zA-Z]\S+(\s+\S=[#a-zA-Z]\S+)*$/.test(raw[i].text)) inBlock.unshift(...raw.splice(i, 1)[0].text.split(/\s+/));
-      const drawing = isDrawing(raw);
-      if (c.kv.has("add") && !old) throw new ArtError(`add=true paints onto an existing sprite; there is no "${name}" here yet`);
+      const rigged = raw.some((r) => /^(bone|part)\s/i.test(r.text)), partial = c.kv.get("add") === "true" && !!old?.props.rig;
+      if (old?.props.rig && !rigged && (c.kv.has("row") || c.kv.has("add"))) throw new ArtError(`${name} is rigged: its pixels come from its parts`, { hint: `sprite ${name} add=true / part NAME ... / its lines / end redraws that part and keeps the others, the poses and animations` });
+      if (rigged && (c.kv.has("row") || c.kv.has("scale") || c.kv.has("mirror"))) throw new ArtError("row=, scale= and mirror= don't work with parts; mirror is a word at the end of a drawing line");
+      const drawing = rigged || isDrawing(raw);
+      if (c.kv.has("add") && !old) throw new ArtError(`add=true adds to an existing sprite; there is no "${name}" here yet`);
       if (!raw.length) throw new ArtError("the map is empty", { hint: "one row of letters per line, then end" });
       const size = c.kv.get("size"), sm = size ? /^(\d+)x(\d+)$/i.exec(size) : null;
       if (size && !sm) throw new ArtError(`size must look like 14x14, got "${size}"`);
-      let rows: string[], tones: string | undefined, joins: string | undefined;
+      let rows: string[], tones: string | undefined, joins: string | undefined, rig: Rig | null = null;
       if (drawing) {
         const add = c.kv.get("add") === "true", all = add ? old!.props.rows.split("/") : undefined;
         const [dw, dh] = all ? [all[0].length, all.length] : sm ? [+sm[1], +sm[2]] : c.kv.has("cell") ? sheetCell(ctx, c.kv.get("cell")!).slice(2) : [doc.canvas.w, doc.canvas.h];
         if (dw > 96 || dh > 96) throw new ArtError("a sprite is at most 96x96", { hint: "give size=WxH, or build bigger pictures from several nodes" });
         if (c.kv.has("mirror")) throw new ArtError("with drawing lines, mirror is a word at the end of a line (a limb (…) (…) mirror), not a key of the sprite");
-        const r = drawMap(raw, dw, dh, all, add ? old!.props.tones : undefined);
+        if (rigged) rig = parseRig(raw, dw, dh, partial ? readRig(old!.props) : null);
+        const r = rig ? rigDrawing(rig) : drawMap(raw, dw, dh, all, add ? old!.props.tones : undefined);
         rows = r.rows; tones = r.tones;
-        joins = [...(add && old!.props.joins ? [old!.props.joins] : []), ...r.joins.map((q) => q.map((n) => +n.toFixed(1)).join(","))].join(";") || undefined; ctx.warnings.push(...r.notes);
+        joins = [...(!rig && add && old!.props.joins ? [old!.props.joins] : []), ...r.joins.map((q) => q.map((n) => +n.toFixed(1)).join(","))].join(";") || undefined; ctx.warnings.push(...r.notes);
         if (rows.every((q) => /^\.*$/.test(q))) throw new ArtError("the drawing is empty");
       } else {
         if (c.kv.get("add") === "true") throw new ArtError("add=true needs drawing lines (stamp (x,y) + rows places exact letters)");
@@ -684,13 +802,13 @@ const defs: CommandDef[] = [
       }
       if (rows[0].length > 96 || rows.length > 96) throw new ArtError("a sprite map is at most 96x96", { hint: "bigger pictures: shapes, blobs and figure groups" });
       const defs = defs0(c).concat(inBlock, c.kv.has("legend") ? splitList(c.kv.get("legend")!).map((x) => x.trim()) : [], c.pos.slice(1).filter((p) => /^\S=./.test(p)));
-      const used = new Set(rows.join("").replace(/\./g, ""));
+      const used = rig ? rigLetters(rig) : new Set(rows.join("").replace(/\./g, ""));
       const ol = c.kv.get("outline") ?? "dark";
       const oc = outlineColor(ctx, !["dark", "tinted", "selective", "none"].includes(ol) ? ol : undefined);
       const legend = new Map<string, LegendEntry>([["#", { color: oc, finish: "flat", fixed: true }]]);
       if (old) for (const [k, e] of decodeLegend(old.props.legend)) if (used.has(k)) legend.set(k, e); // an edited map may leave out what stays the same
       const unused: string[] = [];
-      const before = c.kv.get("add") === "true" ? new Set(old!.props.rows) : null;
+      const before = c.kv.get("add") === "true" && !rig ? new Set(old!.props.rows) : null;
       for (const t of defs) {
         const k = t[0];
         if (k === "." || k === "_") throw new ArtError(`"${k}" always means empty; use another letter`);
@@ -704,6 +822,12 @@ const defs: CommandDef[] = [
       const light = c.kv.get("light") ?? old?.props.light ?? (doc.spec.light as string) ?? "top_left";
       lightDir(light);
       const props: Record<string, string> = { rows: rows.join("/"), legend: encodeLegend(legend), light };
+      if (rig) {
+        props.rig = JSON.stringify(rig);
+        ctx.warnings.push(...checkRig(rig).map((q) => `${name}: ${q}`));
+        ctx.info.push(`${name}: ${rig.bones.length} bones, ${rig.parts.length} parts; see them with view kind=rig, then pose ${name} NAME BONE=ANGLE`);
+        if (old?.props.rig) keepMotion(ctx, old, props, rig);
+      }
       if (tones) props.tones = tones;
       if (joins) props.joins = joins;
       const shading = c.kv.get("shading") ?? old?.props.shading;
@@ -742,6 +866,78 @@ const defs: CommandDef[] = [
           if (cut.length) ctx.warnings.push(`line ${c.line}: ${name} (${w}x${h}) leaves no room for its outline at the ${cut.join(", ")} of the ${CW}x${CH} ${cell ? "cell" : "canvas"}: use at most ${CW - 2}x${CH - 2}, or outline=none`);
         }
       }
+    },
+  },
+  {
+    verb: "pose", topic: "Rigs",
+    syntax: "pose SPRITE NAME [from=POSE] [BONE=ANGLE] [BONE.len=0.8] [BONE.move=(dx,dy)] [BONE.to=(x,y)] [BONE.flip=1] [BONE.hold=0] [PART.z=N] [hide=[parts]] [show=[parts]] [turn=(dx,dy)]",
+    summary: "Pose a rigged sprite (help rig) and show it. Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.",
+    keys: { from: "start from this pose instead of the drawing", hide: "[parts] not drawn", show: "[parts] drawn though marked off", turn: "(dx,dy): parts of depth 3 slide this far, depth -3 the other way" },
+    example: "pose beast crouch spine=12 leg_a.to=(20,55) neck=-10\npose beast crouch",
+    run(ctx, c) {
+      const n = rigArg(ctx, c), rig = readRig(n.props)!, name = need(c, 1, "pose name").toLowerCase(), all: Record<string, Pose> = JSON.parse(n.props.poses ?? "{}");
+      const sets = c.pos.slice(2), p = parsePose(c, sets, rig, all);
+      if (name === "rest" && p) throw new ArtError('"rest" is the drawing itself; give the pose another name');
+      if (p) { all[name] = p; n.props.poses = JSON.stringify(all); }
+      const pose = name === "rest" ? restPose() : all[name];
+      if (!pose) throw new ArtError(`${n.name} has no pose "${name}"`, { suggestions: Object.keys(all), hint: `define it: pose ${n.name} ${name} BONE=ANGLE ...` });
+      n.props = posed(n.props, pose);
+      if (name === "rest") delete n.props.pose; 
+      const k = compose(rig, pose);
+      for (const q of k.clipped) ctx.warnings.push(`line ${c.line}: ${q.part} leaves the canvas at the ${q.sides} (${q.n} px cut off)`);
+      for (const q of k.missed) ctx.warnings.push(`line ${c.line}: ${q.bone} can't reach that point: ${q.by} px short; move the body closer or the point`);
+      ctx.doc.touch(); markChanged(ctx, n.id);
+      ctx.info.push(`${n.name}: ${p ? `pose ${name} saved and shown` : `shows ${name}`}`);
+    },
+  },
+  {
+    verb: "anim", topic: "Rigs",
+    syntax: "anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]\n  FRAME POSE [BONE=ANGLE ...] [ease=snap|linear] [swap=[a:b,...]]\n  wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]\n  lag [bones] by=FRAMES\nend",
+    summary: "Animate a rigged sprite: poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.",
+    keys: { frames: "number of frames (2-64)", fps: "frames per second (default 10)", mode: "loop (default: the last frame leads back to the first), once, pingpong" },
+    example: "anim beast breathe frames=8 fps=8\n  0 rest\n  wave [spine] move=(0,1) amp=0\n  wave [tail_a,tail_b] amp=9 lag=0.12\nend",
+    run(ctx, c) {
+      const n = rigArg(ctx, c), rig = readRig(n.props)!, name = need(c, 1, "animation name").toLowerCase(), all: Record<string, Anim> = JSON.parse(n.props.anims ?? "{}");
+      if (!c.rows?.length) {
+        if (!all[name]) throw new ArtError(`${n.name} has no animation "${name}" and this one is empty`, { hint: "give key frames: FRAME POSE" });
+        delete all[name]; n.props.anims = JSON.stringify(all); ctx.info.push(`${n.name}: animation ${name} deleted`); return;
+      }
+      const num = (v: string | undefined, d: number, what: string, lo: number, hi: number) => { const q = v === undefined ? d : Number(v); if (!(q >= lo && q <= hi)) throw new ArtError(`${what} must be a number from ${lo} to ${hi}, got "${v}"`); return q; };
+      const mode = (c.kv.get("mode") ?? all[name]?.mode ?? "loop") as Anim["mode"];
+      if (!["loop", "once", "pingpong"].includes(mode)) throw new ArtError(`mode must be loop, once or pingpong, not "${mode}"`);
+      const a: Anim = { frames: Math.round(num(c.kv.get("frames"), all[name]?.frames ?? 8, "frames", 2, 64)), fps: num(c.kv.get("fps"), all[name]?.fps ?? 10, "fps", 1, 50), mode, keys: [], waves: [], lags: [] };
+      const poses: Record<string, Pose> = JSON.parse(n.props.poses ?? "{}");
+      for (const r of c.rows) {
+        const w = toCommand(tokenize(r.text), r.line, r.text), bones = () => {
+          const l = splitList(w.pos[0] ?? "").map((q) => q.trim().toLowerCase()); if (!l.length) throw new ArtError(`line ${r.line}: ${w.verb} needs [bones]`);
+          for (const b of l) boneNamed(rig, b); return l;
+        };
+        const only = (ks: string[]) => { for (const k of w.kv.keys()) if (!ks.includes(k)) throw new ArtError(`line ${r.line}: ${w.verb} has no "${k}="`, { hint: `it takes ${ks.join(", ")}` }); };
+        if (w.verb === "wave") {
+          only(["amp", "move", "lag", "cycles", "phase"]);
+          const b = bones(), cyc = num(w.kv.get("cycles"), 1, "cycles", 0, 32);
+          if (mode === "loop" && cyc % 1) throw new ArtError(`line ${r.line}: in a loop cycles must be a whole number, or the end doesn't meet the start`);
+          a.waves.push({ bones: b, amp: num(w.kv.get("amp"), w.kv.has("move") ? 0 : 6, "amp", -180, 180), move: w.kv.has("move") ? pairOf(w.kv.get("move")!, "move") : undefined, lag: num(w.kv.get("lag"), 0.1, "lag", -1, 1), cycles: cyc, phase: num(w.kv.get("phase"), 0, "phase", -1, 1) });
+        } else if (w.verb === "lag") { only(["by"]); a.lags.push({ bones: bones(), by: num(w.kv.get("by"), 1, "by", 0, 16) }); }
+        else {
+          const f = Number(w.verb);
+          if (!Number.isInteger(f) || f < 0 || f >= a.frames) throw new ArtError(`line ${r.line}: a key starts with its frame, 0 to ${a.frames - 1}; got "${w.verb}"`, { hint: "FRAME POSE [BONE=ANGLE ...], or wave / lag lines" });
+          if (a.keys.some((k) => k.f === f)) throw new ArtError(`line ${r.line}: frame ${f} has two keys`);
+          const ease = w.kv.get("ease"); w.kv.delete("ease");
+          if (ease && !["snap", "linear", "smooth"].includes(ease)) throw new ArtError(`line ${r.line}: ease must be snap, linear or smooth`);
+          const swap = w.kv.get("swap"); w.kv.delete("swap");
+          const base = w.pos[0] && !w.pos[0].includes("=") ? w.pos.shift()!.toLowerCase() : "rest";
+          let p = base === "rest" ? restPose() : poses[base];
+          if (!p) throw new ArtError(`line ${r.line}: ${n.name} has no pose "${base}"`, { suggestions: Object.keys(poses), hint: `poses: rest, ${Object.keys(poses).join(", ") || "(none yet)"}` });
+          if (swap) p = swapPose(rig, p, splitList(swap).map((q) => { const t = q.trim().toLowerCase().split(":"); if (t.length !== 2) throw new ArtError(`line ${r.line}: swap needs pairs, [near_leg:far_leg]`); t.forEach((b) => boneNamed(rig, b)); return [t[0], t[1]] as [string, string]; }));
+          w.verb = "anim";
+          a.keys.push({ f, pose: parsePose(w, w.pos, rig, poses, p) ?? p, ...(ease && ease !== "smooth" ? { ease: ease as "snap" | "linear" } : {}) });
+        }
+      }
+      a.keys.sort((x, y) => x.f - y.f);
+      all[name] = a; n.props.anims = JSON.stringify(all); ctx.doc.touch(); markChanged(ctx, n.id);
+      for (const q of checkAnim(rig, a)) ctx.warnings.push(`${n.name} ${name}: ${q}`);
+      ctx.info.push(`${n.name}: animation ${name}, ${a.frames} frames at ${a.fps} fps (${mode}); look at it with view kind=anim anim=${name}`);
     },
   },
   {

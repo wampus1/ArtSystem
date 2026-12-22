@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.11). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.12). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,25 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.12: rigs, poses and animation
+
+<img src="examples/rigs/dragon-roar.gif" width="368" alt="a dragon winding up and roaring"> <img src="examples/rigs/archer-shoot.gif" width="320" alt="an archer drawing and loosing an arrow">
+<img src="examples/rigs/lynx-walk.gif" width="300" alt="a lynx walking"> <img src="examples/rigs/dragon-idle.gif" width="368" alt="the dragon breathing">
+
+A sprite can be drawn in **parts on bones**. Each part is a complete shape, also where another part covers it, so a wing or an arm can move away and the body behind it is there.
+
+<img src="examples/rigs/dragon-parts.png" width="760" alt="bones over the dragon, and each of its parts alone">
+
+- **The rig moves the drawing, not the pixels.** A pose sends the contour points through the bones; every frame is rasterized, stacked and lit fresh. No smeared pixels, and the light stays where it is while limbs turn.
+- **`bone` and `part`** lines inside a `sprite` block. One bone moves a part rigidly, several bend it at its joints. Eyes and buckles move by whole pixels.
+- **`pose`**: angles, foreshortening, reaching for a point (planted feet, hands on things), swapping drawn alternatives, a slight turn of the body by depth.
+- **`anim`**: poses at key frames, everything between is computed. `swap=` mirrors half a walk cycle, `wave` makes tails and cloaks follow through.
+- **Checks** name joints that would tear, parts drawn around another instead of under it, limbs that can't reach, frames that are cut off or jump.
+- **`view kind=rig`** and **`kind=anim`**; export as GIF, or as a sheet with a JSON description.
+- **Stills:** the line at a joint fades in, parts several depths apart keep a full line all around, and critique reports crowded sprites. Archer, golem, lizard and heron were redrawn with that (v0.11 above, v0.12 below).
+
+<img src="examples/small32/before-after-v12.png" width="640" alt="archer, golem, lizard and heron: v0.11 above, v0.12 below">
 
 ## What's new in v0.11: figures instead of balloons
 
@@ -339,10 +358,10 @@ Manual pixel edits are stored on the node that owns the pixel, so they move with
 ## Layout
 
 ```
-src/core/        color (OKLab ramps), palette, expressions, document, tiled overlay, layout, raster kernels (EDT), effects, render, edit routing, PNG importer
+src/core/        color (OKLab ramps), palette, expressions, document, tiled overlay, layout, sprites, volume lighting, rigs, raster kernels (EDT), effects, render, edit routing, PNG importer
 src/script/      ArtScript parser, command registry (drives validation, help and docs), help
 src/perception/  describe, grid inspection, measure, lint (incremental), analyze, critique
-src/render/      PNG encoder and decoder, bitmap font, model-oriented views
+src/render/      PNG encoder and decoder, GIF encoder, animation frames and sheets, bitmap font, model-oriented views
 src/mcp/         MCP server          src/cli.ts   CLI          src/session.ts   transactions and history
 test/            node:test suites    bench/       benchmarks
 ```

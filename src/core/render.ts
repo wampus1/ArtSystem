@@ -6,6 +6,7 @@
 // Per-node pipeline:  base raster (shape / children / mirrored source)
 //                     -> shade effects -> outline effects -> overlay (manual edits, final)
 
+import { compose, readPose, readRig, restOf } from "./rig.js";
 import { paintSprite, decodeLegend } from "./sprite.js";
 import { ArtDocument, ArtNode, ROOT, ShadeEffect, PatchEffect, FigureEffect } from "./document.js";
 import { surfaceOf } from "./materials.js";
@@ -283,7 +284,8 @@ function renderUncached(doc: ArtDocument): Rendered {
       }
       case "pixels": return l;
       case "sprite": {
-        const p = paintSprite(doc.palette, { rows: n.props.rows.split("/"), legend: decodeLegend(n.props.legend), light: n.props.light ?? "top_left", shading: n.props.shading, tones: n.props.tones, joins: n.props.joins ? n.props.joins.split(";").map((q) => q.split(",").map(Number)) : undefined });
+        const rig = readRig(n.props);
+        const p = paintSprite(doc.palette, { rig: rig ? { now: compose(rig, readPose(n.props)), rest: restOf(rig) } : undefined, rows: n.props.rows.split("/"), legend: decodeLegend(n.props.legend), light: n.props.light ?? "top_left", shading: n.props.shading, tones: n.props.tones, joins: n.props.joins ? n.props.joins.split(";").map((q) => q.split(",").map(Number)) : undefined });
         for (let i = 0; i < p.data.length; i++) if (p.data[i]) { d[i] = p.data[i]; l.owner[i] = n.id; l.lock[i] = p.fixed[i] ? 3 : 2; }
         return l;
       }

@@ -3,6 +3,7 @@
 // off, forms stay flat, the thing vanishes on a dark floor, or a tile shows its seam. These checks
 // describe problems of legibility only. They say nothing about style, proportions or subject.
 
+import { Anim, checkAnim, checkRig, readRig } from "../core/rig.js";
 import { ArtDocument } from "../core/document.js";
 import type { Rendered } from "../core/render.js";
 import { deltaE } from "../core/color.js";
@@ -59,11 +60,34 @@ function builtFindings(doc: ArtDocument, r: Rendered): SmallFinding[] {
   const out: SmallFinding[] = [], pal = doc.palette, L = pal.lightnessTable();
   for (const n of doc.nodes.values()) {
     if (n.kind !== "sprite") continue;
+    const rig = readRig(n.props);
+    if (rig) {
+      for (const t of checkRig(rig)) out.push({ pri: 2, text: `${n.name}: ${t}` });
+      for (const [k, a] of Object.entries<Anim>(JSON.parse(n.props.anims ?? "{}"))) for (const t of checkAnim(rig, a)) out.push({ pri: 2, text: `${n.name}, animation ${k}: ${t}` });
+    }
     const rows = n.props.rows.split("/"), h = rows.length, w = rows[0].length, box = r.layout.boxes.get(n.id);
     if (Math.max(w, h) < 24 || !box) continue;
     const legend = decodeLegend(n.props.legend), { form } = spriteTones({ rows, legend, light: n.props.light ?? "top_left" });
     const cells: number[][] = [];
     form.forEach((f, i) => { if (f >= 0) (cells[f] ??= []).push(i); });
+    // crowded: too many specks for the room there is (drawn 32 px creatures: up to 3.5 per 100 px)
+    if (Math.max(w, h) <= 48) {
+      const W = doc.canvas.w, d = r.canvas.data, seen = new Uint8Array(w * h), specks: [number, number][] = [];
+      const at = (i: number) => { const x = (i % w) + box.x, y = ((i / w) | 0) + box.y; return x < 0 || y < 0 || x >= W || y >= doc.canvas.h ? 0 : d[y * W + x]; };
+      let filled = 0;
+      for (let i = 0; i < w * h; i++) {
+        if (form[i] >= 0) filled++;
+        if (seen[i] || form[i] < 0) continue;
+        const st = [i], C: number[] = []; seen[i] = 1;
+        while (st.length) { const j = st.pop()!, x = j % w, y = (j / w) | 0; C.push(j); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const X = x + a, Y = y + b, k = Y * w + X; if (X >= 0 && Y >= 0 && X < w && Y < h && !seen[k] && form[k] >= 0 && at(k) === at(i)) { seen[k] = 1; st.push(k); } } }
+        if (C.length <= 3) specks.push([(i % w) + box.x, ((i / w) | 0) + box.y]);
+      }
+      const rate = (100 * specks.length) / Math.max(1, filled);
+      if (rate > 5.2 && specks.length >= 14) {
+        const near = specks.map(([x, y]) => specks.filter(([a, b]) => Math.abs(a - x) < 5 && Math.abs(b - y) < 5).length), k = near.indexOf(Math.max(...near));
+        out.push({ pri: 2, text: `${n.name} is crowded: ${specks.length} spots of 1-3 px (${rate.toFixed(1)} per 100 px; drawn sprites this size stay under 4), most near (${specks[k][0]},${specks[k][1]}). Leave out joints, cracks and rivets there until the big forms read; one accent per part is enough` });
+      }
+    }
     const letter = (f: number) => rows[(cells[f][0] / w) | 0][cells[f][0] % w], ent = (f: number) => legend.get(letter(f));
     const total = form.reduce((a, f) => a + (f >= 0 ? 1 : 0), 0), min = Math.max(20, total * 0.025);
     const parts = cells.map((_, f) => f).filter((f) => cells[f].length >= min && ent(f) && !ent(f)!.fixed && ent(f)!.finish !== "glow");

@@ -5,6 +5,7 @@
 //  * dry_run: executes on a copy and reports what would happen.
 // Receipts are short by design: what changed, what failed, new warnings, and the lint delta.
 
+import { exportAnim } from "./render/frames.js";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { ArtDocument, ROOT } from "./core/document.js";
@@ -217,7 +218,12 @@ export class Session {
   }
 
   /** Write the whole canvas, one node on its own, or every cell of a sprite sheet. */
-  exportFiles(path: string, o: { scale?: number; node?: string; cells?: string } = {}): string {
+  exportFiles(path: string, o: { scale?: number; node?: string; cells?: string; anim?: string } = {}): string {
+    if (o.anim || /\.gif$/i.test(path)) {
+      if (o.cells) throw new ArtError("export: cells= and anim= don't go together");
+      if (dirname(path) !== ".") mkdirSync(dirname(path), { recursive: true });
+      return exportAnim(this.doc, path, o.anim, o.node, o.scale ?? 1);
+    }
     const file = /\.png$/i.test(path) ? path : `${path}.png`, scale = o.scale ?? 1, r = render(this.doc);
     if (o.node && o.cells) throw new ArtError("export: give node= or cells=, not both");
     if (dirname(file) !== ".") mkdirSync(dirname(file), { recursive: true });

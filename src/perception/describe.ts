@@ -1,6 +1,7 @@
 // describe: the scene as text. Tree with kinds, boxes, colors, relations, visibility and edit
 // counts, plus composition statistics computed from the composited canvas.
 
+import { Anim, readRig } from "../core/rig.js";
 import { ArtDocument, ArtNode, ROOT, Placement } from "../core/document.js";
 import { render, Rendered, opaqueCount, visibleCounts } from "../core/render.js";
 
@@ -42,7 +43,7 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
     else parts.push("UNRESOLVED");
     const colors = ["fill", "stroke", "color"].filter((k) => n.props[k]).map((k) => `${k}=${n.props[k]}`);
     if (colors.length) parts.push(colors.join(" "));
-    if (n.kind === "sprite") parts.push(n.props.legend.replace(/#=\S+ ?/, "").replace(/:(matte|flat)\b/g, "") + ` · light ${n.props.light}`);
+    if (n.kind === "sprite") parts.push(n.props.legend.replace(/#=\S+ ?/, "").replace(/:(matte|flat)\b/g, "") + ` · light ${n.props.light}${n.props.rig ? ` · rigged: ${readRig(n.props)!.parts.length} parts` : ""}`);
     const pt = placementText(n.place, n);
     if (pt) parts.push(pt);
     if (n.props.offset) parts.push(`offset ${n.props.offset}`);
@@ -76,8 +77,13 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
   if (start === ROOT) doc.root().children.forEach((c) => emit(c, "", "", 0));
   else emit(start, "", "", 0);
   if (start !== ROOT && doc.get(start).kind === "sprite") {
-    const n = doc.get(start);
-    lines.push(`map (edit and send it back as: sprite ${n.name} / rows / end; letters keep their materials):`, ...n.props.rows.split("/").map((r) => "  " + r));
+    const n = doc.get(start), rig = readRig(n.props);
+    if (rig) {
+      lines.push("bones: " + rig.bones.map((b) => `${b.name} (${b.x0},${b.y0}) (${b.x1},${b.y1})${b.parent ? ` parent=${b.parent}` : ""}`).join(" · "));
+      lines.push(`poses: ${["rest", ...Object.keys(JSON.parse(n.props.poses ?? "{}"))].join(", ")} · animations: ${Object.entries<Anim>(JSON.parse(n.props.anims ?? "{}")).map(([k, a]) => `${k} (${a.frames} frames, ${a.fps} fps, ${a.mode})`).join(", ") || "none"}`);
+      lines.push(`parts (redraw one with: sprite ${n.name} add=true / part NAME / its lines / end):`);
+      for (const p of rig.parts) lines.push(`  part ${p.name} bones=[${p.bones.join(",")}] z=${p.z}${p.depth ? ` depth=${p.depth}` : ""}${p.off ? " off" : ""}`, ...p.lines.map((l) => "    " + l.text));
+    } else lines.push(`map (edit and send it back as: sprite ${n.name} / rows / end; letters keep their materials):`, ...n.props.rows.split("/").map((r) => "  " + r));
   }
   lines.push(composition(doc, r));
   return lines.join("\n");

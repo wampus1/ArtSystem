@@ -27,7 +27,7 @@ function main(argv: string[]) {
       const [k, out] = (rest[++i] ?? "").split(":");
       if (!(VIEW_KINDS as readonly string[]).includes(k) || !out) throw new ArtError(`--view expects KIND:FILE with KIND in ${VIEW_KINDS.join("|")}`);
       opts.views.push([k as ViewKind, out]);
-    } else if (["--open", "--save", "--png", "--scale", "--inspect", "--budget"].includes(a)) opts.kv.set(a, rest[++i]);
+    } else if (["--open", "--save", "--png", "--scale", "--inspect", "--budget", "--anim", "--gif"].includes(a)) opts.kv.set(a, rest[++i]);
     else if (a.startsWith("--")) opts.flags.add(a);
     else opts.scripts.push(a);
   }
@@ -43,11 +43,12 @@ function main(argv: string[]) {
   if (opts.flags.has("--lint")) console.log(`== lint\n${formatFindings(lint(s.doc, { waived: s.waivedSet() }), false)}`);
   if (opts.flags.has("--critique")) console.log(`== critique\n${critique(s.doc, s.waivedSet())}`);
   for (const [k, out] of opts.views) {
-    const v = view(s.doc, { kind: k, budget: opts.kv.has("--budget") ? Number(opts.kv.get("--budget")) : undefined });
+    const v = view(s.doc, { kind: k, budget: opts.kv.has("--budget") ? Number(opts.kv.get("--budget")) : undefined, anim: opts.kv.get("--anim") });
     writeFileSync(out, v.png);
     console.log(`== view ${k} → ${out} (${v.width}x${v.height}, ~${v.tokens} tokens)`);
   }
   if (opts.kv.has("--png")) { writeFileSync(opts.kv.get("--png")!, s.exportPNG(Number(opts.kv.get("--scale") ?? 1))); console.log(`== exported ${opts.kv.get("--png")}`); }
+  if (opts.kv.has("--gif")) console.log(`== ${s.exportFiles(opts.kv.get("--gif")!, { anim: opts.kv.get("--anim"), scale: Number(opts.kv.get("--scale") ?? 1) })}`);
   if (opts.kv.has("--save")) console.log(`== ${s.save(opts.kv.get("--save")!)}`);
   return failed ? 1 : 0;
 }
@@ -55,6 +56,7 @@ function main(argv: string[]) {
 const USAGE = `usage:
   artsystem run FILE.art... [--open P.art.json] [--save P.art.json] [--png OUT.png] [--scale N]
                 [--view KIND:OUT.png]... [--budget TOKENS] [--describe] [--lint] [--critique] [--inspect NODE]
+                [--anim NAME] [--gif OUT.gif]
   artsystem help [verb|conventions|lint]
 view kinds: ${VIEW_KINDS.join(", ")}`;
 

@@ -20,6 +20,7 @@ const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). It
 SMALL ART (8-48 px: items, characters, monsters, tiles): read help small, then draw a material map. You write the silhouette in letters, the engine lights each form, separates parts and adds the outline:
    canvas 16 / sprite NAME a=#hex b=#hex:metal e=#hex! / rows of letters / end → view kind=sprite → send the map again to improve it. Tiles: spec tileable=true, texture X kind=... or a map with outline=none, view kind=tile. Variants: copy NEW OLD cell=(1,0) recolor=[old=new].
    48-96 px, or a 32x32 creature that looks built from blocks: read help 64x64 and draw the sprite with path/limb/line instead of rows. Silhouette with gaps first, limbs that start inside the body, far limbs -3, :planes for hard things, then a few hand-placed shadows (-1 path ...).
+   Poses and animation: read help rig BEFORE drawing. A rigged creature is drawn in parts (bone / part lines), each one complete, also where another part covers it; then pose and anim, view kind=rig and kind=anim, export anim=NAME.
    24-48 px: read help 32x32 too. One letter per body part, depth (h=#hex+1), surfaces (c=#hex:folds, :fur, :scales, :metal:slab), then edit NAME c=... or sprite NAME row=N to refine in place.
 BIGGER PICTURES: work semantically, not by coordinates:
 1. Brief → spec: apply \`spec subject="..." palette_max=16 light=top_left parts=[...]\`.
@@ -63,10 +64,10 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.11.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.12.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
-    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
+    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'rig' (bones, whole parts, poses and animation), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
     inputSchema: { topic: z.string().optional() },
   }, guard(({ topic }) => text(helpText(topic))));
 
@@ -148,18 +149,18 @@ export function createServer(): McpServer {
   }, guard(() => text(critique(session.s.doc, session.s.waivedSet()))));
 
   server.registerTool("view", {
-    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check). Prefer text tools for exact pixels; use views for gestalt.",
+    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check), rig (bones over a rigged sprite and each part alone, hidden areas included), anim (every frame of an animation plus all on top of each other; anim=NAME). Prefer text tools for exact pixels; use views for gestalt.",
     inputSchema: {
       kind: z.enum(VIEW_KINDS).optional(), node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
       x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
-      budget: z.number().int().min(200).max(4000).optional(), against: z.string().optional(), grid: z.boolean().optional(),
+      budget: z.number().int().min(200).max(4000).optional(), against: z.string().optional(), grid: z.boolean().optional(), anim: z.string().optional(),
     },
   }, guard((a) => {
     const s = session.s;
     const region = a.node || a.x0 !== undefined ? regionFor(s.doc, a) : undefined;
     const kind = a.kind ?? (Math.max(region ? region.x1 - region.x0 : s.doc.canvas.w - 1, region ? region.y1 - region.y0 : s.doc.canvas.h - 1) < 64 ? "sprite" : "overview");
     const before = kind === "diff" ? s.diff(a.against).before : undefined;
-    const v = view(s.doc, { kind, region, budget: a.budget, before, grid: a.grid });
+    const v = view(s.doc, { kind, region, budget: a.budget, before, grid: a.grid, anim: a.anim, node: a.node });
     return { content: [{ type: "image" as const, data: v.png.toString("base64"), mimeType: "image/png" }, { type: "text" as const, text: `${kind} ${v.width}x${v.height} (~${v.tokens} tokens) · ${v.note}` }] as Content[], isError: false };
   }));
 
@@ -180,8 +181,8 @@ export function createServer(): McpServer {
     guard(() => text(session.s.doc.palette.describe())));
 
   server.registerTool("export", {
-    description: "Write the artwork as an indexed PNG (exact palette, transparent background unless canvas bg is set). scale = integer nearest-neighbor upscale. node=NAME writes only that node (alone, cropped to its pixels). cells=16x16 cuts a sheet into one file per non-empty cell (PATH-0.png, PATH-1.png, ... row by row).",
-    inputSchema: { path: z.string(), scale: z.number().int().min(1).max(32).optional(), node: z.string().optional(), cells: z.string().optional() },
+    description: "Write the artwork as an indexed PNG (exact palette, transparent background unless canvas bg is set). scale = integer nearest-neighbor upscale. node=NAME writes only that node (alone, cropped to its pixels). cells=16x16 cuts a sheet into one file per non-empty cell (PATH-0.png, PATH-1.png, ... row by row). anim=NAME writes an animation: PATH.gif plays, PATH.png is a sheet of all frames with a PATH.json that describes it.",
+    inputSchema: { path: z.string(), scale: z.number().int().min(1).max(32).optional(), node: z.string().optional(), cells: z.string().optional(), anim: z.string().optional() },
   }, guard((a) => text(session.s.exportFiles(a.path, a))));
 
   return server;

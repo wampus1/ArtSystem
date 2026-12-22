@@ -1121,7 +1121,22 @@ v0.10 creatures still looked assembled. Measured against the public-domain Dunge
 - **Hand tones** are a second layer beside the letter map (`tones`), kept by `row=`, `add=` and `scale=`, dropped where new paint covers them. Lighting supplies the base; composition of shadow shapes is the agent's decision.
 - **Construction checks** (`builtFindings`): ellipse fit of parts above 0.93, box fill above 78%, tone range across a border of one ramp below 0.07.
 
-## 45. Remaining gaps
+## 45. v0.12: rigs
+
+**Why move the drawing.** Rotating a finished 32 px arm resamples it: broken contours, smeared details, highlights that turn with the limb. Since v0.10 a sprite is a list of contour lines, so a pose can transform their control points and run the normal pipeline again.
+
+- **Parts** (`core/rig.ts`) are separate drawings with a stacking order. Hidden areas exist by construction. Each part is rasterized on a padded grid, so what leaves the canvas can be counted and reported.
+- **Skinning.** A point belongs to the part's bones by inverse distance to the fourth power. A part snaps to whole pixels at its first joint. Features under 6 px are grouped, moved by whole pixels, and only resampled beyond 14 degrees.
+- **Bones** hold an angle, a stretch along the bone, a shift, an absolute angle (`hold`) or a target for their tip (`to`, two-bone solution, `flip` for the other side). Animation interpolates targets, not only angles, so planted feet do not slide.
+- **Lighting.** `lightVolume` gets every form complete (`WholeForm`), so its height field does not change when something passes in front. Textures and facet planes are laid out in the rest drawing and looked up through the inverse bone transform.
+- **Steady tones.** A cell whose light lies within 0.12 of a tone border keeps its tone from the rest drawing. That lowers color changes on cells that keep their form from 30% to 27% per frame in the walk and from 19% to 17% in the roar; most of the rest is real movement.
+- **Curves** between keys are monotone cubics (harmonic-mean tangents): they ease at extremes and never overshoot, which would push a foot into the ground.
+- **Checks.** A joint must be covered by its part and by the part it hangs on. A part that ends where a nearer one begins, along 65% of their shared border, was drawn around it. Animations are checked for cut-off cells, missed targets and jumps of the outline.
+- **Crowding:** more than 5.2 spots of 1-3 px per 100 px at up to 48 px. The sprites that looked messy had 6.1-6.8, the redrawn ones stay below the limit.
+- **Cost:** 10-30 ms per frame at 40-92 px.
+- Not covered: turning a figure to another view (that needs a second drawing), squash that keeps volume, and automatic walk cycles. The last is on purpose: no ready-made motion.
+
+## 46. Remaining gaps
 
 - Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.

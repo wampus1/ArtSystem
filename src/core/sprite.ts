@@ -15,6 +15,7 @@
 //   6. single stray tones are merged. FIXED cells ("e=outline!") are drawn exactly and are
 //      invisible to the lighting: an eye does not cut the face in two.
 
+import type { Composed, Layer } from "./rig.js";
 import { Palette } from "./palette.js";
 import { ArtError } from "./errors.js";
 import { lightDir } from "./effects.js";
@@ -23,7 +24,9 @@ import { toneOf } from "./mapdraw.js";
 import { lightVolume, VolumeForm } from "./volume.js";
 
 export interface LegendEntry { color: string; finish: Finish; fixed: boolean; surface?: Surface; relief?: Relief; depth?: number }
-export interface SpriteSpec { rows: string[]; legend: Map<string, LegendEntry>; light: string; shading?: string; /** tones placed by hand (core/mapdraw.ts toneOf), one per cell */ tones?: string; /** circles where parts of one ramp flow together */ joins?: number[][] }
+export interface SpriteSpec {
+  rig?: { now: Composed; rest: Composed }; // a posed rig: parts that know their hidden cells
+  rows: string[]; legend: Map<string, LegendEntry>; light: string; shading?: string; /** tones placed by hand (core/mapdraw.ts toneOf), one per cell */ tones?: string; /** circles where parts of one ramp flow together */ joins?: number[][] }
 
 /** Maps wider or taller than this are lit as volumes (core/volume.ts). */
 export const VOLUME_FROM = 21;
@@ -59,29 +62,21 @@ export function decodeLegend(s: string): Map<string, LegendEntry> {
   return m;
 }
 
-/** Ramp steps relative to each cell's base color, before the palette is applied. */
-export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: number; steps: Int8Array; form: Int16Array; nearer?: (a: number, b: number) => boolean; joined?: (a: number, b: number) => boolean; seamless?: Uint8Array } {
-  const h = sp.rows.length, w = sp.rows[0].length, N = w * h;
-  const cell = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? "." : sp.rows[y][x]);
-  const letter: string[] = new Array(N);
-  const fixed = new Uint8Array(N);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const c = cell(x, y), i = y * w + x;
-    letter[i] = c;
-    if (c !== "." && sp.legend.get(c)!.fixed) fixed[i] = 1;
-  }
-  // fixed cells borrow the form around them for the geometry (most common neighbor, grown inward);
-  // drawn lines (#) keep separating forms
+/** Letters for the geometry: fixed cells borrow the form around them (most common neighbor, grown
+ *  inward); drawn lines (#) keep separating forms. */
+function borrow(rows: string[], legend: SpriteSpec["legend"]): string[] {
+  const h = rows.length, w = rows[0].length, N = w * h, letter = new Array<string>(N), fixed = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { const c = rows[(i / w) | 0][i % w]; letter[i] = c; if (c !== "." && legend.get(c)!.fixed) fixed[i] = 1; }
   for (let pass = 0; pass < 4; pass++) {
     const next: [number, string][] = [];
     for (let i = 0; i < N; i++) {
-      if (!fixed[i] || letter[i] === "#" || !sp.legend.get(letter[i])?.fixed) continue;
+      if (!fixed[i] || letter[i] === "#" || !legend.get(letter[i])?.fixed) continue;
       const x = i % w, y = (i / w) | 0, cnt = new Map<string, number>();
       for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
         const xx = x + dx, yy = y + dy;
         if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
         const L = letter[yy * w + xx];
-        if (L === "." || sp.legend.get(L)!.fixed) continue;
+        if (L === "." || legend.get(L)!.fixed) continue;
         cnt.set(L, (cnt.get(L) ?? 0) + 1);
       }
       let best = "", bc = 0;
@@ -91,10 +86,64 @@ export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: numb
     if (!next.length) break;
     for (const [i, L] of next) letter[i] = L;
   }
+  return letter;
+}
+
+/** Connected areas of one letter (diagonal links count, so thin diagonals are one form). */
+function areas(letter: string[], w: number, h: number): { comp: Int16Array; list: { letter: string; cells: number[] }[] } {
+  const comp = new Int16Array(w * h).fill(-1), list: { letter: string; cells: number[] }[] = [];
+  for (let i = 0; i < w * h; i++) {
+    if (letter[i] === "." || comp[i] >= 0) continue;
+    const L = letter[i], cells: number[] = [], st = [i]; comp[i] = list.length;
+    while (st.length) {
+      const j = st.pop()!, x = j % w, y = (j / w) | 0; cells.push(j);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy, k = yy * w + xx; if (xx >= 0 && yy >= 0 && xx < w && yy < h && comp[k] < 0 && letter[k] === L) { comp[k] = list.length; st.push(k); } }
+    }
+    list.push({ letter: L, cells: cells.sort((a, b) => a - b) });
+  }
+  return { comp, list };
+}
+
+const restTones = new WeakMap<Composed, { key: string; steps: Int8Array }>();
+
+/** Forms of a rigged sprite: complete ones, layer by layer, with the drawing's own cells for texture. */
+function rigForms(sp: SpriteSpec, pal: Palette | undefined, form: Int16Array, letter: string[], area: number[], finish: Finish[], forms: VolumeForm[]) {
+  const { now, rest } = sp.rig!, w = now.w, h = now.h;
+  // tones of the drawing itself (rest pose), kept for this rig, palette and light
+  let tone: Int8Array | undefined;
+  if (now !== rest && pal) {
+    const key = JSON.stringify([[...sp.legend], sp.light, sp.shading, pal.toJSON()]), hit = restTones.get(rest);
+    if (hit?.key === key) tone = hit.steps;
+    else { tone = spriteTones({ ...sp, rows: rest.rows, tones: rest.tones, joins: rest.joins, rig: { now: rest, rest } }, pal).steps; restTones.set(rest, { key, steps: tone }); }
+  }
+  const restOf = new Map(rest.layers.map((l) => [l.part.name, l]));
+  now.layers.forEach((l: Layer, order) => {
+    const lt = borrow(l.rows, sp.legend), { comp, list } = areas(lt, w, h), base = forms.length;
+    const rk = rest.layers.indexOf(restOf.get(l.part.name)!), r = areas(borrow(restOf.get(l.part.name)!.rows, sp.legend), w, h).list, local = comp.map((v) => (v < 0 ? -1 : v + base));
+    for (const q of list) {
+      const E = sp.legend.get(q.letter)!, same = r.filter((c) => c.letter === q.letter);
+      // the same form in the drawing: the one most of its cells come from
+      const votes = same.map((c) => { const s = new Set(c.cells); return q.cells.reduce((n, i) => { const [x, y] = l.inverse(i % w, (i / w) | 0); return n + (s.has(Math.round(y) * w + Math.round(x)) ? 1 : 0); }, 0); });
+      const home = same[votes.indexOf(Math.max(...votes))] ?? q;
+      forms.push({ finish: E.fixed ? "flat" : E.finish, surface: E.fixed ? undefined : E.surface, relief: E.relief, depth: E.depth ?? 0, group: pal?.entry(pal.resolve(E.color))?.group, seed: q.letter.codePointAt(0)! * 31 + (home.cells[0] % w), whole: { cells: q.cells, local, order, rest: { cells: home.cells, at: l.inverse, angle: l.angle, step: tone && ((x, y) => { const [a, b] = l.inverse(x, y), X = Math.round(a), Y = Math.round(b), i = Y * w + X; return X >= 0 && Y >= 0 && X < w && Y < h && rest.top[i] === rk && rest.rows[Y][X] === q.letter ? tone[i] : undefined; }) } } });
+      area.push(q.cells.length); finish.push(E.fixed ? "flat" : E.finish);
+    }
+    for (let i = 0; i < w * h; i++) if (now.top[i] === order) { form[i] = local[i]; letter[i] = lt[i]; }
+  });
+}
+
+/** Ramp steps relative to each cell's base color, before the palette is applied. */
+export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: number; steps: Int8Array; form: Int16Array; nearer?: (a: number, b: number) => boolean; apart?: (a: number, b: number) => boolean; joined?: (a: number, b: number) => boolean; seamless?: Uint8Array } {
+  const h = sp.rows.length, w = sp.rows[0].length, N = w * h;
+  const cell = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? "." : sp.rows[y][x]);
+  const fixed = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { const c = cell(i % w, (i / w) | 0); if (c !== "." && sp.legend.get(c)!.fixed) fixed[i] = 1; }
+  const letter = sp.rig ? new Array<string>(N).fill(".") : borrow(sp.rows, sp.legend);
   // 1. forms: 4-connected cells of one letter (plus diagonal links, so thin diagonals are one form)
   const form = new Int16Array(N).fill(-1);
   const area: number[] = [], finish: Finish[] = [], forms: VolumeForm[] = [];
-  for (let i = 0; i < N; i++) {
+  if (sp.rig) rigForms(sp, pal, form, letter, area, finish, forms);
+  else for (let i = 0; i < N; i++) {
     if (letter[i] === "." || form[i] >= 0) continue;
     const id = area.length, L = letter[i], st = [i];
     form[i] = id; let n = 0;
@@ -119,8 +168,8 @@ export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: numb
       const e = pal.entry(pal.resolve(sp.legend.get(letter[i])!.color));
       if (e && e.step >= 0) { down[i] = e.step; up[i] = pal.ramps.get(e.group)!.indices.length - 1 - e.step; }
     }
-    const v = lightVolume({ w, h, form, forms, light: sp.light, up, down, noCast: fixed, joins: sp.joins, whole: true });
-    return { w, h, form, ...v };
+    const v = lightVolume({ w, h, form, forms, light: sp.light, up, down, noCast: fixed, joins: sp.joins, whole: true, span: sp.rig ? spanOf(sp.rig.rest) : undefined });
+    return { w, h, form, apart: (a, b) => forms[a].depth - forms[b].depth >= 4, ...v };
   }
   // 2. light from the runs through each cell
   const [lx0, ly0] = lightDir(sp.light), ll = Math.hypot(lx0, ly0) || 1, lx = lx0 / ll, ly = ly0 / ll;
@@ -193,9 +242,13 @@ export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: numb
   return { w, h, steps, form };
 }
 
+function spanOf(c: Composed): [number, number] {
+  let a = c.h, b = 0; c.rows.forEach((r, y) => { if (/[^.]/.test(r)) { a = Math.min(a, y); b = y; } }); return [a, b];
+}
+
 /** Palette indices of a sprite (0 = transparent). */
 export function paintSprite(pal: Palette, sp: SpriteSpec): { w: number; h: number; data: Uint8Array; fixed: Uint8Array } {
-  const { w, h, steps, form, nearer, joined, seamless } = spriteTones(sp, pal);
+  const { w, h, steps, form, nearer, apart: far, joined, seamless } = spriteTones(sp, pal);
   const N = w * h, data = new Uint8Array(N), fixed = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
     const c = sp.rows[(i / w) | 0][i % w];
@@ -220,7 +273,7 @@ export function paintSprite(pal: Palette, sp: SpriteSpec): { w: number; h: numbe
       if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
       const k = yy * w + xx;
       if (!data[k] || fixed[k] || form[k] === form[i]) continue;
-      if (seamless?.[i] && pal.entry(data[i])!.group === pal.entry(data[k])!.group) continue; // inside a joint
+      if (seamless?.[i] === 1 && pal.entry(data[i])!.group === pal.entry(data[k])!.group) continue; // inside a joint
       if (joined?.(form[i], form[k])) continue; // one body: no line between a muscle and its limb
       // the form behind gets the line; when neither is known to be, the one away from the light
       if (nearer && nearer(form[i], form[k])) continue;
@@ -229,7 +282,9 @@ export function paintSprite(pal: Palette, sp: SpriteSpec): { w: number; h: numbe
       if (nearer && nearer(form[k], form[i]) && a.group === b.group && a.step >= 0) {
         // two parts of one material: the farther one carries the line, dark on the shadow side of
         // the nearer part, only a step where the light falls on its edge
-        const toLight = -dx * lx - dy * ly > 0.3, want = Math.min(a.step, b.step) - (toLight ? 1 : 2);
+        // (parts several depths apart, a hand over a foot, get the full line all around)
+        const apart = !!far?.(form[k], form[i]) && seamless?.[i] !== 2;
+        const toLight = !apart && (seamless?.[i] === 2 || -dx * lx - dy * ly > 0.3), want = Math.min(a.step, b.step) - (toLight ? 1 : 2);
         if (Math.abs(a.step - b.step) <= 1 || !toLight) { out[i] = pal.shift(data[i], Math.max(toLight ? 1 : 0, want) - a.step); if (!toLight) break; }
         continue;
       }

@@ -108,6 +108,60 @@ function materialsText(): string {
   return `READY-MADE RAMPS (dark → light; base = third; sprites from 21 px up add two in-between steps). Added to the palette when first named: b=steel in a sprite, fill=steel, palette add steel gold.\nThey are a shortcut. A brief with its own mood deserves its own colors: b=#8fa3b8:metal, or palette ramp NAME #dark ... #light.\nThe finish says how light behaves and can be changed: steel:matte.\n` + [...by].map(([f, l]) => `${f}:\n${l.map((x) => "  " + x).join("\n")}`).join("\n");
 }
 
+export const RIG = `RIGS: draw once, pose and animate (16 to 96 px)
+A rigged sprite is drawn in PARTS on BONES. A pose moves the drawing lines through the bones; the
+engine rasterizes, stacks and lights every part again. Contours stay clean at every angle, the light
+stays where it is, a chest keeps its form when the arm before it swings away.
+Decide BEFORE drawing: a flat drawing can't be rigged afterwards, because what a limb hides was never drawn.
+
+  sprite NAME LETTER=MATERIAL ...
+    bone BODY (x,y) (x,y)                 from the joint to the tip; one bone without a parent carries all
+    bone UPPER (x,y) (x,y) parent=BODY    limbs: a chain, upper then lower then hand or foot
+    part PARTNAME bones=BODY z=0          the drawing lines after it are this part (help 64x64)
+      LETTER path (x,y) ...
+    part LIMB bones=[UPPER,LOWER] z=3     several bones: it bends at their joints
+      LETTER limb (x,y,r) (x,y,r) (x,y,r)
+    part OPENHAND bones=HAND z=4 off      an alternative, drawn but hidden until a pose says show=[OPENHAND]
+  end
+
+THE CREATURE MUST BE WHOLE
+- Draw every part as if nothing stood in front of it: the far half of the chest, the hip under the
+  thigh, the neck inside the collar, the back of the head behind the ear.
+- Both sides of a joint overlap: the limb starts INSIDE the body, about its own radius past the joint,
+  and the body is solid around that point. Then no angle opens a gap.
+- One bone per thing that turns: jaw, ears, tail in 2-4 pieces, cloak, weapon (a bone of the hand).
+- Letters per part: the same ramp may repeat with its own letter. Far limbs -3, as in help 64x64; far
+  parts depth=-1..-3, near ones 1..3, so turn=(dx,dy) can slide them.
+- Leave room on the canvas for the widest pose plus 1 px for the outline.
+- Hands and feet are parts of their own; bent joints at rest leave a limb room to reach and to push.
+- view kind=rig shows the bones and every part alone. A part with a bite out of it is unfinished.
+
+POSING   pose NAME POSE ...   angles in degrees from the drawing, clockwise
+  BONE=25  BONE.move=(dx,dy)  BONE.len=0.7 (toward the viewer)  BONE.to=(x,y) (its tip goes there; it and its
+  parent bend)  BONE.flip=1 (the elbow or knee points the other way)  BONE.hold=0 (stays flat)
+  PART.z=5  hide=[..] show=[..]  turn=(2,0)  from=POSE (start from another pose)
+- Start with the body, then the head, then limbs. One curve should run through the whole figure; a
+  pose where only an arm moves looks like a puppet.
+- Feet on the ground: .to for the shin, .hold=0 for the foot. The body can then move freely.
+- Push it: at 32 px a change under 2 px is invisible. Check the silhouette alone.
+
+ANIMATING   anim NAME ANIMATION frames=N fps=8-12 [mode=loop|once|pingpong]
+  FRAME POSE [changes] [ease=snap|linear] [swap=[near:far,...]]
+  wave [chain of bones] amp= lag= cycles=   lag [bones] by=
+- Few strong keys: where it starts, the wind-up AGAINST the movement, the extreme, the recovery. Slow
+  into a wind-up, one or two frames for the strike, a hold after it (ease=snap).
+- Cycles: draw half of it and trade the limbs with swap= for the other half. A planted foot moves back
+  evenly while the body passes over it, and lifts on the way forward. The body is lowest when the legs
+  are widest and highest when they pass.
+- What hangs follows late: wave for tail, hair, cloak; lag for ears and hands. Breath: wave with move=(0,1).
+- view kind=anim shows all frames; the last picture lays them on top of each other: planted feet dark,
+  tips fanned out evenly. Warnings name the frames where a part is cut off, a limb can't reach or the
+  outline jumps.
+- export PATH.gif anim=ANIMATION scale=4, or PATH.png for a sheet with a .json.
+
+CHANGING IT   sprite NAME add=true / part LIMB / its new lines / end   redraws that part only; poses and
+animations stay. edit NAME c=MATERIAL and copy ... recolor= work as on any sprite, motion included.`;
+
 export function helpText(topic?: string): string {
   if (!topic) {
     const byTopic = new Map<string, string[]>();
@@ -116,7 +170,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help rig: whole parts on bones, poses, animation; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -125,10 +179,11 @@ export function helpText(topic?: string): string {
   if (["small", "sprites", "16x16", "items", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
+  if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   const d = REGISTRY.get(topic);
   if (!d) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "materials"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "rig", "materials"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   const keys = Object.entries(d.keys).map(([k, v]) => `  ${(k + "=").padEnd(12)} ${v}`).join("\n");

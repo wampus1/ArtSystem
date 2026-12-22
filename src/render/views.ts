@@ -9,10 +9,12 @@ import { render } from "../core/render.js";
 import { lightness } from "../core/color.js";
 import { ArtError } from "../core/errors.js";
 import { encodeRGBA } from "./png.js";
+import { frames } from "./frames.js";
+import { boneEnds, posed, readPose, readRig, solve } from "../core/rig.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -21,6 +23,8 @@ export interface ViewOptions {
   budget?: number; // approx image tokens
   before?: ArtDocument; // for diff
   grid?: boolean;
+  anim?: string; // for anim: which animation
+  node?: string; // for rig and anim: which sprite
 }
 
 export interface ViewResult { png: Buffer; width: number; height: number; tokens: number; note: string }
@@ -257,6 +261,53 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       img.text(X0, ch * 2 + 2, "1x 2x 3x", 1);
       let X = X0; for (const o of ones) { blit(o, X, ch * 2 + 10); X += o.w + 8; }
       note = `${s}px per art pixel; right: ${k}x on dark, mid and light backgrounds, silhouette, values, and real sizes 1x-3x. Ask: is it recognizable at 1x, does the silhouette alone say what it is, do the parts separate in values?`;
+      break;
+    }
+    case "anim": {
+      // every frame in reading order, then all of them on top of each other: arcs, slipping feet and
+      // parts that jump show there at once
+      const f = frames(doc, opt.anim, opt.node), n = f.frames.length, lut = doc.palette.lut(), at = (d: Uint8Array) => (x: number, y: number): [number, number, number] | null => { const v = d[y * W + x]; return v ? [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]] : null; };
+      let best = { s: 0, per: 1 };
+      for (let per = 1; per <= n + 1; per++) { const rs = Math.ceil((n + 1) / per); let s = 1; while (s < 12 && (cols * (s + 1) + 6) * per <= MAX_EDGE && (rows * (s + 1) + 16) * rs <= MAX_EDGE && (cols * (s + 1) + 6) * per * (rows * (s + 1) + 16) * rs <= budget * 750) s++; if (s > best.s) best = { s, per }; }
+      const { s, per } = best, cw = cols * s + 6, ch = rows * s + 16;
+      img = new Img(cw * per, ch * Math.ceil((n + 1) / per), [255, 255, 255]);
+      f.frames.forEach((d, k) => { const X = (k % per) * cw, Y = Math.floor(k / per) * ch, p = at(d); img.text(X + 1, Y + 2, String(k), 1); img.rect(X, Y + 11, cols * s, rows * s, [120, 144, 112]); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const c = p(reg.x0 + x, reg.y0 + y); if (c) img.rect(X + x * s, Y + 11 + y * s, s, s, c); } });
+      const X = (n % per) * cw, Y = Math.floor(n / per) * ch; img.text(X + 1, Y + 2, "all", 1);
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { let q = 0; for (const d of f.frames) if (d[(reg.y0 + y) * W + reg.x0 + x]) q++; const v = Math.round(255 - (225 * q) / n); img.rect(X + x * s, Y + 11 + y * s, s, s, [v, v, q && q < n ? Math.min(255, v + 30) : v]); }
+      note = `${f.name}: ${n} frames at ${f.anim.fps} fps (${f.anim.mode}), ${s}px per art pixel; "all" = every frame on top of each other (dark = always covered: planted feet and the body should be dark, tips fan out evenly). Ask: does each frame read on its own, are the extremes clearly different, does the last lead into the first?`;
+      break;
+    }
+    case "rig": {
+      // the bones over the faded sprite, and every part on its own with what the others hide
+      const n = [...doc.nodes.values()].find((q) => q.props.rig && (!opt.node || q.id === doc.find(opt.node)));
+      if (!n) throw new ArtError("there is no rigged sprite here", { hint: "help rig" });
+      const rig = readRig(n.props)!, pose = readPose(n.props), b = r.layout.boxes.get(n.id)!, s = Math.max(3, Math.min(12, Math.floor(420 / Math.max(cols, rows))));
+      const big = gridPanel(reg, s, (x, y) => { const c = paint(x, y); return c ? (c.map((v) => Math.round(v * 0.45 + 140)) as [number, number, number]) : null; }, { grid: false, labels: true }), ox = big.w - 2 - cols * s, oy = big.h - 2 - rows * s;
+      const COL: [number, number, number][] = [[200, 30, 60], [20, 90, 200], [10, 130, 70], [170, 60, 180], [190, 100, 0], [0, 130, 150]];
+      boneEnds(rig, solve(rig, pose)).forEach((q, i) => {
+        const P = ([x, y]: [number, number]) => [ox + (x + b.x - reg.x0 + 0.5) * s, oy + (y + b.y - reg.y0 + 0.5) * s], [x0, y0] = P(q.a), [x1, y1] = P(q.b), L = Math.hypot(x1 - x0, y1 - y0), c = COL[i % COL.length];
+        for (let t = 0; t <= L; t++) { const e = Math.max(1, Math.round(3 * (1 - t / L))); big.rect(Math.round(x0 + ((x1 - x0) * t) / L - e / 2), Math.round(y0 + ((y1 - y0) * t) / L - e / 2), e, e, c); }
+        big.rect(Math.round(x0) - 3, Math.round(y0) - 3, 7, 7, c); big.rect(Math.round(x0) - 1, Math.round(y0) - 1, 3, 3, [255, 255, 255]);
+        const tw = textWidth(q.name, 1), tx = Math.max(0, Math.min(big.w - tw - 2, Math.round((x0 + x1) / 2) + 4)), ty = Math.round((y0 + y1) / 2) - 3; big.rect(tx - 1, ty - 1, tw + 2, GLYPH_H + 2, [255, 255, 255]); big.text(tx, ty, q.name, 1, c);
+      });
+      // parts cropped to their shape, all at one scale
+      const tiles = rig.parts.map((p) => {
+        const d = doc.clone(), m = d.nodes.get(n.id)!; m.effects = m.effects.filter((e) => e.type === "outline");
+        m.props = posed(m.props, { ...pose, off: Object.fromEntries(rig.parts.map((q) => [q.name, q !== p])) }); d.touch();
+        const l = render(d).nodes.get(n.id)!.raster; let x0 = l.w, y0 = l.h, x1 = 0, y1 = 0;
+        for (let i = 0; i < l.data.length; i++) if (l.data[i]) { const x = i % l.w, y = (i / l.w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+        return { p, l, x0, y0, w: Math.max(1, x1 - x0 + 1), h: Math.max(1, y1 - y0 + 1) };
+      });
+      const k = Math.max(1, Math.min(6, Math.floor(130 / Math.max(...tiles.map((t) => Math.max(t.w, t.h)))))), wide = Math.min(MAX_EDGE - big.w - 12, Math.max(300, Math.round(Math.sqrt(tiles.reduce((q, t) => q + (t.w * k + 10) * (t.h * k + 22), 0) * 1.5))));
+      let X = 0, Y = 0, line = 0; const spot = tiles.map((t) => { const tw = Math.max(t.w * k, textWidth(t.p.name + " (off)", 1)) + 10, th = t.h * k + 20; if (X && X + tw > wide) { X = 0; Y += line; line = 0; } const q = [X, Y]; X += tw; line = Math.max(line, th); return q; });
+      img = new Img(big.w + 12 + wide, Math.max(big.h, Y + line), [255, 255, 255]);
+      for (let y = 0; y < big.h; y++) img.data.set(big.data.subarray(y * big.w * 4, (y + 1) * big.w * 4), y * img.w * 4);
+      const lut = doc.palette.lut();
+      tiles.forEach((t, i) => {
+        const X = big.w + 12 + spot[i][0], Y = spot[i][1]; img.text(X, Y + 2, `${t.p.name}${t.p.off ? " (off)" : ""}`, 1); img.rect(X, Y + 11, t.w * k, t.h * k, [226, 230, 222]);
+        for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) { const v = t.l.data[(y + t.y0) * t.l.w + x + t.x0]; if (v) img.rect(X + x * k, Y + 11 + y * k, k, k, [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]]); }
+      });
+      note = `left: bones over ${n.name} (square = joint); right: each part alone. Every part must be a finished shape: a chest without a bite where the arm lies, limbs that run past their joint`;
       break;
     }
     case "tile": {

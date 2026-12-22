@@ -639,6 +639,58 @@ Example:
 show hat
 ```
 
+## Rigs
+
+### `pose`
+
+Pose a rigged sprite (help rig) and show it. Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.
+
+```
+pose SPRITE NAME [from=POSE] [BONE=ANGLE] [BONE.len=0.8] [BONE.move=(dx,dy)] [BONE.to=(x,y)] [BONE.flip=1] [BONE.hold=0] [PART.z=N] [hide=[parts]] [show=[parts]] [turn=(dx,dy)]
+```
+
+| key | meaning |
+|---|---|
+| `from=` | start from this pose instead of the drawing |
+| `hide=` | [parts] not drawn |
+| `show=` | [parts] drawn though marked off |
+| `turn=` | (dx,dy): parts of depth 3 slide this far, depth -3 the other way |
+
+Example:
+
+```
+pose beast crouch spine=12 leg_a.to=(20,55) neck=-10
+pose beast crouch
+```
+
+### `anim`
+
+Animate a rigged sprite: poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.
+
+```
+anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]
+  FRAME POSE [BONE=ANGLE ...] [ease=snap|linear] [swap=[a:b,...]]
+  wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]
+  lag [bones] by=FRAMES
+end
+```
+
+| key | meaning |
+|---|---|
+| `frames=` | number of frames (2-64) |
+| `fps=` | frames per second (default 10) |
+| `mode=` | loop (default: the last frame leads back to the first), once, pingpong |
+
+Example:
+
+```
+anim beast breathe frames=8 fps=8
+  0 rest
+  wave [spine] move=(0,1) amp=0
+  wave [tail_a,tail_b] amp=9 lag=0.12
+end
+```
+
 ## Pixels
 
 ### `set`
