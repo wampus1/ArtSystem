@@ -19,6 +19,7 @@ import { helpText } from "../script/help.js";
 const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). It has no templates: subject, silhouette, proportions, palette and style are yours to decide from the brief.
 SMALL ART (8-48 px: items, characters, monsters, tiles): read help small, then draw a material map. You write the silhouette in letters, the engine lights each form, separates parts and adds the outline:
    canvas 16 / sprite NAME a=#hex b=#hex:metal e=#hex! / rows of letters / end → view kind=sprite → send the map again to improve it. Tiles: spec tileable=true, texture X kind=... or a map with outline=none, view kind=tile. Variants: copy NEW OLD cell=(1,0) recolor=[old=new].
+   24-48 px: read help 32x32 too. One letter per body part, depth (h=#hex+1), surfaces (c=#hex:folds, :fur, :scales, :metal:slab), then edit NAME c=... or sprite NAME row=N to refine in place.
 BIGGER PICTURES: work semantically, not by coordinates:
 1. Brief → spec: apply \`spec subject="..." palette_max=16 light=top_left parts=[...]\`.
 2. Palette: \`palette ramp NAME base=#hex steps=4\` (dark→light, step 0 darkest; hue-shifted 16°/step by default) and \`palette color outline #hex\`.
@@ -61,10 +62,10 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.8.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.9.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
-    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
+    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
     inputSchema: { topic: z.string().optional() },
   }, guard(({ topic }) => text(helpText(topic))));
 

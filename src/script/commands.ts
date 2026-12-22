@@ -2,13 +2,13 @@
 // the same table drives validation (unknown keys -> suggestions), `help`, and docs/artscript.md.
 
 import { sheetSize } from "../perception/small.js";
-import { MATERIALS, FINISHES, Finish, finishFor, materialNames } from "../core/materials.js";
-import { LegendEntry, decodeLegend, encodeLegend, expandRows } from "../core/sprite.js";
+import { MATERIALS, FINISHES, Finish, Relief, SURFACES, SURFACE_ALIAS, Surface, finishFor, materialNames } from "../core/materials.js";
+import { LegendEntry, VOLUME_FROM, decodeLegend, encodeLegend, expandRows } from "../core/sprite.js";
 import { normalize, presetColors } from "./forgive.js";
 import { Overlay, ArtDocument, ArtNode, Effect, NodeKind, Placement, PointName, POINT_NAMES, ROOT, SHAPE_KINDS } from "../core/document.js";
 import { ArtError, suggest } from "../core/errors.js";
 import { BUILTIN_PALETTES } from "../core/palette.js";
-import { parseHex, generateRamp, toHex as toHexRGB } from "../core/color.js";
+import { parseHex, generateRamp, oklabToRgb, rgbToOklab, RGB, toHex as toHexRGB } from "../core/color.js";
 import { evalPoint, parseExpr, evalExpr, Val } from "../core/expr.js";
 import { PixelWriter } from "../core/edit.js";
 import { render } from "../core/render.js";
@@ -98,7 +98,8 @@ const SHAPE_KEYS: Record<string, string> = {
   depth: "inside a figure group: how far toward the viewer this part is, in steps (default 0; the near leg 2, the far leg -2, the head 1). Nearer parts cast shadow on farther ones and get a contact line along their edge",
   decal: "true: inside a figure, a marking on the part under it (shares its surface) rather than a form of its own; parts with clip= are decals automatically",
   lit: "false: a figure leaves this part's tones alone",
-  relief: "inside a figure: round (default, inflated), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing)",
+  surface: "inside a figure up to 48 px: how light behaves (matte, skin, metal, wet, gem, glass, glow) and what it is made of (folds, fur, feathers, scales, stone, cracks, wood, leaves, rough); both as wet:scales",
+  relief: "inside a figure: round (default, inflated), slab (a plate with lit and shaded edges), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing)",
   keep: "true: the node's pixels are intended exactly as drawn; style cleanup never treats them as noise (automatic for nodes of 6 px or fewer)",
 };
 
@@ -110,7 +111,7 @@ function need(c: Command, i: number, what: string): string {
 
 function checkKeys(c: Command, def: CommandDef) {
   for (const k of c.kv.keys()) {
-    if (def.verb === "sprite" && k.length === 1) continue; // letters of the legend
+    if ((def.verb === "sprite" || def.verb === "edit") && k.length === 1) continue; // letters of the legend
     if (!(k in def.keys)) throw new ArtError(`${c.verb}: unknown key "${k}="`, { suggestions: suggest(k, Object.keys(def.keys)), hint: `allowed: ${Object.keys(def.keys).join(", ")}` });
   }
 }
@@ -191,14 +192,15 @@ function nodeProps(ctx: ExecCtx, c: Command, kind: NodeKind, editing = false): R
   if (c.kv.has("tension")) props.tension = String(Number(c.kv.get("tension")));
   if (c.kv.has("closed")) props.closed = c.kv.get("closed") === "true" ? "true" : "false";
   if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
-  for (const k of ["parts", "blend", "profile", "odd", "smooth", "width", "rows", "scale", "seed", "lumps", "flat", "edge", "edge_amount", "edge_scale", "clean", "carve", "clip", "layer", "behind", "in_front_of", "lip", "keep", "depth", "decal", "lit", "relief"]) {
+  for (const k of ["parts", "blend", "profile", "odd", "smooth", "width", "rows", "scale", "seed", "lumps", "flat", "edge", "edge_amount", "edge_scale", "clean", "carve", "clip", "layer", "behind", "in_front_of", "lip", "keep", "depth", "decal", "lit", "relief", "surface"]) {
     const v = c.kv.get(k);
     if (v === undefined) continue;
     if (k === "edge" && !(EDGE_STYLES as readonly string[]).includes(v)) throw new ArtError(`unknown edge "${v}"`, { suggestions: suggest(v, EDGE_STYLES), hint: `edges: ${EDGE_STYLES.join(", ")}` });
     if (k === "layer" && !(LAYERS as readonly string[]).includes(v)) throw new ArtError(`unknown layer "${v}"`, { suggestions: suggest(v, LAYERS), hint: `layers back to front: ${LAYERS.join(", ")}` });
     if (["seed", "lumps", "edge_amount", "edge_scale", "scale", "lip"].includes(k) && !Number.isFinite(Number(v))) throw new ArtError(`${k} must be a number`);
     if ((k === "keep" || k === "decal" || k === "lit") && v !== "true" && v !== "false") throw new ArtError(`${k} must be true or false`);
-    if (k === "relief" && !["round", "flat", "membrane"].includes(v)) throw new ArtError("relief must be round, flat or membrane");
+    if (k === "relief" && !["round", "slab", "flat", "membrane"].includes(v)) throw new ArtError("relief must be round, slab, flat or membrane");
+    if (k === "surface") for (const t of v.split(":")) if (!(FINISHES as readonly string[]).includes(t) && !(SURFACES as readonly string[]).includes(SURFACE_ALIAS[t] ?? t)) throw new ArtError(`unknown surface "${t}"`, { suggestions: suggest(t, [...FINISHES, ...SURFACES]), hint: `finishes: ${FINISHES.join(", ")}; surfaces: ${SURFACES.join(", ")}; both: metal:cracks` });
     if (k === "depth" && !(Number.isFinite(Number(v)) && Math.abs(Number(v)) <= 20)) throw new ArtError("depth must be a number of steps, -20..20");
     if (["clip", "behind", "in_front_of"].includes(k)) ctx.doc.findIn(v, ctx.parent);
     if (k === "carve") for (const x of splitList(v)) ctx.doc.findIn(x, ctx.parent);
@@ -335,19 +337,24 @@ function outlineColor(ctx: ExecCtx, asked?: string): string {
 }
 
 /** Add a material preset as a 4-step ramp (base = step 2). */
-export function addMaterial(ctx: ExecCtx, name: string) {
+export function addMaterial(ctx: ExecCtx, name: string, big = false) {
   const m = MATERIALS[name], p = ctx.doc.palette;
-  p.addRamp(name, m.hex.map((h) => parseHex(h)!), 2);
+  let hex = m.hex.map((h) => parseHex(h)!), base = 2;
+  if (big) { // two in-between steps, on either side of the second darkest and the base
+    const mid = (a: RGB, b: RGB): RGB => { const p = rgbToOklab(a), q = rgbToOklab(b); return oklabToRgb({ L: (p.L + q.L) / 2, a: (p.a + q.a) / 2, b: (p.b + q.b) / 2 }); };
+    hex = [hex[0], hex[1], mid(hex[1], hex[2]), hex[2], mid(hex[2], hex[3]), hex[3]]; base = 3;
+  }
+  p.addRamp(name, hex, base);
   const line = ctx.info.find((l) => l.startsWith("materials added: "));
   const key = p.entry(p.resolve(name))!.key.replace(/\d+$/, "");
-  if (line) ctx.info[ctx.info.indexOf(line)] = `${line}, ${name} (${key}0-${key}3)`;
-  else ctx.info.push(`materials added: ${name} (${key}0-${key}3)`);
+  if (line) ctx.info[ctx.info.indexOf(line)] = `${line}, ${name} (${key}0-${key}${hex.length - 1})`;
+  else ctx.info.push(`materials added: ${name} (${key}0-${key}${hex.length - 1})`);
 }
 
 /** A color or material reference that may name a preset not in the palette yet ("steel", "steel.1"). */
-function materialColor(ctx: ExecCtx, tok: string): string {
+function materialColor(ctx: ExecCtx, tok: string, big = false): string {
   const g = tok.split(".")[0], p = ctx.doc.palette;
-  if (!p.ramps.has(g) && !p.singles.has(g) && MATERIALS[g] && !p.has(tok)) addMaterial(ctx, g);
+  if (!p.ramps.has(g) && !p.singles.has(g) && MATERIALS[g] && !p.has(tok)) addMaterial(ctx, g, big);
   try { return colorName(ctx.doc, tok); }
   catch (e) {
     if (e instanceof ArtError) e.suggestions = suggest(tok, [...p.groupNames(), ...materialNames()]);
@@ -355,15 +362,20 @@ function materialColor(ctx: ExecCtx, tok: string): string {
   }
 }
 
-function legendEntry(ctx: ExecCtx, src: string, rampName: string): LegendEntry {
+/** `big`: the sprite has room for more tones, so ramps built here get six steps instead of four. */
+function legendEntry(ctx: ExecCtx, src: string, rampName: string, big = false): LegendEntry {
   let s = src.trim();
   const fixed = s.endsWith("!");
   if (fixed) s = s.slice(0, -1);
-  let finish: Finish | undefined;
-  const m = /^(.+):([a-z]+)$/.exec(s);
-  if (m) {
-    if (!(FINISHES as readonly string[]).includes(m[2])) throw new ArtError(`unknown finish "${m[2]}"`, { suggestions: suggest(m[2], FINISHES), hint: `finishes: ${FINISHES.join(", ")}` });
-    s = m[1]; finish = m[2] as Finish;
+  let finish: Finish | undefined, surface: Surface | undefined, relief: Relief | undefined, depth: number | undefined;
+  const dm = /^(.+?)([+-]\d)$/.exec(s);
+  if (dm) { s = dm[1]; depth = +dm[2] || undefined; }
+  for (let m; (m = /^(.+):([a-z]+)$/.exec(s)); s = m[1]) {
+    const word = SURFACE_ALIAS[m[2]] ?? m[2];
+    if ((FINISHES as readonly string[]).includes(word)) finish = word as Finish;
+    else if ((SURFACES as readonly string[]).includes(word)) surface = word as Surface;
+    else if (word === "slab" || word === "round") relief = word;
+    else throw new ArtError(`unknown finish or surface "${m[2]}"`, { suggestions: suggest(m[2], [...FINISHES, ...SURFACES, "slab"]), hint: `finishes (how light behaves): ${FINISHES.join(", ")}; surfaces (what it is made of): ${SURFACES.join(", ")}; form: round (default) or slab (a flat plate)` });
   }
   if (s.startsWith("#")) {
     const rgb = parseHex(s);
@@ -373,16 +385,17 @@ function legendEntry(ctx: ExecCtx, src: string, rampName: string): LegendEntry {
     else {
       let nm = rampName;
       for (let k = 2; p.has(nm); k++) nm = `${rampName}${k}`;
-      if (fixed) p.addColor(nm, rgb); else p.generateRamp(nm, s, { steps: 4, hueShift: 14, dl: 0.13, baseIndex: 2 });
+      if (fixed) p.addColor(nm, rgb); else p.generateRamp(nm, s, big ? { steps: 6, hueShift: 9, dl: 0.1, baseIndex: 5 - Math.max(0, Math.min(2, Math.floor((0.97 - rgbToOklab(rgb).L) / 0.06))) } // a light color has less room above it
+           : { steps: 4, hueShift: 14, dl: 0.13, baseIndex: 2 });
       ctx.info.push(`${s} added to the palette as "${nm}"`);
       s = nm;
     }
   }
-  const color = materialColor(ctx, s);
+  const color = materialColor(ctx, s, big);
   if (color === "none") throw new ArtError("a letter can't be transparent; use . in the map");
   const e = ctx.doc.palette.entry(ctx.doc.palette.resolve(color))!;
   if (!fixed && e.step < 0) ctx.warnings.push(`"${color}" is a single color, not a ramp, so ${rampName.split("_").pop()} gets no light and shadow`);
-  return { color, finish: finish ?? finishFor(e.group), fixed };
+  return { color, finish: finish ?? finishFor(e.group), fixed, ...(surface ? { surface } : {}), ...(relief && relief !== "round" ? { relief } : {}), ...(depth ? { depth } : {}) };
 }
 
 /** "[steel=gold, red=blue]" → palette group swaps; presets are added on the way. */
@@ -611,9 +624,9 @@ const defs: CommandDef[] = [
   },
   {
     verb: "sprite", topic: "Nodes",
-    syntax: "sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] LETTER=MATERIAL ...\n  ROW\n  ...\nend",
-    summary: "THE tool for small art (8x8 to 32x32 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, gem, glass, glow, flat). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.",
-    keys: { ...PLACEMENT_KEYS, cell: "(col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH)", mirror: "rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11)", light: "light direction (default: spec light, else top_left)", outline: "dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color", legend: "[b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols", size: "WxH check: fail if the rows give another size", rows: 'the rows inline: ["..bb..", ...] instead of a block', note: "free-text note" },
+    syntax: "sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [row=N] LETTER=COLOR[:FINISH][:SURFACE][+DEPTH] ...\n  ROW\n  ...\nend",
+    summary: "THE tool for small art (8x8 to 32x32 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, wet, gem, glass, glow, flat), a surface for bigger forms (folds, fur, feathers, scales, stone, cracks, wood, leaves, rough), slab for flat plates, and +1/-1 for nearer/farther: c=#4a6a80:folds-1. Maps from 21 px up are lit as real volumes (help 32x32). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.",
+    keys: { ...PLACEMENT_KEYS, cell: "(col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH)", mirror: "rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11)", light: "light direction (default: spec light, else top_left)", row: "N: replace the rows from row N on (0 = top) and keep the rest of the drawing", shading: "auto (default): maps from 21 px up, or using surfaces, are lit as volumes; simple = the few-tone look of tiny sprites at any size; volume = force it", outline: "dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color", legend: "[b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols", size: "WxH check: fail if the rows give another size", rows: 'the rows inline: ["..bb..", ...] instead of a block', note: "free-text note" },
     flags: ["touching"],
     example: "sprite thing a=#8a5a9c b=#c8b060:metal x=#201828! mirror=even\n  ..aa\n  .aaa\n  aaxa\n  aaaa\n  .bbb\nend",
     run(ctx, c) {
@@ -628,7 +641,16 @@ const defs: CommandDef[] = [
       if (!raw.length) throw new ArtError("the map is empty", { hint: "one row of letters per line, then end" });
       const size = c.kv.get("size"), sm = size ? /^(\d+)x(\d+)$/i.exec(size) : null;
       if (size && !sm) throw new ArtError(`size must look like 14x14, got "${size}"`);
-      const rows = expandRows(raw, mirror, sm ? [+sm[1], +sm[2]] : undefined);
+      let rows = expandRows(raw, mirror, sm ? [+sm[1], +sm[2]] : undefined);
+      if (c.kv.has("row")) { // replace some rows of the drawing, keep the rest
+        const r0 = Number(c.kv.get("row"));
+        if (!old) throw new ArtError(`row= replaces rows of an existing sprite; there is no "${name}" here yet`);
+        const all = old.props.rows.split("/");
+        if (!Number.isInteger(r0) || r0 < 0 || r0 >= all.length) throw new ArtError(`row must be 0..${all.length - 1}: the first row to replace`);
+        if (r0 + rows.length > all.length) throw new ArtError(`${rows.length} rows from row ${r0} go past the last row (${all.length - 1})`);
+        if (rows[0].length !== all[0].length) throw new ArtError(`${name} is ${all[0].length} cells wide; these rows are ${rows[0].length}`, { hint: mirror === "none" ? "for a mirrored drawing add mirror=even or mirror=odd and write the left half" : "drop mirror= to write whole rows" });
+        rows = [...all.slice(0, r0), ...rows, ...all.slice(r0 + rows.length)];
+      }
       if (rows[0].length > 64 || rows.length > 64) throw new ArtError("a sprite map is at most 64x64", { hint: "bigger pictures: shapes, blobs and figure groups" });
       const defs = [...c.kv].filter(([k]) => k.length === 1).map(([k, v]) => `${k}=${v}`).concat(c.kv.has("legend") ? splitList(c.kv.get("legend")!).map((x) => x.trim()) : [], c.pos.slice(1).filter((p) => /^\S=./.test(p)));
       const used = new Set(rows.join("").replace(/\./g, ""));
@@ -641,7 +663,7 @@ const defs: CommandDef[] = [
         const k = t[0];
         if (k === "." || k === "_") throw new ArtError(`"${k}" always means empty; use another letter`);
         if (!used.has(k)) { unused.push(k); continue; }
-        legend.set(k, legendEntry(ctx, t.slice(2), `${name}_${/[a-z0-9]/.test(k) ? k : "c"}`));
+        legend.set(k, legendEntry(ctx, t.slice(2), `${name}_${/[a-z0-9]/.test(k) ? k : "c"}`, Math.max(rows.length, rows[0].length) >= VOLUME_FROM));
       }
       const missing = [...used].filter((k) => !legend.has(k));
       if (missing.length) throw new ArtError(`no material given for ${missing.map((k) => `"${k}"`).join(", ")}`, { hint: `add ${missing.map((k) => (/[a-z]/.test(k) ? `${k}=MATERIAL` : `legend=[${k}=MATERIAL]`)).join(" ")} to the sprite line; materials: help materials` });
@@ -649,6 +671,9 @@ const defs: CommandDef[] = [
       const light = c.kv.get("light") ?? old?.props.light ?? (doc.spec.light as string) ?? "top_left";
       lightDir(light);
       const props: Record<string, string> = { rows: rows.join("/"), legend: encodeLegend(legend), light };
+      const shading = c.kv.get("shading") ?? old?.props.shading;
+      if (shading && !["auto", "simple", "volume"].includes(shading)) throw new ArtError(`shading must be auto, simple or volume, not "${shading}"`);
+      if (shading && shading !== "auto") props.shading = shading;
       if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
       for (const k of ["layer", "behind", "in_front_of", "keep"]) if (c.kv.has(k)) props[k] = c.kv.get(k)!;
       const w = rows[0].length, h = rows.length, W = doc.canvas.w, H = doc.canvas.h;
@@ -895,6 +920,9 @@ const defs: CommandDef[] = [
         if (!c.kv.size) return;
       }
       if (n.kind === "sprite") {
+        const lg = decodeLegend(n.props.legend), big = Math.max(n.props.rows.split("/").length, n.props.rows.indexOf("/")) >= VOLUME_FROM; let hit = false;
+        for (const [k, v] of [...c.kv]) if (k.length === 1 && lg.has(k)) { lg.set(k, legendEntry(ctx, v, `${n.name}_${k}`, big)); c.kv.delete(k); hit = true; }
+        if (hit) { n.props.legend = encodeLegend(lg); ctx.doc.touch(); markChanged(ctx, n.id); if (!c.kv.size) return; }
         const ok = new Set([...Object.keys(PLACEMENT_KEYS), "x", "y", "light", "layer", "behind", "in_front_of", "note", "touching"]);
         for (const k of c.kv.keys()) if (!ok.has(k)) throw new ArtError(`edit: "${k}=" doesn't apply to a sprite`, { hint: `redraw it with "sprite ${n.name} ..." (letters you don't mention keep their material), or swap colors with recolor=[old=new]` });
         if (c.kv.has("light")) { lightDir(c.kv.get("light")!); n.props.light = c.kv.get("light")!; }

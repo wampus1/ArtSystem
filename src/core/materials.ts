@@ -2,8 +2,13 @@
 // and hue shift a 16x16 sprite needs (darks lean cool or red, lights lean warm). A material also
 // has a FINISH: how light behaves on it (see core/sprite.ts).
 
-export const FINISHES = ["matte", "skin", "metal", "gem", "glass", "glow", "flat"] as const;
+export const FINISHES = ["matte", "skin", "metal", "gem", "glass", "wet", "glow", "flat"] as const;
 export type Finish = (typeof FINISHES)[number];
+/** What the surface is made of: drawn by the light, for forms of about 6 px and more. */
+export const SURFACES = ["folds", "fur", "feathers", "scales", "stone", "cracks", "wood", "leaves", "rough"] as const;
+export type Surface = (typeof SURFACES)[number];
+export const RELIEFS = ["round", "slab", "flat", "membrane"] as const;
+export type Relief = (typeof RELIEFS)[number];
 
 const M = (hex: string, finish: Finish = "matte") => ({ hex: hex.split(" ").map((h) => "#" + h), finish });
 
@@ -49,4 +54,13 @@ export function finishFor(ramp: string): Finish {
   if (/crystal|gem|jewel/.test(ramp)) return "gem";
   if (/flame|glow|lamp|spark/.test(ramp)) return "glow";
   return "matte";
+}
+
+export const SURFACE_ALIAS: Record<string, string> = { cloth: "folds", fabric: "folds", fold: "folds", hair: "fur", feather: "feathers", scale: "scales", rock: "stone", crack: "cracks", grain: "wood", leaf: "leaves", foliage: "leaves", noise: "rough", plate: "slab", box: "slab", shiny: "metal", slime: "wet", crystal: "gem" };
+
+/** "wet:scales" → finish and surface. */
+export function surfaceOf(s?: string): { finish?: Finish; surface?: Surface } {
+  const out: { finish?: Finish; surface?: Surface } = {};
+  for (const t0 of (s ?? "").split(":")) { const t = SURFACE_ALIAS[t0] ?? t0; if ((FINISHES as readonly string[]).includes(t)) out.finish = t as Finish; else if ((SURFACES as readonly string[]).includes(t)) out.surface = t as Surface; }
+  return out;
 }

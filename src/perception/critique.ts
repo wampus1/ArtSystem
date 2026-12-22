@@ -115,7 +115,7 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
     for (const v of r.canvas.data) if (v) used.add(v);
     const drift: string[] = [];
     for (const [name, rp] of doc.palette.ramps) {
-      const live = rp.indices.filter((i) => used.has(i));
+      const live = rp.indices.filter((i) => used.has(i) && !((isSmall(doc) || sheet) && doc.palette.lightnessTable()[i] < 0.42)); // the darks of small art double as lines: their hue is free
       if (live.length < 2) continue;
       const lch = live.map((i) => oklabToOklch(rgbToOklab(doc.palette.entry(i)!.rgb)));
       if (Math.min(...lch.map((q) => q.C)) < 0.04) continue;

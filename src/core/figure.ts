@@ -25,6 +25,8 @@ import { Layered, clampTone } from "./effects.js";
 import { Palette } from "./palette.js";
 import { distanceInside } from "./raster.js";
 import { boxBlur } from "./shapes.js";
+import { lightVolume, mergeSmallBands, VolumeForm } from "./volume.js";
+import type { Finish, Surface } from "./materials.js";
 
 export interface FigureOpts {
   light: [number, number]; // direction the light comes FROM, screen coords (y down)
@@ -38,7 +40,7 @@ export interface FigureOpts {
 
 /** relief: round (inflated, default), flat (a plane facing the viewer: shields, sails, signs),
  *  membrane (concave, sagging between its edges: wings, webbing, a sail filled with wind). */
-export interface FigurePart { id: number; l: Layered; depth: number; decal: boolean; lit: boolean; relief?: "round" | "flat" | "membrane" }
+export interface FigurePart { id: number; l: Layered; depth: number; decal: boolean; lit: boolean; relief?: "round" | "flat" | "membrane" | "slab"; finish?: Finish; surface?: Surface }
 
 export function lightFigure(g: Layered, parts: FigurePart[], pal: Palette, o: FigureOpts) {
   const G = g.raster, W = G.w, H = G.h, N = W * H;
@@ -56,6 +58,7 @@ export function lightFigure(g: Layered, parts: FigurePart[], pal: Palette, o: Fi
       if (!p.decal) surf[gi] = pi;
     }
   });
+  if (W <= 48 && H <= 48) return smallFigure(g, parts, pal, o, surf, top);
   // 2. heights per part, in the group's frame
   const zs: (Float32Array | null)[] = parts.map((p) => {
     if (p.decal) return null;
@@ -68,7 +71,7 @@ export function lightFigure(g: Layered, parts: FigurePart[], pal: Palette, o: Fi
     const relief = p.relief ?? "round";
     // a membrane sags: the edges (bones, rim) stay up, the middle dips, at half the depth a
     // round part would bulge; a flat part has no relief at all
-    const k = relief === "flat" ? 0 : relief === "membrane" ? -0.5 : 1;
+    const k = relief === "flat" || relief === "slab" ? 0 : relief === "membrane" ? -0.5 : 1;
     for (let i = 0; i < z.length; i++) if (m[i]) { const t = Math.min(d[i], Rm); z[i] = k * Math.sqrt(Math.max(0, t * (2 * Rm - t))) + (k < 0 ? 0.5 * Rm : 0); }
     const zb = Rm >= 3 ? boxBlur(z, R.w, R.h, 1, 2) : z;
     for (let i = 0; i < zb.length; i++) if (!m[i]) zb[i] = 0;
@@ -169,41 +172,39 @@ export function lightFigure(g: Layered, parts: FigurePart[], pal: Palette, o: Fi
   }
 }
 
-/** Connected regions of one offset inside one part smaller than `min` take the most common
- *  neighboring offset of the same part. */
-function mergeSmallBands(off: Int8Array, part: Int16Array, W: number, H: number, min: number) {
-  const N = W * H, comp = new Int32Array(N).fill(-1);
-  const stack: number[] = [];
-  let c = 0;
-  for (let s = 0; s < N; s++) {
-    if (part[s] < 0 || comp[s] >= 0) continue;
-    const cells: number[] = [];
-    stack.push(s); comp[s] = c;
-    while (stack.length) {
-      const i = stack.pop()!; cells.push(i);
-      const x = i % W, y = (i / W) | 0;
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const qx = x + dx, qy = y + dy;
-        if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
-        const q = qy * W + qx;
-        if (comp[q] < 0 && part[q] === part[s] && off[q] === off[s]) { comp[q] = c; stack.push(q); }
-      }
+/** Creatures up to 48 px use the sprite solver (core/volume.ts): a distance field has creases at
+ *  every bend, which at this size become the bands themselves. */
+function smallFigure(g: Layered, parts: FigurePart[], pal: Palette, o: FigureOpts, surf: Int16Array, top: Int16Array) {
+  const { w: W, h: H, data: d } = g.raster, N = W * H;
+  const up = new Uint8Array(N), down = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { const e = pal.entry(d[i]); if (e && e.step >= 0) { down[i] = e.step; up[i] = pal.ramps.get(e.group)!.indices.length - 1 - e.step; } }
+  const forms: VolumeForm[] = parts.map((p) => ({ finish: p.finish ?? "matte", surface: p.surface, relief: p.relief, depth: p.depth, seed: 7 + p.id }));
+  // the light that reaches a part drawn later but at the same depth: drawing order decides
+  const order = forms.map((f, k) => ({ ...f, depth: f.depth + k * 1e-3 }));
+  const { steps } = lightVolume({ w: W, h: H, form: surf, forms: order, light: o.light, up, down, above: false, shadow: o.shadow });
+  const area = new Map<number, number>();
+  for (let i = 0; i < N; i++) if (surf[i] >= 0) area.set(surf[i], (area.get(surf[i]) ?? 0) + 1);
+  const main = parts[[...area].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0].depth;
+  const src = d.slice();
+  for (let i = 0; i < N; i++) {
+    const t = top[i], s = surf[i];
+    if (t < 0 || s < 0 || !d[i] || (g.lock[i] & 1) || !parts[t].lit) continue;
+    let k = steps[i];
+    if (o.occlusion && parts[s].depth < main) k = Math.max(-2, Math.min(k, 0) - 1); // far limbs recede
+    d[i] = pal.shift(src[i], k);
+  }
+  if (o.contact === "none") return;
+  // contact lines, only where the two parts would otherwise merge: the farther one goes darker
+  const L = pal.lightnessTable(), lit = d.slice();
+  for (let i = 0; i < N; i++) {
+    if (surf[i] < 0 || !lit[i] || (g.lock[i] & 1)) continue;
+    const x = i % W, y = (i / W) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const qx = x + dx, qy = y + dy; if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
+      const q = qy * W + qx;
+      if (surf[q] < 0 || surf[q] === surf[i] || parts[surf[q]].depth <= parts[surf[i]].depth) continue;
+      if (Math.abs(L[lit[i]] - L[lit[q]]) >= 0.1) continue;
+      d[i] = o.contact === "outline" ? o.outline : pal.shift(lit[i], -1); break;
     }
-    if (cells.length < min) {
-      const cnt = new Map<number, number>();
-      for (const i of cells) {
-        const x = i % W, y = (i / W) | 0;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const qx = x + dx, qy = y + dy;
-          if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
-          const q = qy * W + qx;
-          if (part[q] === part[s] && off[q] !== off[s]) cnt.set(off[q], (cnt.get(off[q]) ?? 0) + 1);
-        }
-      }
-      let best = off[s], bc = 0;
-      for (const [v, k] of cnt) if (k > bc) { bc = k; best = v; }
-      for (const i of cells) off[i] = best;
-    }
-    c++;
   }
 }

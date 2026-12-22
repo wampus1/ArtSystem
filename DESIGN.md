@@ -1092,7 +1092,17 @@ At 16×16 a rasterized ellipse or a blended effect decides pixels badly, and typ
 - Forgiving input accepts a line only when it has one meaning, and always reports the reading. A failed line rolls back everything it added.
 - **No starters.** Example sprites shown to a model pull its work toward them. Help teaches decisions (silhouette, value separation, outline choice) with abstract syntax only, and the map sources of the README pictures are not in the repository. The ready-made color ramps are optional and listed only in `help materials`.
 
-## 42. Remaining gaps
+## 42. v0.9: 32×32 and volume lighting
+
+At 16×16 light can be derived from a form's row and column runs. At 32×32 those runs become visible as blocky bands. `core/volume.ts` solves ∇²z = −4 per form with z = 0 at the silhouette. For a disc √z is a hemisphere, so the normal (−∇z/2, √z) is exact there and finite at the edge everywhere. Distance fields, used by large figures, crease at every bend.
+
+- Edges covered by a nearer form are open (no rounding), so a chest does not end at the arm in front of it. Depth comes from `+N/−N`; without it, what lies on a form is nearer and the upper form shades the lower.
+- Light is quantized by finish into the steps the ramp really has above and below its base.
+- Surfaces perturb the light before quantization, not the color after. Marks therefore gather at the terminator and stay off the lit middle.
+- Sprites up to 20 px keep the v0.8 model (`shading=simple|volume` overrides).
+- Limits: the silhouette is still entirely the agent's; no engine step repairs a weak one. Shape-built figures improved less than maps.
+
+## 43. Remaining gaps
 
 - Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.

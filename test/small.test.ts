@@ -124,3 +124,48 @@ test("help teaches small art without any ready-made picture", () => {
   assert.match(t, /Nothing here is a house style/);
   assert.doesNotMatch(t, /starter|template sprite/i);
 });
+
+const disc = (n: number, c = "a") => Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => (Math.hypot(x - (n - 1) / 2, y - (n - 1) / 2) < n / 2 ? c : ".")).join(""));
+
+test("32x32: a ball is lit as a sphere: ordered tones, highlight toward the light, symmetric about it", () => {
+  const s = go(`canvas 32\nsprite b a=#a06050 outline=none light=top_left\n${disc(26).join("\n")}\nend`);
+  const d = render(s.doc).canvas.data, st = (x: number, y: number) => s.doc.palette.entry(d[y * 32 + x])!.step;
+  const line = [7, 9, 12, 16, 19, 21, 23].map((k) => st(k, k));
+  assert.ok(new Set(d).size - 1 >= 5, "five or more tones");
+  const top = line.indexOf(Math.max(...line));
+  assert.ok(top <= 2, `highlight sits toward the light: ${line}`);
+  for (let k = top + 1; k < line.length; k++) assert.ok(line[k] <= line[k - 1], `darker away from the light: ${line}`);
+  let off = 0;
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) if (d[y * 32 + x] !== d[x * 32 + y]) off++;
+  assert.ok(off <= 12, `mirror-symmetric about the light axis (${off} px differ)`);
+});
+
+test("32x32: depth decides who casts the shadow; surfaces draw only inside the form", () => {
+  const rows = Array.from({ length: 26 }, (_, y) => ".".repeat(2) + (y >= 6 && y < 14 ? "a".repeat(4) + "b".repeat(8) + "a".repeat(12) : "a".repeat(24)));
+  const mk = (b: string) => go(`canvas 32\nsprite s a=#6070a0 b=#c09050${b} outline=none light=top_left\n${rows.join("\n")}\nend`);
+  const under = (s: Session) => { const d = render(s.doc).canvas.data; let t = 0; for (let x = 9; x < 15; x++) t += s.doc.palette.entry(d[17 * 32 + x])!.step; return t; };
+  assert.ok(under(mk("+1")) < under(mk("-1")), "darker under a nearer form");
+  const plain = go(`canvas 32\nsprite s a=#a06050 outline=none\n${disc(26).join("\n")}\nend`), p = render(plain.doc).canvas.data;
+  for (const k of ["folds", "fur", "feathers", "scales", "stone", "cracks", "wood", "leaves", "rough"]) {
+    const s = go(`canvas 32\nsprite s a=#a06050:${k} outline=none\n${disc(26).join("\n")}\nend`), d = render(s.doc).canvas.data;
+    let diff = 0; for (let i = 0; i < d.length; i++) { assert.equal(!d[i], !p[i]); if (d[i] !== p[i]) diff++; }
+    assert.ok(diff > 15 && diff < 330, `${k}: visible but not noise (${diff} px)`);
+  }
+});
+
+test("sprite refinement in place: edit one letter, replace some rows", () => {
+  const s = go(`canvas 32\nsprite b a=#a06050 outline=none\n${disc(26).join("\n")}\nend`);
+  assert.ok(s.apply("edit b a=#4060a0:wet:scales+1").ok);
+  assert.match(describe(s.doc), /wet:scales\+1/);
+  assert.ok(s.apply(`sprite b row=12\n${"a".repeat(26)}\nend`).ok);
+  const m = describe(s.doc, { node: "b" }).split("\n").filter((l) => /^  [a.]{26}$/.test(l));
+  assert.equal(m.length, 26); assert.equal(m[12].trim(), "a".repeat(26)); assert.match(m[0], /^  \.\./);
+  assert.match(s.apply("sprite b row=25\naaaaaaaaaaaaaaaaaaaaaaaaaa\naaaaaaaaaaaaaaaaaaaaaaaaaa\nend").text, /past the last row/);
+});
+
+test("critique recognizes 16x16 art enlarged to 32x32", () => {
+  const small = ["..aaaaaaaa..", ".aaaaaaaaaa.", "aaaaaaaaaaaa", "aabbaaaabbaa", "aabbaaaabbaa", "aaaaaaaaaaaa", "aaaaaaaaaaaa", ".aaaaaaaaaa.", "..aa....aa.."];
+  const big = small.flatMap((r) => { const q = [...r].map((c) => c + c).join(""); return [q, q]; });
+  const s = go(`canvas 32\nspec subject=t\npalette color b #101020\npalette color a #c08060\nsprite big a=a! b=b! outline=none\n${big.join("\n")}\nend`);
+  assert.match(critique(s.doc), /16x16 art enlarged/);
+});

@@ -18,10 +18,15 @@
 import { Palette } from "./palette.js";
 import { ArtError } from "./errors.js";
 import { lightDir } from "./effects.js";
-import { Finish } from "./materials.js";
+import { Finish, FINISHES, Relief, Surface, SURFACES } from "./materials.js";
+import { lightVolume, VolumeForm } from "./volume.js";
 
-export interface LegendEntry { color: string; finish: Finish; fixed: boolean }
-export interface SpriteSpec { rows: string[]; legend: Map<string, LegendEntry>; light: string }
+export interface LegendEntry { color: string; finish: Finish; fixed: boolean; surface?: Surface; relief?: Relief; depth?: number }
+export interface SpriteSpec { rows: string[]; legend: Map<string, LegendEntry>; light: string; shading?: string }
+
+/** Maps wider or taller than this are lit as volumes (core/volume.ts). */
+export const VOLUME_FROM = 21;
+export const usesVolume = (sp: SpriteSpec) => sp.shading === "volume" || (sp.shading !== "simple" && (sp.rows.length >= VOLUME_FROM || sp.rows[0].length >= VOLUME_FROM || [...sp.legend.values()].some((e) => e.surface || e.relief || e.depth)));
 
 /** `light → steps` per finish: thresholds on s (+1.4 = facing the light, −1.4 = away). */
 const BANDS: Record<Finish, { hi: number; lo: number; deep: number }> = {
@@ -30,25 +35,31 @@ const BANDS: Record<Finish, { hi: number; lo: number; deep: number }> = {
   metal: { hi: 0.42, lo: -0.28, deep: -0.8 },
   glass: { hi: 0.8, lo: -0.9, deep: -9 },
   gem: { hi: 0.4, lo: -0.4, deep: -1.0 },
+  wet: { hi: 0.72, lo: -0.38, deep: -1.12 },
   glow: { hi: 9, lo: -9, deep: -9 },
   flat: { hi: 9, lo: -9, deep: -9 },
 };
 const CAP = [0, 0, 0.6, 0.8]; // how strongly a run of 1, 2, 3 px can turn (4+ = fully)
 
 export function encodeLegend(l: Map<string, LegendEntry>): string {
-  return [...l].map(([k, e]) => `${k}=${e.color}:${e.finish}${e.fixed ? "!" : ""}`).join(" ");
+  return [...l].map(([k, e]) => `${k}=${e.color}:${e.finish}${e.surface ? ":" + e.surface : ""}${e.relief ? ":" + e.relief : ""}${e.depth ? (e.depth > 0 ? "+" : "") + e.depth : ""}${e.fixed ? "!" : ""}`).join(" ");
 }
 export function decodeLegend(s: string): Map<string, LegendEntry> {
   const m = new Map<string, LegendEntry>();
   for (const t of s.split(" ")) {
-    const q = /^(\S)=([a-z0-9_.]+):([a-z]+)(!?)$/.exec(t);
-    if (q) m.set(q[1], { color: q[2], finish: q[3] as Finish, fixed: q[4] === "!" });
+    const q = /^(\S)=([a-z0-9_.]+)((?::[a-z]+)+)([+-]\d+)?(!?)$/.exec(t);
+    if (!q) continue;
+    const e: LegendEntry = { color: q[2], finish: "matte", fixed: q[5] === "!" };
+    // "flat" is a finish; a flat relief is only used by figure parts
+    for (const x of q[3].slice(1).split(":")) if ((FINISHES as readonly string[]).includes(x)) e.finish = x as Finish; else if ((SURFACES as readonly string[]).includes(x)) e.surface = x as Surface; else e.relief = x as Relief;
+    if (q[4]) e.depth = +q[4];
+    m.set(q[1], e);
   }
   return m;
 }
 
 /** Ramp steps relative to each cell's base color, before the palette is applied. */
-export function spriteTones(sp: SpriteSpec): { w: number; h: number; steps: Int8Array; form: Int16Array } {
+export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: number; steps: Int8Array; form: Int16Array; nearer?: (a: number, b: number) => boolean } {
   const h = sp.rows.length, w = sp.rows[0].length, N = w * h;
   const cell = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? "." : sp.rows[y][x]);
   const letter: string[] = new Array(N);
@@ -81,7 +92,7 @@ export function spriteTones(sp: SpriteSpec): { w: number; h: number; steps: Int8
   }
   // 1. forms: 4-connected cells of one letter (plus diagonal links, so thin diagonals are one form)
   const form = new Int16Array(N).fill(-1);
-  const area: number[] = [], finish: Finish[] = [];
+  const area: number[] = [], finish: Finish[] = [], forms: VolumeForm[] = [];
   for (let i = 0; i < N; i++) {
     if (letter[i] === "." || form[i] >= 0) continue;
     const id = area.length, L = letter[i], st = [i];
@@ -96,7 +107,19 @@ export function spriteTones(sp: SpriteSpec): { w: number; h: number; steps: Int8
         if (form[k] < 0 && letter[k] === L) { form[k] = id; st.push(k); }
       }
     }
+    const E = sp.legend.get(L)!;
+    forms.push({ finish: E.fixed ? "flat" : E.finish, surface: E.fixed ? undefined : E.surface, relief: E.relief, depth: E.depth ?? 0, seed: L.codePointAt(0)! * 31 + (i % w) });
     area.push(n); finish.push(sp.legend.get(L)!.fixed ? "flat" : sp.legend.get(L)!.finish);
+  }
+  if (pal && usesVolume(sp)) {
+    const up = new Uint8Array(N), down = new Uint8Array(N);
+    for (let i = 0; i < N; i++) {
+      if (letter[i] === ".") continue;
+      const e = pal.entry(pal.resolve(sp.legend.get(letter[i])!.color));
+      if (e && e.step >= 0) { down[i] = e.step; up[i] = pal.ramps.get(e.group)!.indices.length - 1 - e.step; }
+    }
+    const v = lightVolume({ w, h, form, forms, light: sp.light, up, down, noCast: fixed });
+    return { w, h, form, ...v };
   }
   // 2. light from the runs through each cell
   const [lx0, ly0] = lightDir(sp.light), ll = Math.hypot(lx0, ly0) || 1, lx = lx0 / ll, ly = ly0 / ll;
@@ -171,7 +194,7 @@ export function spriteTones(sp: SpriteSpec): { w: number; h: number; steps: Int8
 
 /** Palette indices of a sprite (0 = transparent). */
 export function paintSprite(pal: Palette, sp: SpriteSpec): { w: number; h: number; data: Uint8Array; fixed: Uint8Array } {
-  const { w, h, steps, form } = spriteTones(sp);
+  const { w, h, steps, form, nearer } = spriteTones(sp, pal);
   const N = w * h, data = new Uint8Array(N), fixed = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
     const c = sp.rows[(i / w) | 0][i % w];
@@ -188,11 +211,13 @@ export function paintSprite(pal: Palette, sp: SpriteSpec): { w: number; h: numbe
     if (!data[i] || fixed[i]) continue;
     const x = i % w, y = (i / w) | 0;
     for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
-      if (dx * lx + dy * ly <= 0) continue; // only look toward the light
       const xx = x + dx, yy = y + dy;
       if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
       const k = yy * w + xx;
       if (!data[k] || fixed[k] || form[k] === form[i]) continue;
+      // the form behind gets the line; when neither is known to be, the one away from the light
+      if (nearer && nearer(form[i], form[k])) continue;
+      if (!(nearer && nearer(form[k], form[i])) && dx * lx + dy * ly <= 0) continue;
       const a = pal.entry(data[i])!, b = pal.entry(data[k])!;
       if (Math.abs(L[data[i]] - L[data[k]]) < 0.07 && Math.hypot(a.rgb.r - b.rgb.r, a.rgb.g - b.rgb.g, a.rgb.b - b.rgb.b) < 60) { out[i] = pal.shift(data[i], -1); break; }
     }

@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.8). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.9). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,24 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.9: 32×32
+
+At 32×32 the v0.8 engine drew enlarged 16×16 art: two or three tones, blocky bands, bare surfaces. Sprites from 21 to 64 px now have their own light model.
+
+<img src="examples/small32/gallery.png" width="720" alt="golem, archer, lizard, heron scribe, jellyfish, chest, gourd cottage, axe, and four tiles at 32x32">
+
+The same maps and colors, v0.8 lighting above, v0.9 below:
+
+<img src="examples/small32/before-after.png" width="640" alt="golem, archer and lizard with the old and the new lighting">
+
+- **Volume:** every form is inflated into a solid and lit as one, with curved bands, highlights and a shadow side.
+- **Depth:** `h=#hex+1` is nearer, `f=#hex-2` farther. Nearer forms cast shadows; farther ones continue behind them.
+- **Surfaces:** `:folds :fur :feathers :scales :stone :cracks :wood :leaves :rough`, `:slab` for flat plates, and a `wet` finish. They show where light turns into shadow. Better glass, gems and metal.
+- **Refining in place:** `edit NAME c=#hex:wet+1` changes one part; `sprite NAME row=12` replaces a few rows.
+- **Tiles:** 32 px tiles get bigger bricks, boards and stones with cracks, chips and nails.
+- **Shape-built creatures** up to 48 px (`figure`) use the same light, with `surface=`.
+- **Critique** recognizes enlarged 16×16 art and ramps too short for the size. `help 32x32` explains the decisions, without example art.
 
 ## What's new in v0.8: small art and friendlier tools
 

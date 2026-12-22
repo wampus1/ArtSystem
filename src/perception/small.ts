@@ -112,6 +112,22 @@ export function smallFindings(doc: ArtDocument, r: Rendered): SmallFinding[] {
   }
   if (flat.length) out.push({ pri: 3, text: `large areas in a single tone: ${flat.join(", ")}: fine for a flat style; otherwise give them light and shadow or a detail` });
 
+  if (Math.max(w, h) >= 24 && area >= 150) {
+    // enlarged 16x16: nearly everything sits in even 2x2 blocks
+    let best = 0;
+    for (const oy of [0, 1]) for (const ox of [0, 1]) {
+      let all = 0, same = 0;
+      for (let y = oy; y + 1 < h; y += 2) for (let x = ox; x + 1 < w; x += 2) { const i = y * w + x, c = [d[i], d[i + 1], d[i + w], d[i + w + 1]]; if (!c.some((v) => v)) continue; all++; if (c.every((v) => v === c[0])) same++; }
+      best = Math.max(best, all ? same / all : 0);
+    }
+    if (best > 0.9) out.push({ pri: 1, text: `${Math.round(best * 100)}% of it is even 2x2 blocks: this is 16x16 art enlarged. Use the extra pixels: 1 px steps in the contour, smaller parts, a surface on the big forms` });
+    // big forms on short ramps cannot show volume
+    const byGroup = new Map<string, number>();
+    for (let i = 0; i < d.length; i++) if (d[i]) byGroup.set(g(i), (byGroup.get(g(i)) ?? 0) + 1);
+    const short = [...byGroup].filter(([k, n]) => n >= area * 0.2 && pal.ramps.has(k) && pal.ramps.get(k)!.indices.length < 5).map(([k]) => k);
+    if (short.length) out.push({ pri: 3, text: `large forms use short ramps (${short.join(", ")}): at this size 5-6 steps show volume better, unless a few-tone look is the point (palette ramp NAME #dark ... #light with 6 colors)` });
+  }
+
   // does it survive on a dark or a light floor?
   let bright = 0, dark = 0, band = 0;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {

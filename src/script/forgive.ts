@@ -77,7 +77,7 @@ export function normalize(doc: ArtDocument, src: Command, parent: number, keysOf
 
   // ---- key names
   for (const k of [...c.kv.keys()]) {
-    if (k in def.keys || !KEY_ALIAS[k] || (c.verb === "sprite" && k.length === 1)) continue;
+    if (k in def.keys || !KEY_ALIAS[k] || (k.length === 1 && (c.verb === "sprite" || (c.verb === "edit" && nodeKind(doc, c.pos[0]) === "sprite")))) continue;
     const to = KEY_ALIAS[k].find((x) => x in def.keys && !c.kv.has(x));
     if (to) { c.kv.set(to, c.kv.get(k)!); c.kv.delete(k); say(); }
   }

@@ -235,7 +235,7 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       // everything one asks of small art in one picture: pixels, 1x-3x size, light/dark/mid
       // backgrounds, silhouette and values
       if (cols > 64 || rows > 64) throw new ArtError(`kind=sprite is for small art (up to 64x64); this is ${cols}x${rows}`, { hint: "view a region or node, or kind=actual" });
-      const s = Math.max(4, Math.min(16, Math.floor(256 / Math.max(cols, rows))));
+      const s = Math.max(4, Math.min(16, Math.floor((Math.max(cols, rows) > 20 ? 384 : 256) / Math.max(cols, rows))));
       const big = gridPanel(reg, s, paint, { grid: opt.grid ?? false, labels: true });
       const k = Math.max(1, Math.min(4, Math.floor(80 / Math.max(cols, rows)))), pad = 4;
       const cell = (bg: [number, number, number], z: number, f: (x: number, y: number) => [number, number, number] | null) => {

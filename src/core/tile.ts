@@ -22,7 +22,9 @@ export function applyTileTexture(l: Layered, pal: Palette, p: TextureParams): La
   const set = (x: number, y: number, v: number) => { st[at(x, y)] = v; };
   const R = rng(p.seed);
   const [lx, ly] = lightDir(p.light);
-  const s = Math.max(2, Math.round(p.scale));
+  // a 32 px tile gets bigger units with something on them, not four times as many small ones
+  const s = Math.max(2, Math.round(p.scale * (p.auto && Math.min(W, H) >= 24 ? (p.kind === "rock" || p.kind === "foliage" ? 1.2 : 1.7) : 1)));
+  const big = s >= 6;
   /** Cut n px into about n/unit parts (a multiple of `mult`); returns the starting edges. */
   const cuts = (n: number, unit: number, mult = 1): number[] => {
     const k = Math.max(mult, Math.round(n / unit / mult) * mult);
@@ -44,6 +46,26 @@ export function applyTileTexture(l: Layered, pal: Palette, p: TextureParams): La
     return pts;
   };
   const cellOf = (edges: number[], v: number) => { let k = edges.length - 1; while (edges[k] > v) k--; return k; };
+
+  /** Big units get used: cracks running in from a joint, chipped edges, small pits. */
+  function wear() {
+    const g = (x: number, y: number) => st[at(x, y)], n = Math.max(3, Math.round((W * H * (0.3 + p.density)) / 95));
+    spread(n * 2).forEach(([x, y], k) => {
+      if (g(x, y) === -2) return;
+      if (k % 4 === 0) { // crack
+        let cx = x, cy = y; const dx = R() < 0.5 ? 1 : -1, len = 3 + Math.floor(R() * 3), vert = p.kind !== "planks";
+        if (!vert) { for (let q = 0; q < len + 3; q++) { if (g(cx + q, cy) === -2) break; set(cx + q, cy, -1); } return; }
+        for (let q = 0; q < len; q++) {
+          if (g(cx, cy) === -2) break;
+          set(cx, cy, q < len - 1 ? -2 : -1);
+          if (g(cx - Math.sign(lx || 1), cy) >= -1 && q > 0 && q < len - 1) set(cx - Math.sign(lx || 1), cy, Math.min(1, g(cx - Math.sign(lx || 1), cy) + 1));
+          if (q % 2) cx += dx; cy++;
+        }
+      } else if (k % 4 === 1) { // chip out of the nearest lit edge
+        for (let q = 0; q < s; q++) if (g(x, y - q) === 1 && g(x, y - q - 1) === -2) { set(x, y - q, -2); set(x + 1, y - q, -1); set(x, y - q + 1, 1); break; }
+      } else { const v = Math.max(-1, g(x, y) - 1); if (g(x + 1, y) !== -2) { set(x, y, v); set(x + 1, y, v); if (k % 4 === 2 && g(x, y + 1) === 0) set(x + 1, y + 1, Math.min(1, g(x, y + 1) + 1)); } }
+    });
+  }
 
   switch (p.kind) {
     case "bricks": {
@@ -73,9 +95,10 @@ export function applyTileTexture(l: Layered, pal: Palette, p: TextureParams): La
         const tone = hash2(k, 3, p.seed) < 0.2 ? -1 : 0;
         for (let a = 0; a < n; a++) for (let b = 0; b < B; b++) put(a0 + a, b, a === n - 1 ? -2 : a === 0 ? tone + 1 : tone);
         for (let a = 0; a < n - 1; a++) { put(a0 + a, joint, -2); if (n > 3) put(a0 + a, joint + 1, 1); }
+        if (big) { const m = a0 + Math.floor((n - 1) / 2); put(m, joint - 2, -2); put(m, joint + 3, -2); } // nails either side of the joint
         // a grain streak or two per board, away from the joint
         if (n >= 4) for (let g = 0; g < Math.max(1, Math.round((B / 10) * p.density * 2)); g++) {
-          const len = 2 + Math.floor(R() * 3), b0 = joint + 3 + Math.floor(R() * Math.max(1, B - len - 4)), a = a0 + 1 + Math.floor(R() * (n - 2));
+          const len = (big ? 5 : 2) + Math.floor(R() * (big ? 6 : 3)), b0 = joint + 3 + Math.floor(R() * Math.max(1, B - len - 4)), a = a0 + 1 + Math.floor(R() * (n - 2));
           for (let q = 0; q < len; q++) put(a, b0 + q, tone - 1);
         }
       }
@@ -141,6 +164,22 @@ export function applyTileTexture(l: Layered, pal: Palette, p: TextureParams): La
       st.fill(-2);
       const cl = spread(n).map(([x, y]) => ({ x, y, r: r0 * (0.85 + 0.35 * R()) }));
       cl.sort((a, b) => a.y - b.y);
+      if (s >= 5) { // room for leaves: each clump is a shaded ball with a scalloped rim and a few leaf tips
+        for (const c of cl) {
+          const ph = R() * 6, B = Math.ceil(c.r * 1.15);
+          for (let dy = -B; dy <= B; dy++) for (let dx = -B; dx <= B; dx++) {
+            const d = Math.hypot(dx, dy), r = c.r * (1 + 0.14 * Math.cos(5 * Math.atan2(dy, dx) + ph));
+            if (d > r + 0.2) continue;
+            const f = (dx * lx + dy * ly) / c.r;
+            set(c.x + dx, c.y + dy, d > r - 1 && f < 0.1 ? -2 : Math.hypot(dx - lx * c.r * 0.42, dy - ly * c.r * 0.42) < c.r * 0.42 ? 1 : f > -0.3 ? 0 : -1);
+          }
+          for (let k = 0; k < 4; k++) {
+            const a = R() * 6.283, q = c.r * (0.25 + 0.35 * R()), x = Math.round(c.x + Math.cos(a) * q), y = Math.round(c.y + Math.sin(a) * q), up = Math.cos(a) * lx + Math.sin(a) * ly > 0;
+            set(x, y, up ? 1 : 0); set(x + 1, y + 1, up ? 1 : 0); set(x + 1, y, up ? 0 : -1); set(x + 2, y + 1, -1);
+          }
+        }
+        break;
+      }
       for (const c of cl) for (let dy = -Math.ceil(c.r); dy <= c.r; dy++) for (let dx = -Math.ceil(c.r); dx <= c.r; dx++) {
         if (dx * dx + dy * dy > c.r * c.r + 0.4) continue;
         const f = (dx * lx + dy * ly) / c.r;
@@ -151,8 +190,16 @@ export function applyTileTexture(l: Layered, pal: Palette, p: TextureParams): La
     }
     case "grass": {
       // seen from above: tufts of 2-3 blades, lit tips over a dark root
-      const n = Math.max(3, Math.round((W * H * (0.35 + p.density)) / 24));
+      const n = Math.max(3, Math.round((W * H * (0.35 + p.density)) / (s >= 5 ? 42 : 24)));
       spread(n).forEach(([x, y], k) => {
+        if (s >= 5 && k % 3 !== 2) { // a fan of three blades, the middle one tallest
+          const m = k % 2 ? 1 : -1;
+          for (let q = 0; q < 4; q++) set(x + (q > 2 ? m : 0), y - q, q > 1 ? 1 : 0);
+          set(x - 2, y - 1, 1); set(x - 1, y, 0); set(x + 2, y - 2, 1); set(x + 1, y - 1, 0); set(x + 1, y, 0);
+          for (let q = 0; q <= 1; q++) set(x + q, y + 1, -1);
+          set(x + 1, y - 2, -1); set(x - 1, y - 1, -1);
+          return;
+        }
         const hgt = s >= 3 && k % 3 !== 2 ? 2 : 1;
         for (let q = 0; q < hgt; q++) set(x, y - q, 1);
         if (k % 2 === 0) { set(x + 2, y, 1); set(x + 1, y + 1, -1); }
@@ -203,6 +250,7 @@ export function applyTileTexture(l: Layered, pal: Palette, p: TextureParams): La
       break;
     }
   }
+  if (big && ["bricks", "planks", "shingles", "cobble", "rock"].includes(p.kind)) wear();
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y + y0) * rw + x + x0, c = data[i], k = y * W + x;
     if (!c || (l.lock[i] & 1)) continue;

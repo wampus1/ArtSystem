@@ -32,6 +32,7 @@ export interface TextureParams {
   leafTicks?: boolean;
   /** the node's box is one period of a seamless tile (core/tile.ts) */
   tile?: boolean;
+  auto?: boolean; // no scale= given: the tile may pick a bigger unit
 }
 
 /** Default feature size per kind (px). */

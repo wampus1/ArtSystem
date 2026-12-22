@@ -206,7 +206,8 @@ shape NAME KIND [size=WxH | w= h=] [fill=] [stroke=] [color=] [points=[...]] PLA
 | `depth=` | inside a figure group: how far toward the viewer this part is, in steps (default 0; the near leg 2, the far leg -2, the head 1). Nearer parts cast shadow on farther ones and get a contact line along their edge |
 | `decal=` | true: inside a figure, a marking on the part under it (shares its surface) rather than a form of its own; parts with clip= are decals automatically |
 | `lit=` | false: a figure leaves this part's tones alone |
-| `relief=` | inside a figure: round (default, inflated), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing) |
+| `surface=` | inside a figure up to 48 px: how light behaves (matte, skin, metal, wet, gem, glass, glow) and what it is made of (folds, fur, feathers, scales, stone, cracks, wood, leaves, rough); both as wet:scales |
+| `relief=` | inside a figure: round (default, inflated), slab (a plate with lit and shaded edges), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing) |
 | `keep=` | true: the node's pixels are intended exactly as drawn; style cleanup never treats them as noise (automatic for nodes of 6 px or fewer) |
 
 Flags: `touching`
@@ -254,10 +255,10 @@ feature beak beak style=hooked size=3 at=(48,26)
 
 ### `sprite`
 
-THE tool for small art (8x8 to 32x32 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, gem, glass, glow, flat). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.
+THE tool for small art (8x8 to 32x32 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, wet, gem, glass, glow, flat), a surface for bigger forms (folds, fur, feathers, scales, stone, cracks, wood, leaves, rough), slab for flat plates, and +1/-1 for nearer/farther: c=#4a6a80:folds-1. Maps from 21 px up are lit as real volumes (help 32x32). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.
 
 ```
-sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] LETTER=MATERIAL ...
+sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [row=N] LETTER=COLOR[:FINISH][:SURFACE][+DEPTH] ...
   ROW
   ...
 end
@@ -283,6 +284,8 @@ end
 | `cell=` | (col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH) |
 | `mirror=` | rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11) |
 | `light=` | light direction (default: spec light, else top_left) |
+| `row=` | N: replace the rows from row N on (0 = top) and keep the rest of the drawing |
+| `shading=` | auto (default): maps from 21 px up, or using surfaces, are lit as volumes; simple = the few-tone look of tiny sprites at any size; volume = force it |
 | `outline=` | dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color |
 | `legend=` | [b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols |
 | `size=` | WxH check: fail if the rows give another size |
@@ -531,7 +534,8 @@ edit NAME key=value ...
 | `depth=` | inside a figure group: how far toward the viewer this part is, in steps (default 0; the near leg 2, the far leg -2, the head 1). Nearer parts cast shadow on farther ones and get a contact line along their edge |
 | `decal=` | true: inside a figure, a marking on the part under it (shares its surface) rather than a form of its own; parts with clip= are decals automatically |
 | `lit=` | false: a figure leaves this part's tones alone |
-| `relief=` | inside a figure: round (default, inflated), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing) |
+| `surface=` | inside a figure up to 48 px: how light behaves (matte, skin, metal, wet, gem, glass, glow) and what it is made of (folds, fur, feathers, scales, stone, cracks, wood, leaves, rough); both as wet:scales |
+| `relief=` | inside a figure: round (default, inflated), slab (a plate with lit and shaded edges), flat (a plane: shields, signs), membrane (concave between its edges: wings, webbing) |
 | `keep=` | true: the node's pixels are intended exactly as drawn; style cleanup never treats them as noise (automatic for nodes of 6 px or fewer) |
 | `x=` | left edge in canvas pixels (y= the top edge) |
 | `y=` | top edge in canvas pixels |

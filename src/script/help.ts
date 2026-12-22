@@ -37,20 +37,41 @@ The subject, pose, proportions, palette and level of finish are YOUR decisions, 
    - mirror=even|odd saves half the counting for symmetric things. For a pose, a turn or a tool in hand, write the full map.
    - Two touching forms of one color need two letters (r=#b04030 q=#b04030): each is lit on its own.
    - A ! fixes an exact color: r=#c04030 e=#101018! makes e an unlit detail. # draws outline-colored lines inside the form.
-   - Finish decides how light behaves: matte, skin, metal, gem, glass, glow, flat (no shading at all: flat styles).
+   - Finish decides how light behaves: matte, skin, metal, gem, glass, wet, glow, flat (no shading at all: flat styles).
+   At 24-48 px there is room for more; see help 32x32.
 3. Look: view kind=sprite (1x, three backgrounds, silhouette, values). Then fix the map and send it again under the same name;
    letters you don't mention keep their material. critique reports merged parts, cut outlines, seams.
 4. Variants: copy B A cell=(1,0) recolor=[old=new]. Sheets: canvas 64x16, sprite NAME cell=(col,row) ... centers each one in its cell
    (from 0; spec cell=WxH if not 16x16), then export cells=16x16.
-5. Tiles: canvas 16 · spec tileable=true · a rect over the canvas · texture X kind=bricks|planks|shingles|cobble|rock|grass|grain|
+5. Tiles: canvas 16 (or 32) · spec tileable=true · a rect over the canvas · texture X kind=bricks|planks|shingles|cobble|rock|grass|grain|
    foliage|waves|craters|stars (seamless by itself), or a sprite map with outline=none. Check with view kind=tile.
 Colors: choose your own ramps for the brief (LETTER=#hex builds one around that base; palette ramp NAME #dark ... #light gives full
 control). The ready-made ramps in help materials are a convenience, not a recommendation.`;
 
+export const MEDIUM = `24x24 TO 48x48 (read help small first: the same map, more decisions)
+Four times the pixels of 16x16 are for form and one or two details, not for a bigger 16x16. Again no house style: how much of this you use is the brief's call.
+1. Size: 30x30 leaves room for the outline in 32x32. Mirrored maps (mirror=even: 15 letters a row) are the easy way to a front view; a
+   three-quarter or side view with a pose usually says more. Count every row; wrong lengths are reported all at once.
+2. Forms, not colors: give each body part its own letter even when the color is the same (torso, near arm, far arm, head). From 21 px
+   up each form is lit as a solid: curved bands, a highlight, a shadow side.
+3. Depth: +N / -N after a material says how near a form is: h=hide+1 (head, in front), f=hide-2 (far leg). Nearer forms cast a shadow
+   and the farther one continues under them. Without it the upper form shades the lower one.
+4. What things are made of: LETTER=COLOR:FINISH:SURFACE, any of them optional.
+   finish (light): matte skin metal wet gem glass glow flat · surface: folds fur feathers scales stone cracks wood leaves rough
+   form: slab = a flat plate with lit and shaded edges (boxes, shields, books, doors); default is round.
+   One or two textured materials beside calm ones read better than texture everywhere.
+5. Color: 5-6 step ramps (a #hex letter builds six; palette ramp NAME #dark ... #light). Let the hue move along the ramp.
+6. Details that carry the character go in as fixed letters (e=#hex!): eyes, teeth, buckles, a glint. 1 px is a glint, 2-4 px a feature.
+7. Improve in place: edit NAME c=#hex:wet+1 changes one letter; sprite NAME row=12 / rows / end replaces rows 12 on. view kind=sprite after
+   each round. shading=simple keeps the few-tone look of tiny sprites.
+8. Shapes work too: group of shapes, blobs and sweeps with depth= and surface=fur, then figure GROUP uses the same light. Good for bodies
+   that are hard to write as rows.
+9. Tiles at 32 px get bigger bricks, boards and stones with cracks and chips by themselves; scale= overrides the unit size.`;
+
 function materialsText(): string {
   const by = new Map<string, string[]>();
   for (const [n, m] of Object.entries(MATERIALS)) { const l = by.get(m.finish) ?? []; l.push(`${n} ${m.hex.join(" ")}`); by.set(m.finish, l); }
-  return `READY-MADE RAMPS (dark → light; base = third). Added to the palette when first named: b=steel in a sprite, fill=steel, palette add steel gold.\nThey are a shortcut. A brief with its own mood deserves its own colors: b=#8fa3b8:metal, or palette ramp NAME #dark ... #light.\nThe finish says how light behaves and can be changed: steel:matte.\n` + [...by].map(([f, l]) => `${f}:\n${l.map((x) => "  " + x).join("\n")}`).join("\n");
+  return `READY-MADE RAMPS (dark → light; base = third; sprites from 21 px up add two in-between steps). Added to the palette when first named: b=steel in a sprite, fill=steel, palette add steel gold.\nThey are a shortcut. A brief with its own mood deserves its own colors: b=#8fa3b8:metal, or palette ramp NAME #dark ... #light.\nThe finish says how light behaves and can be changed: steel:matte.\n` + [...by].map(([f, l]) => `${f}:\n${l.map((x) => "  " + x).join("\n")}`).join("\n");
 }
 
 export function helpText(topic?: string): string {
@@ -61,17 +82,18 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
   if (topic === "conventions") return CONVENTIONS;
   if (topic === "lint") return "LINT RULES\n" + Object.entries(RULES).map(([k, v]) => `  ${k.padEnd(22)} ${v}`).join("\n");
   if (["small", "sprites", "16x16", "items", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
+  if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   const d = REGISTRY.get(topic);
   if (!d) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "materials"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "materials"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   const keys = Object.entries(d.keys).map(([k, v]) => `  ${(k + "=").padEnd(12)} ${v}`).join("\n");
