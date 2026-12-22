@@ -149,7 +149,8 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
                                           dir to to: feathers, fins, leaves, frills. Two or three rows make a wing
     LETTER wing (SHOULDER) (ELBOW) (WRIST) len=N n=N w=N dir=(x,y,z) cover=LETTER bone=LETTER tip=LETTER    a feathered
                                           wing on its arm joints: long feathers trail toward dir and swing round over the
-                                          hand, two rows of coverts over them. Pose the joints and it folds or opens
+                                          hand, two rows of coverts over them. n is the least number: more are added until
+                                          the outer edge is closed. Pose the joints and it folds or opens
     LETTER wing (SHOULDER) (WRIST) form=membrane len=N n=N dir=(x,y,z) to=(x,y,z) bone=LETTER    fingers from dir to to,
                                           skin with hollow edges between them and back to the shoulder
     LETTER blade (p) (p) ... w=N form=leaf|spade|arrow|fin dir=(x,y,z)    a flat form with a ridge: tail tips, fins,

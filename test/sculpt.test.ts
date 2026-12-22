@@ -157,6 +157,13 @@ test("stagger sets every second arm behind and darker", () => {
   const mean = (s: Session) => { const c = render(s.doc).canvas, p = s.doc.palette.lightnessTable(); let q = 0, n = 0; for (const v of c.data) if (v) { q += p[v]; n++; } return q / n; }; assert.ok(mean(s) < mean(go(src(""))) - 0.01);
 });
 
+test("a wing closes its edge however few feathers are asked for, and fur has no glints", () => {
+  const wing = (n: number) => count(go(`canvas 90\nsculpt t size=90x90 yaw=0 pitch=0 a=#806040 b=#e0d0b0\n  joint sho (0,20,2)\n  joint elb (-4,34,3) parent=sho\n  joint wri (4,50,4) parent=elb\n  part p\n    a ball (sho,4)\n    b wing (sho) (elb) (wri) len=30 n=${n} w=3\nend`), "b");
+  assert.ok(wing(4) > wing(16) * 0.9, `${wing(4)} ${wing(16)}`);
+  const top = (coat: string) => { const s = go(`canvas 48\nsculpt t size=48x48 yaw=0 pitch=0 a=#c06030\n  joint hip (0,24,0)\n  part p\n    a ball (hip,16)\n    ${coat}\nend`), c = render(s.doc).canvas, p = s.doc.palette.lightnessTable(); let m = 0; for (const v of c.data) if (v) m = Math.max(m, p[v]); return m; };
+  assert.ok(top("a coat on=a len=4 w=2") < top("a ball (hip,2)") - 0.03, `${top("a coat on=a len=4 w=2")} ${top("a ball (hip,2)")}`);
+});
+
 test("armor takes the form of the body, stays in its area and gets an edge", () => {
   const s = go("canvas 48\nsculpt t size=48x48 yaw=0 pitch=0 a=#a05030 k=#506080:metal g=#e0b050\n  joint hip (0,24,0)\n  part b\n    a limb (0,6,0,6) (0,42,0,6)\n  part armor\n    k shell (0,24,0,14,7,14) on=a thick=2 trim=g\nend"), k = box(s, "k"), g = box(s, "g"), a = box(s, "a");
   assert.ok(count(s, "k") > 40 && count(s, "g") > 10); assert.ok(g.x1 - g.x0 + 1 <= 18, "not the whole area"); assert.ok(g.x0 < a.x0, "stands off the skin"); assert.ok(g.y0 <= k.y0 && g.y1 >= k.y1);

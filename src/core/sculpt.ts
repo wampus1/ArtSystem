@@ -306,11 +306,16 @@ function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo) {
       const P = o.pts.map((p) => { const q = place(o, p); return { v: V(q.v), r: (o.row ? o.len : q.rest[0]) * S, m: q.r }; }), c = P.length > 2 ? spline(P, 8) : P, L = [0]; for (let i = 1; i < c.length; i++) L.push(L[i - 1] + len(sub(c[i].v, c[i - 1].v)));
       const a = unit(o.dir), b = len(o.to) ? unit(o.to) : a, all = L[L.length - 1]; let N = cross(a, b); if (len(N) < 0.1) N = cross(a, P.length > 1 ? unit(sub(o.pts[o.pts.length - 1].v.slice(0, 3) as V3, o.pts[0].v.slice(0, 3) as V3)) : [0, 0, 1]); if (len(N) < 0.1) N = [0, 0, 1];
       if (o.row) { // a wing: along the arm feathers trail, over the hand they swing round to its tip
-        const h = P.length - 1, hand = unit(sub(P[h].v, P[h - 1].v)), split = P.length > 2 ? L[8 * (h - 1)] / all : 0.35, mid = P[Math.min(1, h)], trail = unit(D(ap(P[0].m, unit(o.dir)))); let n = cross(hand, trail); if (len(n) < 0.05) n = [0, 0, 1]; n = unit(n); if (n[2] < 0) n = mul(n, -1); void mid;
-        for (let i = 0; i < o.n; i++) {
-          const x = i / Math.max(1, o.n - 1), t = x < 0.4 ? (x / 0.4) * split : split + ((x - 0.4) / 0.6) * (1 - split), w = Math.min(0.999, t) * all; let k = 1; // most of the long feathers sit on the hand, where they spread
-          while (k < c.length - 1 && L[k] < w) k++; const f = (w - L[k - 1]) / (L[k] - L[k - 1] || 1), q = add(c[k - 1].v, mul(sub(c[k].v, c[k - 1].v), f)), u = t <= split ? 0 : (t - split) / (1 - split), e = u * u * (3 - 2 * u) * 0.94;
-          const d = unit(add(mul(trail, 1 - e), mul(hand, e))), l = o.len * S * (0.62 + 0.24 * Math.min(1, t / Math.max(0.1, split)) + 0.34 * Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.62)), sd = unit(cross(n, d)), W = Math.max(0.8, o.w * S), r: V3 = [l / 2, W, Math.max(0.5, W * 0.26)], at = add(add(q, mul(d, l * 0.45)), mul(n, (o.row - 1) * 1.1 * Math.max(0.8, S) + (o.row === 1 ? 0.5 - t : 0) * W * 0.8));
+        const h = P.length - 1, hand = unit(sub(P[h].v, P[h - 1].v)), split = P.length > 2 ? L[8 * (h - 1)] / all : 0.35, trail = unit(D(ap(P[0].m, unit(o.dir)))); let n = cross(hand, trail); if (len(n) < 0.05) n = [0, 0, 1]; n = unit(n); if (n[2] < 0) n = mul(n, -1);
+        const W0 = Math.max(0.8, o.w * S), feather = (t: number) => {
+          const w = Math.min(0.999, t) * all; let k = 1; while (k < c.length - 1 && L[k] < w) k++; const f = (w - L[k - 1]) / (L[k] - L[k - 1] || 1), q = add(c[k - 1].v, mul(sub(c[k].v, c[k - 1].v), f)), u = t <= split ? 0 : (t - split) / (1 - split), e = u * u * (3 - 2 * u) * 0.94;
+          const d = unit(add(mul(trail, 1 - e), mul(hand, e))), l = o.len * S * (0.62 + 0.24 * Math.min(1, t / Math.max(0.1, split)) + 0.34 * Math.sin(Math.min(1, u * 1.15) * Math.PI * 0.62)); return { q, d, l, tip: add(q, mul(d, l * 0.8)) };
+        };
+        // even steps along the OUTER edge, and as many feathers as it takes to close it: gaps show there, not at the arm
+        const M = 160, A = [0]; for (let i = 1, a = feather(0).tip; i <= M; i++) { const b = feather(i / M).tip; A.push(A[i - 1] + len(sub(b, a))); a = b; }
+        const count = Math.max(o.n, Math.min(36, Math.ceil(A[M] / Math.max(3, W0 * 2.6)) + 1)), W = Math.max(W0, (A[M] / (count - 1)) * 0.68); // few and wide: each one stays visible
+        for (let i = 0, g = 0; i < count; i++) {
+          const want = (A[M] * i) / Math.max(1, count - 1); while (g < M && A[g] < want) g++; const t = g / M, { q, d, l } = feather(t), sd = unit(cross(n, d)), r: V3 = [l / 2, W, Math.max(0.5, W * 0.26)], at = add(add(q, mul(d, l * 0.45)), mul(n, (o.row - 1) * 1.1 * Math.max(0.8, S) + (o.row === 1 ? 0.5 - t : 0) * W * 0.8 + (i & 1) * 0.25));
           prims.push({ ...seg(at, at, 0, 0, 0, n), t: 1, ax: [d, sd, n], r, br: Math.max(...r), bc: at, N: n, hue: (hash(i, o.row, o.line) - 0.5) * 0.5 });
         }
       } else {
@@ -473,7 +478,7 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
       let own = 0;
       if (o.s.kind === "coat" || o.s.kind === "fan") { let q = o.prims[0], bd = 1e9; for (const k of close.find((k) => k.id === o.id)!.prims) { const f = dist(k, ...p); if (f < bd) { bd = f; q = k; } } const w = sub(p, q.a);
         if (o.s.form === "bump") { own = 0.2 * q.hue!; } else if (q.t === 0) { own = 0.26 * (Math.max(0, Math.min(1, dot(w, q.ab) / q.l2)) - 0.5) + 0.16 * q.hue!; n = unit(add(mul(n, 0.5), mul(q.N!, 0.6))); }
-        else { const a = dot(w, q.ax[0]) / q.r[0], b = dot(w, q.ax[1]) / q.r[1]; own = (a * a * (a > 0 ? 1 : 0.2) + b * b * 0.7 > 0.55 ? -0.14 : 0.03 + 0.05 * a) + 0.05 * q.hue!; n = unit(add(mul(n, 0.2), mul(q.N!, 0.8))); } // a dark edge, light just before it
+        else { const a = dot(w, q.ax[0]) / q.r[0], b = dot(w, q.ax[1]) / q.r[1]; own = (a * a * (a > 0 ? 1 : 0.2) + b * b * (o.s.row ? 0.95 : 0.7) > 0.55 ? (o.s.kind === "fan" ? -0.26 : -0.14) : 0.03 + 0.05 * a) + 0.05 * q.hue!; n = unit(add(mul(n, 0.2), mul(q.N!, 0.8))); } // a dark edge, light just before it
       }
       // skin stretched between fingers billows: its light turns across the sheet instead of standing still
       if (o.s.kind === "sheet") { const w = sub(p, o.c); n = unit(add(n, mul(sub(w, mul(n, dot(w, n))), 1.05 / Math.max(1, o.R)))); }
@@ -529,9 +534,14 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
   // The author's color covers the middle; both ends of the ramp are rare, as in drawn sprites
   const Q = [0.05, 0.2, 0.5, 0.84, 0.97];
   for (const [k, l] of by) { if (levels[k]) continue; l.sort((a, b) => a - b); const wide = l[Math.floor(l.length * 0.97)] - l[Math.floor(l.length * 0.05)], t = Math.min(1, l.length / 70) * 0.8 * Math.min(1, wide / 0.45), plain = [0.08, 0.26, 0.46, 0.7, 0.92]; levels[k] = Q.map((q, i) => +(l[Math.min(l.length - 1, Math.floor(l.length * q))] * t + plain[i] * (1 - t)).toFixed(4)); for (let i = 1; i < 5; i++) levels[k][i] = Math.max(levels[k][i], levels[k][i - 1] + 0.02); }
+  // hair, feathers, wing skin and cloth scatter light: they get no glints, only a lit side
+  const used = new Set(letter), soft = new Set<string>(), hair = (c: string) => { const C = info(c); if (C.finish === "matte" || C.finish === "skin") soft.add(c); };
+  for (const o of solids) { const q = o.s; if (q.cut) continue; if (["fur", "feathers", "folds", "leaves"].includes(info(q.letter).surface ?? "")) hair(q.letter); if (q.kind === "fan" || q.kind === "sheet") { hair(q.letter); if (q.tip) hair(q.tip); } if (q.kind === "coat" && q.form === "hair") { hair(q.letter); for (const c of q.on ?? "") if (used.has(c)) hair(c); } }
+  for (const o of solids) if (o.s.tip && soft.has(o.s.letter)) hair(o.s.tip);
   const step = new Int8Array(N);
   for (let i = 0; i < N; i++) if (letter[i] !== ".") { const C = info(letter[i]); if (C.fixed) continue; const A = levels[C.group] ?? [0.08, 0.26, 0.46, 0.7, 0.92], top = C.n - 1, out = [0.5, Math.max(0.6, C.base * 0.55 + 0.2), C.base + 0.35, Math.max(C.base + 0.6, (C.base + top) / 2 + 0.55), top + 0.1], v = val[i];
-    let k = 0; while (k < 3 && v > A[k + 1]) k++; step[i] = Math.max(0, Math.min(top, Math.floor(out[k] + ((v - A[k]) / (A[k + 1] - A[k])) * (out[k + 1] - out[k])))); }
+    const lit = soft.has(letter[i]) ? Math.min(top, C.base + 1) : C.finish === "matte" && !C.relief ? Math.max(C.base + 1, top - 1) : top; if (lit < top) { out[4] = lit + 0.6; out[3] = Math.min(out[3], soft.has(letter[i]) ? C.base + 0.95 : lit + 0.1); }
+    let k = 0; while (k < 3 && v > A[k + 1]) k++; step[i] = Math.min(lit, Math.max(0, Math.min(top, Math.floor(out[k] + ((v - A[k]) / (A[k + 1] - A[k])) * (out[k + 1] - out[k]))))); }
   // single stray steps join the tone around them, except where a surface put them
   for (let pass = 0; pass < 2; pass++) { const was = step.slice(); for (let i = 0; i < N; i++) { if (letter[i] === "." || grained[i]) continue; const cnt = new Map<number, number>(); let same = 0; for (const j of [i - 1, i + 1, i - w, i + w]) { if (j < 0 || j >= N || (Math.abs(j - i) === 1 && ((j / w) | 0) !== ((i / w) | 0)) || info(letter[j] === "." ? letter[i] : letter[j]).group !== info(letter[i]).group || letter[j] === ".") continue; if (was[j] === was[i]) same++; else cnt.set(was[j], (cnt.get(was[j]) ?? 0) + 1); } if (!same) { let b = 1; for (const [t, n] of cnt) if (n > b) { b = n; step[i] = t; } } } }
   // where something passes in front of something else, what lies behind goes dark

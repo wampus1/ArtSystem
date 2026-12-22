@@ -48,9 +48,10 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 <img src="examples/sculpt/side-poses.png" width="920" alt="dragon, bone stag, nine-tailed fox and winged lion, five poses each, from the side">
 
 - **`shell`** is armor and carapace: it covers an area and takes the form of the body there, with a trimmed edge and overlapping bands.
-- **`wing`** builds feathers in three rows, or a membrane between fingers, on the joints of an arm. It opens and folds with them.
+- **`wing`** builds feathers in three rows, or a membrane between fingers, on the joints of an arm. It opens and folds with them, and adds feathers until its edge has no gaps.
 - **`blade`** (tail tips, fins, leaves), **`fan`** (frills, crests), **`branch`** (antlers, coral).
 - **`chain`** makes tails, tentacles and serpents in one line; `ring=N` puts many around a joint, `stagger=` sets every second one behind the others. `NAME*` shapes, poses and waves all of them.
+- **Fur, feathers, wing skin and cloth** get a lit side but no glints; scales, horn and metal keep theirs.
 - **`clear`** bodies tint what they hold: jelly, glass, ghosts.
 - **Side views** (`yaw=10 pitch=4`): far limbs are darkened, so four legs read as four.
 - A pose that pushes a foot into the ground says so.

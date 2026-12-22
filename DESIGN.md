@@ -1194,6 +1194,8 @@ The groups of ours are small and were made by the same author as the tool. The l
 - **Chains and rings.** Arms of a ring curl in their own plane: the same angle lifts all of them. In a wave they are out of step.
 - **Clear bodies.** The picture is cast twice, with and without them. Every color inside gets two mixtures with the clear one (38 and 62%) as real palette ramps, so pixels stay indexed and recoloring still works.
 - **Side view.** Below 30° of yaw, limbs of the far side get 58% of their light.
+- **Soft materials.** Every ramp used to be stretched to its lightest step, which made fur look wet. Hair, feathers, membranes and cloth now stop one step above their base color.
+- **Closed wings.** Feathers spaced evenly along the arm leave gaps at the hand, where they turn. They are now spaced evenly along the outer edge, and their number follows from its length.
 - **What did not work first.** Trim measured straight to the area's edge became wide blobs. Tines along the beam merged with it. Showing inner things in their own colors looked pasted on.
 
 ## 50. Remaining gaps
