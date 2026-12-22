@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.9). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.10). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -43,11 +43,25 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.10: 64×64, and forms that look drawn
+
+<img src="examples/small32/gallery64.png" width="800" alt="golem, reef warden, ember drake, storm lantern, lizard and tiles at 64x64">
+
+- **Drawing instead of typing rows:** a sprite block takes contours (`a path (x,y) ...`), tapered limbs, ovals, strokes, dots and pixel stamps, up to 96×96. They land in the same letter map, so lighting and editing work as before. This also gives 32×32 creatures real contours instead of blocks.
+- **Refining:** `sprite NAME add=true` paints onto the finished sprite; `scale=2` enlarges a 32×32 map to 64×64 with smooth contours.
+- **Body:** `:soft` bulges grow out of their neighbor without a seam, `:dent` hollows, `:membrane` wings, `:bricks`. Parts of one material are separated by the shadow side, not by a line all around.
+- **Light:** big forms use every step of a long ramp and cast longer shadows; surface marks grow with the picture; thin metal stays readable.
+- **Critique** checks legibility up to 64 px. `help 64x64` explains the workflow, without example art.
+
+The 32×32 golem, before and after:
+
+<img src="examples/small32/golem-before-after.png" width="560" alt="the v0.9 golem beside the v0.10 golem at 32x32">
+
 ## What's new in v0.9: 32×32
 
 At 32×32 the v0.8 engine drew enlarged 16×16 art: two or three tones, blocky bands, bare surfaces. Sprites from 21 to 64 px now have their own light model.
 
-<img src="examples/small32/gallery.png" width="720" alt="golem, archer, lizard, heron scribe, jellyfish, chest, gourd cottage, axe, and four tiles at 32x32">
+<img src="examples/small32/gallery.png" width="720" alt="golem, lynx, archer, lizard, heron scribe, jellyfish, chest, gourd cottage, axe, and four tiles at 32x32">
 
 The same maps and colors, v0.8 lighting above, v0.9 below:
 

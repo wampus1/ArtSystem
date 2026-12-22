@@ -29,9 +29,10 @@ export interface VolumeInput {
   shadow?: number; // cast shadow strength (1 = normal)
 }
 
+const DRAWN = new Set<Surface>(["bricks", "cracks", "stone"]); // joints show in full light too
 const LZ = 0.766, LXY = 0.643; // 50 degrees of elevation
 
-export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: number, b: number) => boolean } {
+export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: number, b: number) => boolean; joined: (a: number, b: number) => boolean } {
   const { w, h, form, forms } = v, N = w * h;
   const [lx0, ly0] = typeof v.light === "string" ? lightDir(v.light) : v.light, ll = Math.hypot(lx0, ly0) || 1;
   const lx = lx0 / ll, ly = ly0 / ll;
@@ -56,11 +57,23 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
     }
     for (const i of add) { R[i] = 1; const g = form[i]; if (cover.get(g)! > cells[g].length * 0.6) inlay.add(g * F + f); }
   }
+  // soft forms (a muscle, a knuckle, a cheek; "dent" = the hollow version) grow out of their host:
+  // the form of the same body they touch most. The host's surface runs on underneath them.
+  const host = new Int16Array(F).fill(-1);
+  for (let f = 0; f < F; f++) {
+    if (forms[f].relief !== "soft" && forms[f].relief !== "dent") continue;
+    const cnt = new Map<number, number>();
+    for (const i of cells[f]) for (const [dx, dy] of D4) { const x = (i % w) + dx, y = ((i / w) | 0) + dy, o = x < 0 || y < 0 || x >= w || y >= h ? -1 : form[y * w + x]; if (o >= 0 && o !== f && forms[o].relief !== "soft" && forms[o].relief !== "dent" && !v.noCast?.[y * w + x]) cnt.set(o, (cnt.get(o) ?? 0) + 1); }
+    let bn = 0; for (const [o, n] of cnt) if (n > bn) { bn = n; host[f] = o; }
+    if (host[f] >= 0) for (const i of cells[f]) regions[host[f]][i] = 1;
+  }
+  const field: Float32Array[] = [];
+  const order = forms.map((_, i) => i).sort((a, b) => +(host[a] >= 0) - +(host[b] >= 0));
   /** Is form a in front of form b (as far as known)? */
-  const front = (a: number, b: number) => forms[a].depth !== forms[b].depth ? forms[a].depth > forms[b].depth : inlay.has(a * F + b) && !inlay.has(b * F + a);
+  const front = (a: number, b: number) => host[a] === b || host[b] === a || (host[a] >= 0 && host[a] === host[b]) ? false : forms[a].depth !== forms[b].depth ? forms[a].depth > forms[b].depth : inlay.has(a * F + b) && !inlay.has(b * F + a);
 
   const steps = new Int8Array(N);
-  for (let f = 0; f < F; f++) {
+  for (const f of order) {
     const C = cells[f]; if (!C.length) continue;
     const R = regions[f], spec = forms[f];
     const list: number[] = []; for (let i = 0; i < N; i++) if (R[i]) list.push(i);
@@ -84,27 +97,34 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
       }
       if (ch < 0.02) break;
     }
+    field[f] = z;
+    const hz = host[f] >= 0 ? field[host[f]] : null, hR = hz ? regions[host[f]] : null, hk = spec.relief === "dent" ? -1 : 0.65;
     let zm = 0; for (const i of C) zm = Math.max(zm, z[i]);
     const rad = Math.sqrt(zm); // about the half width in px
     const at = new Map(list.map((i, k) => [i, k]));
-    const bump = spec.surface && rad >= 2 ? surfaceBump(spec.surface, C, w, h, spec.seed, lx, ly) : null;
+    const bump = spec.surface && rad >= 2 ? surfaceBump(spec.surface, C, w, h, spec.seed, lx, ly, Math.max(1, Math.min(1.8, Math.max(w, h) / 36))) : null;
     for (const i of C) {
       const k = at.get(i)! * 4, g = (q: number) => { const j = nb[k + q]; return j === -2 ? z[i] : j === -1 ? 0 : z[j]; };
       const gx = (g(0) - g(1)) / 2, gy = (g(2) - g(3)) / 2;
       let nx = -gx / 2, ny = -gy / 2, nz = Math.sqrt(Math.max(0.05, z[i]));
+      if (hz) {
+        const x = i % w, y = (i / w) | 0, s = (a: number, b: number) => { const xx = x + a, yy = y + b; return xx < 0 || yy < 0 || xx >= w || yy >= h || !hR![yy * w + xx] ? 0 : hz[yy * w + xx]; };
+        const rh = 2 * Math.sqrt(Math.max(0.6, hz[i])), ro = 2 * Math.sqrt(Math.max(0.6, z[i]));
+        nx = -(s(1, 0) - s(-1, 0)) / 2 / rh - (hk * gx) / ro; ny = -(s(0, 1) - s(0, -1)) / 2 / rh - (hk * gy) / ro; nz = 1;
+      }
       if (spec.relief === "flat") { nx = 0; ny = 0; nz = 1; }
       if (spec.relief === "membrane") { nx *= -0.6; ny *= -0.6; }
       const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
       const x = i % w, y = (i / w) | 0;
       // cast shadow: something nearer between here and the light
       let sh = 0;
-      const reach = rad > 5.5 && spec.finish !== "skin" ? 2 : 1;
+      const reach = spec.finish === "skin" ? (rad > 8 ? 2 : 1) : rad > 9 ? 3 : rad > 5.5 ? 2 : 1;
       for (let t = 1; t <= reach && !sh; t++) {
         const m = Math.max(Math.abs(lx), Math.abs(ly)), qx = x + Math.round((lx / m) * t), qy = y + Math.round((ly / m) * t);
         for (const [cx, cy] of [[qx, qy], [x, y + Math.sign(ly) * t]] as const) {
           if (cx < 0 || cy < 0 || cx >= w || cy >= h) continue;
           const j = cy * w + cx, o = form[j];
-          if (o < 0 || o === f || v.noCast?.[j]) continue;
+          if (o < 0 || o === f || v.noCast?.[j] || host[o] === f || host[f] === o || (host[f] >= 0 && host[f] === host[o])) continue;
           if ((front(o, f) && !(Math.abs(forms[o].depth - spec.depth) < 0.5 && forms[o].depth !== spec.depth)) || (v.above !== false && ly < 0 && cy < y && cx === x && !front(f, o))) { sh = inlay.has(o * F + f) && t > 1 ? 0 : 1; if (sh) break; }
         }
       }
@@ -117,13 +137,13 @@ export function lightVolume(v: VolumeInput): { steps: Int8Array; nearer: (a: num
         continue;
       }
       const lam = nx * lx * LXY + ny * ly * LXY + nz * LZ;
-      let d = lam + (bump ? bump[i] * (lam > 0.82 ? 0.55 : 1) : 0);
+      let d = lam + (bump ? bump[i] * (lam > 0.82 && !DRAWN.has(spec.surface!) ? 0.55 : 1) : 0);
       if (sh) d = Math.min(d, 0.76) - 0.4 * (v.shadow ?? 1);
       steps[i] = toStep(spec.finish, d, { nx, ny, nz, lx, ly, rad, z: z[i] / (zm || 1), sh: !!sh, bump: bump ? bump[i] : 0, tex: !!bump }, v.down[i], v.up[i]);
     }
   }
   for (let r = 0; r < 2; r++) mergeSmallBands(steps, form, w, h, r ? 2 : 3, (f) => forms[f].finish === "glow" || forms[f].finish === "gem" || forms[f].relief === "slab");
-  return { steps, nearer: (a, b) => front(a, b) };
+  return { steps, nearer: (a, b) => front(a, b), joined: (a, b) => host[a] === b || host[b] === a || (host[a] >= 0 && host[a] === host[b]) };
 }
 
 const clamp = (s: number, down: number, up: number) => Math.max(-down, Math.min(up, s));
@@ -139,6 +159,11 @@ interface Pt { nx: number; ny: number; nz: number; lx: number; ly: number; rad: 
 function toStep(fin: Finish, d: number, p: Pt, down: number, up: number): number {
   const matte = (hi0: number, base: number, mid: number, deep: number) => {
     const hi = p.rad < 2.6 && !p.sh ? hi0 - 0.07 : hi0; // a thin part has few pixels to turn: let one side catch the light
+    if (p.rad >= 5 && up >= 2 && down >= 3) {
+      // a big form on a long ramp: every step gets its band, so it turns gradually
+      const s = d > 0.975 && !p.tex ? 2 : d > hi0 - 0.05 ? 1 : d > base + 0.12 ? 0 : d > mid + 0.1 ? -1 : d > deep + 0.05 ? -2 : -3;
+      return Math.max(-down, s);
+    }
     if (d > hi) return up >= 2 && d > hi + (1 - hi) * 0.72 && p.rad >= 3.5 && !p.tex ? 2 : Math.min(1, up);
     if (d > base) return 0;
     if (down <= 1) return -Math.min(1, down);
@@ -150,6 +175,7 @@ function toStep(fin: Finish, d: number, p: Pt, down: number, up: number): number
     case "skin": return Math.max(-2, matte(0.94, 0.4, 0.02, -0.4));
     case "metal": {
       // polished: a hard highlight, a dark band beside the light one, light bouncing off the ground
+      if (p.rad < 1.8) return clamp(d > 0.8 ? 1 : d > 0.42 ? 0 : d > 0.05 ? -1 : -2, down, up); // a rim or wire: no room for reflections
       const s = d > 0.965 ? 2 : d > 0.86 ? 1 : d > 0.55 ? 0 : d > 0.26 ? -1 : d > -0.12 ? -2 : p.rad >= 2.5 ? -1 : -2;
       return clamp(s, down, up);
     }
@@ -180,12 +206,18 @@ function toStep(fin: Finish, d: number, p: Pt, down: number, up: number): number
       return clamp(c > 0.8 ? 1 : c > 0.3 ? (alt ? 1 : 0) : c > -0.3 ? (alt ? -2 : -1) : c > -0.8 ? (alt ? -2 : -3) : -1, down, up);
     }
     case "glow": { const q = p.rad < 1.6 ? 0.5 : p.z; return clamp((q > 0.92 ? 2 : q > 0.64 ? 1 : q > 0.25 ? 0 : -1) + (p.bump < -0.2 ? -1 : 0), down, up); }
+    case "matte": {
+      const s = matte(p.tex ? 0.95 : 0.92, 0.45, 0.1, -0.2);
+      // light coming back from the ground lifts the very edge of a big form's shadow side
+      if (down >= 3 && p.rad >= 6 && s <= -2 && p.nz < 0.3 && p.ny > 0.35 && !p.sh) return s + 1;
+      return s;
+    }
     default: return matte(p.tex ? 0.95 : 0.92, 0.45, 0.1, -0.2);
   }
 }
 
 /** Light offsets that draw a surface. Positive = turned to the light. */
-function surfaceBump(kind: Surface, C: number[], w: number, h: number, seed: number, lx: number, ly: number): Float32Array {
+function surfaceBump(kind: Surface, C: number[], w: number, h: number, seed: number, lx: number, ly: number, u: number): Float32Array { // u = unit size: 1 at 32 px, 1.8 at 64
   const b = new Float32Array(w * h), R = rng(seed);
   let mx = 0, my = 0;
   for (const i of C) { mx += i % w; my += (i / w) | 0; }
@@ -206,7 +238,7 @@ function surfaceBump(kind: Surface, C: number[], w: number, h: number, seed: num
     case "folds": {
       let lo = 1e9, hi = -1e9, ul = 1e9, uh = -1e9;
       for (const i of C) { const [u, v] = pos(i); lo = Math.min(lo, v); hi = Math.max(hi, v); ul = Math.min(ul, u); uh = Math.max(uh, u); }
-      const n = Math.max(1, Math.round((uh - ul) / 4.5)), len = hi - lo || 1;
+      const n = Math.max(1, Math.round((uh - ul) / (4.5 * u))), len = hi - lo || 1;
       for (let k = 0; k < n; k++) {
         const u0 = ((k + 0.5) / n - 0.5) * 0.7 + (R() - 0.5) * 0.08, start = 0.12 + R() * 0.45;
         for (const i of C) {
@@ -218,7 +250,7 @@ function surfaceBump(kind: Surface, C: number[], w: number, h: number, seed: num
       break;
     }
     case "fur": case "feathers": {
-      const P = kind === "fur" ? 4 : 5, wd = kind === "fur" ? 3 : 4;
+      const P = Math.round((kind === "fur" ? 4 : 5) * u), wd = Math.round((kind === "fur" ? 3 : 4) * u);
       for (const i of C) {
         const [u, v] = pos(i), r0 = Math.floor(v / P);
         const col = u + ((r0 & 1) * wd) / 2 + (hash2(r0, 0, seed) - 0.5) * 1.5, c = Math.floor(col / wd), fr = Math.abs((((col % wd) + wd) % wd) / wd - 0.5) * 2;
@@ -230,34 +262,46 @@ function surfaceBump(kind: Surface, C: number[], w: number, h: number, seed: num
     }
     case "scales": {
       for (const i of C) {
-        const x = i % w, y = (i / w) | 0, r0 = Math.floor(y / 3), q = y - r0 * 3, c = (((x + (r0 & 1) * 2) % 4) + 4) % 4;
-        b[i] = q === 2 ? (c === 0 ? 0 : -0.3) : c === 0 ? -0.3 : q === 0 && c === 2 ? 0.12 : 0;
+        const x = i % w, y = (i / w) | 0, sh = Math.round(3 * u), sw = 2 * Math.round(2 * u), r0 = Math.floor(y / sh), q = y - r0 * sh, c = (((x + (r0 & 1) * (sw / 2)) % sw) + sw) % sw;
+        const half = sw / 2, e = Math.min(c, sw - c), rim = sh - 1 - Math.round(((half - e) / half) ** 2 * (sh - 1)); // the lower rim is a U
+        const id = Math.floor((x + (r0 & 1) * half) / sw);
+        if (sh > 3) { if (hash2(id, r0, seed) < 0.5) b[i] = q === rim ? -0.32 : q === rim - 1 && e >= half - 1 ? 0.14 : 0; }
+        else b[i] = q === 2 ? (e === 0 ? 0 : -0.3) : e === 0 ? -0.3 : q === 0 && e === half ? 0.12 : 0;
       }
       break;
     }
     case "stone": case "leaves": {
-      const leaf = kind === "leaves", pts = sites(Math.max(2, Math.round(C.length / (leaf ? 20 : 26)))), tone = pts.map(() => (R() - 0.5) * 0.44);
+      const leaf = kind === "leaves", pts = sites(Math.max(2, Math.round(C.length / ((leaf ? 20 : 26) * u * u)))), tone = pts.map(() => (R() - 0.5) * 0.44);
       for (const i of C) {
         const x = i % w, y = (i / w) | 0; let a = -1, d1 = 1e9, d2 = 1e9, bb = -1;
         pts.forEach(([px, py], k) => { const d = Math.hypot(px - x, py - y); if (d < d1) { d2 = d1; bb = a; d1 = d; a = k; } else if (d < d2) { d2 = d; bb = k; } });
-        const nx = (x - pts[a][0]) / 3.4, ny = (y - pts[a][1]) / 3.4, c = nx * lx + ny * ly;
+        const nx = (x - pts[a][0]) / (3.4 * u), ny = (y - pts[a][1]) / (3.4 * u), c = nx * lx + ny * ly;
         if (leaf) b[i] = 0.3 * Math.max(-1.2, Math.min(1, c)) - (d2 - d1 < 0.7 && c < 0 ? 0.15 : 0);
         else b[i] = tone[a] + (d2 - d1 < 1.1 && hash2(Math.min(a, bb), Math.max(a, bb), seed) < 0.75 ? (c < 0 ? -0.55 : 0.14) : 0);
+      }
+      break;
+    }
+    case "bricks": {
+      // courses follow the form's long axis, so a round tower or arm keeps its volume
+      const bh = Math.round(4 * u), bw = Math.round(6 * u);
+      for (const i of C) {
+        const [p, q] = pos(i), r0 = Math.floor(q / bh), y = Math.floor(q - r0 * bh), xx = p + ((r0 & 1) * bw) / 2, c = Math.floor(xx / bw), x = Math.floor(xx - c * bw);
+        b[i] = y === bh - 1 || x === bw - 1 ? -0.42 : y === 0 || x === 0 ? 0.13 : (hash2(c, r0, seed) - 0.6) * 0.2;
       }
       break;
     }
     case "wood": {
       for (const i of C) {
         const [u, v] = pos(i), g = Math.floor(u / 1.0 + 0.5 + 0.6 * Math.sin(v / 5 + seed % 6));
-        if (((g % 3) + 3) % 3 === 0 && hash2(g, Math.floor((v + hash2(g, 1, seed) * 7) / 7), seed) < 0.72) b[i] = -0.34;
+        if (((g % (u > 1.4 ? 4 : 3)) + 4 * 3) % (u > 1.4 ? 4 : 3) === 0 && hash2(g, Math.floor((v + hash2(g, 1, seed) * 7) / 7), seed) < 0.72) b[i] = -0.34;
       }
       break;
     }
     case "cracks": {
-      const own = new Set(C), n = Math.max(1, Math.round(C.length / 70));
+      const own = new Set(C), n = Math.max(1, Math.round(C.length / (58 * u)));
       for (const [sx, sy] of sites(n)) {
         let x = sx, y = sy, a = R() * Math.PI * 2;
-        for (let k = 0, L = 5 + R() * 5; k < L; k++) {
+        for (let k = 0, L = (5 + R() * 5) * u; k < L; k++) {
           const i = y * w + x; if (!own.has(i)) break;
           b[i] = -0.7; const j = (y - Math.sign(ly)) * w + x - Math.sign(lx); if (own.has(j) && b[j] === 0) b[j] = 0.16;
           a += (R() - 0.5) * 1.5; x += Math.round(Math.cos(a)); y += Math.round(Math.sin(a));
@@ -267,7 +311,7 @@ function surfaceBump(kind: Surface, C: number[], w: number, h: number, seed: num
     }
     case "rough": {
       const own = new Set(C);
-      sites(Math.max(2, Math.round(C.length / 16))).forEach(([x, y], k) => { const s = k % 3 ? -0.36 : 0.22; for (const [dx, dy] of [[0, 0], [1, 0], [k & 1, 1]]) { const i = (y + dy) * w + x + dx; if (x + dx < w && own.has(i)) b[i] = s; } });
+      sites(Math.max(2, Math.round(C.length / (16 * u)))).forEach(([x, y], k) => { const s = k % 3 ? -0.36 : 0.22; for (const [dx, dy] of [[0, 0], [1, 0], [k & 1, 1]]) { const i = (y + dy) * w + x + dx; if (x + dx < w && own.has(i)) b[i] = s; } });
     }
   }
   return b;

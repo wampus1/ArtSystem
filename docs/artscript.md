@@ -255,11 +255,11 @@ feature beak beak style=hooked size=3 at=(48,26)
 
 ### `sprite`
 
-THE tool for small art (8x8 to 32x32 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, wet, gem, glass, glow, flat), a surface for bigger forms (folds, fur, feathers, scales, stone, cracks, wood, leaves, rough), slab for flat plates, and +1/-1 for nearer/farther: c=#4a6a80:folds-1. Maps from 21 px up are lit as real volumes (help 32x32). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.
+THE tool for small art (8x8 to 64x64 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, wet, gem, glass, glow, flat), a surface for bigger forms (folds, fur, feathers, scales, stone, cracks, bricks, wood, leaves, rough), slab for flat plates, soft for a bulge that grows out of its neighbor, and +1/-1 for nearer/farther: c=#4a6a80:folds-1. Maps from 21 px up are lit as real volumes (help 32x32). Above about 32 px draw the map with contour lines instead of typing rows (help 64x64). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.
 
 ```
-sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [row=N] LETTER=COLOR[:FINISH][:SURFACE][+DEPTH] ...
-  ROW
+sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [row=N | add=true] [scale=2] LETTER=COLOR[:FINISH][:SURFACE][+DEPTH] ...
+  ROW   (or drawing lines: LETTER path|poly|limb|oval|line|dot (x,y) ... [mirror] [on=LETTERS] [under]; stamp (x,y) + rows)
   ...
 end
 ```
@@ -284,11 +284,13 @@ end
 | `cell=` | (col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH) |
 | `mirror=` | rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11) |
 | `light=` | light direction (default: spec light, else top_left) |
+| `add=` | true: paint the drawing lines onto the sprite as it is, instead of starting over |
+| `scale=` | 2 or 3: enlarge the map with smooth contours (write 32x32, get 64x64), then refine |
+| `size=` | WxH of the map (drawing lines: default the whole canvas or cell) |
 | `row=` | N: replace the rows from row N on (0 = top) and keep the rest of the drawing |
 | `shading=` | auto (default): maps from 21 px up, or using surfaces, are lit as volumes; simple = the few-tone look of tiny sprites at any size; volume = force it |
 | `outline=` | dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color |
 | `legend=` | [b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols |
-| `size=` | WxH check: fail if the rows give another size |
 | `rows=` | the rows inline: ["..bb..", ...] instead of a block |
 | `note=` | free-text note |
 

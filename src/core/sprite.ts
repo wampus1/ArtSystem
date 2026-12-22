@@ -59,7 +59,7 @@ export function decodeLegend(s: string): Map<string, LegendEntry> {
 }
 
 /** Ramp steps relative to each cell's base color, before the palette is applied. */
-export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: number; steps: Int8Array; form: Int16Array; nearer?: (a: number, b: number) => boolean } {
+export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: number; steps: Int8Array; form: Int16Array; nearer?: (a: number, b: number) => boolean; joined?: (a: number, b: number) => boolean } {
   const h = sp.rows.length, w = sp.rows[0].length, N = w * h;
   const cell = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? "." : sp.rows[y][x]);
   const letter: string[] = new Array(N);
@@ -194,7 +194,7 @@ export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: numb
 
 /** Palette indices of a sprite (0 = transparent). */
 export function paintSprite(pal: Palette, sp: SpriteSpec): { w: number; h: number; data: Uint8Array; fixed: Uint8Array } {
-  const { w, h, steps, form, nearer } = spriteTones(sp, pal);
+  const { w, h, steps, form, nearer, joined } = spriteTones(sp, pal);
   const N = w * h, data = new Uint8Array(N), fixed = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
     const c = sp.rows[(i / w) | 0][i % w];
@@ -215,10 +215,18 @@ export function paintSprite(pal: Palette, sp: SpriteSpec): { w: number; h: numbe
       if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
       const k = yy * w + xx;
       if (!data[k] || fixed[k] || form[k] === form[i]) continue;
+      if (joined?.(form[i], form[k])) continue; // one body: no line between a muscle and its limb
       // the form behind gets the line; when neither is known to be, the one away from the light
       if (nearer && nearer(form[i], form[k])) continue;
       if (!(nearer && nearer(form[k], form[i])) && dx * lx + dy * ly <= 0) continue;
       const a = pal.entry(data[i])!, b = pal.entry(data[k])!;
+      if (nearer && nearer(form[k], form[i]) && a.group === b.group && a.step >= 0) {
+        // two parts of one material: the farther one carries the line, dark on the shadow side of
+        // the nearer part, only a step where the light falls on its edge
+        const toLight = -dx * lx - dy * ly > 0.3, want = Math.min(a.step, b.step) - (toLight ? 1 : 2);
+        if (Math.abs(a.step - b.step) <= 1 || !toLight) { out[i] = pal.shift(data[i], Math.max(toLight ? 1 : 0, want) - a.step); if (!toLight) break; }
+        continue;
+      }
       if (Math.abs(L[data[i]] - L[data[k]]) < 0.07 && Math.hypot(a.rgb.r - b.rgb.r, a.rgb.g - b.rgb.g, a.rgb.b - b.rgb.b) < 60) { out[i] = pal.shift(data[i], -1); break; }
     }
   }

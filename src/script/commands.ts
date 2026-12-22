@@ -3,6 +3,7 @@
 
 import { sheetSize } from "../perception/small.js";
 import { MATERIALS, FINISHES, Finish, Relief, SURFACES, SURFACE_ALIAS, Surface, finishFor, materialNames } from "../core/materials.js";
+import { drawMap, enlarge, isDrawing } from "../core/mapdraw.js";
 import { LegendEntry, VOLUME_FROM, decodeLegend, encodeLegend, expandRows } from "../core/sprite.js";
 import { normalize, presetColors } from "./forgive.js";
 import { Overlay, ArtDocument, ArtNode, Effect, NodeKind, Placement, PointName, POINT_NAMES, ROOT, SHAPE_KINDS } from "../core/document.js";
@@ -312,6 +313,8 @@ function featureProps(ctx: ExecCtx, c: Command, kind: string, editing = false): 
 }
 
 
+const defs0 = (c: Command) => [...c.kv].filter(([k]) => k.length === 1).map(([k, v]) => `${k}=${v}`);
+
 /** cell=(col,row) of a sprite sheet → its rectangle [x, y, w, h]. */
 function sheetCell(ctx: ExecCtx, src: string): [number, number, number, number] {
   const m = /^\(?\s*(\d+)\s*,\s*(\d+)\s*\)?$/.exec(src), n = /^\d+$/.exec(src);
@@ -374,8 +377,8 @@ function legendEntry(ctx: ExecCtx, src: string, rampName: string, big = false): 
     const word = SURFACE_ALIAS[m[2]] ?? m[2];
     if ((FINISHES as readonly string[]).includes(word)) finish = word as Finish;
     else if ((SURFACES as readonly string[]).includes(word)) surface = word as Surface;
-    else if (word === "slab" || word === "round") relief = word;
-    else throw new ArtError(`unknown finish or surface "${m[2]}"`, { suggestions: suggest(m[2], [...FINISHES, ...SURFACES, "slab"]), hint: `finishes (how light behaves): ${FINISHES.join(", ")}; surfaces (what it is made of): ${SURFACES.join(", ")}; form: round (default) or slab (a flat plate)` });
+    else if (word === "slab" || word === "round" || word === "soft" || word === "dent" || word === "membrane") relief = word;
+    else throw new ArtError(`unknown finish or surface "${m[2]}"`, { suggestions: suggest(m[2], [...FINISHES, ...SURFACES, "slab"]), hint: `finishes (how light behaves): ${FINISHES.join(", ")}; surfaces (what it is made of): ${SURFACES.join(", ")}; form: round (default), slab (a flat plate), soft (a bulge growing out of its neighbor), dent (a hollow in it), membrane (sagging between its edges: wings, webbing)` });
   }
   if (s.startsWith("#")) {
     const rgb = parseHex(s);
@@ -624,9 +627,9 @@ const defs: CommandDef[] = [
   },
   {
     verb: "sprite", topic: "Nodes",
-    syntax: "sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [row=N] LETTER=COLOR[:FINISH][:SURFACE][+DEPTH] ...\n  ROW\n  ...\nend",
-    summary: "THE tool for small art (8x8 to 32x32 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, wet, gem, glass, glow, flat), a surface for bigger forms (folds, fur, feathers, scales, stone, cracks, wood, leaves, rough), slab for flat plates, and +1/-1 for nearer/farther: c=#4a6a80:folds-1. Maps from 21 px up are lit as real volumes (help 32x32). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.",
-    keys: { ...PLACEMENT_KEYS, cell: "(col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH)", mirror: "rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11)", light: "light direction (default: spec light, else top_left)", row: "N: replace the rows from row N on (0 = top) and keep the rest of the drawing", shading: "auto (default): maps from 21 px up, or using surfaces, are lit as volumes; simple = the few-tone look of tiny sprites at any size; volume = force it", outline: "dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color", legend: "[b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols", size: "WxH check: fail if the rows give another size", rows: 'the rows inline: ["..bb..", ...] instead of a block', note: "free-text note" },
+    syntax: "sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [row=N | add=true] [scale=2] LETTER=COLOR[:FINISH][:SURFACE][+DEPTH] ...\n  ROW   (or drawing lines: LETTER path|poly|limb|oval|line|dot (x,y) ... [mirror] [on=LETTERS] [under]; stamp (x,y) + rows)\n  ...\nend",
+    summary: "THE tool for small art (8x8 to 64x64 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, wet, gem, glass, glow, flat), a surface for bigger forms (folds, fur, feathers, scales, stone, cracks, bricks, wood, leaves, rough), slab for flat plates, soft for a bulge that grows out of its neighbor, and +1/-1 for nearer/farther: c=#4a6a80:folds-1. Maps from 21 px up are lit as real volumes (help 32x32). Above about 32 px draw the map with contour lines instead of typing rows (help 64x64). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.",
+    keys: { ...PLACEMENT_KEYS, cell: "(col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH)", mirror: "rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11)", light: "light direction (default: spec light, else top_left)", add: "true: paint the drawing lines onto the sprite as it is, instead of starting over", scale: "2 or 3: enlarge the map with smooth contours (write 32x32, get 64x64), then refine", size: "WxH of the map (drawing lines: default the whole canvas or cell)", row: "N: replace the rows from row N on (0 = top) and keep the rest of the drawing", shading: "auto (default): maps from 21 px up, or using surfaces, are lit as volumes; simple = the few-tone look of tiny sprites at any size; volume = force it", outline: "dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color", legend: "[b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols", rows: 'the rows inline: ["..bb..", ...] instead of a block', note: "free-text note" },
     flags: ["touching"],
     example: "sprite thing a=#8a5a9c b=#c8b060:metal x=#201828! mirror=even\n  ..aa\n  .aaa\n  aaxa\n  aaaa\n  .bbb\nend",
     run(ctx, c) {
@@ -638,10 +641,27 @@ const defs: CommandDef[] = [
       if ((mirror as string) === "false") mirror = "none";
       if (!["none", "even", "odd"].includes(mirror)) throw new ArtError(`mirror must be even, odd or none, not "${mirror}"`);
       const raw = c.kv.has("rows") ? splitList(c.kv.get("rows")!).map((t) => ({ text: unquote(t.trim()), line: c.line })) : c.rows ?? [];
+      // legend lines inside the block: "a=#hex:folds b=steel"
+      const inBlock: string[] = [];
+      for (let i = raw.length - 1; i >= 0; i--) if (/^\S=[#a-zA-Z]\S+(\s+\S=[#a-zA-Z]\S+)*$/.test(raw[i].text)) inBlock.unshift(...raw.splice(i, 1)[0].text.split(/\s+/));
+      const drawing = isDrawing(raw);
+      if (c.kv.has("add") && !old) throw new ArtError(`add=true paints onto an existing sprite; there is no "${name}" here yet`);
       if (!raw.length) throw new ArtError("the map is empty", { hint: "one row of letters per line, then end" });
       const size = c.kv.get("size"), sm = size ? /^(\d+)x(\d+)$/i.exec(size) : null;
       if (size && !sm) throw new ArtError(`size must look like 14x14, got "${size}"`);
-      let rows = expandRows(raw, mirror, sm ? [+sm[1], +sm[2]] : undefined);
+      let rows: string[];
+      if (drawing) {
+        const add = c.kv.get("add") === "true", all = add ? old!.props.rows.split("/") : undefined;
+        const [dw, dh] = all ? [all[0].length, all.length] : sm ? [+sm[1], +sm[2]] : c.kv.has("cell") ? sheetCell(ctx, c.kv.get("cell")!).slice(2) : [doc.canvas.w, doc.canvas.h];
+        if (dw > 96 || dh > 96) throw new ArtError("a sprite is at most 96x96", { hint: "give size=WxH, or build bigger pictures from several nodes" });
+        if (c.kv.has("mirror")) throw new ArtError("with drawing lines, mirror is a word at the end of a line (a limb (…) (…) mirror), not a key of the sprite");
+        const r = drawMap(raw, dw, dh, all);
+        rows = r.rows; ctx.warnings.push(...r.notes);
+        if (rows.every((q) => /^\.*$/.test(q))) throw new ArtError("the drawing is empty");
+      } else {
+        if (c.kv.get("add") === "true") throw new ArtError("add=true needs drawing lines (stamp (x,y) + rows places exact letters)");
+        rows = expandRows(raw, mirror, sm ? [+sm[1], +sm[2]] : undefined);
+      }
       if (c.kv.has("row")) { // replace some rows of the drawing, keep the rest
         const r0 = Number(c.kv.get("row"));
         if (!old) throw new ArtError(`row= replaces rows of an existing sprite; there is no "${name}" here yet`);
@@ -651,18 +671,26 @@ const defs: CommandDef[] = [
         if (rows[0].length !== all[0].length) throw new ArtError(`${name} is ${all[0].length} cells wide; these rows are ${rows[0].length}`, { hint: mirror === "none" ? "for a mirrored drawing add mirror=even or mirror=odd and write the left half" : "drop mirror= to write whole rows" });
         rows = [...all.slice(0, r0), ...rows, ...all.slice(r0 + rows.length)];
       }
-      if (rows[0].length > 64 || rows.length > 64) throw new ArtError("a sprite map is at most 64x64", { hint: "bigger pictures: shapes, blobs and figure groups" });
-      const defs = [...c.kv].filter(([k]) => k.length === 1).map(([k, v]) => `${k}=${v}`).concat(c.kv.has("legend") ? splitList(c.kv.get("legend")!).map((x) => x.trim()) : [], c.pos.slice(1).filter((p) => /^\S=./.test(p)));
+      if (c.kv.has("scale")) {
+        const k = Number(c.kv.get("scale"));
+        if (![1, 2, 3].includes(k)) throw new ArtError("scale must be 1, 2 or 3: the map is enlarged with smooth contours, then refined with row= or add=true");
+        const fx = new Set([...defs0(c), ...inBlock].filter((t) => t.endsWith("!")).map((t) => t[0])); fx.add("#");
+        if (k > 1) rows = enlarge(rows, k, (q) => fx.has(q));
+      }
+      if (rows[0].length > 96 || rows.length > 96) throw new ArtError("a sprite map is at most 96x96", { hint: "bigger pictures: shapes, blobs and figure groups" });
+      const defs = defs0(c).concat(inBlock, c.kv.has("legend") ? splitList(c.kv.get("legend")!).map((x) => x.trim()) : [], c.pos.slice(1).filter((p) => /^\S=./.test(p)));
       const used = new Set(rows.join("").replace(/\./g, ""));
       const ol = c.kv.get("outline") ?? "dark";
       const oc = outlineColor(ctx, !["dark", "tinted", "selective", "none"].includes(ol) ? ol : undefined);
       const legend = new Map<string, LegendEntry>([["#", { color: oc, finish: "flat", fixed: true }]]);
       if (old) for (const [k, e] of decodeLegend(old.props.legend)) if (used.has(k)) legend.set(k, e); // an edited map may leave out what stays the same
       const unused: string[] = [];
+      const before = c.kv.get("add") === "true" ? new Set(old!.props.rows) : null;
       for (const t of defs) {
         const k = t[0];
         if (k === "." || k === "_") throw new ArtError(`"${k}" always means empty; use another letter`);
         if (!used.has(k)) { unused.push(k); continue; }
+        if (before?.has(k) && k !== "/" && !raw.every((q) => !q.text.startsWith(k + " "))) ctx.warnings.push(`line ${c.line}: "${k}" already had a material in ${name}; the new one recolors every "${k}" cell, not only these. Use a letter that is still free if that is not meant`);
         legend.set(k, legendEntry(ctx, t.slice(2), `${name}_${/[a-z0-9]/.test(k) ? k : "c"}`, Math.max(rows.length, rows[0].length) >= VOLUME_FROM));
       }
       const missing = [...used].filter((k) => !legend.has(k));

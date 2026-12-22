@@ -146,7 +146,7 @@ test("32x32: depth decides who casts the shadow; surfaces draw only inside the f
   const under = (s: Session) => { const d = render(s.doc).canvas.data; let t = 0; for (let x = 9; x < 15; x++) t += s.doc.palette.entry(d[17 * 32 + x])!.step; return t; };
   assert.ok(under(mk("+1")) < under(mk("-1")), "darker under a nearer form");
   const plain = go(`canvas 32\nsprite s a=#a06050 outline=none\n${disc(26).join("\n")}\nend`), p = render(plain.doc).canvas.data;
-  for (const k of ["folds", "fur", "feathers", "scales", "stone", "cracks", "wood", "leaves", "rough"]) {
+  for (const k of ["folds", "fur", "feathers", "scales", "stone", "cracks", "bricks", "wood", "leaves", "rough"]) {
     const s = go(`canvas 32\nsprite s a=#a06050:${k} outline=none\n${disc(26).join("\n")}\nend`), d = render(s.doc).canvas.data;
     let diff = 0; for (let i = 0; i < d.length; i++) { assert.equal(!d[i], !p[i]); if (d[i] !== p[i]) diff++; }
     assert.ok(diff > 15 && diff < 330, `${k}: visible but not noise (${diff} px)`);
@@ -168,4 +168,47 @@ test("critique recognizes 16x16 art enlarged to 32x32", () => {
   const big = small.flatMap((r) => { const q = [...r].map((c) => c + c).join(""); return [q, q]; });
   const s = go(`canvas 32\nspec subject=t\npalette color b #101020\npalette color a #c08060\nsprite big a=a! b=b! outline=none\n${big.join("\n")}\nend`);
   assert.match(critique(s.doc), /16x16 art enlarged/);
+});
+
+const mapOf = (s: Session, n: string) => s.doc.nodes.get(s.doc.find(n)!)!.props.rows.split("/");
+
+test("drawn sprites: contours, limbs, mirror, on=, under, stamp and cutting", () => {
+  const s = go(`canvas 64
+sprite q outline=none
+  a=#a06050 b=#4060a0+1
+  c=#202020!
+  a oval (32,32,10,14)
+  b limb (10,10,3) (10,30,1) mirror
+  c line (0,32) (63,32) on=a
+  b oval (32,32,20,3) under
+  . poly (30,40) (33,40) (33,43) (30,43)
+  stamp (1,1)
+  c_c
+  _c_
+end`);
+  const m = mapOf(s, "q");
+  assert.equal(m.length, 64); assert.equal(m[0].length, 64);
+  assert.equal(m[18].match(/a+/)![0].length % 2, 1, "an oval on a pixel center is symmetric");
+  for (const r of m.slice(5, 34)) assert.equal(r[10] === "b", r[53] === "b", "mirrored");
+  assert.equal(m[32][32], "c"); assert.equal(m[32][15], "b"); // the line stays on a; the far oval fills only what is empty
+  assert.equal(m[41][31], "."); assert.equal(m[1].slice(1, 4), "c.c"); assert.equal(m[2][2], "c");
+  assert.ok(m[10].slice(0, 20).match(/b+/)![0].length > m[29].slice(0, 20).match(/b+/)![0].length, "the limb tapers");
+});
+
+test("drawn sprites: add=true keeps the drawing, warns about a letter in use, errors name the line", () => {
+  const s = go("canvas 48\nsprite q a=#a06050 outline=none\na path (10,10) (30,8) (38,30) (20,40)\nend");
+  const n = mapOf(s, "q").join("").replace(/\./g, "").length;
+  assert.ok(s.apply("sprite q add=true\nb=#ffffff!\nb dot (20,20)\nend").ok);
+  assert.equal(mapOf(s, "q").join("").replace(/\./g, "").length, n);
+  assert.match(s.apply("sprite q add=true a=#00ff00\nb line (18,20) (22,20)\na dot (21,21)\nb dot (22,22)\nend").text, /recolors every "a"/);
+  assert.match(s.apply("sprite q add=true\nb limb (18,20) (22,20)\nend").text, /line 2: limb points are \(x,y,half_width\)/);
+  assert.match(s.apply("sprite nope add=true\nb dot (1,1)\nend").text, /no "nope"/);
+});
+
+test("scale=2 smooths contours and keeps fixed letters as blocks; soft forms join without a line", () => {
+  const s = go(`canvas 64\nsprite q scale=2 a=#a06050 e=#101010! outline=none\n${disc(26).map((r, y) => (y === 12 ? r.slice(0, 8) + "e" + r.slice(9) : r)).join("\n")}\nend`), m = mapOf(s, "q");
+  assert.equal(m.length, 52); assert.equal(m.join("").match(/e/g)!.length, 4);
+  assert.ok(m.some((r: string, y: number) => y % 2 === 0 && r !== m[y + 1]), "not just doubled");
+  const soft = (rel: string) => { const q = go(`canvas 64\nsprite q outline=none a=#a06050 b=#a06050${rel}\na oval (32,32,24,24)\nb oval (32,32,8,8)\nend`); const d = render(q.doc).canvas.data; let lo = 9; for (let y = 22; y < 43; y++) for (let x = 22; x < 43; x++) lo = Math.min(lo, q.doc.palette.entry(d[y * 64 + x])!.step); return lo; };
+  assert.ok(soft(":soft") > soft("+2"), "no contact line around a muscle");
 });

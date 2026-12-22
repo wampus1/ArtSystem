@@ -1,4 +1,4 @@
-// Checks for small art (up to 48 px): what goes wrong at 16x16 is different from what goes wrong
+// Checks for small art (up to 64 px): what goes wrong at 16x16 is different from what goes wrong
 // in a picture. There is no room for banding or repetition; instead parts merge, outlines get cut
 // off, forms stay flat, the thing vanishes on a dark floor, or a tile shows its seam. These checks
 // describe problems of legibility only. They say nothing about style, proportions or subject.
@@ -9,14 +9,14 @@ import { deltaE } from "../core/color.js";
 
 export interface SmallFinding { pri: number; text: string }
 
-export const isSmall = (doc: ArtDocument) => doc.canvas.w <= 48 && doc.canvas.h <= 48;
+export const isSmall = (doc: ArtDocument) => doc.canvas.w <= 64 && doc.canvas.h <= 64;
 
 /** Cell size when the canvas is a sheet of several small pictures (spec cell=WxH), else null. */
 export function sheetSize(doc: ArtDocument): { w: number; h: number } | null {
   const m = /^(\d+)(?:x(\d+))?$/.exec(String(doc.spec.cell ?? ""));
   if (!m) return null;
   const w = +m[1], h = +(m[2] ?? m[1]);
-  return w && h && w <= 48 && h <= 48 && (doc.canvas.w > w || doc.canvas.h > h) && doc.canvas.w >= w && doc.canvas.h >= h ? { w, h } : null;
+  return w && h && w <= 64 && h <= 64 && (doc.canvas.w > w || doc.canvas.h > h) && doc.canvas.w >= w && doc.canvas.h >= h ? { w, h } : null;
 }
 
 /** Every cell of a sheet judged as a picture of its own. */

@@ -1102,7 +1102,16 @@ At 16×16 light can be derived from a form's row and column runs. At 32×32 thos
 - Sprites up to 20 px keep the v0.8 model (`shading=simple|volume` overrides).
 - Limits: the silhouette is still entirely the agent's; no engine step repairs a weak one. Shape-built figures improved less than maps.
 
-## 43. Remaining gaps
+## 43. v0.10: drawn maps and 64×64
+
+The v0.9 golem showed how it was built: limbs were tubes, the torso a cushion, every part ringed by a line. Lighting cannot fix that. Two causes, two answers.
+
+- **Input.** A language model cannot count 4,000 cells, and at 900 it falls back on blocks. It can name the points a contour passes through. `core/mapdraw.ts` turns such lines into the letter map (Hermite splines with neighbor tangents, nonzero fill, tapered tubes, one-pixel strokes without doubled corners). The map stays the only stored form, so there is one lighting, one editor and one inspector.
+- **Anatomy.** `soft` and `dent` forms take their normal from the host's height field plus their own, cast nothing and get no contact line. Between other parts of one material the farther part carries the line, two steps dark on the shadow side and one on the lit side.
+- Forms with a half width of 5 px or more on long ramps use a band for each step; before, seven-step ramps showed three.
+- `scale=2` resamples the map by weighted vote, with fixed letters kept as blocks.
+
+## 44. Remaining gaps
 
 - Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.

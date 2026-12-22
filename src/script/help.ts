@@ -57,7 +57,7 @@ Four times the pixels of 16x16 are for form and one or two details, not for a bi
 3. Depth: +N / -N after a material says how near a form is: h=hide+1 (head, in front), f=hide-2 (far leg). Nearer forms cast a shadow
    and the farther one continues under them. Without it the upper form shades the lower one.
 4. What things are made of: LETTER=COLOR:FINISH:SURFACE, any of them optional.
-   finish (light): matte skin metal wet gem glass glow flat · surface: folds fur feathers scales stone cracks wood leaves rough
+   finish (light): matte skin metal wet gem glass glow flat · surface: folds fur feathers scales stone cracks bricks wood leaves rough
    form: slab = a flat plate with lit and shaded edges (boxes, shields, books, doors); default is round.
    One or two textured materials beside calm ones read better than texture everywhere.
 5. Color: 5-6 step ramps (a #hex letter builds six; palette ramp NAME #dark ... #light). Let the hue move along the ramp.
@@ -65,8 +65,33 @@ Four times the pixels of 16x16 are for form and one or two details, not for a bi
 7. Improve in place: edit NAME c=#hex:wet+1 changes one letter; sprite NAME row=12 / rows / end replaces rows 12 on. view kind=sprite after
    each round. shading=simple keeps the few-tone look of tiny sprites.
 8. Shapes work too: group of shapes, blobs and sweeps with depth= and surface=fur, then figure GROUP uses the same light. Good for bodies
-   that are hard to write as rows.
+   that are hard to write as rows. Or draw the map itself with contours: help 64x64.
 9. Tiles at 32 px get bigger bricks, boards and stones with cracks and chips by themselves; scale= overrides the unit size.`;
+
+export const DRAWN = `DRAWN SPRITES, 48x48 TO 96x96 (and any 32x32 that looks built from blocks). Read help 32x32 for materials, depth and light.
+Nobody counts 4,000 letters. In a sprite block, name the points a contour passes through; the lines are painted in order, later ones on top,
+into the same letter map. No house style is implied: proportions, pose and subject are the brief's.
+  LETTER path (x,y) (x,y) (x,y)! ...     smooth closed outline; ! after a point makes a sharp corner (a flat base needs ! at both ends)
+  LETTER poly (x,y) ...                  straight edges
+  LETTER limb (x,y,r) (x,y,r) ...        tapered tube; r = half width at that point
+  LETTER oval (cx,cy,rx,ry[,degrees]) ...
+  LETTER line (x,y) (x,y) ... [w=2]      smooth stroke, 1 px by default
+  LETTER dot (x,y) ...
+  stamp (x,y)  then rows of letters      exact pixels; _ keeps what is there, . empties
+  words at the end of a line: mirror (also the mirror image) · on=ab (only over those letters: markings) · under (only where still empty)
+  the letter . cuts away. Materials go on the sprite line or on lines of their own: a=#hex:folds+1 b=steel
+Coordinates are the canvas (or cell, or size=WxH) itself; keep 1 px free all around for the outline.
+Working order
+1. Silhouette first: far parts, body, near parts. A body is not a stack of ovals. Give paths 6-12 uneven points, with one flat, one full and one
+   pinched side, and overlap the parts so no joint shows as two circles touching.
+2. Parts that make scale believable: hands have knuckles and gaps, feet have toes, a head has a brow and a jaw, a plate has a rim and a seam.
+   If a limb could be described as "a tube", it is not finished.
+3. A letter per part, +N for depth. LETTER=COLOR:soft is a bulge growing out of its neighbor without a line (muscle, cheek); :dent a hollow;
+   :membrane sags between its edges (wings).
+4. Details as fixed letters (!): seams and gaps as 1 px lines in the darkest step, eyes, buckles, claws.
+5. view kind=sprite, then refine: sprite NAME add=true paints more lines onto it; row=N replaces rows; edit NAME a=... changes one material.
+Enlarging: sprite NAME scale=2 with a 32x32 map gives a smooth 64x64 (fixed letters stay blocks). It is a base, not a finish: add the details of 2.
+64 px tiles: textures scale by themselves; view kind=tiled.`;
 
 function materialsText(): string {
   const by = new Map<string, string[]>();
@@ -82,7 +107,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -90,10 +115,11 @@ export function helpText(topic?: string): string {
   if (topic === "lint") return "LINT RULES\n" + Object.entries(RULES).map(([k, v]) => `  ${k.padEnd(22)} ${v}`).join("\n");
   if (["small", "sprites", "16x16", "items", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
+  if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   const d = REGISTRY.get(topic);
   if (!d) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "materials"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "materials"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   const keys = Object.entries(d.keys).map(([k, v]) => `  ${(k + "=").padEnd(12)} ${v}`).join("\n");
