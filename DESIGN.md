@@ -1207,7 +1207,18 @@ The groups of ours are small and were made by the same author as the tool. The l
 - **Targets** share one collected sheet: all clips, one frame size, one pivot on the ground.
 - **Builds** are incremental by content hash and run one thread per picture. A script with a failed line builds nothing. The frames of one animation are cast on all cores: a 13-frame dragon took 31 s instead of 75 on four, with the same pixels.
 
-## 51. Remaining gaps
+## 51. v0.18: a review from use
+
+An AI that builds bosses with v0.14 wrote down where it struggled. Its points and what became of them:
+
+- **Limbs.** `JOINT.to` solved the two bones above the foot. In a hind leg the thigh stayed where it was and knee and hock took everything, so they folded too far or straightened. Now the drawn bends relative to the line hip–foot are scaled by one factor (found by bisection on the distance), then the leg turns to its target. No bend changes its sign. A leg drawn straight has nothing to scale and falls back to two bones.
+- **Shine.** Since v0.16 fur, feathers and cloth stop one step above their base. `:shineN` sets the limit for any material.
+- **Side views.** The advice to turn the body was useless for games with a flat view. In a side view the review now names coinciding pairs and merging toes and says how to part them. The far side was already darkened in v0.16.
+- **Coats.** Roots on bare forms are refused, and a tuft that would lie across one is shortened or left out.
+- **Speed.** Each pixel now casts only against forms its line of sight can touch, and distances avoid `hypot`. 13 frames of the armored dragon: 31.9 s to 26.2 s on four cores; building the dragon with its poses 28.6 s to 16.9 s, the fox 5.0 s to 3.7 s, the lion 8.1 s to 7.6 s (one run each). A few dozen edge pixels per picture differ from v0.17.
+- **Unread advice.** A tool that prints messages only on failure hid the review. It is now data (`Receipt.advice`, `adviceFor(doc)`), kept by `build` also for unchanged files.
+
+## 52. Remaining gaps
 
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people need several tries. Hand-set pixels don't follow a new angle or pose.
 - Cut-out rigs: pieces only turn, so light does not change and wide bends show their joints. The Unity importer is untested. Effects keep their direction when the joint they hang on turns.

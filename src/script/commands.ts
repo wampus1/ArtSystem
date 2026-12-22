@@ -43,6 +43,7 @@ export interface ExecCtx {
   created: string[];
   pixels: number;
   info: string[];
+  advice?: Map<string, string[]>; // per sculpt: what still looks unfinished
   warnings: string[];
 }
 
@@ -584,12 +585,14 @@ function legendEntry(ctx: ExecCtx, src: string, rampName: string, big = false): 
   let finish: Finish | undefined, surface: Surface | undefined, relief: Relief | undefined, depth: number | undefined;
   const dm = /^(.+?)([+-]\d)$/.exec(s);
   if (dm) { s = dm[1]; depth = +dm[2] || undefined; }
-  for (let m; (m = /^(.+):([a-z]+)$/.exec(s)); s = m[1]) {
+  let shine: number | undefined;
+  for (let m; (m = /^(.+):([a-z]+\d?)$/.exec(s)); s = m[1]) {
+    if (/^shine\d$/.test(m[2])) { shine = +m[2][5]; continue; }
     const word = SURFACE_ALIAS[m[2]] ?? m[2];
     if ((FINISHES as readonly string[]).includes(word)) finish = word as Finish;
     else if ((SURFACES as readonly string[]).includes(word)) surface = word as Surface;
     else if (word === "slab" || word === "round" || word === "soft" || word === "dent" || word === "membrane" || word === "planes") relief = word;
-    else throw new ArtError(`unknown finish or surface "${m[2]}"`, { suggestions: suggest(m[2], [...FINISHES, ...SURFACES, "slab"]), hint: `finishes (how light behaves): ${FINISHES.join(", ")}; surfaces (what it is made of): ${SURFACES.join(", ")}; form: round (default), slab (a flat plate), soft (a bulge growing out of its neighbor), dent (a hollow in it), planes (cut into flat facets: rock, armor, bone), membrane (sagging between its edges: wings, webbing)` });
+    else throw new ArtError(`unknown finish or surface "${m[2]}"`, { suggestions: suggest(m[2], [...FINISHES, ...SURFACES, "slab"]), hint: `finishes (how light behaves): ${FINISHES.join(", ")}; surfaces (what it is made of): ${SURFACES.join(", ")}; form: round (default), slab (a flat plate), soft (a bulge growing out of its neighbor), dent (a hollow in it), planes (cut into flat facets: rock, armor, bone), membrane (sagging between its edges: wings, webbing); shine0 to shine5: at most that many steps lighter than its color (shine0 = never lighter)` });
   }
   if (s.startsWith("#")) {
     const rgb = parseHex(s);
@@ -609,7 +612,7 @@ function legendEntry(ctx: ExecCtx, src: string, rampName: string, big = false): 
   if (color === "none") throw new ArtError("a letter can't be transparent; use . in the map");
   const e = ctx.doc.palette.entry(ctx.doc.palette.resolve(color))!;
   if (!fixed && e.step < 0) ctx.warnings.push(`"${color}" is a single color, not a ramp, so ${rampName.split("_").pop()} gets no light and shadow`);
-  return { color, finish: finish ?? finishFor(e.group), fixed, ...(surface ? { surface } : {}), ...(relief && relief !== "round" ? { relief } : {}), ...(depth ? { depth } : {}) };
+  return { color, finish: finish ?? finishFor(e.group), fixed, ...(surface ? { surface } : {}), ...(relief && relief !== "round" ? { relief } : {}), ...(depth ? { depth } : {}), ...(shine !== undefined ? { shine } : {}) };
 }
 
 /** "[steel=gold, red=blue]" → palette group swaps; presets are added on the way. */
@@ -1019,7 +1022,7 @@ const defs: CommandDef[] = [
       if (oc) { n.effects = n.effects.filter((q) => q.type !== "outline"); if (ol !== "none") n.effects.push({ type: "outline", color: oc, mode: ol === "tinted" ? "tinted" : ol === "selective" ? "selective" : "outer", corners: false, light }); }
       resculpt(ctx, n, pose, model, true);
       ctx.info.push(`${name}: ${Math.ceil(e[2] - e[0])}x${Math.ceil(e[3] - e[1])} px at yaw ${model.yaw}, pitch ${model.pitch}; ${model.joints.length} joints, parts ${model.parts.map((p) => p.name).join(", ")}. Check the model from all sides with view kind=sculpt, the result with view kind=sprite`);
-      const rough = reviewSculpt(doc, n.id, model, sculptProps(doc, n.props, pose, model).r.joints); if (rough.length) ctx.info.push(`${name} is not finished yet (for creatures; ignore what a plain object does not need):\n${rough.map((t) => `  - ${t}`).join("\n")}`);
+      const rough = reviewSculpt(doc, n.id, model, sculptProps(doc, n.props, pose, model).r.joints); (ctx.advice ??= new Map()).set(name, rough); if (rough.length) ctx.info.push(`${name} is not finished yet (for creatures; ignore what a plain object does not need):\n${rough.map((t) => `  - ${t}`).join("\n")}`);
     },
   },
   {

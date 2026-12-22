@@ -27,6 +27,7 @@ export interface ViewOptions {
   before?: ArtDocument; // for diff
   grid?: boolean;
   anim?: string; // for anim: which animation
+  frames?: number; // for anim: only so many, evenly spread, for a quick look
   node?: string; // for rig and anim: which sprite
 }
 
@@ -269,15 +270,15 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
     case "anim": {
       // every frame in reading order, then all of them on top of each other: arcs, slipping feet and
       // parts that jump show there at once
-      const f = frames(doc, opt.anim, opt.node), n = f.frames.length, lut = doc.palette.lut(), at = (d: Uint8Array) => (x: number, y: number): [number, number, number] | null => { const v = d[y * W + x]; return v ? [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]] : null; };
+      const f = frames(doc, opt.anim, opt.node, opt.frames), n = f.frames.length, lut = doc.palette.lut(), at = (d: Uint8Array) => (x: number, y: number): [number, number, number] | null => { const v = d[y * W + x]; return v ? [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]] : null; };
       let best = { s: 0, per: 1 };
       for (let per = 1; per <= n + 1; per++) { const rs = Math.ceil((n + 1) / per); let s = 1; while (s < 12 && (cols * (s + 1) + 6) * per <= MAX_EDGE && (rows * (s + 1) + 16) * rs <= MAX_EDGE && (cols * (s + 1) + 6) * per * (rows * (s + 1) + 16) * rs <= budget * 750) s++; if (s > best.s) best = { s, per }; }
       const { s, per } = best, cw = cols * s + 6, ch = rows * s + 16;
       img = new Img(cw * per, ch * Math.ceil((n + 1) / per), [255, 255, 255]);
-      f.frames.forEach((d, k) => { const X = (k % per) * cw, Y = Math.floor(k / per) * ch, p = at(d); img.text(X + 1, Y + 2, String(k), 1); img.rect(X, Y + 11, cols * s, rows * s, [120, 144, 112]); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const c = p(reg.x0 + x, reg.y0 + y); if (c) img.rect(X + x * s, Y + 11 + y * s, s, s, c); } });
+      f.frames.forEach((d, k) => { const X = (k % per) * cw, Y = Math.floor(k / per) * ch, p = at(d); img.text(X + 1, Y + 2, String(f.index[k]), 1); img.rect(X, Y + 11, cols * s, rows * s, [120, 144, 112]); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const c = p(reg.x0 + x, reg.y0 + y); if (c) img.rect(X + x * s, Y + 11 + y * s, s, s, c); } });
       const X = (n % per) * cw, Y = Math.floor(n / per) * ch; img.text(X + 1, Y + 2, "all", 1);
       for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { let q = 0; for (const d of f.frames) if (d[(reg.y0 + y) * W + reg.x0 + x]) q++; const v = Math.round(255 - (225 * q) / n); img.rect(X + x * s, Y + 11 + y * s, s, s, [v, v, q && q < n ? Math.min(255, v + 30) : v]); }
-      note = `${f.name}: ${n} frames at ${f.anim.fps} fps (${f.anim.mode}), ${s}px per art pixel; "all" = every frame on top of each other (dark = always covered: planted feet and the body should be dark, tips fan out evenly). Ask: does each frame read on its own, are the extremes clearly different, does the last lead into the first?`;
+      note = `${f.name}: ${n < f.anim.frames ? `${n} of ${f.anim.frames}` : n} frames at ${f.anim.fps} fps (${f.anim.mode}), ${s}px per art pixel; "all" = every frame on top of each other (dark = always covered: planted feet and the body should be dark, tips fan out evenly). Ask: does each frame read on its own, are the extremes clearly different, does the last lead into the first?`;
       break;
     }
     case "rig": {

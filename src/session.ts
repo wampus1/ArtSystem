@@ -17,7 +17,7 @@ import { lint, Finding } from "./perception/lint.js";
 import { encodeIndexed } from "./render/png.js";
 
 export interface ApplyOptions { atomic?: boolean; dryRun?: boolean; label?: string; verbose?: boolean }
-export interface Receipt { ok: boolean; tx: number | null; text: string; failed: number }
+export interface Receipt { ok: boolean; tx: number | null; text: string; failed: number; /** what still looks unfinished although every line worked, one entry per point: show it on success too */ advice: string[] }
 
 interface HistoryEntry { tx: number; label: string; before: ArtDocument; script: string }
 
@@ -101,7 +101,7 @@ export class Session {
       lines.push(lintDelta(lintBefore, after));
     }
     if (aborted) this.doc = before;
-    return { ok: failures.length === 0, tx: commit ? this.tx : null, text: lines.join("\n"), failed: failures.length };
+    return { ok: failures.length === 0, tx: commit ? this.tx : null, text: lines.join("\n"), failed: failures.length, advice: [...(ctx.advice ?? [])].flatMap(([n, l]) => l.map((t) => `${n}: ${t}`)).concat(ctx.warnings) };
   }
 
   waivedSet(): Set<string> { return new Set(this.waived.keys()); }
@@ -176,7 +176,7 @@ export class Session {
     const fs = lint(this.doc, { waived: this.waivedSet(), rules });
     const chosen = fs.filter((f) => f.fix && (ids === "all" ? f.severity !== "info" : ids.includes(f.id))); // "all" never touches info findings (often deliberate AA/highlights)
     const missing = ids === "all" ? [] : ids.filter((i) => !fs.some((f) => f.id === i && f.fix));
-    if (!chosen.length) return { ok: false, tx: null, failed: 0, text: `no fixable findings matched${missing.length ? `: ${missing.join(", ")}` : ""}` };
+    if (!chosen.length) return { ok: false, tx: null, advice: [], failed: 0, text: `no fixable findings matched${missing.length ? `: ${missing.join(", ")}` : ""}` };
     const r = this.apply(chosen.map((f) => f.fix).join("\n"), { label: `apply ${chosen.length} lint fixes` });
     return { ...r, text: `applied ${chosen.length} fixes (${chosen.map((f) => f.id).join(", ")})${missing.length ? `\nnot found/not fixable: ${missing.join(", ")}` : ""}\n${r.text}` };
   }

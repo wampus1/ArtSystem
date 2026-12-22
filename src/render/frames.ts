@@ -13,7 +13,7 @@ import { readFx } from "../core/fx.js";
 import { encodeIndexed } from "./png.js";
 import { encodeGIF } from "./gif.js";
 
-export interface Frames { name: string; anim: Anim; w: number; h: number; frames: Uint8Array[]; docs: ArtDocument[]; nodes: string[] }
+export interface Frames { name: string; anim: Anim; w: number; h: number; frames: Uint8Array[]; docs: ArtDocument[]; nodes: string[]; /** the number of each frame given: not all of them in a quick look */ index: number[] }
 
 const anims = (n: ArtNode): Record<string, Anim> => (n.props.anims ? JSON.parse(n.props.anims) : {});
 
@@ -23,15 +23,16 @@ export function animNames(doc: ArtDocument, node?: string): string[] {
   return own.length ? own : l.some((n) => n.props.fx) ? ["loop"] : [];
 }
 /** All sprites that have an animation of this name move together (a rider and a horse); effects burn along. */
-export function frames(doc: ArtDocument, name?: string, node?: string): Frames {
+export function frames(doc: ArtDocument, name?: string, node?: string, some?: number): Frames {
   const all = animNames(doc, node); if (!all.length) throw new ArtError("there is no animation yet", { hint: "anim SPRITE NAME frames=8 ... end (help motion), or fx NAME fire ... (help fx)" });
   if (!name && all.length > 1) throw new ArtError(`which animation? ${all.join(", ")}`, { hint: "give anim=NAME" });
   const want = (name ?? all[0]).toLowerCase(); if (!all.includes(want)) throw new ArtError(`there is no animation "${want}"`, { suggestions: all });
   const only = node ? doc.find(node) : null, who = [...doc.nodes.values()].filter((n) => !n.hidden && !n.props.fx && (n.props.rig || n.props.sculpt) && (only === null || n.id === only) && anims(n)[want]), fx = fxNodes(doc);
   const lead = [...who, ...(who.length ? [] : fx)].map((n) => anims(n)[who.length ? want : "loop"]).sort((a, b) => b.frames - a.frames)[0];
   const own = (a: Anim, f: number) => { const order = playOrder(a); return a === lead || a.frames === lead.frames ? f : a.mode === "once" ? Math.min(f, a.frames - 1) : order[f % order.length]; };
-  prepare(doc, who.filter((n) => n.props.sculpt).flatMap((n) => { const s = readSculpt(n.props)!, a = anims(n)[want]; return Array.from({ length: lead.frames }, (_, f) => ({ props: n.props, model: s, pose: sculptAt(s, a as unknown as SAnim, own(a, f)) })); }));
-  const docs = Array.from({ length: lead.frames }, (_, f) => {
+  const index = some && some < lead.frames ? Array.from({ length: Math.max(1, Math.floor(some)) }, (_, k) => Math.floor((k * lead.frames) / Math.max(1, Math.floor(some)))) : Array.from({ length: lead.frames }, (_, f) => f);
+  prepare(doc, who.filter((n) => n.props.sculpt).flatMap((n) => { const s = readSculpt(n.props)!, a = anims(n)[want]; return index.map((f) => ({ props: n.props, model: s, pose: sculptAt(s, a as unknown as SAnim, own(a, f)) })); }));
+  const docs = index.map((f) => {
     const d = doc.clone(), times = new Map<string, [number, number]>();
     for (const n of who) {
       const a = anims(n)[want], m = d.nodes.get(n.id)!, at = own(a, f);
@@ -51,7 +52,7 @@ export function frames(doc: ArtDocument, name?: string, node?: string): Frames {
     return d;
   });
   const bg = doc.canvas.bg !== "transparent" ? doc.palette.resolve(doc.canvas.bg) : 0;
-  return { name: want, anim: lead, w: doc.canvas.w, h: doc.canvas.h, docs, nodes: [...who, ...fx].map((n) => n.name), frames: docs.map((d) => { const c = render(d).canvas.data; return bg ? c.map((v) => v || bg) : c.slice(); }) };
+  return { index, name: want, anim: lead, w: doc.canvas.w, h: doc.canvas.h, docs, nodes: [...who, ...fx].map((n) => n.name), frames: docs.map((d) => { const c = render(d).canvas.data; return bg ? c.map((v) => v || bg) : c.slice(); }) };
 }
 
 const enlarge = (d: Uint8Array, w: number, h: number, s: number) => { if (s === 1) return d; const o = new Uint8Array(w * s * h * s); for (let y = 0; y < h * s; y++) for (let x = 0; x < w * s; x++) o[y * w * s + x] = d[((y / s) | 0) * w + ((x / s) | 0)]; return o; };

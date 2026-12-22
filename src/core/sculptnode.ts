@@ -15,7 +15,7 @@ function setting(doc: ArtDocument, props: Record<string, string>) {
   const info = (c: string): CellInfo => {
     let i = seen.get(c); if (i) return i;
     const e = lg.get(c)!, en = pal.entry(pal.resolve(e.color))!, flat = e.fixed || en.step < 0;
-    i = { n: flat ? 1 : pal.ramps.get(en.group)!.indices.length, base: Math.max(0, en.step), finish: e.finish, fixed: flat, surface: e.surface, relief: e.relief, group: en.group ?? e.color };
+    i = { n: flat ? 1 : pal.ramps.get(en.group)!.indices.length, base: Math.max(0, en.step), finish: e.finish, fixed: flat, surface: e.surface, relief: e.relief, group: en.group ?? e.color, ...(e.shine !== undefined ? { shine: e.shine } : {}) };
     seen.set(c, i); return i;
   };
   const tones = [...lg.keys()].map((c) => { const q = info(c); return [q.n, q.base]; });

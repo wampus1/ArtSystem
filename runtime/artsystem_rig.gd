@@ -108,8 +108,55 @@ func aim(n: String, at: Vector2, most: float = 180.0) -> void:
 	var now: float = (bones[kids[n][0]].p - bones[n].p).angle() if kids[n].size() > 0 else (PI if data.facing == "left" else 0.0) + deg_to_rad(bones[n].rot)
 	turn(n, clampf(wrapf(rad_to_deg((at - bones[n].p).angle() - now), -180.0, 180.0), -most, most))
 
-# Bends the two bones above a hand or foot so that it gets there. Returns the missing pixels.
+func _folded(long: Array, bend: Array, f: float) -> Vector2:
+	var v := Vector2.ZERO
+	for k in 3:
+		v += Vector2.from_angle(bend[k] * f) * long[k]
+	return v
+
+# Hip to foot of a leg with three bones; empty for a limb with two.
+func leg(n: String) -> Array:
+	var l := [n]
+	for k in 3:
+		var q = parents.get(l[0])
+		if not q or (k < 2 and kids[q].size() > 1):
+			return []
+		l.push_front(q)
+	var up = parents.get(l[0])
+	return l if up and kids[l[0]].size() == 1 and kids[up].size() > 1 else []
+
+# Bends the bones above a hand or foot (two, or all three of a hind leg) so that it gets there. Returns the missing pixels.
 func reach(n: String, at: Vector2) -> float:
+	var l := leg(n)
+	if l.size() == 4: # thigh, shank and hock fold together
+		var p0: Vector2 = bones[l[0]].p
+		var chord: float = (bones[n].p - p0).angle()
+		var long: Array = []
+		var bend: Array = []
+		var most := 0.05
+		for k in 3:
+			var v: Vector2 = bones[l[k + 1]].p - bones[l[k]].p
+			long.append(v.length())
+			bend.append(wrapf(v.angle() - chord, -PI, PI))
+			most = maxf(most, absf(bend[k]))
+		var goal := p0.distance_to(at)
+		var lo := 0.0
+		var hi := minf(3.0, deg_to_rad(150.0) / most)
+		if _folded(long, bend, hi).length() < goal + 0.5:
+			for i in 24:
+				var m := (lo + hi) / 2.0
+				if _folded(long, bend, m).length() > goal:
+					lo = m
+				else:
+					hi = m
+			var f := (lo + hi) / 2.0
+			var all := (at - p0).angle() - _folded(long, bend, f).angle()
+			var was: float = bones[n].rot
+			for k in 3:
+				var now: float = (bones[l[k + 1]].p - bones[l[k]].p).angle()
+				turn(l[k], rad_to_deg(wrapf(all + bend[k] * f - now, -PI, PI)))
+			turn(n, wrapf(was - bones[n].rot, -180.0, 180.0))
+			return maxf(0.0, goal - _folded(long, bend, 0.0).length())
 	var mid: String = parents[n]
 	var top: String = parents[mid]
 	var keep: float = bones[n].rot

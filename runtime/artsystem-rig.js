@@ -38,8 +38,21 @@ export class ArtRig {
   move(name, dx, dy) { this.each(name, (q) => { q.x += dx; q.y += dy; }); return this; }
   /** Point a bone at a place. from = the direction it has at rest in degrees; without it, the way to its child. */
   aim(name, x, y, { amount = 1, max = 180, from } = {}) { const b = this.bone(name), kid = this.kids[name][0], now = from !== undefined ? from + b.rot : kid ? Math.atan2(this.bones[kid].y - b.y, this.bones[kid].x - b.x) / RAD : (this.data.facing === "left" ? 180 : 0) + b.rot, d = wrap(Math.atan2(y - b.y, x - b.x) / RAD - now) * amount; return this.rotate(name, Math.max(-max, Math.min(max, d))); }
-  /** Bring a hand or foot to a place by bending the two bones above it; it keeps its own angle. Returns how many pixels are missing. */
+  /** The three bones of a hind leg, from the hip; null for a limb with two. */
+  leg(name) { const l = [name]; for (let k = 0; k < 3; k++) { const p = this.parent(l[0]); if (!p || (k < 2 && this.kids[p].length > 1)) return null; l.unshift(p); } const up = this.parent(l[0]); return up && this.kids[l[0]].length === 1 && this.kids[up].length > 1 ? l.slice(0, 3) : null; }
+  /** Bring a hand or foot to a place by bending the bones above it (two, or all three of a hind leg); it keeps its own angle. Returns how many pixels are missing. */
   reach(name, x, y) {
+    const leg = this.leg(name);
+    if (leg) { // thigh, shank and hock fold together
+      const P = [...leg, name].map((n) => this.bones[n]), chord = Math.atan2(P[3].y - P[0].y, P[3].x - P[0].x), l = [0, 1, 2].map((k) => dist(P[k], P[k + 1])), bend = [0, 1, 2].map((k) => wrap((Math.atan2(P[k + 1].y - P[k].y, P[k + 1].x - P[k].x) - chord) / RAD) * RAD);
+      const at = (f) => [l.reduce((s, q, k) => s + q * Math.cos(bend[k] * f), 0), l.reduce((s, q, k) => s + q * Math.sin(bend[k] * f), 0)], size = (f) => Math.hypot(...at(f)), goal = Math.hypot(x - P[0].x, y - P[0].y); let lo = 0, hi = Math.min(3, (150 * RAD) / Math.max(0.05, ...bend.map(Math.abs)));
+      if (size(hi) < goal + 0.5) {
+        for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (size(m) > goal) lo = m; else hi = m; }
+        const f = (lo + hi) / 2, q = at(f), all = Math.atan2(y - P[0].y, x - P[0].x) - Math.atan2(q[1], q[0]), keep = P[3].rot;
+        for (let k = 0; k < 3; k++) this.rotate(leg[k], wrap((all + bend[k] * f - Math.atan2(P[k + 1].y - P[k].y, P[k + 1].x - P[k].x)) / RAD));
+        this.rotate(name, wrap(keep - P[3].rot)); return Math.max(0, goal - size(0));
+      }
+    }
     const mid = this.parent(name), top = this.parent(mid); if (!top) throw new Error(`${name} needs two bones above it`);
     const A = this.bones[top], B = this.bones[mid], C = this.bones[name], keep = C.rot, a = dist(A, B), b = dist(B, C), d0 = Math.hypot(x - A.x, y - A.y), d = Math.max(Math.abs(a - b) + 0.01, Math.min(a + b - 0.01, d0)), side = Math.sign((B.x - A.x) * (C.y - A.y) - (B.y - A.y) * (C.x - A.x)) || 1;
     const want = Math.atan2(y - A.y, x - A.x) - side * Math.acos(clamp((a * a + d * d - b * b) / (2 * a * d))); this.rotate(top, wrap((want - Math.atan2(B.y - A.y, B.x - A.x)) / RAD));

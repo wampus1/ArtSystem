@@ -11,6 +11,7 @@ export type { RigData, RigPart } from "./render/cutout.js";
 export { glowMap, normalMap } from "./render/maps.js";
 export { fxRows, FX_KINDS } from "./core/fx.js";
 export type { Fx, FxKind } from "./core/fx.js";
+export { adviceFor } from "./perception/creature.js";
 export { build, buildOne, config, init, watchBuild } from "./workflow.js";
 export { createServer } from "./mcp/server.js";
 export { helpText } from "./script/help.js";

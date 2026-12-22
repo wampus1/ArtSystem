@@ -6,12 +6,13 @@
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { ArtError } from "../core/errors.js";
-import { formCount, Sculpt } from "../core/sculpt.js";
+import { formCount, readSculpt, Sculpt } from "../core/sculpt.js";
+import { posedAs, sculptProps } from "../core/sculptnode.js";
 
 interface Norm { key: string; what: string; small: number[]; big: number[]; low?: string; high?: string; style?: boolean; pct?: boolean }
 // 10th, 25th, 50th, 75th, 90th percentile
 const NORMS: Norm[] = [
-  { key: "footspread", what: "height between lowest and highest foot", small: [0.0, 0.0, 0.065, 0.156, 0.231], big: [0.0, 0.038, 0.116, 0.2, 0.262], low: "all feet stand on one line, as if cut from paper. Turn the body toward the viewer (sculpt yaw= pitch=), or draw far feet higher than near ones" },
+  { key: "footspread", what: "height between lowest and highest foot", small: [0.0, 0.0, 0.065, 0.156, 0.231], big: [0.0, 0.038, 0.116, 0.2, 0.262], low: "all feet stand on one line, as if cut from paper. Right for a game with a flat side view; else turn the body toward the viewer (sculpt yaw= pitch=), or draw far feet higher than near ones" },
   { key: "flatbase", what: "width resting on the ground line", small: [0.137, 0.241, 0.406, 0.5, 0.656], big: [0.094, 0.125, 0.208, 0.324, 0.488], high: "the lower edge is a ruler line. Fewer, smaller contacts; far feet higher; lift a heel or a paw" },
   { key: "sym", what: "mirror symmetry of the outline", small: [0.503, 0.582, 0.674, 0.752, 0.84], big: [0.531, 0.602, 0.663, 0.734, 0.821], high: "a frontal, mirrored pose. Shift the weight, turn the chest, do something different with each arm" },
   { key: "solid", what: "how much of its hull the figure fills", small: [0.634, 0.679, 0.729, 0.789, 0.839], big: [0.639, 0.684, 0.74, 0.785, 0.857], high: "a lump. Open gaps between arm and body, neck and wing, leg and leg; let horns, tail, weapon reach out" },
@@ -63,21 +64,26 @@ export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints
   if (h < 24 || !letters.length) return out;
   const W = Math.max(...rows.map((r) => r.search(/\.*$/))) - Math.min(...rows.map((r) => { const q = r.search(/[^.]/); return q < 0 ? 999 : q; })), size = Math.max(W, h);
   const twins = joints.filter((j) => j.name.endsWith("_l") && !model.joints.some((k) => k.parent === j.name)).filter((j) => { const o = joints.find((k) => k.name === j.name.slice(0, -2) + "_r"); return o && Math.hypot(o.x - j.x, o.y - j.y) < 0.09 * size; }).map((j) => j.name.slice(0, -2));
-  if (twins.length) out.push(`the left and right ${twins.join(", ")} lie on top of each other in this view and read as one: give the two sides their own joints, one forward, one back`);
+  const side = Math.abs(Math.sin((model.yaw * Math.PI) / 180)) < 0.3 && model.pitch < 12;
+  if (twins.length) out.push(side ? `strict side view: the left and right ${twins.join(", ")} lie on top of each other and read as one. Keep the view and part them: feet about ${Math.max(4, Math.round(size * 0.12))} px apart in x, or one lifted; the far wing, ear or horn raised or swung forward so that its edge shows (a pose: JOINT_r=(SWING,OUT,TWIST)). The engine already darkens the far side` : `the left and right ${twins.join(", ")} lie on top of each other in this view and read as one: give the two sides their own joints, one forward, one back`);
+  if (side && size >= 48 && model.parts.some((p) => p.lines.some((q) => /\bdigits\b/.test(q.text) && !/\b(stagger|dir)=/.test(q.text)))) out.push("strict side view: the toes stand behind each other and merge. digits ... stagger=N (about the width of a toe) sets each one further back, so that every claw shows");
   const count = new Map<string, number>(); for (const c of letters) count.set(c, (count.get(c) ?? 0) + 1); const [top, k] = [...count].sort((a, b) => b[1] - a[1])[0];
   if (size >= 48 && k > 0.74 * letters.length) out.push(`"${top}" covers ${Math.round((100 * k) / letters.length)}% of the figure: one color reads as clay. Give it two or three large areas (belly, mane, back plates, armor) in other values, small accents last`);
   const forms = formCount(model), want = Math.round(size / 3);
   if (size >= 48 && forms < want) out.push(`${forms} forms for ${size} px is a block-out: at this size about ${want} or more. Split chest, shoulder blade, belly, haunch, knee, heel; add digits, a jaw, brows, a coat`);
   const at = (l: string[]) => model.parts.some((p) => p.lines.some((q) => l.includes(q.text.split(/\s+/)[1]?.toLowerCase())));
   if (size >= 48 && !at(["coat", "spikes", "fan", "branch"])) out.push("nothing breaks the outline: smooth skin all around looks inflated. coat (hair or plates) on the back, neck, elbows and heels, spikes for a crest");
-  const yaw = ((model.yaw % 180) + 180) % 180; if (model.pitch < 8 && (yaw < 10 || yaw > 170)) out.push("a strict side view hides one half of the body: yaw 20 to 40 and pitch 10 to 20 give depth. A game that needs side views still gains from yaw=14 pitch=8: far legs step out from behind the near ones");
   const l = render(doc).nodes.get(id)?.raster; if (l && h <= 140) {
     const T = doc.palette.lightnessTable(), g = n.props.ground ? doc.palette.resolve(n.props.ground.split("|")[0]) : -1, on = Uint8Array.from(l.data, (v) => (v && v !== g ? 1 : 0)), s = creatureStats(Float32Array.from(l.data, (v) => T[v]), on, Uint8Array.from(l.data), l.w, l.h);
-    if (s) out.push(...creatureReport(s).tips.filter((t) => !(twins.length && t.startsWith("no limb")) && !(at(["coat"]) && t.startsWith("large smooth"))).slice(0, 3));
+    if (s) out.push(...creatureReport(s).tips.filter((t) => !(side && t.startsWith("all feet stand")) && !(twins.length && t.startsWith("no limb")) && !(at(["coat"]) && t.startsWith("large smooth"))).slice(0, 3));
   }
   return out;
 }
 
+/** The same for every sculpt in a picture, one line each: for tools that build without reading receipts. */
+export function adviceFor(doc: ArtDocument): string[] {
+  return [...doc.nodes.values()].filter((n) => n.props.sculpt && !n.hidden).flatMap((n) => { const m = readSculpt(n.props)!; return reviewSculpt(doc, n.id, m, sculptProps(doc, n.props, posedAs(n.props), m).r.joints).map((t) => `${n.name}: ${t}`); });
+}
 export function measureCreature(doc: ArtDocument, a?: string): string {
   const r = render(doc), W = doc.canvas.w, H = doc.canvas.h; let on = new Uint8Array(W * H), col = r.canvas.data, name = "the picture";
   if (a) {

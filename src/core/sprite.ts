@@ -23,7 +23,7 @@ import { Finish, FINISHES, Relief, Surface, SURFACES } from "./materials.js";
 import { toneOf } from "./mapdraw.js";
 import { lightVolume, Planes, VolumeForm } from "./volume.js";
 
-export interface LegendEntry { color: string; finish: Finish; fixed: boolean; surface?: Surface; relief?: Relief; depth?: number }
+export interface LegendEntry { color: string; finish: Finish; fixed: boolean; surface?: Surface; relief?: Relief; depth?: number; /** the lightest step it may take, counted from its base color */ shine?: number }
 export interface SpriteSpec {
   rig?: { now: Composed; rest: Composed }; // a posed rig: parts that know their hidden cells
   rows: string[]; legend: Map<string, LegendEntry>; light: string; shading?: string; /** tones placed by hand (core/mapdraw.ts toneOf), one per cell */ tones?: string; /** circles where parts of one ramp flow together */ joins?: number[][] }
@@ -46,16 +46,16 @@ const BANDS: Record<Finish, { hi: number; lo: number; deep: number }> = {
 const CAP = [0, 0, 0.6, 0.8]; // how strongly a run of 1, 2, 3 px can turn (4+ = fully)
 
 export function encodeLegend(l: Map<string, LegendEntry>): string {
-  return [...l].map(([k, e]) => `${k}=${e.color}:${e.finish}${e.surface ? ":" + e.surface : ""}${e.relief ? ":" + e.relief : ""}${e.depth ? (e.depth > 0 ? "+" : "") + e.depth : ""}${e.fixed ? "!" : ""}`).join(" ");
+  return [...l].map(([k, e]) => `${k}=${e.color}:${e.finish}${e.surface ? ":" + e.surface : ""}${e.relief ? ":" + e.relief : ""}${e.shine !== undefined ? ":shine" + e.shine : ""}${e.depth ? (e.depth > 0 ? "+" : "") + e.depth : ""}${e.fixed ? "!" : ""}`).join(" ");
 }
 export function decodeLegend(s: string): Map<string, LegendEntry> {
   const m = new Map<string, LegendEntry>();
   for (const t of s.split(" ")) {
-    const q = /^(\S)=([a-z0-9_.]+)((?::[a-z]+)+)([+-]\d+)?(!?)$/.exec(t);
+    const q = /^(\S)=([a-z0-9_.]+)((?::[a-z]+\d?)+)([+-]\d+)?(!?)$/.exec(t);
     if (!q) continue;
     const e: LegendEntry = { color: q[2], finish: "matte", fixed: q[5] === "!" };
     // "flat" is a finish; a flat relief is only used by figure parts
-    for (const x of q[3].slice(1).split(":")) if ((FINISHES as readonly string[]).includes(x)) e.finish = x as Finish; else if ((SURFACES as readonly string[]).includes(x)) e.surface = x as Surface; else e.relief = x as Relief;
+    for (const x of q[3].slice(1).split(":")) if (/^shine\d$/.test(x)) e.shine = +x[5]; else if ((FINISHES as readonly string[]).includes(x)) e.finish = x as Finish; else if ((SURFACES as readonly string[]).includes(x)) e.surface = x as Surface; else e.relief = x as Relief;
     if (q[4]) e.depth = +q[4];
     m.set(q[1], e);
   }
@@ -264,7 +264,7 @@ export function paintSprite(pal: Palette, sp: SpriteSpec): { w: number; h: numbe
     const e = sp.legend.get(c)!;
     const base = pal.resolve(e.color);
     if (e.fixed) { data[i] = base; fixed[i] = 1; } else {
-      data[i] = pal.shift(base, steps[i]);
+      data[i] = pal.shift(base, e.shine === undefined ? steps[i] : Math.min(steps[i], e.shine)); // tones placed by hand may go higher
       const t = sp.tones && toneOf(sp.tones[i]);
       if (t) { const at = pal.entry(data[i])!.step; if (at >= 0) data[i] = pal.shift(data[i], t.step !== undefined ? t.step - at : t.shift!); }
     }

@@ -72,7 +72,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.17.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.18.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
@@ -96,11 +96,11 @@ export function createServer(): McpServer {
 
   server.registerTool("apply", {
     description: "Run ArtScript (one command per line; group/grid blocks end with `end`). Returns a short receipt: what changed, failed lines with reasons, new warnings, lint delta. Non-atomic by default (good lines apply, failed lines are listed so you can resend just those). atomic=true rolls back on any failure; dry_run=true previews without changing anything. view=KIND also returns the picture afterwards (kinds as in the view tool; anim=NAME for kind anim): draw and look in one call.",
-    inputSchema: { script: z.string(), atomic: z.boolean().optional(), dry_run: z.boolean().optional(), label: z.string().optional(), view: z.enum(VIEW_KINDS).optional(), node: z.string().optional(), anim: z.string().optional(), budget: z.number().int().min(200).max(4000).optional() },
-  }, guard(({ script, atomic, dry_run, label, view: kind, node, anim, budget }) => {
+    inputSchema: { script: z.string(), atomic: z.boolean().optional(), dry_run: z.boolean().optional(), label: z.string().optional(), view: z.enum(VIEW_KINDS).optional(), node: z.string().optional(), anim: z.string().optional(), frames: z.number().int().min(1).max(64).optional(), budget: z.number().int().min(200).max(4000).optional() },
+  }, guard(({ script, atomic, dry_run, label, view: kind, node, anim, frames, budget }) => {
     const r = session.s.apply(script, { atomic, dryRun: dry_run, label });
     const out = text(r.text, r.failed > 0 && r.tx === null); if (!kind || out.isError || dry_run) return out;
-    try { const d = session.s.doc, v = view(d, { kind, node, anim, budget, region: node ? regionFor(d, { node }) : undefined, before: kind === "diff" ? session.s.diff().before : undefined }); out.content.push({ type: "image", data: v.png.toString("base64"), mimeType: "image/png" }, { type: "text", text: `${kind} ${v.width}x${v.height} · ${v.note}` }); }
+    try { const d = session.s.doc, v = view(d, { kind, node, anim, frames, budget, region: node ? regionFor(d, { node }) : undefined, before: kind === "diff" ? session.s.diff().before : undefined }); out.content.push({ type: "image", data: v.png.toString("base64"), mimeType: "image/png" }, { type: "text", text: `${kind} ${v.width}x${v.height} · ${v.note}` }); }
     catch (e) { out.content.push({ type: "text", text: `no view: ${e instanceof ArtError ? e.format() : e}` }); } // the script is applied all the same
     return out;
   }));
@@ -160,18 +160,18 @@ export function createServer(): McpServer {
   }, guard(() => text(critique(session.s.doc, session.s.waivedSet()))));
 
   server.registerTool("view", {
-    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64, possible up to 96x96), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check), rig (bones over a rigged sprite and each part alone, hidden areas included), sculpt (a sculpted creature from six sides with its joints), anim (every frame of an animation plus all on top of each other; anim=NAME). Prefer text tools for exact pixels; use views for gestalt.",
+    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64, possible up to 96x96), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check), rig (bones over a rigged sprite and each part alone, hidden areas included), sculpt (a sculpted creature from six sides with its joints), anim (every frame of an animation plus all on top of each other; anim=NAME; frames=4 draws only four of them, much faster for large creatures). Prefer text tools for exact pixels; use views for gestalt.",
     inputSchema: {
       kind: z.enum(VIEW_KINDS).optional(), node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
       x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
-      budget: z.number().int().min(200).max(4000).optional(), against: z.string().optional(), grid: z.boolean().optional(), anim: z.string().optional(),
+      budget: z.number().int().min(200).max(4000).optional(), against: z.string().optional(), grid: z.boolean().optional(), anim: z.string().optional(), frames: z.number().int().min(1).max(64).optional(),
     },
   }, guard((a) => {
     const s = session.s;
     const region = a.node || a.x0 !== undefined ? regionFor(s.doc, a) : undefined;
     const kind = a.kind ?? (Math.max(region ? region.x1 - region.x0 : s.doc.canvas.w - 1, region ? region.y1 - region.y0 : s.doc.canvas.h - 1) < 64 ? "sprite" : "overview");
     const before = kind === "diff" ? s.diff(a.against).before : undefined;
-    const v = view(s.doc, { kind, region, budget: a.budget, before, grid: a.grid, anim: a.anim, node: a.node });
+    const v = view(s.doc, { kind, region, budget: a.budget, before, grid: a.grid, anim: a.anim, frames: a.frames, node: a.node });
     return { content: [{ type: "image" as const, data: v.png.toString("base64"), mimeType: "image/png" }, { type: "text" as const, text: `${kind} ${v.width}x${v.height} (~${v.tokens} tokens) · ${v.note}` }] as Content[], isError: false };
   }));
 

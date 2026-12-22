@@ -137,12 +137,16 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER box (JOINT,dx,dy,dz,hx,hy,hz) round=N         half sizes: stone, armor, crates
     LETTER sheet (p) (p) (p) ...                         thin skin or cloth, a fan from the first point
     LETTER spikes (JOINT,dx,dy,dz,length) ... step=N dir=(x,y,z)    a row: crest, mane, claws, spines
-    LETTER digits (JOINT,dx,dy,dz,r) n=N len=N spread=DEGREES dir=(x,y,z) claw=LETTER    toes or fingers in a fan from
-                                          a foot or hand of radius r, each with a knuckle and a claw
+    LETTER digits (JOINT,dx,dy,dz,r) n=N len=N spread=DEGREES dir=(x,y,z) stagger=N claw=LETTER    toes or fingers in a fan from
+                                          a foot or hand of radius r, each with a knuckle and a claw. stagger = each toe that much
+                                          further back: in a side view they would merge without it
     LETTER coat [(JOINT,dx,dy,dz,r) ...] on=LETTERS len=N w=N step=N dir=(x,y,z) lift=N form=hair|plate
                                           grows tufts or rows of scales on the shapes of THIS part that have those
                                           letters, or only within the areas given. dir = the way it lies, lift = how far it
-                                          stands off; form=bump = warts, eggs, eyes (pupil=LETTER). It leaves the outline, covers seams, follows every pose
+                                          stands off; form=bump = warts, eggs, eyes (pupil=LETTER). It leaves the outline, covers seams, follows every pose.
+                                          Toes and claws stay free of it. bare=[JOINT,LETTER,(JOINT,dx,dy,dz,r)] keeps it off
+                                          more: what hangs on a joint, all of a letter, a round area (muzzle, beard, eyes);
+                                          no tuft starts there or lies across. bare=none = also over the toes
     LETTER shell (JOINT,dx,dy,dz,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N dir=(x,y,z)    ARMOR and carapace: the
                                           point and radii are the AREA covered, the plate takes the form of the body in
                                           it. trim = its edge (w=N wide), bands = overlapping strips along dir
@@ -167,6 +171,8 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
   the engine makes those colors itself · ring=N [axis= arc=] = N copies around the
   joint: teeth of a round maw, petals, eyes.
   Letters take finishes and surfaces as in sprite: :skin :metal :fur :scales :folds :planes (facets) ...
+  :shine0 to :shine5 = how many steps above its own color a letter may go at most (LETTER=COLOR:fur:shine0 never gets
+  lighter than its color). Fur, feathers and cloth stop at 1 by themselves; use it when something looks wet or plastic.
   Colors given as #hex get a deep ramp, near black to near white.
 
 ORDER OF WORK
@@ -182,7 +188,9 @@ ORDER OF WORK
      Not everything is an animal. Ask first what carries it (legs, coils, arms in a ring, a puddle, nothing), where it
      looks from, and what repeats. One regular thing plus one that breaks it is stronger than ten odd details.
      SIDE VIEW GAMES: yaw=10 pitch=4, not 0: the far legs step out, and the engine darkens them. Give left and right
-     their own joints with feet at different x; let antlers, wings and horns of the two sides point apart.
+     their own joints with feet at different x (or one lifted); let antlers, wings and horns of the two sides point
+     apart, the far wing raised or swung forward so that its edge shows; digits with stagger= so that claws stay apart.
+     All of it works at yaw=0 pitch=0 too, for games that allow no turn at all.
   6. Turn it: sculpt NAME yaw=N alone (no block). Try three angles, keep the one with the clearest silhouette.
   7. BIG ONES (bosses, 80 px and more) need more than bigger shapes. Three to five large areas in different values
      (back, belly, mane, armor, bare skin), not one color with thin lines on it. A form per 3 px of size: shoulder
@@ -196,14 +204,15 @@ ORDER OF WORK
 POSES AND ANIMATION
   pose NAME P JOINT=SWING               degrees; what hangs below the joint swings FORWARD (what stands up: back)
   pose NAME P JOINT=(SWING,OUT,TWIST)   out = away from the body on its own side, twist = turn left
-  pose NAME P JOINT.to=(x,y,z)          put a foot or hand there; the two joints above it bend. Use it to keep
+  pose NAME P JOINT.to=(x,y,z)          put a foot or hand there; the two joints above it bend, in a hind leg
+                                        (thigh, knee, hock, foot) all three by the same share. Use it to keep
                                         feet planted. JOINT.move=(x,y,z) shifts. yaw=, pitch= turn the view
   anim NAME A frames=N fps=N            keys: FRAME POSE [swap] [changes] [ease=snap|linear]; swap trades left
                                         and right, so half a walk makes the other half
     wave [joints] amp=N lag=0.1         tails, wings, breath (move=(0,1,0)); spin 360 = a turntable
   end
   Leave space for it: a larger size=, room=N under the feet.
-  view kind=anim, export anim=A. Every frame is rendered from the model, so light, shadow and overlaps are right.
+  view kind=anim (frames=4: a quick look at four of them), export anim=A. Every frame is rendered from the model, so light, shadow and overlaps are right.
 WHEN NOT: icons, items, tiles and anything under 24 px: sprite. Flat graphic styles: sprite with contours.`;
 
 export const RIG = `RIGS: draw once, pose and animate (16 to 96 px)

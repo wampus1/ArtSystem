@@ -52,9 +52,6 @@ function drives(s: Sculpt, a: SAnim, f: number, base: SPose): SPose {
       // standing: straight back with the ground; swinging: forward in an arc, slow at both ends
       const u0 = d.cycles * t + d.phase + i * d.lag, u = u0 - Math.floor(u0), stand = u < d.duty, q = stand ? u / d.duty : (u - d.duty) / (1 - d.duty), e = q * q * (3 - 2 * q);
       const x = stand ? 0.5 - q : e - 0.5, off = add(mul(unit(d.dir), x * d.stride), [0, stand ? 0 : d.lift * Math.sin(Math.PI * q) ** 0.8, 0]), to = add(J(j).p, off);
-      // a leg of three bones: the thigh goes along, or the lower two would have to reach for everything
-      const up = J(j).parent && J(J(j).parent!).parent, hip = up ? J(up).parent : undefined;
-      if (hip && J(hip).side === J(j).side && J(hip).parent && s.joints.filter((k) => k.parent === hip).length === 1 && Math.abs(J(hip).p[1] - J(j).p[1]) > 1) rot(hip, [(Math.atan2(off[0], J(hip).p[1] - J(j).p[1]) * 180 / Math.PI) * 0.75, 0, 0]);
       p.to[j] = to;
     });
     else if (d.k === "noise") d.joints.forEach((j, i) => { const n = (k: number) => loopNoise(t, d.speed, d.seed + i * 7 + k * 31); rot(j, [d.amp[0] * n(0), d.amp[1] * n(1), d.amp[2] * n(2)]); if (d.move) p.move[j] = add(p.move[j] ?? [0, 0, 0], [d.move[0] * n(3), d.move[1] * n(4), d.move[2] * n(5)]); });
