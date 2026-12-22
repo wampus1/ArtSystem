@@ -95,6 +95,10 @@ export function parseScript(text: string): ParseResult {
     let cmd: Command;
     try { cmd = toCommand(tokens, ln, t); } catch (e) { errors.push(withLine(e, ln)); continue; }
     if (cmd.verb === "grid" || (cmd.verb === "patch" && cmd.pos.length < 2) || cmd.verb === "anim" || (cmd.verb === "sprite" && !cmd.kv.has("rows"))) { cmd.rows = []; grid = cmd; continue; }
+    if (cmd.verb === "sculpt") { // without a block it only changes the view of a model that exists
+      const next = lines.slice(i + 1).map((q) => stripComment(q).trim()).find(Boolean) ?? "";
+      if (/^(joint|part)\s|^end$|^\S\s+(limb|ball|box|sheet|spikes|dot|line)\b/i.test(next)) { cmd.rows = []; grid = cmd; continue; }
+    }
     if (cmd.verb === "group" && !cmd.kv.has("children")) { cmd.children = []; stack.push(cmd); continue; }
     push(cmd);
   }

@@ -53,7 +53,7 @@ const SLOTS: Record<string, { max: number; extra?: (w: string) => string | null 
   canvas: { max: 2 }, shape: { max: 2 }, feature: { max: 2 }, pixels: { max: 1 }, import: { max: 1 }, group: { max: 1 }, make: { max: 2 }, mirror: { max: 2 }, copy: { max: 2 },
   edit: { max: 1 }, move: { max: 1 }, delete: { max: 99 }, hide: { max: 99 }, show: { max: 99 }, order: { max: 2 }, draw: { max: 1 }, fill: { max: 0 }, clear: { max: 1 }, grid: { max: 0 },
 };
-const CREATES = new Set(["shape", "feature", "sprite", "pixels", "import", "group", "make", "mirror", "copy"]);
+const CREATES = new Set(["shape", "feature", "sprite", "sculpt", "pixels", "import", "group", "make", "mirror", "copy"]);
 
 export interface Normal { cmd: Command; note: string | null; parent: number }
 
@@ -77,7 +77,7 @@ export function normalize(doc: ArtDocument, src: Command, parent: number, keysOf
 
   // ---- key names
   for (const k of [...c.kv.keys()]) {
-    if (k in def.keys || !KEY_ALIAS[k] || (k.length === 1 && (c.verb === "sprite" || (c.verb === "edit" && nodeKind(doc, c.pos[0]) === "sprite")))) continue;
+    if (k in def.keys || !KEY_ALIAS[k] || (k.length === 1 && (c.verb === "sprite" || c.verb === "sculpt" || (c.verb === "edit" && nodeKind(doc, c.pos[0]) === "sprite")))) continue;
     const to = KEY_ALIAS[k].find((x) => x in def.keys && !c.kv.has(x));
     if (to) { c.kv.set(to, c.kv.get(k)!); c.kv.delete(k); say(); }
   }
@@ -89,7 +89,7 @@ export function normalize(doc: ArtDocument, src: Command, parent: number, keysOf
       const m = /^\(?(\d+)[,xX*×](\d+)\)?$/.exec(v);
       if (c.verb === "feature") { if (m) { c.kv.set(k, String(Math.max(+m[1], +m[2]))); say(); } }
       else if (m && v !== `${m[1]}x${m[2]}`) { c.kv.set(k, `${m[1]}x${m[2]}`); say(); }
-      else if (/^\d+$/.test(v) && ["shape", "pixels", "make", "sprite", "canvas", "edit"].includes(c.verb) && !(c.verb === "edit" && nodeKind(doc, c.pos[0]) === "feature")) { c.kv.set(k, `${v}x${v}`); say(); }
+      else if (/^\d+$/.test(v) && ["shape", "pixels", "make", "sprite", "sculpt", "canvas", "edit"].includes(c.verb) && !(c.verb === "edit" && nodeKind(doc, c.pos[0]) === "feature")) { c.kv.set(k, `${v}x${v}`); say(); }
     }
   }
 

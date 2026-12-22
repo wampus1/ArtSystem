@@ -6,6 +6,8 @@ import { ArtDocument, ArtNode } from "../core/document.js";
 import { ArtError } from "../core/errors.js";
 import { render } from "../core/render.js";
 import { Anim, playOrder, poseAt, posed, readRig } from "../core/rig.js";
+import { readSculpt, SAnim, sculptAt } from "../core/sculpt.js";
+import { sculptProps } from "../core/sculptnode.js";
 import { encodeIndexed } from "./png.js";
 import { encodeGIF } from "./gif.js";
 
@@ -16,7 +18,7 @@ const anims = (n: ArtNode): Record<string, Anim> => (n.props.anims ? JSON.parse(
 /** All sprites that have an animation of this name move together (a rider and a horse). */
 export function frames(doc: ArtDocument, name?: string, node?: string): Frames {
   const only = node ? doc.find(node) : null;
-  const rigs = [...doc.nodes.values()].filter((n) => n.kind === "sprite" && n.props.rig && !n.hidden && (only === null || n.id === only));
+  const rigs = [...doc.nodes.values()].filter((n) => n.kind === "sprite" && (n.props.rig || n.props.sculpt) && !n.hidden && (only === null || n.id === only));
   const all = [...new Set(rigs.flatMap((n) => Object.keys(anims(n))))];
   if (!all.length) throw new ArtError("there is no animation yet", { hint: "anim SPRITE NAME frames=8 ... end (help rig)" });
   if (!name && all.length > 1) throw new ArtError(`which animation? ${all.join(", ")}`, { hint: "give anim=NAME" });
@@ -28,7 +30,8 @@ export function frames(doc: ArtDocument, name?: string, node?: string): Frames {
     for (const n of who) {
       const a = anims(n)[want], m = d.nodes.get(n.id)!, order = playOrder(a);
       const own = a === lead || a.frames === lead.frames ? f : a.mode === "once" ? Math.min(f, a.frames - 1) : order[f % order.length];
-      m.props = posed(m.props, poseAt(readRig(m.props)!, a, own));
+      if (m.props.sculpt) { const s = readSculpt(m.props)!; m.props = sculptProps(d, m.props, sculptAt(s, a as unknown as SAnim, own), s).props; }
+      else m.props = posed(m.props, poseAt(readRig(m.props)!, a, own));
     }
     d.touch();
     return d;

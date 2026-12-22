@@ -1,0 +1,142 @@
+// Sculpts (v0.14): creatures built in space, rendered as sprites, posed and animated.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Session } from "../src/session.js";
+import { render } from "../src/core/render.js";
+import { readSculpt, solveJoints, sculptAt, SAnim, SPose, stillPose, V3 } from "../src/core/sculpt.js";
+import { swapSides } from "../src/script/sculptcmd.js";
+import { frames } from "../src/render/frames.js";
+import { view } from "../src/render/views.js";
+import { describe } from "../src/perception/describe.js";
+import { measure } from "../src/perception/measure.js";
+import { creatureStats } from "../src/perception/creature.js";
+import { helpText } from "../src/script/help.js";
+
+const go = (src: string) => { const s = new Session(), r = s.apply(src); assert.ok(r.ok, r.text); return s; };
+const node = (s: Session, n = "t") => s.doc.nodes.get(s.doc.find(n)!)!;
+const rows = (s: Session) => node(s).props.rows.split("/");
+const count = (s: Session, c: string) => rows(s).join("").split(c).length - 1;
+const box = (s: Session, c: string) => { let x0 = 99, y0 = 99, x1 = -1, y1 = -1; rows(s).forEach((r, y) => [...r].forEach((q, x) => { if (q === c) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } })); return { x0, y0, x1, y1, w: x1 - x0 + 1, h: y1 - y0 + 1, cx: (x0 + x1) / 2 }; };
+const near = (a: V3, b: V3, e = 0.05) => assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < e, `${a} is not ${b}`);
+// a table on four legs with one marked end: enough to see turning, covering and feet
+const T = (opt = "", more = "", tail = "") => `canvas 48
+sculpt t size=48x48 a=#8a6040 b=#406a90 c=#50a060 x=#101018! ${opt}
+  joint top (0,16,0)
+  joint leg (8,14,6) parent=top mirror
+  joint toe (8,2,6) parent=leg
+  part slab
+    a box (0,16,0,11,3,8)
+    b ball (13,18,0,4)
+  part legs
+    c limb (leg,2) (toe,1.8)
+    c limb (-8,14,6,2) (-8,2,6,1.8) mirror
+${more}
+end
+${tail}`;
+
+test("a level side view stands on one line; turned and seen from above the feet spread", () => {
+  const flat = go(T("yaw=0 pitch=0")), deep = go(T("yaw=35 pitch=25"));
+  const foot = (s: Session) => { const r = rows(s), b = Array.from({ length: 48 }, (_, x) => { for (let y = 47; y >= 0; y--) if (r[y][x] === "c") return y; return -1; }).filter((v) => v > 0); return Math.max(...b) - Math.min(...b); };
+  assert.ok(foot(flat) <= 1, `flat ${foot(flat)}`); assert.ok(foot(deep) >= 6, `deep ${foot(deep)}`);
+});
+
+test("one unit is one pixel, the nose points left, face=right and yaw=180 turn it around", () => {
+  const s = go(T("yaw=0 pitch=0")), a = box(s, "a");
+  assert.ok(Math.abs(a.w - 22) <= 1 && Math.abs(a.h - 6) <= 1, `${a.w}x${a.h}`);
+  assert.ok(box(s, "b").cx < a.cx);
+  for (const q of ["face=right yaw=0", "yaw=180"]) { const r = go(T(`pitch=0 ${q}`)); assert.ok(box(r, "b").cx > box(r, "a").cx, q); }
+  assert.ok(Math.abs(box(go(T("yaw=90 pitch=0")), "a").w - 16) <= 1); // from the front: its width
+});
+
+test("near things cover far ones, and a decal on the far side is not drawn", () => {
+  const eye = "  part eyes\n    x dot (0,16,8) size=2x2\n    x dot (0,16,-8) size=3x3";
+  assert.equal(count(go(T("yaw=0 pitch=0", eye)), "x"), 4); assert.equal(count(go(T("yaw=180 pitch=0", eye)), "x"), 9);
+  const sunk = "  part eyes\n    x dot (0,16,6) size=2x2"; // two pixels under the skin: moves onto it
+  assert.equal(count(go(T("yaw=0 pitch=0", sunk)), "x"), 4);
+  const s = new Session(), r = s.apply(T("yaw=0 pitch=0", "  part eyes\n    x dot (0,16,-8)")); assert.match(r.text, /not visible from here/);
+});
+
+test("the whole ramp is used, the author's color in the middle, creases darker than what covers them", () => {
+  const s = go(T("light=top_left")), t = node(s).props.tones, r = rows(s).join(""), a = [...t].filter((v, i) => r[i] === "a").map(Number), n = s.doc.palette.ramps.get(s.doc.palette.entry(s.doc.palette.resolve(/a=(\S+?)(?::| |$)/.exec(node(s).props.legend)![1]))!.group)!;
+  assert.equal(Math.min(...a), 0); assert.ok(Math.max(...a) >= n.indices.length - 2);
+  const mid = a.sort((x, y) => x - y)[a.length >> 1]; assert.ok(Math.abs(mid - n.baseStep) <= 1, `${mid} ${n.baseStep}`);
+});
+
+test("light and materials change without touching the shape", () => {
+  const s = go(T()), before = node(s).props.rows, tones = node(s).props.tones;
+  assert.ok(s.apply("edit t light=bottom_right").ok); assert.equal(node(s).props.rows, before); assert.notEqual(node(s).props.tones, tones);
+  assert.ok(s.apply("edit t a=steel").ok); assert.equal(node(s).props.rows, before);
+  assert.ok(s.apply("edit t recolor=[steel=gold]").ok); assert.match(node(s).props.legend, /a=gold/); assert.ok(render(s.doc));
+});
+
+test("sculpt NAME alone turns it, add=true replaces one part, the rest and the poses stay", () => {
+  const s = go(T("", "", "pose t up leg_l=40\nanim t go frames=4\n  0 rest\n  2 up\nend"));
+  assert.ok(s.apply("sculpt t yaw=80").ok); assert.equal(readSculpt(node(s).props)!.yaw, 80); assert.equal(readSculpt(node(s).props)!.parts.length, 2);
+  const r = s.apply("sculpt t add=true\n  part slab\n    a ball (0,16,0,6)\nend"); assert.ok(r.ok, r.text);
+  const m = readSculpt(node(s).props)!; assert.equal(m.parts.length, 2); assert.equal(m.parts[0].lines.length, 1); assert.equal(m.yaw, 80); assert.equal(count(s, "b"), 0);
+  assert.deepEqual(Object.keys(JSON.parse(node(s).props.poses)), ["up"]); assert.deepEqual(Object.keys(JSON.parse(node(s).props.anims)), ["go"]);
+  assert.match(s.apply("sculpt t\n  joint top (0,16,0)\n  part slab\n    a ball (0,16,0,6)\nend").text, /up, go used joints that are gone/);
+});
+
+test("mirror makes both sides; a pose on the pair moves both outward", () => {
+  const m = readSculpt(node(go(T())).props)!; assert.deepEqual(m.joints.map((j) => j.name), ["top", "leg_l", "leg_r", "toe_l", "toe_r"]);
+  const at = (p: SPose) => solveJoints(m, p).at, rest = at(stillPose()); near(rest.get("toe_r")!.p, [8, 2, -6]);
+  const s = go(T("", "", "pose t wide leg=(0,30,0)\npose t kick leg=(90,0,0)")), P = JSON.parse(node(s).props.poses);
+  const w = at(P.wide); assert.ok(w.get("toe_l")!.p[2] > 11); assert.ok(w.get("toe_r")!.p[2] < -11);
+  near(at(P.kick).get("toe_l")!.p, [20, 14, 6]); // swing: what hangs goes forward
+});
+
+test("JOINT.to puts a foot on the point and keeps the lengths; out of reach is said", () => {
+  const src = `canvas 48\nsculpt t size=48x48 a=#806050\n  joint hip (0,20,0)\n  joint thigh (0,18,0) parent=hip\n  joint knee (2,10,0) parent=thigh\n  joint foot (0,2,0) parent=knee\n  part all\n    a limb (thigh,3) (knee,2) (foot,2)\nend\npose t down hip.move=(0,-4,0) foot.to=(0,2,0)`;
+  const s = go(src), m = readSculpt(node(s).props)!, q = solveJoints(m, JSON.parse(node(s).props.poses).down).at, L = (a: string, b: string) => Math.hypot(...[0, 1, 2].map((k) => q.get(a)!.p[k] - q.get(b)!.p[k]));
+  near(q.get("foot")!.p, [0, 2, 0]); assert.ok(Math.abs(L("thigh", "knee") - Math.hypot(2, 8)) < 0.01); assert.ok(Math.abs(L("knee", "foot") - Math.hypot(2, 8)) < 0.01); assert.ok(q.get("knee")!.p[0] > 3); // bends the way it was drawn
+  assert.match(s.apply("pose t far foot.to=(30,2,0)").text, /can't reach/);
+});
+
+test("animation: loops meet, swap mirrors, a planted foot stays, frames differ, spin turns", () => {
+  const m = readSculpt(node(go(T())).props)!, p: SPose = { rot: { leg_l: [30, 10, 0], top: [5, 4, 3] }, move: {}, to: {} }, q = swapSides(m, p);
+  assert.deepEqual(q.rot, { leg_r: [30, 10, 0], top: [5, -4, -3] }); assert.deepEqual(swapSides(m, q), p);
+  const s = go(T("shadow=#202028", "", "pose t step leg_l=30 leg_r=-20\nanim t walk frames=4\n  0 step\n  2 step swap\n  wave [top] move=(0,1,0)\nend\nanim t round frames=4\n  spin 360\nend")), a = JSON.parse(node(s).props.anims).walk as SAnim;
+  assert.deepEqual(sculptAt(m, a, 4).rot.leg_l, sculptAt(m, a, 0).rot.leg_l); assert.equal(sculptAt(m, a, 2).rot.leg_r[0], 30);
+  const f = frames(s.doc, "walk"); assert.equal(f.frames.length, 4); assert.notDeepEqual(f.frames[0], f.frames[2]);
+  assert.equal(sculptAt(m, JSON.parse(node(s).props.anims).round, 1).yaw, 90); assert.notDeepEqual(frames(s.doc, "round").frames[0], frames(s.doc, "round").frames[1]);
+});
+
+test("room= leaves space underneath, and an animation that leaves the picture is reported with its frames", () => {
+  const s = go(T("yaw=0 pitch=0 room=12")), low = Math.max(...rows(s).map((r, y) => (/[^.]/.test(r) ? y : 0))); assert.ok(low === 35 || low === 36, String(low));
+  assert.match(s.apply("anim t drop frames=4\n  0 rest\n  2 rest top.move=(0,-20,0)\nend").text, /leaves the 48x48 map by up to \d+ px at the bottom \(frame 2\)/);
+  assert.doesNotMatch(s.apply("anim t hop frames=4\n  0 rest\n  2 rest top.move=(0,3,0)\nend").text, /leaves/);
+});
+
+test("the ground shadow lies outside the outline and is not outlined", () => {
+  const plain = go(T()), s = go(T("shadow=#204060")), v = s.doc.palette.resolve("ground_shadow"), a = render(plain.doc).canvas.data, b = render(s.doc).canvas.data; let n = 0;
+  for (let i = 0; i < b.length; i++) if (b[i] === v) { n++; assert.equal(a[i], 0); } else assert.equal(b[i] === 0, a[i] === 0);
+  assert.ok(n > 40, String(n));
+});
+
+test("the same script gives the same pixels", () => {
+  assert.deepEqual(render(go(T("", "  part fuzz\n    c ball (0,20,0,6)")).doc).canvas.data, render(go(T("", "  part fuzz\n    c ball (0,20,0,6)")).doc).canvas.data);
+});
+
+test("errors name the line and the way out", () => {
+  const bad = (src: string, re: RegExp) => { const s = new Session(), r = s.apply(src); assert.ok(!r.ok || /FAILED/.test(r.text), r.text); assert.match(r.text, re); };
+  bad(T("", "  part q\n    a limb (nose,3) (1,2,3,4)"), /no joint "nose"/); bad(T("", "  part q\n    a limb (1,2,3) (1,2,3,4)"), /limb point is/); bad(T("", "  part q\n    a tube (1,2,3,4)"), /not a sculpt line/);
+  bad(T("", "  part q\n    z ball (1,2,3,4)"), /no material given for "z"/); bad("canvas 48\nsculpt t a=red", /model is empty/); bad(T("", "  joint lone (1,2,3)"), /needs parent=/); bad(T("", "", "pose t p nose=4"), /no joint "nose"/);
+  bad(T("", "  part q\n    a ball (1,2,3,4) blnd=2"), /unknown setting/);
+  const s = new Session(); assert.match(s.apply(T("size=24x24").replace("size=48x48 ", "")).text, /leaves its 24x24 map at the .*scale=0/);
+  const p = go(T()); assert.match(p.apply("sprite t add=true z=#40c0ff!\n  z line (4,4) (9,4)\nend").text, /was a sculpt/);
+});
+
+test("measure what=creature tells a flat frontal block from a turned figure", () => {
+  const block = go("canvas 32\nsprite b a=#806050 mirror=even\n" + Array.from({ length: 28 }, () => "  aaaaaaaaaa").join("\n") + "\nend"), t = measure(block.doc, "creature", { a: "b" });
+  for (const w of ["a lump", "mirrored pose", "ruler line"]) assert.ok(t.includes(w), `${w}\n${t}`);
+  assert.doesNotMatch(measure(go(T("yaw=35 pitch=25")).doc, "creature", { a: "t" }), /ruler line/);
+  // two feet at different heights, by hand
+  const W = 20, H = 20, on = new Uint8Array(W * H); for (let y = 0; y < 14; y++) for (let x = 4; x < 16; x++) on[y * W + x] = 1; for (let y = 14; y < 20; y++) for (let x = 5; x < 8; x++) on[y * W + x] = 1; for (let y = 14; y < 17; y++) for (let x = 12; x < 15; x++) on[y * W + x] = 1;
+  const q = creatureStats(new Float32Array(W * H).fill(0.5), on, on, W, H)!; assert.ok(Math.abs(q.footspread - 3 / 20) < 1e-9); assert.equal(q.flatbase, 3 / 12); assert.equal(q.same, 1); assert.equal(q.bigflat, 1);
+});
+
+test("view, describe, save and help know sculpts, and the help holds no ready-made body", () => {
+  const s = go(T()); assert.ok(view(s.doc, { kind: "sculpt" }).png.length > 500); assert.match(describe(s.doc, { node: "t" }), /c limb \(leg,2\) \(toe,1.8\)/);
+  const h = helpText("sculpt"); assert.match(h, /POSE FIRST/); assert.ok(!/(limb|ball|box) \([a-z_]*,?-?\d/.test(h.split("syntax:")[0]), "numbers in the guide would be a starter");
+});

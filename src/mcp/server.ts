@@ -19,8 +19,9 @@ import { helpText } from "../script/help.js";
 const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). It has no templates: subject, silhouette, proportions, palette and style are yours to decide from the brief.
 SMALL ART (8-48 px: items, characters, monsters, tiles): read help small, then draw a material map. You write the silhouette in letters, the engine lights each form, separates parts and adds the outline:
    canvas 16 / sprite NAME a=#hex b=#hex:metal e=#hex! / rows of letters / end → view kind=sprite → send the map again to improve it. Tiles: spec tileable=true, texture X kind=... or a map with outline=none, view kind=tile. Variants: copy NEW OLD cell=(1,0) recolor=[old=new].
-   48-96 px, or a 32x32 creature that looks built from blocks: read help 64x64 and draw the sprite with path/limb/line instead of rows. Silhouette with gaps first, limbs that start inside the body, far limbs -3, :planes for hard things, then a few hand-placed shadows (-1 path ...).
-   Poses and animation: read help rig BEFORE drawing. A rigged creature is drawn in parts (bone / part lines), each one complete, also where another part covers it; then pose and anim, view kind=rig and kind=anim, export anim=NAME.
+   CREATURES AND CHARACTERS from 24 to 96 px: read help sculpt. You place joints, masses and limbs in space (x forward, y up, z its left); the engine turns the body to any angle, foreshortens, covers, lights and shadows it, and the result is an ordinary sprite that can be posed and animated. It avoids what goes wrong in drawn figures: flat side views, feet on one line, limbs glued to the body. view kind=sculpt (six sides), measure what=creature (against 1104 creatures drawn by people).
+   Objects of 48-96 px and flat graphic styles: read help 64x64 and draw the sprite with path/limb/line instead of rows. Silhouette with gaps first, limbs that start inside the body, far limbs -3, :planes for hard things, then a few hand-placed shadows (-1 path ...).
+   Animating a DRAWN sprite: read help rig before drawing. A rigged creature is drawn in parts (bone / part lines), each one complete, also where another part covers it; then pose and anim, view kind=rig and kind=anim, export anim=NAME.
    24-48 px: read help 32x32 too. One letter per body part, depth (h=#hex+1), surfaces (c=#hex:folds, :fur, :scales, :metal:slab), then edit NAME c=... or sprite NAME row=N to refine in place.
 BIGGER PICTURES: work semantically, not by coordinates:
 1. Brief → spec: apply \`spec subject="..." palette_max=16 light=top_left parts=[...]\`.
@@ -64,10 +65,10 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.13.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.14.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
-    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'rig' (bones, whole parts, poses and animation), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
+    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
     inputSchema: { topic: z.string().optional() },
   }, guard(({ topic }) => text(helpText(topic))));
 
@@ -110,7 +111,7 @@ export function createServer(): McpServer {
   }, guard((a) => text(inspectRegion(session.s.doc, regionFor(session.s.doc, a), a.format ?? "keyed", a.force, { block: a.block, diff: a.diff }))));
 
   server.registerTool("measure", {
-    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: nodes or palette colors; value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases), silhouette (a: size, fill, symmetry, lean, bumps, thin parts, top profile — in words), style (per-object tones/detail/value range vs the scene and the style profile, with outliers: the 2D-bridge-next-to-3D-tree check).",
+    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: nodes or palette colors; value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases), silhouette (a: size, fill, symmetry, lean, bumps, thin parts, top profile — in words), style (per-object tones/detail/value range vs the scene and the style profile, with outliers: the 2D-bridge-next-to-3D-tree check), creature (a: stance, outline, light range and surface structure next to 1104 creatures drawn by people, with advice; for creatures only).",
     inputSchema: {
       what: z.enum(MEASURES), a: z.string().optional(), b: z.string().optional(),
       x: z.number().int().optional(), y: z.number().int().optional(), axis: z.enum(["vertical", "horizontal"]).optional(),
@@ -149,7 +150,7 @@ export function createServer(): McpServer {
   }, guard(() => text(critique(session.s.doc, session.s.waivedSet()))));
 
   server.registerTool("view", {
-    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check), rig (bones over a rigged sprite and each part alone, hidden areas included), anim (every frame of an animation plus all on top of each other; anim=NAME). Prefer text tools for exact pixels; use views for gestalt.",
+    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64, possible up to 96x96), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check), rig (bones over a rigged sprite and each part alone, hidden areas included), sculpt (a sculpted creature from six sides with its joints), anim (every frame of an animation plus all on top of each other; anim=NAME). Prefer text tools for exact pixels; use views for gestalt.",
     inputSchema: {
       kind: z.enum(VIEW_KINDS).optional(), node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
       x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),

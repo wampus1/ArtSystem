@@ -1,0 +1,71 @@
+// measure what=creature: how a figure stands next to 1104 creatures drawn by people (Dungeon Crawl
+// Stone Soup, 32 px, 642 sprites; The Battle for Wesnoth, 30-110 px, 462). Every value is computed
+// the same way for all of them. It names what machine-made creatures miss: depth on the ground, a
+// pose with gaps, the full range of light, and structure on the surface.
+
+import { ArtDocument } from "../core/document.js";
+import { render } from "../core/render.js";
+import { ArtError } from "../core/errors.js";
+
+interface Norm { key: string; what: string; small: number[]; big: number[]; low?: string; high?: string; style?: boolean; pct?: boolean }
+// 10th, 25th, 50th, 75th, 90th percentile
+const NORMS: Norm[] = [
+  { key: "footspread", what: "height between lowest and highest foot", small: [0.0, 0.0, 0.065, 0.156, 0.231], big: [0.0, 0.038, 0.116, 0.2, 0.262], low: "all feet stand on one line, as if cut from paper. Turn the body toward the viewer (sculpt yaw= pitch=), or draw far feet higher than near ones" },
+  { key: "flatbase", what: "width resting on the ground line", small: [0.137, 0.241, 0.406, 0.5, 0.656], big: [0.094, 0.125, 0.208, 0.324, 0.488], high: "the lower edge is a ruler line. Fewer, smaller contacts; far feet higher; lift a heel or a paw" },
+  { key: "sym", what: "mirror symmetry of the outline", small: [0.503, 0.582, 0.674, 0.752, 0.84], big: [0.531, 0.602, 0.663, 0.734, 0.821], high: "a frontal, mirrored pose. Shift the weight, turn the chest, do something different with each arm" },
+  { key: "solid", what: "how much of its hull the figure fills", small: [0.634, 0.679, 0.729, 0.789, 0.839], big: [0.639, 0.684, 0.74, 0.785, 0.857], high: "a lump. Open gaps between arm and body, neck and wing, leg and leg; let horns, tail, weapon reach out" },
+  { key: "gaps", what: "gaps between limbs, per row", small: [0.219, 0.429, 0.625, 0.928, 1.149], big: [0.228, 0.429, 0.73, 0.981, 1.283], low: "no limb stands free of the body. Bend elbows and knees away from it" },
+  { key: "range", what: "light to dark, 5th to 95th percentile", small: [0.436, 0.559, 0.697, 0.849, 0.973], big: [0.574, 0.636, 0.71, 0.751, 0.815], low: "everything sits in the middle tones. Deep creases and a few near-white glints, or a longer ramp" },
+  { key: "local", what: "light to dark within a small window", small: [0.348, 0.445, 0.555, 0.651, 0.769], big: [0.364, 0.54, 0.638, 0.709, 0.754], low: "parts have no inner relief. Shadow under every overlap, a lit edge beside it" },
+  { key: "same", what: "neighbors without any difference", small: [0.136, 0.191, 0.264, 0.347, 0.404], big: [0.191, 0.214, 0.247, 0.282, 0.377], high: "large smooth fields. Give the surface structure where the light turns: muscles, folds, fur, plates", style: true },
+  { key: "bigflat", what: "area in big single-tone fields", small: [0.017, 0.084, 0.186, 0.318, 0.46], big: [0.0, 0.019, 0.063, 0.124, 0.353], high: "flat patches carry the picture. Split them with the anatomy under the skin, not with random specks", style: true },
+];
+
+export interface CreatureStats { [k: string]: number }
+export function creatureStats(L: Float32Array, on: Uint8Array, color: Uint8Array, W: number, H: number): CreatureStats | null {
+  let x0 = W, y0 = H, x1 = -1, y1 = -1, A = 0;
+  for (let i = 0; i < on.length; i++) if (on[i]) { const x = i % W, y = (i / W) | 0; A++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (A < 60) return null;
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, at = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && on[(y + y0) * W + x + x0] === 1, l = (x: number, y: number) => L[(y + y0) * W + x + x0], c = (x: number, y: number) => color[(y + y0) * W + x + x0];
+  const inner = (x: number, y: number) => at(x, y) && at(x - 1, y) && at(x + 1, y) && at(x, y - 1) && at(x, y + 1);
+  let ed = 0, dk = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (at(x, y) && !inner(x, y)) { ed++; if (l(x, y) < 0.32) dk++; }
+  const body = dk > 0.6 * ed ? inner : at;
+  // where it touches the ground
+  const bot = Array.from({ length: w }, (_, x) => { for (let y = h - 1; y >= 0; y--) if (at(x, y)) return y; return -1; }), feet: number[] = [];
+  for (let x = 0; x < w;) { let e = x; while (e + 1 < w && bot[e + 1] === bot[x]) e++; if (bot[x] > (x ? bot[x - 1] : -1) && bot[x] > (e + 1 < w ? bot[e + 1] : -1) && bot[x] >= h * 0.68) feet.push(bot[x]); x = e + 1; }
+  let sym = 0; for (let d = -Math.floor(w / 4); d <= Math.floor(w / 4) + 1; d++) { let a = 0, b = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = at(x, y), q = at(w - 1 - x + d, y); if (p && q) a++; if (p || q) b++; } sym = Math.max(sym, a / b); }
+  const pts: [number, number][] = []; for (let y = 0; y < h; y++) { let a = -1, b = -1; for (let x = 0; x < w; x++) if (at(x, y)) { if (a < 0) a = x; b = x; } if (a >= 0) pts.push([a, y], [a, y + 1], [b + 1, y], [b + 1, y + 1]); }
+  pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]); const half = (P: [number, number][]) => { const s: [number, number][] = []; for (const p of P) { while (s.length > 1 && (s[s.length - 1][0] - s[s.length - 2][0]) * (p[1] - s[s.length - 2][1]) - (s[s.length - 1][1] - s[s.length - 2][1]) * (p[0] - s[s.length - 2][0]) <= 0) s.pop(); s.push(p); } s.pop(); return s; };
+  const hull = [...half(pts), ...half(pts.slice().reverse())]; let area = 0; hull.forEach((p, i) => { const q = hull[(i + 1) % hull.length]; area += p[0] * q[1] - q[0] * p[1]; }); area = Math.abs(area) / 2;
+  let gaps = 0; for (let y = 0; y < h; y++) { let r = 0; for (let x = 0; x < w; x++) if (at(x, y) && !at(x - 1, y)) r++; gaps += Math.max(0, r - 1); }
+  const v: number[] = []; let same = 0, pairs = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (body(x, y)) { v.push(l(x, y)); for (const [dx, dy] of [[1, 0], [0, 1]]) if (body(x + dx, y + dy)) { pairs++; if (Math.abs(l(x, y) - l(x + dx, y + dy)) < 0.02) same++; } }
+  v.sort((a, b) => a - b); const seen = new Uint8Array(w * h); let flat = 0;
+  for (let i = 0; i < w * h; i++) { const X = i % w, Y = (i / w) | 0; if (seen[i] || !body(X, Y)) continue; const q = [i], k = c(X, Y); seen[i] = 1; for (let n = 0; n < q.length; n++) { const x = q[n] % w, y = (q[n] / w) | 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const j = (y + dy) * w + x + dx; if (body(x + dx, y + dy) && !seen[j] && c(x + dx, y + dy) === k) { seen[j] = 1; q.push(j); } } } if (q.length >= 0.012 * A) flat += q.length; }
+  let r = Math.max(3, Math.round(h / 8)); r = (r - (r % 2)) / 2; let loc = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (body(x, y)) { let a = 1, b = 0; for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (body(x + dx, y + dy)) { const q = l(x + dx, y + dy); a = Math.min(a, q); b = Math.max(b, q); } loc += b - a; }
+  return { h, w, footspread: feet.length > 1 ? (Math.max(...feet) - Math.min(...feet)) / h : 0, flatbase: bot.filter((b) => b >= h - 2).length / w, sym, solid: A / area, gaps: gaps / h, range: v[Math.floor(v.length * 0.95)] - v[Math.floor(v.length * 0.05)], same: same / (pairs || 1), bigflat: flat / (v.length || 1), local: loc / (v.length || 1) };
+}
+
+/** Rows of [value, percentile among drawn creatures, advice]. */
+export function creatureReport(s: CreatureStats): { text: string; off: number } {
+  const big = s.h > 38, P = [10, 25, 50, 75, 90]; let off = 0;
+  const lines = NORMS.map((n) => {
+    const t = big ? n.big : n.small, v = s[n.key]; let p = v <= t[0] ? 5 : v >= t[4] ? 95 : 0; if (!p) for (let i = 0; i < 4; i++) if (v >= t[i] && v <= t[i + 1]) { p = t[i + 1] > t[i] ? P[i] + ((P[i + 1] - P[i]) * (v - t[i])) / (t[i + 1] - t[i]) : P[i + 1]; break; }
+    const eps = 1e-9, lo = v < t[0] - eps, hi = v > t[4] + eps, tip = lo ? n.low : hi ? n.high : undefined; if (tip) off++;
+    return `  ${tip ? "!" : " "} ${n.what.padEnd(46)} ${v.toFixed(2)}   drawn ${t[0].toFixed(2)}-${t[4].toFixed(2)}, middle ${t[2].toFixed(2)}${tip ? `\n      ${lo ? "lower" : "higher"} than 9 of 10 drawn creatures${n.style ? " (partly a matter of style)" : ""}: ${tip}` : ""}`;
+  });
+  return { text: lines.join("\n"), off };
+}
+
+export function measureCreature(doc: ArtDocument, a?: string): string {
+  const r = render(doc), W = doc.canvas.w, H = doc.canvas.h; let on = new Uint8Array(W * H), col = r.canvas.data, name = "the picture";
+  if (a) {
+    const id = doc.find(a), l = r.nodes.get(id)?.raster; if (!l) throw new ArtError(`${a} has nothing drawn`); name = doc.get(id).name; col = new Uint8Array(W * H) as typeof col;
+    const g = doc.get(id).props.ground, shade = g ? doc.palette.resolve(g.split("|")[0]) : -1;
+    for (let i = 0; i < l.data.length; i++) { const x = l.x + (i % l.w), y = l.y + ((i / l.w) | 0); if (l.data[i] && l.data[i] !== shade && x >= 0 && y >= 0 && x < W && y < H) { on[y * W + x] = 1; col[y * W + x] = l.data[i]; } }
+  } else for (let i = 0; i < col.length; i++) if (col[i]) on[i] = 1;
+  const T = doc.palette.lightnessTable(), L = new Float32Array(W * H); for (let i = 0; i < L.length; i++) L[i] = T[col[i]];
+  const s = creatureStats(L, on, col as Uint8Array, W, H); if (!s) throw new ArtError(`${name} is too small to compare`);
+  if (s.h > 110) throw new ArtError("the comparison covers creatures up to about 110 px");
+  const q = creatureReport(s);
+  return [`${name}, ${s.w}x${s.h}, next to ${s.h > 38 ? "462 drawn creatures of 30-110 px" : "642 drawn creatures of about 32 px"}:`, q.text, q.off ? `${q.off} of ${NORMS.length} values lie outside what people draw. For creatures only: a chest or a slime may well be flat, whole and still. Not measured: appeal, anatomy, whether it reads as what it is.` : "all values lie within what people draw. Not measured: appeal, anatomy, whether it reads as what it is."].join("\n");
+}

@@ -11,10 +11,13 @@ import { ArtError } from "../core/errors.js";
 import { encodeRGBA } from "./png.js";
 import { frames } from "./frames.js";
 import { boneEnds, posed, readPose, readRig, solve } from "../core/rig.js";
+import { readSculpt, stillPose, extent } from "../core/sculpt.js";
+import { decodeLegend } from "../core/sprite.js";
+import { sculptProps } from "../core/sculptnode.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -238,7 +241,7 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
     case "sprite": {
       // everything one asks of small art in one picture: pixels, 1x-3x size, light/dark/mid
       // backgrounds, silhouette and values
-      if (cols > 64 || rows > 64) throw new ArtError(`kind=sprite is for small art (up to 64x64); this is ${cols}x${rows}`, { hint: "view a region or node, or kind=actual" });
+      if (cols > 96 || rows > 96) throw new ArtError(`kind=sprite is for small art (up to 96x96); this is ${cols}x${rows}`, { hint: "view a region or node, or kind=actual" });
       const s = Math.max(4, Math.min(16, Math.floor((Math.max(cols, rows) > 20 ? 384 : 256) / Math.max(cols, rows))));
       const big = gridPanel(reg, s, paint, { grid: opt.grid ?? false, labels: true });
       const k = Math.max(1, Math.min(4, Math.floor(80 / Math.max(cols, rows)))), pad = 4;
@@ -308,6 +311,26 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
         for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) { const v = t.l.data[(y + t.y0) * t.l.w + x + t.x0]; if (v) img.rect(X + x * k, Y + 11 + y * k, k, k, [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]]); }
       });
       note = `left: bones over ${n.name} (square = joint); right: each part alone. Every part must be a finished shape: a chest without a bite where the arm lies, limbs that run past their joint`;
+      break;
+    }
+    case "sculpt": {
+      // a turnaround: mistakes in depth hide in one view and show in the next
+      const n = [...doc.nodes.values()].find((q) => q.props.sculpt && (!opt.node || q.id === doc.find(opt.node)));
+      if (!n) throw new ArtError("there is no sculpt here", { hint: "help sculpt" });
+      const m = readSculpt(n.props)!, lut = doc.palette.lut(), side = (Math.ceil(Math.max(m.w, m.h) / 8) + 1) * 8;
+      const tiles = ([["now", m.yaw, m.pitch], ["side", 0, 0], ["front", 90, 0], ["top", 0, 90], ["other side", m.yaw + 180, m.pitch], ["3/4 front", 60, 15]] as const).map(([t, yaw, pitch]) => {
+        const q = { ...m, yaw, pitch, w: side, h: side, shadow: undefined }, e = extent(q, stillPose()); q.scale = m.scale * Math.min(1, (side - 2) / Math.max(e[2] - e[0], e[3] - e[1])); const f = extent(q, stillPose());
+        q.ox = Math.round(side / 2 - (f[0] + f[2]) / 2); q.oy = Math.round(side / 2 + (f[1] + f[3]) / 2);
+        return { t, joints: t === "side" || t === "front" || t === "top", r: sculptProps(doc, n.props, stillPose(), q) };
+      });
+      const s = Math.max(2, Math.min(8, Math.floor(Math.sqrt((budget * 750) / 6) / side), Math.floor(MAX_EDGE / 3 / side) - 0)), cw = side * s + 6, ch = side * s + 14; img = new Img(cw * 3, ch * 2, [255, 255, 255]);
+      const lg = decodeLegend(n.props.legend);
+      tiles.forEach(({ t, joints, r }, k) => {
+        const X = (k % 3) * cw, Y = Math.floor(k / 3) * ch; img.text(X + 1, Y + 2, t, 1); img.rect(X, Y + 11, side * s, side * s, [150, 164, 146]);
+        r.r.rows.forEach((row, y) => { for (let x = 0; x < side; x++) { const c = row[x]; if (c === ".") continue; const e = doc.palette.entry(doc.palette.resolve(lg.get(c)!.color))!, d = r.r.tones[y * side + x], v = d === "." ? e.index : doc.palette.ramps.get(e.group)!.indices[+d] ?? e.index; img.rect(X + x * s, Y + 11 + y * s, s, s, [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]]); } });
+        if (joints) for (const j of r.r.joints) { const x = X + Math.round(j.x * s), y = Y + 11 + Math.round(j.y * s); if (j.x < 0 || j.y < 0 || j.x > side || j.y > side) continue; img.rect(x - 2, y - 2, 5, 5, [255, 255, 255]); img.rect(x - 1, y - 1, 3, 3, [210, 20, 60]); }
+      });
+      note = `${n.name} from six sides (red = joints), ${s}px per pixel; side and front are level, top looks straight down. Check: limbs attached and not inside the body, both sides present, weight over the feet, eyes and claws on the surface`;
       break;
     }
     case "tile": {

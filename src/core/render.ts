@@ -195,6 +195,10 @@ function renderUncached(doc: ArtDocument): Rendered {
     for (const e of n.effects) if (e.type === "patch" && e.stage === "shade") l = applyPatch(l, n, e, box);
     for (const e of n.effects) if (e.type === "outline") l = applyOutline(l, doc.palette, doc.palette.resolve(e.color), e.mode, e.corners, e.light, n.id);
     for (const e of n.effects) if (e.type === "aa") l = applyAA(l, doc.palette, e.edges, e.against ? doc.palette.resolve(e.against) : null, n.id);
+    if (n.props.ground) { // the shadow a sculpt casts on the ground: under the outline, never outlined itself
+      const [c, list] = n.props.ground.split("|"), v = doc.palette.resolve(c), sw = n.props.rows.indexOf("/");
+      for (const t of list.split(",")) { const i = +t, X = box.x + (i % sw) - l.raster.x, Y = box.y + Math.floor(i / sw) - l.raster.y, k = Y * l.raster.w + X; if (X >= 0 && Y >= 0 && X < l.raster.w && Y < l.raster.h && !l.raster.data[k]) { l.raster.data[k] = v; l.owner[k] = n.id; l.lock[k] = 3; } }
+    }
     for (const e of n.effects) if (e.type === "patch" && e.stage === "final") l = applyPatch(l, n, e, box);
     if (n.props.clip) { const c = doc.tryFind(n.props.clip, n.id); if (c !== null && c !== n.id) clipTo(l, node(c)); }
     if (n.place?.mode === "on" && n.place.embed) { const g = doc.tryFind(n.place.ref, n.id); if (g !== null) embedIn(l, node(g), Number(n.props.lip ?? 1)); }

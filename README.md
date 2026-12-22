@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.13). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.14). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,40 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.14: creatures built in space
+
+<img src="examples/sculpt/before-after.png" width="825" alt="dragon, troll, golem, archer and a four-legged animal: v0.13 above, v0.14 below">
+
+v0.13 above, v0.14 below. The archer and the animal went from 32 to 64 px as well.
+
+**Where AI pixel art falls short.** Our creatures were measured against 1,104 monsters and units drawn by people (Dungeon Crawl Stone Soup, 32 px; The Battle for Wesnoth, 30–110 px). Medians at the larger size:
+
+| | drawn by people | v0.13 | v0.14 |
+|---|---|---|---|
+| height between lowest and highest foot | 0.12 | 0.01 | 0.09 |
+| width resting on one ground line | 0.21 | 0.71 | 0.28 |
+| how much of its hull the figure fills | 0.74 | 0.84 | 0.75 |
+| light to dark over the figure | 0.71 | 0.50 | 0.72 |
+| light to dark within a small window | 0.64 | 0.46 | 0.59 |
+| area in big single-tone fields | 0.06 | 0.51 | 0.28 |
+
+(462 drawn sprites, 4 of ours in v0.13, 6 in v0.14.) A model draws strict side and front views, with all feet on a ruler line, closed outlines and only middle tones. It cannot picture a turned body as contours, but it is good with coordinates. So:
+
+- **`sculpt`.** Say where hip, knee and wing tip *are* (`joint`, `limb`, `ball`, `box`, `sheet`, `spikes`, and `dot`/`line` for eyes and teeth on the skin). The engine turns the body to any angle, foreshortens and covers it, lights it, darkens the creases, casts the ground shadow, and writes the result as an ordinary sprite. `help sculpt` teaches the method, without any ready-made body.
+- **Any angle from one model.** `sculpt NAME yaw=70` shows it from there. `view kind=sculpt` shows six sides, so that mistakes in depth can't hide.
+- **Poses and animation in space.** `pose` and `anim` work on the joints: swing, out, twist, `.to=(x,y,z)` for planted feet, `swap` for the second half of a walk, `wave`, `spin 360`. Light, shadow and overlaps are right in every frame.
+- **`measure what=creature`** puts any sprite next to the 1,104 drawn ones and says what is off and what to do about it.
+
+<img src="examples/sculpt/creatures-64.png" width="860" alt="dragon, knight, archer, troll, golem and wolf at 64 px">
+<img src="examples/sculpt/creatures-32.png" width="640" alt="goblin, spider and mage at 32 px">
+
+<img src="examples/sculpt/archer-turn.gif" width="300" alt="an archer turning around once"> <img src="examples/sculpt/troll-slam.gif" width="380" alt="a troll slamming its club down"> <img src="examples/sculpt/wolf-run.gif" width="330" alt="a running wolf">
+<img src="examples/sculpt/dragon-beat.gif" width="380" alt="a dragon beating its wings"> <img src="examples/sculpt/knight-strike.gif" width="360" alt="a knight striking"> <img src="examples/sculpt/goblin-walk.gif" width="200" alt="a sneaking goblin">
+
+<img src="examples/sculpt/dragon-turnaround.png" width="760" alt="the dragon from six sides with its joints">
+
+Still behind people: surface detail (hair, folds, ornament) and expressive faces.
 
 ## What's new in v0.13: rigs that keep the character
 
@@ -374,9 +408,9 @@ Manual pixel edits are stored on the node that owns the pixel, so they move with
 ## Layout
 
 ```
-src/core/        color (OKLab ramps), palette, expressions, document, tiled overlay, layout, sprites, volume lighting, rigs, raster kernels (EDT), effects, render, edit routing, PNG importer
+src/core/        color (OKLab ramps), palette, expressions, document, tiled overlay, layout, sprites, volume lighting, rigs, sculpts (3D models rendered as sprites), raster kernels (EDT), effects, render, edit routing, PNG importer
 src/script/      ArtScript parser, command registry (drives validation, help and docs), help
-src/perception/  describe, grid inspection, measure, lint (incremental), analyze, critique
+src/perception/  describe, grid inspection, measure, comparison with drawn creatures, lint (incremental), analyze, critique
 src/render/      PNG encoder and decoder, GIF encoder, animation frames and sheets, bitmap font, model-oriented views
 src/mcp/         MCP server          src/cli.ts   CLI          src/session.ts   transactions and history
 test/            node:test suites    bench/       benchmarks

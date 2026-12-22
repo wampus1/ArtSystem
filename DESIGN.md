@@ -1147,9 +1147,39 @@ v0.10 creatures still looked assembled. Measured against the public-domain Dunge
 - **Steady tones.** The light of the whole body and the facet planes come from the rest drawing. Pixels that change color although their form stays: walk 21% per frame (was 27%), roar 16% (17%), archer 6% (7%). The creatures were redrawn too, so this is not the effect of the engine alone. Much of the rest is real movement.
 - **Grass** from 48 px: patches of deeper grass with rows of blades, tufts gathered at their edges.
 
-## 47. Remaining gaps
+## 47. v0.14: where AI falls short, and building in space
 
-- Rigs: another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.
+**Method.** 642 monsters of Dungeon Crawl Stone Soup (32 px) and 462 units of The Battle for Wesnoth (30–110 px) were measured and compared with our own creatures. No reference image is in this repository, only percentiles in `src/perception/creature.ts`. Values are medians.
+
+| | Crawl | Wesnoth | ours 32, v0.13 | ours 64, v0.13 | ours 64, v0.14 |
+|---|---|---|---|---|---|
+| sprites | 642 | 462 | 6 | 4 | 6 |
+| foot spread / height | 0.06 | 0.12 | 0.02 | 0.01 | 0.09 |
+| flat base / width | 0.41 | 0.21 | 0.56 | 0.71 | 0.28 |
+| area / convex hull | 0.73 | 0.74 | 0.74 | 0.84 | 0.75 |
+| lightness, p5 to p95 | 0.70 | 0.71 | 0.66 | 0.50 | 0.72 |
+| local lightness range | 0.55 | 0.64 | 0.46 | 0.46 | 0.59 |
+| neighbors without difference | 0.26 | 0.25 | 0.61 | 0.68 | 0.51 |
+| area in flat patches | 0.19 | 0.06 | 0.67 | 0.51 | 0.28 |
+
+The groups of ours are small and were made by the same author as the tool. The last three rows depend on style: both reference games are rich in detail, and flat styles exist. Stance, base and outline do not. The set for "AI pixel art" is our own earlier work; published observations about other systems (unreadable main shapes, flat fills, complex subjects turning into blobs of primitives) were read as search summaries only, since the pages could not be opened from here.
+
+**Conclusion.** The errors share one cause: a turned, foreshortened body has to be *seen* to be drawn as contours. Placing a knee at (8, 13, −7) does not. So the author gives positions, and seeing is computed.
+
+- **Model** (`sculpt.ts`). Tapered splines, ellipsoids, rounded boxes, thin fans and rows of cones as signed distances, joined smoothly within one letter and hard between letters. Shapes hang on joints, `mirror` doubles them.
+- **Picture.** Orthographic rays, nine per pixel, at final resolution. A pixel takes the letter with most samples (thin things weigh more), never a mix of colors. The value is light, occlusion, cast shadow and bounce; metal, wet, glow, facets and surface patterns in coordinates that stick to the body.
+- **Tones.** Five anchors (5, 20, 50, 84, 97%) map values to ramp steps: the author's color covers the middle, near black and near white stay rare. They are fixed in the rest pose, so tones don't jump between frames. `#hex` colors get a ramp of 5–7 wide steps.
+- **Pixel work afterwards.** Lone steps join their surroundings, lone cells of a foreign letter go, what lies behind a jump in depth goes dark, decals snap to the skin and are hidden by depth.
+- **Output** is an ordinary letter map with tones: recolor, edit, outline, copy, measure and export work unchanged. The model stays with it for new angles and poses.
+- **Motion.** Forward kinematics with swing, out and twist; two-bone reach for hands and feet keeps the bend of the rest pose. Frames that leave the picture are reported.
+- **Cost.** A 64 px creature takes 0.2–0.4 s, the dragon (about 150 primitives) 0.5–0.8 s.
+
+**What did not work first.** Stretching the values evenly over the ramp looked like a small rendered image; the anchors fixed that. Random strands for fur read as noise and became overlapping tufts. Tilting normals at random made stone look soft; one normal per facet made it stone. A wing lit from one side flipped between black and white; thin sheets now let light through.
+
+## 48. Remaining gaps
+
+- Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people need several tries, and there is no cloth that swings by itself. Hand-set pixels don't follow a new angle or pose.
+- Rigs (drawn parts): another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.
 
 - Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.
@@ -1172,6 +1202,8 @@ Existing Aseprite MCP servers ([diivi/aseprite-mcp](https://github.com/diivi/ase
 - SVGenius: https://arxiv.org/html/2506.03139v1
 - GeoGramBench: https://arxiv.org/html/2505.17653v2
 - *Autoregressive Mosaics*: https://arxiv.org/pdf/2608.30751
+- Dungeon Crawl Stone Soup tiles (measured, not included): https://github.com/crawl/crawl · The Battle for Wesnoth units (measured, not included): https://github.com/wesnoth/wesnoth
+- Asset Forge (search summary only): https://matthewdeaves.github.io/assetforge/
 - PixelBench: https://arxiv.org/pdf/2611.20628 · https://arxiv.org/pdf/2611.02540
 - Pixel art as 8×8 matrices (GenBench 2024): https://aclanthology.org/2024.genbench-1.2.pdf
 - Aseprite MCP servers: https://github.com/diivi/aseprite-mcp · https://github.com/rkdfx/aseprite-mcp

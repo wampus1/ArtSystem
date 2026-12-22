@@ -108,6 +108,62 @@ function materialsText(): string {
   return `READY-MADE RAMPS (dark → light; base = third; sprites from 21 px up add two in-between steps). Added to the palette when first named: b=steel in a sprite, fill=steel, palette add steel gold.\nThey are a shortcut. A brief with its own mood deserves its own colors: b=#8fa3b8:metal, or palette ramp NAME #dark ... #light.\nThe finish says how light behaves and can be changed: steel:matte.\n` + [...by].map(([f, l]) => `${f}:\n${l.map((x) => "  " + x).join("\n")}`).join("\n");
 }
 
+export const SCULPT = `SCULPT: creatures and characters built in space (24 to 96 px)
+Drawing a turned body with contours is what goes wrong most: the figure ends up in a strict side or front
+view, all feet on one line, limbs glued to the body, everything in middle tones. Placing it in space is
+easier to get right, and the engine does the turning, covering, foreshortening, light and shadow.
+
+SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN LEFT. One unit = one pixel.
+        At yaw=0 it looks to the left of the picture and its left side is near. yaw=35 turns the nose toward the
+        viewer (90 = front), pitch=20 looks down on it. A third of the figure's length is hidden at yaw 50.
+
+  sculpt NAME size=WxH yaw=N pitch=N shadow=COLOR LETTER=MATERIAL ...
+    joint ROOT (x,y,z)                    the first one carries everything
+    joint NEXT (x,y,z) parent=ROOT        chains: hip, knee, foot; the pose you give here is the rest pose
+    joint LIMB (x,y,z) parent=ROOT mirror makes LIMB_l and LIMB_r; "LIMB" in a shape or pose then means both
+    part PARTNAME                         a name for the lines after it, so that you can replace them later
+    LETTER limb (JOINT,r) (JOINT,dx,dy,dz,r) (x,y,z,r)   a tube with a radius at each point, smooth through 3+
+    LETTER ball (JOINT,dx,dy,dz,rx,ry,rz)                also (x,y,z,r); tilt=(swing,out,twist) turns it
+    LETTER box (JOINT,dx,dy,dz,hx,hy,hz) round=N         half sizes: stone, armor, crates
+    LETTER sheet (p) (p) (p) ...                         thin skin or cloth, a fan from the first point
+    LETTER spikes (JOINT,dx,dy,dz,length) ... step=N dir=(x,y,z)    a row: crest, mane, claws, spines
+    LETTER dot (p) size=WxH · LETTER line (p) (p) w=N    single pixels ON the skin: eyes, mouth, teeth, seams.
+                                          They move to the nearest surface; loose = free in the air (a string)
+  end
+  A point with a joint follows it in every pose; plain points follow the root, or at=JOINT.
+  mirror (word) = also on the other side · blend=N = how softly it grows into the rest (0 = a hard seam, 1 = a
+  muscle, 3 = one mass) · cut (or the letter .) = carve away · paint = color the skin inside this shape only.
+  Letters take finishes and surfaces as in sprite: :skin :metal :fur :scales :folds :planes (facets) ...
+  Colors given as #hex get a deep ramp, near black to near white.
+
+ORDER OF WORK
+  1. POSE FIRST. Decide what it is doing, then place the joints: weight over one foot, a bent spine, a head that
+     leads, no two limbs alike. Standing to attention is a pose too, but rarely a good one. Give left and right
+     their own joints when they differ; mirror is for things that hang on them.
+  2. Masses: chest and hip as separate balls, limbs tapering, wide where muscles sit, narrow at the joints.
+     Seams between two masses (small blend) are what reads as muscle; one big blend reads as a balloon.
+  3. EXAGGERATE. Below 40 px heads are a third of the height, hands and feet twice life size. An eye needs a dark
+     socket (3x2) with a bright 2x2 or 1x1 in it.
+  4. Gaps: elbows out, knees apart, wings off the back. What leaves the outline tells what it is.
+  5. view kind=sculpt shows six sides: something that floats or sinks in hides in one view and shows in the next.
+  6. Turn it: sculpt NAME yaw=N alone (no block). Try three angles, keep the one with the clearest silhouette.
+  7. view kind=sprite, and measure what=creature a=NAME: compares it with 1104 creatures drawn by people.
+  8. Repair part by part: sculpt NAME add=true / part PARTNAME / all its lines / end. Last touches on single
+     pixels with set, draw, grid (in=NAME): any later sculpt line removes them.
+
+POSES AND ANIMATION
+  pose NAME P JOINT=SWING               degrees; what hangs below the joint swings FORWARD (what stands up: back)
+  pose NAME P JOINT=(SWING,OUT,TWIST)   out = away from the body on its own side, twist = turn left
+  pose NAME P JOINT.to=(x,y,z)          put a foot or hand there; the two joints above it bend. Use it to keep
+                                        feet planted. JOINT.move=(x,y,z) shifts. yaw=, pitch= turn the view
+  anim NAME A frames=N fps=N            keys: FRAME POSE [swap] [changes] [ease=snap|linear]; swap trades left
+                                        and right, so half a walk makes the other half
+    wave [joints] amp=N lag=0.1         tails, wings, breath (move=(0,1,0)); spin 360 = a turntable
+  end
+  Leave space for it: a larger size=, room=N under the feet.
+  view kind=anim, export anim=A. Every frame is rendered from the model, so light, shadow and overlaps are right.
+WHEN NOT: icons, items, tiles and anything under 24 px: sprite. Flat graphic styles: sprite with contours.`;
+
 export const RIG = `RIGS: draw once, pose and animate (16 to 96 px)
 A rigged sprite is drawn in PARTS on BONES. A pose moves the drawing lines through the bones; the
 engine rasterizes, stacks and lights every part again. Contours stay clean at every angle, the light
@@ -186,7 +242,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help rig: whole parts on bones, poses, animation; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -195,13 +251,18 @@ export function helpText(topic?: string): string {
   if (["small", "sprites", "16x16", "items", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
+  if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
-  const d = REGISTRY.get(topic);
-  if (!d) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "rig", "materials"]);
+  if (!REGISTRY.get(topic)) {
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "sculpt", "rig", "materials"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
+  return verbText(topic);
+}
+
+function verbText(verb: string): string {
+  const d = REGISTRY.get(verb)!;
   const keys = Object.entries(d.keys).map(([k, v]) => `  ${(k + "=").padEnd(12)} ${v}`).join("\n");
   return `${d.verb}: ${d.summary}\n\nsyntax:\n  ${d.syntax.replace(/\n/g, "\n  ")}\n${keys ? `\nkeys:\n${keys}\n` : ""}${d.flags?.length ? `\nflags: ${d.flags.join(", ")}\n` : ""}\nexample:\n  ${d.example.replace(/\n/g, "\n  ")}`;
 }

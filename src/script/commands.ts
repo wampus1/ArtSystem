@@ -3,6 +3,9 @@
 
 import { Anim, boneOrder, checkAnim, checkRig, compose, halves, Part, Pose, posed, readRig, restOf, restPose, Rig, rigLetters } from "../core/rig.js";
 import { sheetSize } from "../perception/small.js";
+import { checkSculpt, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose } from "../core/sculpt.js";
+import { posedAs, sculptProps } from "../core/sculptnode.js";
+import { parseModel, parseSAnim, parseSPose } from "./sculptcmd.js";
 import { MATERIALS, FINISHES, Finish, Relief, SURFACES, SURFACE_ALIAS, Surface, finishFor, materialNames } from "../core/materials.js";
 import { MapLine, drawMap, enlarge, isDrawing } from "../core/mapdraw.js";
 import { LegendEntry, VOLUME_FROM, decodeLegend, encodeLegend, expandRows } from "../core/sprite.js";
@@ -108,6 +111,24 @@ const SHAPE_KEYS: Record<string, string> = {
 // ---- rigs
 
 const POSE_WORDS = new Set(["from", "hide", "show", "turn", "ease", "swap", "rest"]);
+/** Render a sculpt again after its model, pose, light or materials changed. */
+function resculpt(ctx: ExecCtx, n: ArtNode, pose: SPose, model: Sculpt = readSculpt(n.props)!, relevel = false): void {
+  if (relevel) { delete model.levels; model.levels = sculptProps(ctx.doc, n.props, stillPose(), model).r.levels; } // tones stay comparable over all poses
+  const q = sculptProps(ctx.doc, n.props, pose, model); n.props = q.props;
+  if (q.r.cut.length) { const e = q.r.box, fit = Math.min((model.w - 2) / (e[2] - e[0]), (model.h - 1 - (model.room ?? 1)) / (e[3] - e[1])); ctx.warnings.push(`${n.name} leaves its ${model.w}x${model.h} map at the ${q.r.cut.join(", ")}: at this angle it is ${Math.ceil(e[2] - e[0])}x${Math.ceil(e[3] - e[1])} px; give a larger size=${fit < 1 ? `, or scale=${(Math.floor(model.scale * fit * 100) / 100).toFixed(2)}` : ""}`); }
+  for (const m of q.r.missed) ctx.warnings.push(`${n.name}: ${m.joint} can't reach that point: ${m.by} short; move the body closer or the point`);
+  if (q.r.hidden.length) ctx.warnings.push(`${n.name}: not visible from here (covered, or off the body): ${q.r.hidden.join(", ")}`);
+  ctx.doc.touch(); markChanged(ctx, n.id);
+}
+/** The deep ramp of a sculpted material: nearly black creases to bright glints around one color. */
+function deepRamp(ctx: ExecCtx, src: string): string {
+  const m = /^(#[0-9a-f]{6})(.*)$/i.exec(src), rgb = m && parseHex(m[1]); if (!m || !rgb || src.endsWith("!")) return src;
+  const p = ctx.doc.palette, L = rgbToOklab(rgb).L, hi = Math.min(0.96, L + 0.32), lo = Math.max(0.13, L - 0.44), steps = Math.max(5, Math.min(7, Math.round((hi - lo) / 0.13) + 1)), dl = (hi - lo) / (steps - 1), base = Math.round((L - lo) / dl);
+  for (const [n, r] of p.ramps) if (r.options && toHexRGB(p.entry(r.indices[r.baseStep])!.rgb).toLowerCase() === m[1].toLowerCase() && r.indices.length === steps) return n + m[2];
+  let nm = `c${m[1].slice(1).toLowerCase()}`; for (let k = 2; p.has(nm); k++) nm = `c${m[1].slice(1).toLowerCase()}_${k}`;
+  p.generateRamp(nm, m[1], { steps, hueShift: 7, dl, baseIndex: base }); return nm + m[2];
+}
+
 function rigArg(ctx: ExecCtx, c: Command): ArtNode {
   const n = nodeArg(ctx, c);
   if (!n.props.rig) throw new ArtError(`${n.name} has no rig`, { hint: "draw the sprite in parts: bone and part lines inside its sprite block (help rig)" });
@@ -257,7 +278,7 @@ function need(c: Command, i: number, what: string): string {
 function checkKeys(c: Command, def: CommandDef) {
   for (const k of c.kv.keys()) {
     if (def.verb === "pose") continue; // bones
-    if ((def.verb === "sprite" || def.verb === "edit") && k.length === 1) continue; // letters of the legend
+    if ((def.verb === "sprite" || def.verb === "sculpt" || def.verb === "edit") && k.length === 1) continue; // letters of the legend
     if (!(k in def.keys)) throw new ArtError(`${c.verb}: unknown key "${k}="`, { suggestions: suggest(k, Object.keys(def.keys)), hint: `allowed: ${Object.keys(def.keys).join(", ")}` });
   }
 }
@@ -866,6 +887,7 @@ const defs: CommandDef[] = [
         }
       }
       if (tones) props.tones = tones;
+      if (old?.props.sculpt) { if (c.kv.get("add") === "true" && old.props.ground) props.ground = old.props.ground; ctx.warnings.push(`line ${c.line}: ${name} was a sculpt and is now a plain sprite: no other angles, poses or parts any more. undo brings the model back; to change it use sculpt ${name} add=true, for last touches on single pixels set, draw and grid with in=${name}`); }
       if (joins) props.joins = joins;
       // remember the lines: a finished drawing can be rigged later without drawing it again
       if (drawing && !rig && !c.kv.has("scale") && (c.kv.get("add") !== "true" || old!.props.src)) props.src = JSON.stringify([...(c.kv.get("add") === "true" ? JSON.parse(old!.props.src) : []), ...raw]);
@@ -908,12 +930,66 @@ const defs: CommandDef[] = [
     },
   },
   {
+    verb: "sculpt", topic: "Nodes",
+    syntax: "sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  joint NAME (x,y,z) [parent=JOINT] [mirror]\n  part NAME\n  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]\nend",
+    summary: "Creatures and characters of 24 to 96 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.",
+    keys: { ...PLACEMENT_KEYS, size: "WxH of the picture (default: the canvas)", yaw: "how far the nose turns from the side view toward the viewer: 0 side, 35 three-quarter (default), 90 front, 180 other side; negative = seen from behind", pitch: "how far the camera looks down: 0 level, 20 (default), 60 steep top-down", face: "left (default) or right", scale: "pixels per unit", room: "free pixels under the lowest point (default 1): space for a lunge or a blow", shadow: "COLOR of the shadow on the ground (default none)", light: "light direction (default: spec light, else top_left)", add: "true: replace only the parts and joints given here", outline: "as for sprite (default dark)", note: "free-text note", layer: "scene layer", behind: "draw behind this node", in_front_of: "draw in front of this node" },
+    flags: ["touching"],
+    example: "sculpt thing size=48x48 a=#8a5a9c b=#c8b060:metal x=#201828!\n  joint base (0,10,0)\n  joint arm (4,16,6) parent=base mirror\n  part bulk\n    a ball (0,14,0,9,8,7)\n    a limb (arm,3) (arm,6,-6,2,2)\n    b box (0,24,0,4,2,4) tilt=10\n    x dot (8,16,3) mirror\nend",
+    run(ctx, c) {
+      const name = need(c, 0, "name"), doc = ctx.doc, old = doc.get(ctx.parent).children.map((id) => doc.get(id)).find((n) => n.name === name), was = old ? readSculpt(old.props) : null;
+      if (old && !was) throw new ArtError(`"${name}" exists and is not a sculpt`, { hint: `delete ${name} first, or use another name` });
+      const add = c.kv.get("add") === "true"; if (add && !was) throw new ArtError(`add=true changes an existing sculpt; there is no "${name}" here yet`);
+      if (!c.rows?.length && !was) throw new ArtError("the model is empty", { hint: "joint, part and shape lines, then end (help sculpt)" });
+      const num = (k: string, d: number, lo: number, hi: number) => { if (!c.kv.has(k)) return d; const v = Number(c.kv.get(k)); if (!(v >= lo && v <= hi)) throw new ArtError(`${k} must be a number from ${lo} to ${hi}, got "${c.kv.get(k)}"`); return v; };
+      const sm = c.kv.has("size") ? /^(\d+)x(\d+)$/i.exec(c.kv.get("size")!) : null; if (c.kv.has("size") && !sm) throw new ArtError(`size must look like 48x48, got "${c.kv.get("size")}"`);
+      const w = sm ? +sm[1] : was?.w ?? doc.canvas.w, h = sm ? +sm[2] : was?.h ?? doc.canvas.h; if (w > 128 || h > 128 || w < 8 || h < 8) throw new ArtError(`a sculpt is 8x8 to 128x128, not ${w}x${h}`, { hint: "give size=WxH" });
+      const face = c.kv.get("face"); if (face && face !== "left" && face !== "right") throw new ArtError(`face must be left or right, not "${face}"`);
+      const got = c.rows?.length ? parseModel(c.rows, add ? was : null) : { joints: was!.joints, parts: was!.parts };
+      if (!got.parts.length) throw new ArtError("the model has joints but no shapes yet", { hint: "LETTER limb|ball|box|sheet (points) after a `part NAME` line" });
+      const model: Sculpt = { w, h, ox: 0, oy: 0, scale: num("scale", was?.scale ?? 1, 0.2, 8), yaw: num("yaw", was?.yaw ?? 35, -360, 360), pitch: num("pitch", was?.pitch ?? 20, 0, 90), right: face ? face === "right" : was?.right ?? false, ...got };
+      const sh = c.kv.get("shadow") ?? was?.shadow; if (sh && sh !== "none") { if (sh.startsWith("#")) { const rgb = parseHex(sh); if (!rgb) throw new ArtError(`"${sh}" is not a hex color`); const k = doc.palette.nearest(rgb); if (k && toHexRGB(k.rgb) === toHexRGB(rgb)) model.shadow = k.name; else { let nm = "ground_shadow"; for (let q = 2; doc.palette.has(nm); q++) nm = `ground_shadow${q}`; doc.palette.addColor(nm, rgb); model.shadow = nm; } } else model.shadow = colorName(doc, sh); }
+      const used = checkSculpt(model), legend = new Map<string, LegendEntry>(); if (old) for (const [k, e] of decodeLegend(old.props.legend)) if (used.has(k)) legend.set(k, e);
+      const unused: string[] = [];
+      for (const [k, v] of c.kv) if (k.length === 1) { if (used.has(k)) legend.set(k, legendEntry(ctx, deepRamp(ctx, v), `${name}_${k}`, true)); else unused.push(k); }
+      const missing = [...used].filter((k) => !legend.has(k)); if (missing.length) throw new ArtError(`no material given for ${missing.map((k) => `"${k}"`).join(", ")}`, { hint: `add ${missing.map((k) => `${k}=MATERIAL`).join(" ")} to the sculpt line; materials: help materials` });
+      if (unused.length) ctx.warnings.push(`line ${c.line}: ${unused.map((k) => `"${k}"`).join(", ")} is given a material but no shape uses it`);
+      const light = c.kv.get("light") ?? old?.props.light ?? (doc.spec.light as string) ?? "top_left"; lightDir(light);
+      const room = num("room", was?.room ?? 1, 0, 64); if (room !== 1) model.room = room;
+      const e = extent(model, stillPose()); model.ox = Math.round(w / 2 - (e[0] + e[2]) / 2); model.oy = Math.round(h - 0.5 - room + e[1]);
+      const props: Record<string, string> = { rows: "", legend: encodeLegend(legend), light, sculpt: JSON.stringify(model) };
+      for (const k of ["layer", "behind", "in_front_of"]) { const v = c.kv.get(k) ?? old?.props[k]; if (v) props[k] = v; } if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
+      let pose = stillPose(); const names = new Set(model.joints.map((j) => j.name)), fits = (p: SPose) => [...Object.keys(p.rot), ...Object.keys(p.move), ...Object.keys(p.to)].every((j) => names.has(j));
+      if (old) { // poses and animations live on while their joints do
+        const ps = Object.entries(JSON.parse(old.props.poses ?? "{}") as Record<string, SPose>), as = Object.entries(JSON.parse(old.props.anims ?? "{}") as Record<string, SAnim>), okA = ([, a]: [string, SAnim]) => a.keys.every((k) => fits(k.pose)) && a.waves.every((v) => v.joints.every((j) => names.has(j)));
+        const lost = [...ps.filter(([, p]) => !fits(p)), ...as.filter((a) => !okA(a))].map(([k]) => k); if (lost.length) ctx.warnings.push(`${name}: ${lost.join(", ")} used joints that are gone and was dropped`);
+        const P = ps.filter(([, p]) => fits(p)), A = as.filter(okA); if (P.length) props.poses = JSON.stringify(Object.fromEntries(P)); if (A.length) props.anims = JSON.stringify(Object.fromEntries(A)); if (fits(posedAs(old.props))) pose = posedAs(old.props);
+      }
+      const W = doc.canvas.w, H = doc.canvas.h, place = parsePlacement(c) ?? old?.place ?? { mode: "at" as const, at: `(${Math.floor((W - w) / 2)},${Math.floor((H - h) / 2)})` };
+      const ol = c.kv.get("outline") ?? "dark", oc = !old || c.kv.has("outline") ? outlineColor(ctx, !["dark", "tinted", "selective", "none"].includes(ol) ? ol : undefined) : "";
+      let n: ArtNode; if (old) { if (old.overlay.size) ctx.warnings.push(`line ${c.line}: ${old.overlay.size} pixels painted by hand on the old ${name} were dropped with it: finish the model first, touch up last`); n = old; n.props = props; n.place = place; n.overlay = new Overlay(); } else { n = doc.addNode(ctx.parent, name, "sprite", props, place); ctx.created.push(doc.path(n.id)); }
+      if (c.kv.has("note")) n.note = unquote(c.kv.get("note")!);
+      if (oc) { n.effects = n.effects.filter((q) => q.type !== "outline"); if (ol !== "none") n.effects.push({ type: "outline", color: oc, mode: ol === "tinted" ? "tinted" : ol === "selective" ? "selective" : "outer", corners: false, light }); }
+      resculpt(ctx, n, pose, model, true);
+      ctx.info.push(`${name}: ${Math.ceil(e[2] - e[0])}x${Math.ceil(e[3] - e[1])} px at yaw ${model.yaw}, pitch ${model.pitch}; ${model.joints.length} joints, parts ${model.parts.map((p) => p.name).join(", ")}. Check the model from all sides with view kind=sculpt, the result with view kind=sprite and measure what=creature a=${name}`);
+    },
+  },
+  {
     verb: "pose", topic: "Rigs",
     syntax: "pose SPRITE NAME [from=POSE] [BONE=ANGLE] [BONE.len=0.8] [BONE.move=(dx,dy)] [BONE.to=(x,y)] [BONE.flip=1] [BONE.hold=0] [BONE.turn=(20,0)] [PART.z=N] [hide=[parts]] [show=[parts]] [turn=(dx,dy)]",
-    summary: "Pose a rigged sprite (help rig) and show it. Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); .turn=(right,up) turns what the bone carries on its axis by degrees, up to about 35: eyes, nose and markings slide over the round of the head while its outline stays; PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.",
+    summary: "Pose a rigged sprite (help rig) or a sculpt (there angles are JOINT=SWING or (swing,out,twist) and points (x,y,z): help sculpt) and show it. For rigs: Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); .turn=(right,up) turns what the bone carries on its axis by degrees, up to about 35: eyes, nose and markings slide over the round of the head while its outline stays; PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.",
     keys: { from: "start from this pose instead of the drawing", hide: "[parts] not drawn", show: "[parts] drawn though marked off", turn: "(dx,dy): parts of depth 3 slide this far, depth -3 the other way" },
     example: "pose beast crouch spine=12 leg_a.to=(20,55) neck=-10\npose beast crouch",
     run(ctx, c) {
+      const sc = nodeArg(ctx, c), model = readSculpt(sc.props);
+      if (model) {
+        const name = need(c, 1, "pose name").toLowerCase(), all: Record<string, SPose> = JSON.parse(sc.props.poses ?? "{}"), p = parseSPose(c, c.pos.slice(2), model, all);
+        if (name === "rest" && p) throw new ArtError('"rest" is the model itself; give the pose another name');
+        if (p) { all[name] = p; sc.props.poses = JSON.stringify(all); }
+        const pose = name === "rest" ? stillPose() : all[name];
+        if (!pose) throw new ArtError(`${sc.name} has no pose "${name}"`, { suggestions: Object.keys(all), hint: `define it: pose ${sc.name} ${name} JOINT=ANGLE ...` });
+        resculpt(ctx, sc, pose); ctx.info.push(`${sc.name}: ${p ? `pose ${name} saved and shown` : `shows ${name}`}`); return;
+      }
       const n = rigArg(ctx, c), rig = readRig(n.props)!, name = need(c, 1, "pose name").toLowerCase(), all: Record<string, Pose> = JSON.parse(n.props.poses ?? "{}");
       const sets = c.pos.slice(2), p = parsePose(c, sets, rig, all);
       if (name === "rest" && p) throw new ArtError('"rest" is the drawing itself; give the pose another name');
@@ -932,10 +1008,23 @@ const defs: CommandDef[] = [
   {
     verb: "anim", topic: "Rigs",
     syntax: "anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]\n  FRAME POSE [BONE=ANGLE ...] [ease=snap|linear] [swap=[a:b,...]]\n  wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]\n  lag [bones] by=FRAMES\nend",
-    summary: "Animate a rigged sprite: poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.",
+    summary: "Animate a rigged sprite or a sculpt (help sculpt: also swap, spin, waves with amp=(swing,out,twist)): poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.",
     keys: { frames: "number of frames (2-64)", fps: "frames per second (default 10)", mode: "loop (default: the last frame leads back to the first), once, pingpong" },
     example: "anim beast breathe frames=8 fps=8\n  0 rest\n  wave [spine] move=(0,1) amp=0\n  wave [tail_a,tail_b] amp=9 lag=0.12\nend",
     run(ctx, c) {
+      const sc = nodeArg(ctx, c), model = readSculpt(sc.props);
+      if (model) {
+        const name = need(c, 1, "animation name").toLowerCase(), all: Record<string, SAnim> = JSON.parse(sc.props.anims ?? "{}");
+        if (!c.rows?.length) { if (!all[name]) throw new ArtError(`${sc.name} has no animation "${name}" and this one is empty`, { hint: "give key frames: FRAME POSE" }); delete all[name]; }
+        else all[name] = parseSAnim(c, model, JSON.parse(sc.props.poses ?? "{}"), all[name]);
+        if (all[name]) { // does anything leave the picture on the way?
+          const out = new Map<string, number[]>(); let more = 0;
+          for (let f = 0; f < all[name].frames; f++) { const e = extent(model, sculptAt(model, all[name], f)); for (const [side, by] of [["left", -e[0] - model.ox], ["right", e[2] + model.ox - model.w], ["top", e[3] - model.oy], ["bottom", model.oy - e[1] - model.h]] as const) if (by > 0.5) { out.set(side, [...(out.get(side) ?? []), f]); more = Math.max(more, by); } }
+          if (out.size) ctx.warnings.push(`${sc.name} ${name}: leaves the ${model.w}x${model.h} map by up to ${Math.ceil(more)} px at the ${[...out].map(([k, l]) => `${k} (frame ${l.join(", ")})`).join(" and the ")}: a larger size=${out.has("bottom") ? ", room=N for space underneath" : ""}, or a smaller move`);
+        }
+        sc.props.anims = JSON.stringify(all); ctx.doc.touch(); markChanged(ctx, sc.id);
+        ctx.info.push(all[name] ? `${sc.name}: animation ${name}, ${all[name].frames} frames at ${all[name].fps} fps (${all[name].mode}); look at it with view kind=anim anim=${name}` : `${sc.name}: animation ${name} deleted`); return;
+      }
       const n = rigArg(ctx, c), rig = readRig(n.props)!, name = need(c, 1, "animation name").toLowerCase(), all: Record<string, Anim> = JSON.parse(n.props.anims ?? "{}");
       if (!c.rows?.length) {
         if (!all[name]) throw new ArtError(`${n.name} has no animation "${name}" and this one is empty`, { hint: "give key frames: FRAME POSE" });
@@ -1185,14 +1274,16 @@ const defs: CommandDef[] = [
       const n = nodeArg(ctx, c);
       if (c.kv.has("recolor")) {
         recolorNode(ctx, n, recolorMap(ctx, c.kv.get("recolor")!));
+        for (const id of [n.id, ...descendants(ctx.doc, n.id)]) { const q = ctx.doc.get(id); if (q.props.sculpt) resculpt(ctx, q, posedAs(q.props), undefined, true); }
         ctx.doc.touch(); markChanged(ctx, n.id);
         c.kv.delete("recolor");
         if (!c.kv.size) return;
       }
       if (n.kind === "sprite") {
         const lg = decodeLegend(n.props.legend), big = Math.max(n.props.rows.split("/").length, n.props.rows.indexOf("/")) >= VOLUME_FROM; let hit = false;
-        for (const [k, v] of [...c.kv]) if (k.length === 1 && lg.has(k)) { lg.set(k, legendEntry(ctx, v, `${n.name}_${k}`, big)); c.kv.delete(k); hit = true; }
-        if (hit) { n.props.legend = encodeLegend(lg); ctx.doc.touch(); markChanged(ctx, n.id); if (!c.kv.size) return; }
+        for (const [k, v] of [...c.kv]) if (k.length === 1 && lg.has(k)) { lg.set(k, legendEntry(ctx, n.props.sculpt ? deepRamp(ctx, v) : v, `${n.name}_${k}`, big)); c.kv.delete(k); hit = true; }
+        if (n.props.sculpt && c.kv.has("light")) { lightDir(c.kv.get("light")!); n.props.light = c.kv.get("light")!; hit = true; }
+        if (hit) { n.props.legend = encodeLegend(lg); if (n.props.sculpt) resculpt(ctx, n, posedAs(n.props), undefined, true); ctx.doc.touch(); markChanged(ctx, n.id); if (!c.kv.size) return; }
         const ok = new Set([...Object.keys(PLACEMENT_KEYS), "x", "y", "light", "layer", "behind", "in_front_of", "note", "touching"]);
         for (const k of c.kv.keys()) if (!ok.has(k)) throw new ArtError(`edit: "${k}=" doesn't apply to a sprite`, { hint: `redraw it with "sprite ${n.name} ..." (letters you don't mention keep their material), or swap colors with recolor=[old=new]` });
         if (c.kv.has("light")) { lightDir(c.kv.get("light")!); n.props.light = c.kv.get("light")!; }

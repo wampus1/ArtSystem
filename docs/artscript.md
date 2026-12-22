@@ -309,6 +309,66 @@ sprite thing a=#8a5a9c b=#c8b060:metal x=#201828! mirror=even
 end
 ```
 
+### `sculpt`
+
+Creatures and characters of 24 to 96 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.
+
+```
+sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
+  joint NAME (x,y,z) [parent=JOINT] [mirror]
+  part NAME
+  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
+end
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) top-left in canvas pixels; with inside=, fractional position (0..1, 0..1) within the free space |
+| `anchor=` | point expression; the node's own `pin` point is placed there (e.g. canvas.bottom_center+(0,-2)) |
+| `pin=` | which point of this node goes to anchor (top_left\|top_center\|top_right\|center_left\|center\|center_right\|bottom_left\|bottom_center\|bottom_right); defaults to the anchor's point name |
+| `above=` | node name: place directly above it |
+| `below=` | node name: place directly below it |
+| `left_of=` | node name: place to its left |
+| `right_of=` | node name: place to its right |
+| `gap=` | pixels between this node and the above/below/left_of/right_of reference (default 0 = touching) |
+| `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
+| `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
+| `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `on=` | node name: stand on its top surface (the engine finds the surface under this node's footprint); at=fx (0..1) slides along it; sink=px |
+| `embedded=` | node name: sit IN it — sunk to the lowest surface point under the footprint, the part below the surface hidden (houses on rock, posts in sand) |
+| `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
+| `offset=` | (dx,dy) extra shift applied after placement |
+| `size=` | WxH of the picture (default: the canvas) |
+| `yaw=` | how far the nose turns from the side view toward the viewer: 0 side, 35 three-quarter (default), 90 front, 180 other side; negative = seen from behind |
+| `pitch=` | how far the camera looks down: 0 level, 20 (default), 60 steep top-down |
+| `face=` | left (default) or right |
+| `scale=` | pixels per unit |
+| `room=` | free pixels under the lowest point (default 1): space for a lunge or a blow |
+| `shadow=` | COLOR of the shadow on the ground (default none) |
+| `light=` | light direction (default: spec light, else top_left) |
+| `add=` | true: replace only the parts and joints given here |
+| `outline=` | as for sprite (default dark) |
+| `note=` | free-text note |
+| `layer=` | scene layer |
+| `behind=` | draw behind this node |
+| `in_front_of=` | draw in front of this node |
+
+Flags: `touching`
+
+Example:
+
+```
+sculpt thing size=48x48 a=#8a5a9c b=#c8b060:metal x=#201828!
+  joint base (0,10,0)
+  joint arm (4,16,6) parent=base mirror
+  part bulk
+    a ball (0,14,0,9,8,7)
+    a limb (arm,3) (arm,6,-6,2,2)
+    b box (0,24,0,4,2,4) tilt=10
+    x dot (8,16,3) mirror
+end
+```
+
 ### `pixels`
 
 Create an empty pixel-layer node to paint into with grid/set/draw (in=NAME).
@@ -644,7 +704,7 @@ show hat
 
 ### `pose`
 
-Pose a rigged sprite (help rig) and show it. Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); .turn=(right,up) turns what the bone carries on its axis by degrees, up to about 35: eyes, nose and markings slide over the round of the head while its outline stays; PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.
+Pose a rigged sprite (help rig) or a sculpt (there angles are JOINT=SWING or (swing,out,twist) and points (x,y,z): help sculpt) and show it. For rigs: Everything is measured from the drawing: BONE=30 turns it 30 degrees clockwise and takes its children along; .len foreshortens (0.7 = pointing toward or away from the viewer); .move shifts the joint; .to=(x,y) puts the bone's tip on a point (in the drawing's coordinates) by bending it and its parent (hands on things, feet on the ground), .flip=1 bends that elbow or knee the other way; .hold keeps an angle whatever the parents do (a foot stays flat: .hold=0); .turn=(right,up) turns what the bone carries on its axis by degrees, up to about 35: eyes, nose and markings slide over the round of the head while its outline stays; PART.z= restacks; hide=/show= swap drawn alternatives (an open and a closed hand); turn= slides parts sideways by their depth, a small turn of the whole body. `pose SPRITE NAME` shows a pose again, `pose SPRITE rest` the drawing.
 
 ```
 pose SPRITE NAME [from=POSE] [BONE=ANGLE] [BONE.len=0.8] [BONE.move=(dx,dy)] [BONE.to=(x,y)] [BONE.flip=1] [BONE.hold=0] [BONE.turn=(20,0)] [PART.z=N] [hide=[parts]] [show=[parts]] [turn=(dx,dy)]
@@ -666,7 +726,7 @@ pose beast crouch
 
 ### `anim`
 
-Animate a rigged sprite: poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.
+Animate a rigged sprite or a sculpt (help sculpt: also swap, spin, waves with amp=(swing,out,twist)): poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.
 
 ```
 anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]
