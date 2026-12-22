@@ -58,7 +58,7 @@ Four times the pixels of 16x16 are for form and one or two details, not for a bi
    and the farther one continues under them. Without it the upper form shades the lower one.
 4. What things are made of: LETTER=COLOR:FINISH:SURFACE, any of them optional.
    finish (light): matte skin metal wet gem glass glow flat · surface: folds fur feathers scales stone cracks bricks wood leaves rough
-   form: slab = a flat plate with lit and shaded edges (boxes, shields, books, doors); default is round.
+   form: slab = a flat plate with lit and shaded edges (boxes, shields, books, doors); planes = cut facets (rock, armor, bone); default is round.
    One or two textured materials beside calm ones read better than texture everywhere.
 5. Color: 5-6 step ramps (a #hex letter builds six; palette ramp NAME #dark ... #light). Let the hue move along the ramp.
 6. Details that carry the character go in as fixed letters (e=#hex!): eyes, teeth, buckles, a glint. 1 px is a glint, 2-4 px a feature.
@@ -77,20 +77,29 @@ into the same letter map. No house style is implied: proportions, pose and subje
   LETTER oval (cx,cy,rx,ry[,degrees]) ...
   LETTER line (x,y) (x,y) ... [w=2]      smooth stroke, 1 px by default
   LETTER dot (x,y) ...
+  LETTER spikes (x,y,len) (x,y,len) ...  pointed locks along a stroke: fur, spines, feathers, roots, torn hems. They stand on the left-hand side as
+                                         you travel (left to right = up); flip = other side; step=4 lean=0.6 uneven
+  -1 path ... / +1 line ... / =0 poly ...  light and shadow placed by hand on what is already there: steps darker, lighter, or an exact ramp step
+  join (x,y,r) ...                       parts of one ramp flow together inside the circle. A limb joins by itself where it starts or ends inside
+                                         the body; loose at the end of its line keeps the seam
   stamp (x,y)  then rows of letters      exact pixels; _ keeps what is there, . empties
   words at the end of a line: mirror (also the mirror image) · on=ab (only over those letters: markings) · under (only where still empty)
   the letter . cuts away. Materials go on the sprite line or on lines of their own: a=#hex:folds+1 b=steel
 Coordinates are the canvas (or cell, or size=WxH) itself; keep 1 px free all around for the outline.
 Working order
-1. Silhouette first: far parts, body, near parts. A body is not a stack of ovals. Give paths 6-12 uneven points, with one flat, one full and one
-   pinched side, and overlap the parts so no joint shows as two circles touching.
-2. Parts that make scale believable: hands have knuckles and gaps, feet have toes, a head has a brow and a jaw, a plate has a rim and a seam.
-   If a limb could be described as "a tube", it is not finished.
-3. A letter per part, +N for depth. LETTER=COLOR:soft is a bulge growing out of its neighbor without a line (muscle, cheek); :dent a hollow;
-   :membrane sags between its edges (wings).
-4. Details as fixed letters (!): seams and gaps as 1 px lines in the darkest step, eyes, buckles, claws.
-5. view kind=sprite, then refine: sprite NAME add=true paints more lines onto it; row=N replaces rows; edit NAME a=... changes one material.
-Enlarging: sprite NAME scale=2 with a 32x32 map gives a smooth 64x64 (fixed letters stay blocks). It is a base, not a finish: add the details of 2.
+1. Pose and silhouette first, as a black shape. A line of action through the body; weight on the ground; gaps you can see through between
+   the legs, between arm and body, under the head. Drawn creatures fill 45-72% of their box. Give the head a size on purpose.
+2. Bodies: one path for the trunk with 6-12 uneven points (a flat side, a full side, a pinch), then limbs that start INSIDE it. Limbs bend:
+   three or four points with a wide thigh or upper arm, a thin joint, a wide end. Avoid oval for body parts.
+3. Order and depth: far limbs first with -3 (they go nearly dark), trunk, near limbs, head. Same material, own letter.
+4. Hard things (rock, armor, bone, wood, horn): poly outlines and LETTER=COLOR:planes, which cuts the form into flat facets.
+   Soft things: path and limb, no surface on most of it. :soft is a bulge without a line, :dent a hollow, :membrane a wing or web.
+5. Light: the figure is lit as one body. Then place 2-5 shadow shapes by hand where the design needs them (-1 path ... on=b): under the
+   jaw, inside a fold, behind an arm. Shapes with a clear edge, not scribbles.
+6. Extremities finish it: toes and fingers as 1 px gaps, claws, a brow over the eye, a jaw line, one row of spikes where the outline is bare.
+7. Details as fixed letters (!): seams and gaps as 1 px lines in the darkest step, eyes, buckles, claws.
+8. view kind=sprite and critique, then refine: sprite NAME add=true paints more lines onto it; row=N replaces rows; edit NAME a=... changes one material.
+Enlarging: sprite NAME scale=2 with a 32x32 map gives a smooth 64x64 (fixed letters stay blocks). It is a base, not a finish: add the details of 6.
 64 px tiles: textures scale by themselves; view kind=tiled.`;
 
 function materialsText(): string {

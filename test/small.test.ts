@@ -212,3 +212,32 @@ test("scale=2 smooths contours and keeps fixed letters as blocks; soft forms joi
   const soft = (rel: string) => { const q = go(`canvas 64\nsprite q outline=none a=#a06050 b=#a06050${rel}\na oval (32,32,24,24)\nb oval (32,32,8,8)\nend`); const d = render(q.doc).canvas.data; let lo = 9; for (let y = 22; y < 43; y++) for (let x = 22; x < 43; x++) lo = Math.min(lo, q.doc.palette.entry(d[y * 64 + x])!.step); return lo; };
   assert.ok(soft(":soft") > soft("+2"), "no contact line around a muscle");
 });
+
+const steps = (s: Session, W: number) => { const d = render(s.doc).canvas.data; return (x: number, y: number) => { const v = d[y * W + x]; return v ? s.doc.palette.entry(v)!.step : -1; }; };
+
+test("tones placed by hand: relative, exact, clipped, and replaced by later paint", () => {
+  const base = "canvas 48\npalette ramp q #101020 #303050 #505080 #7070b0 #9090d0 #c0c0f0\nsprite s outline=none\na=q.3:flat b=q.2:flat\na poly (4,4)! (40,4)! (40,40)! (4,40)!\n";
+  const s = go(`${base}-2 poly (6,6) (12,6) (12,12) (6,12)\n=5 dot (20,20) (46,46)\n+1 line (4,30) (40,30) on=b\n-1 dot (30,30)\nb dot (30,30)\nend`), at = steps(s, 48);
+  assert.equal(at(15, 9), 3); assert.equal(at(9, 9), 1); assert.equal(at(20, 20), 5);
+  assert.equal(at(46, 46), -1, "tones never paint outside the drawing");
+  assert.equal(at(10, 30), 3); assert.equal(at(30, 30), 2, "paint on top drops the tone under it");
+  assert.ok(s.apply("sprite s add=true\n+1 dot (20,24)\nend").ok);
+  const now = steps(s, 48); assert.equal(now(9, 9), 1); assert.equal(now(20, 24), 4);
+});
+
+test("limbs flow out of the body unless loose; planes make flat facets", () => {
+  const seam = (flag: string) => { const s = go(`canvas 64\nsprite s outline=none\na=#708050 b=#708050+2\na poly (6,8) (56,8) (56,34) (6,34)\nb limb (30,24,5) (30,58,4) ${flag}\nend`), at = steps(s, 64); let lo = 9; for (let x = 22; x < 40; x++) lo = Math.min(lo, at(x, 23)); return lo; };
+  assert.ok(seam("") > seam("loose"), "no dark line around the joint");
+  const cnt = (rel: string) => { const s = go(`canvas 64\nsprite s outline=none a=#807060${rel}\na poly (6,6) (56,6) (56,56) (6,56)\nend`), at = steps(s, 64); let same = 0; for (let y = 12; y < 50; y++) for (let x = 12; x < 50; x++) if (at(x, y) !== at(x + 1, y)) same++; return same; };
+  assert.ok(cnt(":planes") > cnt(""), "more edges than a smooth cushion");
+});
+
+test("spikes stand on the left-hand side; flip turns them", () => {
+  const top = (f: string) => { const m = mapOf(go(`canvas 48\nsprite s outline=none a=#707070\na spikes (6,24,6) (40,24,6) ${f}\nend`), "s"); return m.findIndex((r) => r.includes("a")); };
+  assert.ok(top("") <= 19); assert.ok(top("flip") >= 22);
+});
+
+test("critique names plain ovals and closed figures", () => {
+  const s = go(`canvas 64\nspec subject=t\nsprite s\na=#806040 b=#806040+1 c=#806040+2 d=#806040+1 e=#806040+2 f=#806040+3\na oval (32,34,18,18)\nb oval (14,14,9,9)\nc oval (50,14,9,9)\nd oval (12,52,9,9)\ne oval (52,52,9,9)\nf oval (32,12,9,9)\nend`);
+  assert.match(critique(s.doc), /plain ovals/);
+});

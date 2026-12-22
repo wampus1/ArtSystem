@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.10). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.11). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -43,9 +43,20 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.11: figures instead of balloons
+
+<img src="examples/small32/before-after-v11.png" width="760" alt="golem, drake, small golem and lynx: v0.10 above, v0.11 below">
+
+- **One light for the whole figure.** Parts no longer get a highlight each; the lower half and far limbs sink back.
+- **Joints.** A limb that starts inside the body grows out of it, and the line appears only further down (`join (x,y,r)` does it by hand, `loose` keeps the seam).
+- **`:planes`** cuts rock, armor and bone into flat facets with lit ridges.
+- **Placed light:** `-1 path ...`, `+1 line ...`, `=0 poly ...` put shadow and light shapes where the drawing needs them.
+- **`spikes`** along a contour: fur, spines, feathers, moss, torn hems.
+- **Critique** compares with drawn creatures: closed figures without gaps, body parts that are plain ovals, neighbors that melt together.
+
 ## What's new in v0.10: 64×64, and forms that look drawn
 
-<img src="examples/small32/gallery64.png" width="800" alt="golem, reef warden, ember drake, storm lantern, lizard and tiles at 64x64">
+<img src="examples/small32/gallery64.png" width="800" alt="golem, drake, lantern, warden and troll at 64x64">
 
 - **Drawing instead of typing rows:** a sprite block takes contours (`a path (x,y) ...`), tapered limbs, ovals, strokes, dots and pixel stamps, up to 96×96. They land in the same letter map, so lighting and editing work as before. This also gives 32×32 creatures real contours instead of blocks.
 - **Refining:** `sprite NAME add=true` paints onto the finished sprite; `scale=2` enlarges a 32×32 map to 64×64 with smooth contours.

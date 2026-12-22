@@ -377,8 +377,8 @@ function legendEntry(ctx: ExecCtx, src: string, rampName: string, big = false): 
     const word = SURFACE_ALIAS[m[2]] ?? m[2];
     if ((FINISHES as readonly string[]).includes(word)) finish = word as Finish;
     else if ((SURFACES as readonly string[]).includes(word)) surface = word as Surface;
-    else if (word === "slab" || word === "round" || word === "soft" || word === "dent" || word === "membrane") relief = word;
-    else throw new ArtError(`unknown finish or surface "${m[2]}"`, { suggestions: suggest(m[2], [...FINISHES, ...SURFACES, "slab"]), hint: `finishes (how light behaves): ${FINISHES.join(", ")}; surfaces (what it is made of): ${SURFACES.join(", ")}; form: round (default), slab (a flat plate), soft (a bulge growing out of its neighbor), dent (a hollow in it), membrane (sagging between its edges: wings, webbing)` });
+    else if (word === "slab" || word === "round" || word === "soft" || word === "dent" || word === "membrane" || word === "planes") relief = word;
+    else throw new ArtError(`unknown finish or surface "${m[2]}"`, { suggestions: suggest(m[2], [...FINISHES, ...SURFACES, "slab"]), hint: `finishes (how light behaves): ${FINISHES.join(", ")}; surfaces (what it is made of): ${SURFACES.join(", ")}; form: round (default), slab (a flat plate), soft (a bulge growing out of its neighbor), dent (a hollow in it), planes (cut into flat facets: rock, armor, bone), membrane (sagging between its edges: wings, webbing)` });
   }
   if (s.startsWith("#")) {
     const rgb = parseHex(s);
@@ -627,8 +627,8 @@ const defs: CommandDef[] = [
   },
   {
     verb: "sprite", topic: "Nodes",
-    syntax: "sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [row=N | add=true] [scale=2] LETTER=COLOR[:FINISH][:SURFACE][+DEPTH] ...\n  ROW   (or drawing lines: LETTER path|poly|limb|oval|line|dot (x,y) ... [mirror] [on=LETTERS] [under]; stamp (x,y) + rows)\n  ...\nend",
-    summary: "THE tool for small art (8x8 to 64x64 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, wet, gem, glass, glow, flat), a surface for bigger forms (folds, fur, feathers, scales, stone, cracks, bricks, wood, leaves, rough), slab for flat plates, soft for a bulge that grows out of its neighbor, and +1/-1 for nearer/farther: c=#4a6a80:folds-1. Maps from 21 px up are lit as real volumes (help 32x32). Above about 32 px draw the map with contour lines instead of typing rows (help 64x64). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.",
+    syntax: "sprite NAME [PLACEMENT] [mirror=even|odd] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [row=N | add=true] [scale=2] LETTER=COLOR[:FINISH][:SURFACE][+DEPTH] ...\n  ROW   (or drawing lines: LETTER path|poly|limb|oval|line|dot|spikes (x,y) ... [mirror] [on=LETTERS] [under]; -1 path ... places a shadow, +1 a light; join (x,y,r); stamp (x,y) + rows)\n  ...\nend",
+    summary: "THE tool for small art (8x8 to 64x64 items, characters, monsters, tiles): draw it as a map of MATERIALS, one letter per pixel, and the engine picks every tone. Each touching area of one letter is one form, lit as a rounded solid from the light; metal gets hard contrast, gems get facets, fire glows from inside, a form under another gets a shadow row, forms that would merge are separated, and an outline is added around the whole. Use two letters with the same color for two forms that touch (an arm over a body). MATERIAL is a palette ramp or color, a ramp step (cloth.1 = darker base), a #hex (makes a ramp around it), or a ready-made ramp (help materials). Add a finish to say how light behaves: b=#9fb0c4:metal (matte, skin, metal, wet, gem, glass, glow, flat), a surface for bigger forms (folds, fur, feathers, scales, stone, cracks, bricks, wood, leaves, rough), slab for flat plates, planes for faceted rock and armor, soft for a bulge that grows out of its neighbor, and +1/-1 for nearer/farther: c=#4a6a80:folds-1. Maps from 21 px up are lit as real volumes (help 32x32). Above about 32 px draw the map with contour lines instead of typing rows (help 64x64). A trailing ! means exactly this color, no lighting: eyes, shines, emblems (e=black.0! h=white.3!). # is the outline color for inner lines; . is empty. Leave 1 px free on every side for the outline (a 14x14 map in a 16x16 canvas); without a placement the sprite is centered. Running it again with the same name replaces the map.",
     keys: { ...PLACEMENT_KEYS, cell: "(col,row): center it in that cell of a sprite sheet (16x16 cells, or spec cell=WxH)", mirror: "rows are the left half: even doubles the width (6 cells → 12), odd shares the middle column (6 → 11)", light: "light direction (default: spec light, else top_left)", add: "true: paint the drawing lines onto the sprite as it is, instead of starting over", scale: "2 or 3: enlarge the map with smooth contours (write 32x32, get 64x64), then refine", size: "WxH of the map (drawing lines: default the whole canvas or cell)", row: "N: replace the rows from row N on (0 = top) and keep the rest of the drawing", shading: "auto (default): maps from 21 px up, or using surfaces, are lit as volumes; simple = the few-tone look of tiny sprites at any size; volume = force it", outline: "dark (default: palette color outline), tinted (each material's own darkest tone: softer), selective (dark, tinted on the lit side), none (tiles), or a color", legend: "[b=steel, e=black.0!] — the same as writing LETTER=MATERIAL on the line; needed for letters that are uppercase or symbols", rows: 'the rows inline: ["..bb..", ...] instead of a block', note: "free-text note" },
     flags: ["touching"],
     example: "sprite thing a=#8a5a9c b=#c8b060:metal x=#201828! mirror=even\n  ..aa\n  .aaa\n  aaxa\n  aaaa\n  .bbb\nend",
@@ -649,14 +649,15 @@ const defs: CommandDef[] = [
       if (!raw.length) throw new ArtError("the map is empty", { hint: "one row of letters per line, then end" });
       const size = c.kv.get("size"), sm = size ? /^(\d+)x(\d+)$/i.exec(size) : null;
       if (size && !sm) throw new ArtError(`size must look like 14x14, got "${size}"`);
-      let rows: string[];
+      let rows: string[], tones: string | undefined, joins: string | undefined;
       if (drawing) {
         const add = c.kv.get("add") === "true", all = add ? old!.props.rows.split("/") : undefined;
         const [dw, dh] = all ? [all[0].length, all.length] : sm ? [+sm[1], +sm[2]] : c.kv.has("cell") ? sheetCell(ctx, c.kv.get("cell")!).slice(2) : [doc.canvas.w, doc.canvas.h];
         if (dw > 96 || dh > 96) throw new ArtError("a sprite is at most 96x96", { hint: "give size=WxH, or build bigger pictures from several nodes" });
         if (c.kv.has("mirror")) throw new ArtError("with drawing lines, mirror is a word at the end of a line (a limb (…) (…) mirror), not a key of the sprite");
-        const r = drawMap(raw, dw, dh, all);
-        rows = r.rows; ctx.warnings.push(...r.notes);
+        const r = drawMap(raw, dw, dh, all, add ? old!.props.tones : undefined);
+        rows = r.rows; tones = r.tones;
+        joins = [...(add && old!.props.joins ? [old!.props.joins] : []), ...r.joins.map((q) => q.map((n) => +n.toFixed(1)).join(","))].join(";") || undefined; ctx.warnings.push(...r.notes);
         if (rows.every((q) => /^\.*$/.test(q))) throw new ArtError("the drawing is empty");
       } else {
         if (c.kv.get("add") === "true") throw new ArtError("add=true needs drawing lines (stamp (x,y) + rows places exact letters)");
@@ -669,12 +670,16 @@ const defs: CommandDef[] = [
         if (!Number.isInteger(r0) || r0 < 0 || r0 >= all.length) throw new ArtError(`row must be 0..${all.length - 1}: the first row to replace`);
         if (r0 + rows.length > all.length) throw new ArtError(`${rows.length} rows from row ${r0} go past the last row (${all.length - 1})`);
         if (rows[0].length !== all[0].length) throw new ArtError(`${name} is ${all[0].length} cells wide; these rows are ${rows[0].length}`, { hint: mirror === "none" ? "for a mirrored drawing add mirror=even or mirror=odd and write the left half" : "drop mirror= to write whole rows" });
+        if (old.props.tones) { const W = all[0].length; tones = old.props.tones.slice(0, r0 * W) + ".".repeat(rows.length * W) + old.props.tones.slice((r0 + rows.length) * W); if (/^\.*$/.test(tones)) tones = undefined; }
+        joins = old.props.joins;
         rows = [...all.slice(0, r0), ...rows, ...all.slice(r0 + rows.length)];
       }
       if (c.kv.has("scale")) {
         const k = Number(c.kv.get("scale"));
         if (![1, 2, 3].includes(k)) throw new ArtError("scale must be 1, 2 or 3: the map is enlarged with smooth contours, then refined with row= or add=true");
         const fx = new Set([...defs0(c), ...inBlock].filter((t) => t.endsWith("!")).map((t) => t[0])); fx.add("#");
+        if (k > 1 && tones) { const W = rows[0].length, t = tones; tones = rows.flatMap((_, y) => new Array(k).fill([...t.slice(y * W, (y + 1) * W)].map((q) => q.repeat(k)).join(""))).join(""); }
+        if (k > 1 && joins) joins = joins.split(";").map((q) => { const [x, y, r] = q.split(",").map(Number); return [(x + 0.5) * k - 0.5, (y + 0.5) * k - 0.5, r * k].join(","); }).join(";");
         if (k > 1) rows = enlarge(rows, k, (q) => fx.has(q));
       }
       if (rows[0].length > 96 || rows.length > 96) throw new ArtError("a sprite map is at most 96x96", { hint: "bigger pictures: shapes, blobs and figure groups" });
@@ -699,6 +704,8 @@ const defs: CommandDef[] = [
       const light = c.kv.get("light") ?? old?.props.light ?? (doc.spec.light as string) ?? "top_left";
       lightDir(light);
       const props: Record<string, string> = { rows: rows.join("/"), legend: encodeLegend(legend), light };
+      if (tones) props.tones = tones;
+      if (joins) props.joins = joins;
       const shading = c.kv.get("shading") ?? old?.props.shading;
       if (shading && !["auto", "simple", "volume"].includes(shading)) throw new ArtError(`shading must be auto, simple or volume, not "${shading}"`);
       if (shading && shading !== "auto") props.shading = shading;

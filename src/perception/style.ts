@@ -144,6 +144,7 @@ export function speckles(doc: ArtDocument): { share: number; clusters: number; t
   const r = render(doc), W = doc.canvas.w, H = doc.canvas.h, d = r.canvas.data;
   const top = new Map<number, number>();
   for (const id of doc.get(ROOT).children) for (const k of subtree(doc, id)) top.set(k, id);
+  const diag = W <= 96 && H <= 96; // in a sprite a diagonal 1 px line is one drawn stroke, not a row of specks
   const seen = new Uint8Array(W * H);
   const stack: number[] = [];
   let clusters = 0, tiny = 0;
@@ -158,7 +159,7 @@ export function speckles(doc: ArtDocument): { share: number; clusters: number; t
     while (stack.length) {
       const j = stack.pop()!; n++; if (members.length < 3) members.push(j);
       const x = j % W, y = (j / W) | 0;
-      for (const k of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, y > 0 ? j - W : -1, y < H - 1 ? j + W : -1]) if (k >= 0 && !seen[k] && d[k] === c) { seen[k] = 1; stack.push(k); }
+      for (const k of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, y > 0 ? j - W : -1, y < H - 1 ? j + W : -1, ...(diag ? [x > 0 && y > 0 ? j - W - 1 : -1, x < W - 1 && y > 0 ? j - W + 1 : -1, x > 0 && y < H - 1 ? j + W - 1 : -1, x < W - 1 && y < H - 1 ? j + W + 1 : -1] : [])]) if (k >= 0 && !seen[k] && d[k] === c) { seen[k] = 1; stack.push(k); }
     }
     clusters++;
     if (n <= 2) { tiny++; for (const j of members) { const t = top.get(r.owner[j]); if (t !== undefined) by.set(t, (by.get(t) ?? 0) + 1 / members.length); } }

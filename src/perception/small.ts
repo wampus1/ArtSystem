@@ -6,6 +6,7 @@
 import { ArtDocument } from "../core/document.js";
 import type { Rendered } from "../core/render.js";
 import { deltaE } from "../core/color.js";
+import { decodeLegend, spriteTones } from "../core/sprite.js";
 
 export interface SmallFinding { pri: number; text: string }
 
@@ -49,6 +50,53 @@ export function cutSides(doc: ArtDocument, r: Rendered): string[] {
   if (cnt(w, (x) => (h - 1) * w + x)) out.push("bottom");
   if (cnt(h, (y) => y * w)) out.push("left");
   if (cnt(h, (y) => y * w + w - 1)) out.push("right");
+  return out;
+}
+
+/** Does a sprite show how it was built? Measured against drawn creatures of the same size, which fill
+ *  45-72% of their box, keep their parts apart in value and have no plain ovals for body parts. */
+function builtFindings(doc: ArtDocument, r: Rendered): SmallFinding[] {
+  const out: SmallFinding[] = [], pal = doc.palette, L = pal.lightnessTable();
+  for (const n of doc.nodes.values()) {
+    if (n.kind !== "sprite") continue;
+    const rows = n.props.rows.split("/"), h = rows.length, w = rows[0].length, box = r.layout.boxes.get(n.id);
+    if (Math.max(w, h) < 24 || !box) continue;
+    const legend = decodeLegend(n.props.legend), { form } = spriteTones({ rows, legend, light: n.props.light ?? "top_left" });
+    const cells: number[][] = [];
+    form.forEach((f, i) => { if (f >= 0) (cells[f] ??= []).push(i); });
+    const letter = (f: number) => rows[(cells[f][0] / w) | 0][cells[f][0] % w], ent = (f: number) => legend.get(letter(f));
+    const total = form.reduce((a, f) => a + (f >= 0 ? 1 : 0), 0), min = Math.max(20, total * 0.025);
+    const parts = cells.map((_, f) => f).filter((f) => cells[f].length >= min && ent(f) && !ent(f)!.fixed && ent(f)!.finish !== "glow");
+    if (parts.length < 4) continue;
+    // plain ovals: the cells fill the ellipse with the same moments almost exactly
+    const ovals: string[] = [];
+    for (const f of parts) {
+      const C = cells[f], N = C.length; let mx = 0, my = 0, a = 0, b = 0, c = 0;
+      for (const i of C) { mx += (i % w) / N; my += ((i / w) | 0) / N; }
+      for (const i of C) { const x = (i % w) - mx, y = ((i / w) | 0) - my; a += (x * x) / N; b += (y * y) / N; c += (x * y) / N; }
+      const det = a * b - c * c; if (det <= 0) continue;
+      let inside = 0; for (const i of C) { const x = (i % w) - mx, y = ((i / w) | 0) - my; if ((b * x * x - 2 * c * x * y + a * y * y) / det <= 4.1) inside++; }
+      const area = Math.PI * 4.1 * Math.sqrt(det); if (inside / (N + area - inside) > 0.93) ovals.push(letter(f));
+    }
+    if (ovals.length >= 3) out.push({ pri: 1, text: `${n.name}: parts ${[...new Set(ovals)].join(", ")} are plain ovals, so it reads as stuck together from balls. Redraw them with path or poly: one side flat, one full, corners where bone, rock or armor turns` });
+    let x0 = w, x1 = 0, y0 = h, y1 = 0; form.forEach((f, i) => { if (f < 0) return; const x = i % w, y = (i / w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); });
+    const fillShare = total / ((x1 - x0 + 1) * (y1 - y0 + 1));
+    if (fillShare > 0.78 && parts.length >= 6) out.push({ pri: 2, text: `${n.name} fills ${Math.round(fillShare * 100)}% of its box (drawn creatures: 45-72%). Fine for a chest or a house; a figure needs gaps you can see through: between the legs, between arm and body, under the head` });
+    // parts of one ramp that lie side by side in the same tone
+    const pair = new Map<string, { n: number; s: number; x: number; y: number }>(), open = (n.props.joins ?? "").split(";").filter(Boolean).map((q) => q.split(",").map(Number));
+    const colorAt = (x: number, y: number) => r.canvas.data[(y + box.y) * doc.canvas.w + x + box.x] ?? 0;
+    for (let y = 2; y < h - 2; y++) for (let x = 2; x < w - 2; x++) {
+      const f = form[y * w + x]; if (!parts.includes(f)) continue;
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        const g = form[(y + dy) * w + x + dx]; if (g === f || !parts.includes(g) || ent(g)!.color.split(".")[0] !== ent(f)!.color.split(".")[0]) continue;
+        if ([ent(f)!, ent(g)!].some((e) => e.relief === "soft" || e.relief === "dent") || open.some(([cx, cy, q]) => Math.hypot(cx - x, cy - y) <= q + 1)) continue;
+        const v = [-1, 0, 1, 2].map((k) => L[colorAt(x + dx * k, y + dy * k)]), key = [f, g].sort().join("|"), e = pair.get(key) ?? { n: 0, s: 0, x, y };
+        e.n++; e.s += Math.max(...v) - Math.min(...v); pair.set(key, e);
+      }
+    }
+    const melt = [...pair].filter(([, e]) => e.n >= Math.max(5, Math.max(w, h) / 8) && e.s / e.n < 0.07).sort((a, b) => b[1].n - a[1].n);
+    for (const [k, e] of melt.slice(0, 3)) { const [a, b] = k.split("|").map(Number); out.push({ pri: 2, text: `${n.name}: ${letter(a)} and ${letter(b)} melt into each other along ${e.n} px near (${e.x + box.x},${e.y + box.y}): put one farther back (-2 or -3), or place a shadow there (-1 path ... on=${letter(b)})` }); }
+  }
   return out;
 }
 
@@ -121,6 +169,7 @@ export function smallFindings(doc: ArtDocument, r: Rendered): SmallFinding[] {
       best = Math.max(best, all ? same / all : 0);
     }
     if (best > 0.9) out.push({ pri: 1, text: `${Math.round(best * 100)}% of it is even 2x2 blocks: this is 16x16 art enlarged. Use the extra pixels: 1 px steps in the contour, smaller parts, a surface on the big forms` });
+    out.push(...builtFindings(doc, r));
     // big forms on short ramps cannot show volume
     const byGroup = new Map<string, number>();
     for (let i = 0; i < d.length; i++) if (d[i]) byGroup.set(g(i), (byGroup.get(g(i)) ?? 0) + 1);

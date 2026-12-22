@@ -19,10 +19,11 @@ import { Palette } from "./palette.js";
 import { ArtError } from "./errors.js";
 import { lightDir } from "./effects.js";
 import { Finish, FINISHES, Relief, Surface, SURFACES } from "./materials.js";
+import { toneOf } from "./mapdraw.js";
 import { lightVolume, VolumeForm } from "./volume.js";
 
 export interface LegendEntry { color: string; finish: Finish; fixed: boolean; surface?: Surface; relief?: Relief; depth?: number }
-export interface SpriteSpec { rows: string[]; legend: Map<string, LegendEntry>; light: string; shading?: string }
+export interface SpriteSpec { rows: string[]; legend: Map<string, LegendEntry>; light: string; shading?: string; /** tones placed by hand (core/mapdraw.ts toneOf), one per cell */ tones?: string; /** circles where parts of one ramp flow together */ joins?: number[][] }
 
 /** Maps wider or taller than this are lit as volumes (core/volume.ts). */
 export const VOLUME_FROM = 21;
@@ -59,7 +60,7 @@ export function decodeLegend(s: string): Map<string, LegendEntry> {
 }
 
 /** Ramp steps relative to each cell's base color, before the palette is applied. */
-export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: number; steps: Int8Array; form: Int16Array; nearer?: (a: number, b: number) => boolean; joined?: (a: number, b: number) => boolean } {
+export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: number; steps: Int8Array; form: Int16Array; nearer?: (a: number, b: number) => boolean; joined?: (a: number, b: number) => boolean; seamless?: Uint8Array } {
   const h = sp.rows.length, w = sp.rows[0].length, N = w * h;
   const cell = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? "." : sp.rows[y][x]);
   const letter: string[] = new Array(N);
@@ -108,7 +109,7 @@ export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: numb
       }
     }
     const E = sp.legend.get(L)!;
-    forms.push({ finish: E.fixed ? "flat" : E.finish, surface: E.fixed ? undefined : E.surface, relief: E.relief, depth: E.depth ?? 0, seed: L.codePointAt(0)! * 31 + (i % w) });
+    forms.push({ finish: E.fixed ? "flat" : E.finish, surface: E.fixed ? undefined : E.surface, relief: E.relief, depth: E.depth ?? 0, group: pal?.entry(pal.resolve(E.color))?.group, seed: L.codePointAt(0)! * 31 + (i % w) });
     area.push(n); finish.push(sp.legend.get(L)!.fixed ? "flat" : sp.legend.get(L)!.finish);
   }
   if (pal && usesVolume(sp)) {
@@ -118,7 +119,7 @@ export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: numb
       const e = pal.entry(pal.resolve(sp.legend.get(letter[i])!.color));
       if (e && e.step >= 0) { down[i] = e.step; up[i] = pal.ramps.get(e.group)!.indices.length - 1 - e.step; }
     }
-    const v = lightVolume({ w, h, form, forms, light: sp.light, up, down, noCast: fixed });
+    const v = lightVolume({ w, h, form, forms, light: sp.light, up, down, noCast: fixed, joins: sp.joins, whole: true });
     return { w, h, form, ...v };
   }
   // 2. light from the runs through each cell
@@ -194,27 +195,32 @@ export function spriteTones(sp: SpriteSpec, pal?: Palette): { w: number; h: numb
 
 /** Palette indices of a sprite (0 = transparent). */
 export function paintSprite(pal: Palette, sp: SpriteSpec): { w: number; h: number; data: Uint8Array; fixed: Uint8Array } {
-  const { w, h, steps, form, nearer, joined } = spriteTones(sp, pal);
+  const { w, h, steps, form, nearer, joined, seamless } = spriteTones(sp, pal);
   const N = w * h, data = new Uint8Array(N), fixed = new Uint8Array(N);
   for (let i = 0; i < N; i++) {
     const c = sp.rows[(i / w) | 0][i % w];
     if (c === ".") continue;
     const e = sp.legend.get(c)!;
     const base = pal.resolve(e.color);
-    if (e.fixed) { data[i] = base; fixed[i] = 1; } else data[i] = pal.shift(base, steps[i]);
+    if (e.fixed) { data[i] = base; fixed[i] = 1; } else {
+      data[i] = pal.shift(base, steps[i]);
+      const t = sp.tones && toneOf(sp.tones[i]);
+      if (t) { const at = pal.entry(data[i])!.step; if (at >= 0) data[i] = pal.shift(data[i], t.step !== undefined ? t.step - at : t.shift!); }
+    }
   }
   // 5. neighboring forms that end up (nearly) the same color: darken the one away from the light
   const L = pal.lightnessTable();
   const [lx, ly] = lightDir(sp.light);
   const out = data.slice();
   for (let i = 0; i < N; i++) {
-    if (!data[i] || fixed[i]) continue;
+    if (!data[i] || fixed[i] || (sp.tones && sp.tones[i] !== ".")) continue;
     const x = i % w, y = (i / w) | 0;
     for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
       const xx = x + dx, yy = y + dy;
       if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
       const k = yy * w + xx;
       if (!data[k] || fixed[k] || form[k] === form[i]) continue;
+      if (seamless?.[i] && pal.entry(data[i])!.group === pal.entry(data[k])!.group) continue; // inside a joint
       if (joined?.(form[i], form[k])) continue; // one body: no line between a muscle and its limb
       // the form behind gets the line; when neither is known to be, the one away from the light
       if (nearer && nearer(form[i], form[k])) continue;

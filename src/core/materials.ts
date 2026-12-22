@@ -7,7 +7,7 @@ export type Finish = (typeof FINISHES)[number];
 /** What the surface is made of: drawn by the light, for forms of about 6 px and more. */
 export const SURFACES = ["folds", "fur", "feathers", "scales", "stone", "cracks", "bricks", "wood", "leaves", "rough"] as const;
 export type Surface = (typeof SURFACES)[number];
-export const RELIEFS = ["round", "slab", "flat", "membrane", "soft", "dent"] as const;
+export const RELIEFS = ["round", "slab", "flat", "membrane", "soft", "dent", "planes"] as const;
 export type Relief = (typeof RELIEFS)[number];
 
 const M = (hex: string, finish: Finish = "matte") => ({ hex: hex.split(" ").map((h) => "#" + h), finish });

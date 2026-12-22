@@ -1111,7 +1111,17 @@ The v0.9 golem showed how it was built: limbs were tubes, the torso a cushion, e
 - Forms with a half width of 5 px or more on long ramps use a band for each step; before, seven-step ramps showed three.
 - `scale=2` resamples the map by weighted vote, with fixed letters kept as blocks.
 
-## 44. Remaining gaps
+## 44. v0.11: from inflated parts to a figure
+
+v0.10 creatures still looked assembled. Measured against the public-domain Dungeon Crawl tiles: those fill 48-72% of the canvas (ours 85%), let trunk and limbs flow together, push far limbs almost to black and break the outline with claws and spikes. Ours lit every part as its own balloon.
+
+- **Body light.** The union silhouette is solved as one height field. Its normal is added to each part's normal (0.75; metal 0.35), with a small loss of light below the upper third and 0.32-0.48 for negative depth.
+- **Joints.** Inside a joint circle the boundary between two forms of one ramp is open, contact lines and cast shadows are off, and normals are diffused across it.
+- **Planes.** Sites spread over the form take one normal each (70% plane, 30% round form). The pixel before a plane that turns away gets a ridge light.
+- **Hand tones** are a second layer beside the letter map (`tones`), kept by `row=`, `add=` and `scale=`, dropped where new paint covers them. Lighting supplies the base; composition of shadow shapes is the agent's decision.
+- **Construction checks** (`builtFindings`): ellipse fit of parts above 0.93, box fill above 78%, tone range across a border of one ramp below 0.07.
+
+## 45. Remaining gaps
 
 - Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.
