@@ -80,7 +80,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.22.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.23.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
@@ -205,9 +205,9 @@ export function createServer(): McpServer {
     guard(() => text(session.s.doc.palette.describe())));
 
   server.registerTool("export", {
-    description: `Write the artwork as an indexed PNG (exact palette, transparent background unless canvas bg is set). scale = integer nearest-neighbor upscale. node=NAME writes only that node (alone, cropped to its pixels). cells=16x16 cuts a sheet into one file per non-empty cell (PATH-0.png, PATH-1.png, ... row by row). anim=NAME writes an animation: PATH.gif plays, PATH.png is a sheet of all frames with a PATH.json that describes it. target= writes ALL animations and poses as the files an engine reads (PATH = folder/NAME): ${Object.entries(TARGETS).map(([k, v]) => `${k} (${v})`).join("; ")}. With target: maps=true adds a normal map and a glow map, rig=true a cut-out rig of every sculpt for motion computed by the game.`,
-    inputSchema: { target: z.string().optional(), maps: z.boolean().optional(), rig: z.boolean().optional(), path: z.string(), scale: z.number().int().min(1).max(32).optional(), node: z.string().optional(), cells: z.string().optional(), anim: z.string().optional() },
-  }, guard((a) => a.target ? text(bundle(session.s.doc, { ...a, dir: dirname(a.path), name: basename(a.path).replace(/\.(png|json|gif|tres)$/i, "") }).text) : a.maps || a.rig ? text("maps and rig need target= (target=json fits any program)", true) : text(session.s.exportFiles(a.path, a))));
+    description: `Write the artwork as an indexed PNG (exact palette, transparent background unless canvas bg is set). scale = integer nearest-neighbor upscale. node=NAME writes only that node (alone, cropped to its pixels). cells=16x16 cuts a sheet into one file per non-empty cell (PATH-0.png, PATH-1.png, ... row by row). anim=NAME writes an animation: PATH.gif plays, PATH.png is a sheet of all frames with a PATH.json that describes it. target= writes ALL animations and poses as the files an engine reads (PATH = folder/NAME): ${Object.entries(TARGETS).map(([k, v]) => `${k} (${v})`).join("; ")}. With target: maps=true adds a normal map and a glow map, rig=true a cut-out rig of every sculpt for motion computed by the game, dirs=4 (or 8, or down,left,...) every animation facing every way: walk_down, walk_left, walk_right, walk_up.`,
+    inputSchema: { target: z.string().optional(), dirs: z.string().optional(), maps: z.boolean().optional(), rig: z.boolean().optional(), path: z.string(), scale: z.number().int().min(1).max(32).optional(), node: z.string().optional(), cells: z.string().optional(), anim: z.string().optional() },
+  }, guard((a) => a.target ? text(bundle(session.s.doc, { ...a, dir: dirname(a.path), name: basename(a.path).replace(/\.(png|json|gif|tres)$/i, "") }).text) : a.maps || a.rig || a.dirs ? text("maps, rig and dirs need target= (target=json fits any program)", true) : text(session.s.exportFiles(a.path, a))));
 
   server.registerTool("setup", {
     description: "Prepare a game or app project once: recognizes its engine and writes artsystem.json (where sources live, where files go, which target) and the art folder. After that, project_save into the art folder also builds the engine's files.",

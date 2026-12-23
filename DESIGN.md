@@ -1266,7 +1266,17 @@ The people of v0.21 were still soft where parts meet. Enlarged next to drawn spr
 - **Shoes** of a leg are built of heel, instep and ball with a gap between the soles. A foot without a `leg` line keeps its old form, so older models do not change.
 - Limits: outside and inside are found in the rest pose. A knee or elbow that a pose bends the other way keeps its point where it was.
 
-## 56. Remaining gaps
+## 56. v0.23: people of 24 to 40 px
+
+Map characters made with v0.22 were weak although large people had improved. At this size every device that helps a large figure hurts: folds and cast shadows become specks, sampled eyes land unevenly, seven tones leave none that covers an area.
+
+- **`tiny`**: a sculpt with a `head` whose radius times scale is under 6.4. The light turns to the viewer, cast shadows count half, brightness is averaged within one limb, tones stay within one step of the base color (one more for lines), and patches of fewer than three cells join their neighbor.
+- **Placed, not sampled**: eyes, mouth, the line between arm and trunk, neck shade, soles, belts without holes, mirrored hair.
+- **Directions** turn the model, never the picture, so light and the sword hand stay right.
+- **Palette keys**: `c4656b` + step 0 was the key of one tone and also the name of the whole ramp `c4656b0`. Keys no longer take a prefix that reads as another group's name.
+- Models without a `head` line are untouched. Limits: beards and hoods need their own forms; a face has no expression at this size; objects in the hand are not simplified.
+
+## 57. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and hats, bags and armor are still built by hand from basic forms. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

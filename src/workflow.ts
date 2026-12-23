@@ -17,7 +17,7 @@ import { render } from "./core/render.js";
 import { Session } from "./session.js";
 
 export const CONFIG = "artsystem.json";
-export interface Options { target?: string; scale?: number; maps?: boolean; rig?: boolean; trim?: boolean; node?: string }
+export interface Options { target?: string; scale?: number; maps?: boolean; rig?: boolean; trim?: boolean; node?: string; dirs?: string }
 /** artsystem.json. Folders are relative to it; `files` changes options for single sources by name. */
 export interface Config extends Options { art: string; out: string; files?: Record<string, Options> }
 

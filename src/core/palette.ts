@@ -141,6 +141,7 @@ export class Palette {
       for (let k = 1; k <= g.length; k++) {
         const cand = g.slice(0, k);
         if (!/[a-z]$/.test(cand)) continue; // keys must not end in a digit (ramp steps append digits)
+        if (groups.some((n) => n.startsWith(cand) && /^\d+$/.test(n.slice(cand.length)))) continue; // "c46b0" is a ramp here, not step 0 of "c46b"
         if (!used.has(cand)) { chosen = cand; break; }
       }
       this.prefixOf.set(g, chosen);

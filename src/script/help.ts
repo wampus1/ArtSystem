@@ -70,6 +70,35 @@ Four times the pixels of 16x16 are for form and one or two details, not for a bi
    that are hard to write as rows. Or draw the map itself with contours: help 64x64.
 9. Tiles at 32 px get bigger bricks, boards and stones with cracks and chips by themselves; scale= overrides the unit size.`;
 
+export const NPC = `PEOPLE OF 24 TO 40 PX: PLAYERS AND NPCS OF A MAP GAME (read help sculpt first; everything there about joints holds)
+One sculpt gives all directions: draw once, export with dirs=4. Never draw the four views by hand, never mirror.
+Below a head of 13 px the forms head, hair, torso, arm, leg, hand and foot change to pixel work by themselves: eyes of 1x2 px at an
+even distance, three tones per material in whole patches, one dark line between arm and trunk, the neck in shade, flat soles.
+Folds, muscles, brows and whites of eyes are left out. So do not add them, and no texture (:folds, :fur) either.
+  1. SIZE  Model at twice the size or more, with scale= to come down. pitch=4 to 8, light=top_left. Same canvas, scale and
+     joints for everybody in the game, so that hats and animations fit all of them; children and giants get longer or shorter bones.
+  2. SHAPE  A head a third of the height or a little less; shoulders a little wider than the head without hair; hands and feet
+     larger than life. Two people have to differ as black shapes: hat, hair, skirt length, shoulders, something carried, height.
+     A new color is not a new person.
+  3. AREAS  Three or four, each at least 3 px high: hair, top, trousers, boots. Neighbors differ in lightness, not only in hue.
+     One small accent (buckle, scarf, feather) in the strongest color, near the face. A strap or trim is 1 px wide or it is not there:
+     radius times scale of at least 0.7. Pale cloth and metal need a darker neighbor (belt, collar, glove) or they run together.
+  4. HATS AND ARMOR  A hat is a ball or shell around the head joint plus a flat disk for the brim; the brim covers the hair and
+     ends above the eyes, 2 px of forehead or shadow between. Give the hair hat=1: what is
+     above the brim then lies flat and cannot come through. A helmet is a shell a little larger than the head and replaces the hair
+     above it. Armor: one chest shell, two shoulder balls, boots and gloves of metal. More plates than that turn to noise.
+  5. STANCE  Arms hang a little bent, hands in front of the hips and apart from them; feet a shoe's width apart. For the
+     front view it may be nearly symmetric. Let the side view have a forward chest and a head ahead of the neck.
+  6. ROBES  torso ... skirt= down to the ankles hides the legs: leave leg out, keep foot. Put a trim on the whole lower edge with
+     the torso's hem= (below), not with an extra ring, and give robes a shorter stride, or the shoes swing out through the cloth.
+  7. WALK  Loop of 4 to 8 frames at 8 to 10 fps. stride of about two thirds of the leg, lift a tenth of the leg, arms opposite and
+     half as far. The body sinks 1 px when the feet are apart and rises when they pass. A stride of the whole leg is a sprint or a split.
+     In the front view the walk lives from lifted feet and the 1 px up and down, so do not leave that out.
+  8. CHECK  view kind=dirs shows all four ways, standing and walking. Then view kind=actual: judge at the size of the game, not enlarged.
+     lineup compares all people of the project as black shapes.
+  export PATH target=T dirs=4 gives every animation as NAME_down, NAME_left, NAME_right, NAME_up (dirs=8 adds the diagonals).
+  A pose or animation called idle or stand replaces the still picture of each direction.`;
+
 export const DRAWN = `DRAWN SPRITES, 48x48 TO 96x96 (and any 32x32 that looks built from blocks). Read help 32x32 for materials, depth and light.
 Nobody counts 4,000 letters. In a sprite block, name the points a contour passes through; the lines are painted in order, later ones on top,
 into the same letter map. No house style is implied: proportions, pose and subject are the brief's.
@@ -297,7 +326,7 @@ PEOPLE  (heroes, villains, human bosses, townsfolk)
   then sho_l elb_l hand_l and thigh_l knee_l foot_l, and the same with _r.
     LETTER torso (HIP,R) [(WAIST,R)] (CHEST,R) (NECK,R)    pelvis, rib cage, shoulders; each leans with its own piece of the
                                           spine. wide= (across : deep), waist=, bust=, belly=, muscle= shape it; neck=LETTER bare
-                                          skin, hips=LETTER trousers, belt=LETTER, collar=LETTER, skirt=LENGTH folds=N = the tail of
+                                          skin, hips=LETTER trousers, belt=LETTER, collar=LETTER, skirt=LENGTH hem=LETTER folds=N = the tail of
                                           a tunic, coat or dress: it lies on the thighs and moves with them
     LETTER leg (THIGH,R) (KNEE,R) (FOOT,R)    thigh, knee, calf, ankle. muscle=, boot=LETTER high=0..1 (share of the shin),
                                           loose=0..1 = cloth gathers at the knee and over the boot, cuff=LETTER
@@ -305,7 +334,7 @@ PEOPLE  (heroes, villains, human bosses, townsfolk)
                                           over a bare arm), loose=, cuff=LETTER
     LETTER head (HEAD,R) eye=LETTER white=LETTER brows=LETTER lips=LETTER    R = the skull. jaw= chin= nose= brow= long= make the
                                           person, dir= where the face looks, ear=0 none. Eyes take the pixels there is room for
-    LETTER hair (HEAD,R) len=N n=LOCKS fringe=0..1 vary=0..1 dir=    locks from the crown, unequal, ending in points. dir up = it
+    LETTER hair (HEAD,R) len=N n=LOCKS fringe=0..1 vary=0..1 hat=0..1 dir=    locks from the crown, unequal, ending in points. dir up = it
                                           stands. form=beard = along the jaw. Same R as the head. Long hair: limbs on a chain
   Then hand and foot in the letter of skin, glove or boot. A handle goes through the FIST, not the wrist: its joint lies about
   1.4 R further along dir than the hand joint, and it hangs on the hand joint.
@@ -500,6 +529,7 @@ nothing jumps between animations. groundSpeed in the JSON = pixels per second at
 maps=true   NAME_base.png, the art nearly without its own light and with no colored light: use THIS with the normal map when
             colored lights of the game shine on it, or its light counts twice; NAME_n.png, the way every pixel faces (OpenGL style: green is up), and NAME_glow.png, what
             shines by itself: lights of the game move over the art.
+dirs=4      every animation facing down, left, right and up from one sculpt (help npc); 8 adds the diagonals
 rig=true    NAME.rig.png + NAME.rig.json: a sculpt cut into one piece per joint. Standing still the pieces
             are exactly the sprite. The runtime (artsystem-rig.js, or artsystem_rig.gd for Godot) plays the
             animations and adds rules at play time: reach, aim, spring, step, plant, rotate. Use the frames
@@ -521,7 +551,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help design FIRST for anything that should look good; help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help design FIRST for anything that should look good; help VERB for syntax, keys and an example; help conventions; help lint; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -530,6 +560,7 @@ export function helpText(topic?: string): string {
   if (topic === "lint") return "LINT RULES\n" + Object.entries(RULES).map(([k, v]) => `  ${k.padEnd(22)} ${v}`).join("\n");
   if (["small", "sprites", "16x16", "items", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
+  if (["npc", "npcs", "player", "players", "villager", "villagers", "topdown", "top-down", "directions", "dirs", "spritesheet"].includes(topic)) return NPC;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
   if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
   if (["motion", "timing", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
@@ -537,7 +568,7 @@ export function helpText(topic?: string): string {
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials", "design"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

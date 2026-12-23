@@ -9,7 +9,8 @@ import { render } from "../core/render.js";
 import { lightness } from "../core/color.js";
 import { ArtError } from "../core/errors.js";
 import { encodeRGBA } from "./png.js";
-import { frames } from "./frames.js";
+import { animNames, frames } from "./frames.js";
+import { dirsOf, facing } from "./targets.js";
 import { boneEnds, posed, readPose, readRig, solve } from "../core/rig.js";
 import { readSculpt, stillPose, extent, project, V3 } from "../core/sculpt.js";
 import { decodeLegend } from "../core/sprite.js";
@@ -17,7 +18,7 @@ import { sculptProps } from "../core/sculptnode.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "read"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "read"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -295,6 +296,14 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       const X = (n % per) * cw, Y = Math.floor(n / per) * ch; img.text(X + 1, Y + 2, "all", 1);
       for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { let q = 0; for (const d of f.frames) if (d[(reg.y0 + y) * W + reg.x0 + x]) q++; const v = Math.round(255 - (225 * q) / n); img.rect(X + x * s, Y + 11 + y * s, s, s, [v, v, q && q < n ? Math.min(255, v + 30) : v]); }
       note = `${f.name}: ${n < f.anim.frames ? `${n} of ${f.anim.frames}` : n} frames at ${f.anim.fps} fps (${f.anim.mode}), ${s}px per art pixel; "all" = every frame on top of each other (dark = always covered: planted feet and the body should be dark, tips fan out evenly). Ask: does each frame read on its own, are the extremes clearly different, does the last lead into the first?`;
+      break;
+    }
+    case "dirs": {
+      // how a character of a top-down or side-view game faces: standing, then its walk, one row per way
+      const names = animNames(doc, opt.node), want = opt.anim ?? names.find((q) => /^walk/.test(q)) ?? names[0], ways = dirsOf("4"), lut = doc.palette.lut();
+      const lines = ways.map((w) => { const d = facing(doc, w); return [render(d).canvas.data, ...(want ? frames(d, want, opt.node, Math.min(opt.frames ?? 8, 8)).frames : [])]; }), per = lines[0].length, s = Math.max(1, Math.min(8, Math.floor(MAX_EDGE / (cols * per + 8)), Math.floor((MAX_EDGE - 50) / (rows * 4)), Math.floor(Math.sqrt((budget * 750) / (cols * per * rows * 4))))), cw = cols * s + 4, ch = rows * s + 13; img = new Img(cw * per, ch * 4, [255, 255, 255]);
+      lines.forEach((l, j) => { img.text(1, j * ch + 2, ways[j], 1); l.forEach((d, k) => { const X = k * cw, Y = j * ch + 11; img.rect(X, Y, cols * s, rows * s, [120, 144, 112]); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const v = d[(reg.y0 + y) * W + reg.x0 + x]; if (v) img.rect(X + x * s, Y + y * s, s, s, [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]]); } }); });
+      note = `the four ways to face, standing first${want ? `, then ${want}` : ""}, ${s}px per art pixel. Ask: is it the same person in every row (hair, belt, bag), does the face look out of the front row, do left and right hold things in the same hand? Export all of it: target=... dirs=4`;
       break;
     }
     case "rig": {

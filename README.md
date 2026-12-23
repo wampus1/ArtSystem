@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.22). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.23). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,18 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.23: players and NPCs
+
+<img src="examples/sculpt/npcs.png" width="780" alt="six map characters, each facing front and side, walking, and from behind"> <img src="examples/sculpt/npcs-walk.gif" width="780" alt="the same six walking">
+
+- **Small people are pixel work now.** When a head is under 13 px tall, `head`, `hair`, `torso`, `arm`, `leg`, `hand` and `foot` change by
+  themselves: level eyes of 1x2 px, few tones in whole patches, a line between arm and trunk, a mirrored front view, flat soles.
+- **One model, four directions**: `export ... dirs=4` (CLI `--dirs 4`, `"dirs": "4"` in artsystem.json) writes `walk_down`, `walk_left`,
+  `walk_right`, `walk_up`; `dirs=8` adds the diagonals. `view kind=dirs` shows them all.
+- **`hair ... hat=1`** keeps hair from coming through hats and helmets; **`torso ... hem=LETTER`** puts an even trim on a robe.
+- **`help npc`** tells how to plan a cast, and the advice for creatures (more relief, more gaps) no longer reaches people of this size.
+- **Fixed**: a material whose hex ends in digits, such as `#4656b0`, could be painted from its darkest tone.
 
 ## What's new in v0.22: joints
 

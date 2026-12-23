@@ -8,8 +8,8 @@ import { ArtDocument, ArtNode } from "../core/document.js";
 import { ArtError } from "../core/errors.js";
 import { render } from "../core/render.js";
 import { playOrder, Pose, posed } from "../core/rig.js";
-import { readSculpt, SAnim, SPose } from "../core/sculpt.js";
-import { sculptProps } from "../core/sculptnode.js";
+import { extent, readSculpt, SAnim, SPose, stillPose } from "../core/sculpt.js";
+import { posedAs, sculptProps } from "../core/sculptnode.js";
 import { followJoints } from "../core/fxnode.js";
 import { groundSpeed } from "../core/motion.js";
 import { animNames, frames } from "./frames.js";
@@ -31,20 +31,35 @@ export const TARGETS = {
 } as const;
 export type Target = keyof typeof TARGETS;
 export const isTarget = (t: string): t is Target => Object.hasOwn(TARGETS, t);
-export interface BundleOptions { target?: string; dir: string; name: string; scale?: number; maps?: boolean; rig?: boolean; trim?: boolean; node?: string }
+export interface BundleOptions { target?: string; dir: string; name: string; scale?: number; maps?: boolean; rig?: boolean; trim?: boolean; node?: string; /** the ways it faces in the game: 4, 8 or names of DIRS */ dirs?: string }
 
 interface Clip { name: string; fps: number; mode: string; speed: number; first: number; count: number; play: number[] }
 interface Sheet { w: number; h: number; cols: number; W: number; H: number; pivot: [number, number]; clips: Clip[]; frames: Uint8Array[]; lut: Uint8Array; normal?: Uint8Array[]; base?: Uint8Array[]; glow?: Uint8Array[] }
 
+/** Ways to face on a map seen from the front, as games name them: how far a sculpt turns for each. */
+export const DIRS: Record<string, number> = { down: 90, left: 8, right: 172, up: 270, down_left: 45, down_right: 135, up_left: 315, up_right: 225 };
+export function dirsOf(v: string): string[] {
+  const all = Object.keys(DIRS), l = v === "4" ? all.slice(0, 4) : v === "8" ? all : v.split(",").map((q) => q.trim().toLowerCase()).map((q) => (q === "front" ? "down" : q === "back" ? "up" : q)), bad = l.find((q) => !(q in DIRS));
+  if (bad !== undefined || new Set(l).size !== l.length) throw new ArtError(`dirs="${v}" is not a list of directions`, { hint: `4, 8 or some of ${all.join(", ")}` }); return l;
+}
+/** The same picture with every sculpt facing that way. Nothing is mirrored: light, scars and the sword hand stay where they belong. */
+export function facing(doc: ArtDocument, dir: string): ArtDocument {
+  const d = doc.clone(), list = [...d.nodes.values()].filter((n) => n.props.sculpt && !n.hidden); if (!list.length) throw new ArtError("dirs= needs a sculpt: only a body with depth can be turned", { hint: "help sculpt" });
+  for (const n of list) { const was = readSculpt(n.props)!, yaw = was.right ? DIRS[dir.replace(/left|right/, (q) => (q === "left" ? "right" : "left"))] : DIRS[dir], m = { ...was, yaw }, e = extent(m, stillPose()), over = Math.ceil(Math.max(-(m.ox + e[0]), m.ox + e[2] - m.w)); if (over > 0) throw new ArtError(`${n.name} facing ${dir} does not fit its picture: ${over} px are cut off`, { hint: `make the canvas and size= ${2 * over + 2} px wider` }); n.props = sculptProps(d, n.props, posedAs(n.props), m).props; }
+  followJoints(d); d.touch(); return d;
+}
+
 /** All animations, then all poses nobody animates, as frames of one size cut to what is ever drawn. */
-export function collect(doc: ArtDocument, o: { scale?: number; maps?: boolean; trim?: boolean; node?: string } = {}): Sheet {
+export function collect(doc: ArtDocument, o: { scale?: number; maps?: boolean; trim?: boolean; node?: string; dirs?: string } = {}): Sheet {
   const s = Math.max(1, Math.min(16, Math.floor(o.scale ?? 1))), clips: Clip[] = [], docs: ArtDocument[] = [], lone = (d: ArtDocument) => { if (!o.node) return d; const id = d.find(o.node), up = new Set<number>(); for (let k = id; k >= 0; k = d.get(k).parent) up.add(k); const keep = (n: ArtNode): boolean => up.has(n.id) || n.props.fx !== undefined && JSON.parse(n.props.fx).follow?.split(".")[0] === d.get(id).name; const below = (k: number) => { for (const c of d.get(k).children) { if (c === id) continue; if (up.has(c)) below(c); else if (!keep(d.get(c))) d.get(c).hidden = true; } }; below(0); d.touch(); return d; };
   const add = (name: string, fps: number, mode: string, list: ArtDocument[], play: number[], speed = 0) => { clips.push({ name, fps, mode, speed, first: docs.length, count: list.length, play }); docs.push(...list); };
-  const base = lone(doc.clone());
-  for (const a of animNames(base)) { const f = frames(base, a), sp = Math.max(0, ...[...base.nodes.values()].filter((n) => n.props.sculpt && n.props.anims).map((n) => { const q = (JSON.parse(n.props.anims) as Record<string, SAnim>)[a]; return q ? groundSpeed(q) * readSculpt(n.props)!.scale : 0; })); add(a, f.anim.fps, f.anim.mode, f.docs, playOrder(f.anim), sp); }
-  const posers = [...base.nodes.values()].filter((n) => !n.hidden && n.props.poses), names = [...new Set(posers.flatMap((n) => Object.keys(JSON.parse(n.props.poses))))].filter((n) => !clips.some((c) => c.name === n));
-  for (const p of names) { const d = base.clone(); for (const n of posers) { const m = d.get(n.id), q = JSON.parse(n.props.poses)[p]; if (q) m.props = m.props.sculpt ? sculptProps(d, m.props, q as SPose).props : posed(m.props, q as Pose); } followJoints(d); d.touch(); add(p, 1, "once", [d], [0]); }
-  if (!docs.length) add("still", 1, "once", [base], [0]);
+  const start = lone(doc.clone()), ways = o.dirs ? dirsOf(o.dirs) : [""]; let base = start;
+  for (const way of ways) { const first = docs.length, clip0 = clips.length, tail = way && `_${way}`; if (way) base = facing(start, way);
+  for (const a of animNames(base)) { const f = frames(base, a), sp = Math.max(0, ...[...base.nodes.values()].filter((n) => n.props.sculpt && n.props.anims).map((n) => { const q = (JSON.parse(n.props.anims) as Record<string, SAnim>)[a]; return q ? groundSpeed(q) * readSculpt(n.props)!.scale : 0; })); add(a + tail, f.anim.fps, f.anim.mode, f.docs, playOrder(f.anim), sp); }
+  const posers = [...base.nodes.values()].filter((n) => !n.hidden && n.props.poses), names = [...new Set(posers.flatMap((n) => Object.keys(JSON.parse(n.props.poses))))].filter((n) => !clips.some((c) => c.name === n + tail));
+  for (const p of names) { const d = base.clone(); for (const n of posers) { const m = d.get(n.id), q = JSON.parse(n.props.poses)[p]; if (q) m.props = m.props.sculpt ? sculptProps(d, m.props, q as SPose).props : posed(m.props, q as Pose); } followJoints(d); d.touch(); add(p + tail, 1, "once", [d], [0]); }
+  if (docs.length === first || (way && !clips.slice(clip0).some((c) => /^(still|idle|stand)/.test(c.name)))) add(way ? `still${tail}` : "still", 1, "once", [base], [0]);
+  }
   const { w: CW, h: CH } = doc.canvas, bg = doc.canvas.bg !== "transparent" ? doc.palette.resolve(doc.canvas.bg) : 0, raw = docs.map((d) => { const c = render(d).canvas.data; return bg ? c.map((v) => v || bg) : c; });
   let x0 = CW, y0 = CH, x1 = -1, y1 = -1; for (const r of raw) for (let i = 0; i < r.length; i++) if (r[i]) { const x = i % CW, y = (i / CW) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   if (x1 < 0) throw new ArtError("the picture is empty: nothing to export"); if (o.trim === false) { x0 = y0 = 0; x1 = CW - 1; y1 = CH - 1; }

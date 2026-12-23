@@ -6,7 +6,7 @@
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { ArtError } from "../core/errors.js";
-import { formCount, plainRows, readSculpt, SAnim, Sculpt, stillPose } from "../core/sculpt.js";
+import { formCount, plainRows, readSculpt, SAnim, Sculpt, stillPose, tiny } from "../core/sculpt.js";
 import { reviewMotion } from "./space.js";
 import { bodyOf, hardShare, reviewDesign, twins } from "./design.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
@@ -25,6 +25,8 @@ const NORMS: Norm[] = [
   { key: "bigflat", what: "area in big single-tone fields", small: [0.017, 0.084, 0.186, 0.318, 0.46], big: [0.0, 0.019, 0.063, 0.124, 0.353], high: "flat patches carry the picture. Split them with the anatomy under the skin, not with random specks", style: true },
 ];
 
+/** advice for creatures that spoils a person of 16x32: there calm patches and a straight stance are right */
+const SMALL_OK = /^(a frontal|a lump|no limb stands|large smooth|flat patches|the lower edge|parts have no inner relief)/;
 export interface CreatureStats { [k: string]: number }
 export function creatureStats(L: Float32Array, on: Uint8Array, color: Uint8Array, W: number, H: number): CreatureStats | null {
   let x0 = W, y0 = H, x1 = -1, y1 = -1, A = 0;
@@ -74,6 +76,12 @@ export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints
   // people: what gives a built figure away as a pile of tubes
   const J = (q: string) => model.joints.filter((j) => new RegExp(`^${q}(_[lr])?$`).test(j.name)), lines = model.parts.flatMap((p) => p.lines.map((q) => q.text)), worn = (kind: string, j: string) => lines.some((t) => new RegExp(`^\\S\\s+(${kind})\\b`).test(t) && new RegExp(`\\(${j}(_[lr])?[,)]`).test(t));
   const human = J("head").length > 0 && J("hand").length > 0 && J("foot").length > 0 && J("foot").length <= 2;
+  if (human && size < 48) { // a map character: few pixels, each one placed
+    const own = (k: string) => lines.some((t) => new RegExp(`^\\S\\s+${k}\\b`).test(t)), lack = ["head", "hair", "torso", "arm", "leg"].filter((k) => !own(k) && !(k === "hair" && lines.some((t) => /\bhead[,)]/.test(t) && !/^\S\s+head\b/.test(t))) && !(k === "leg" && !lines.some((t) => /\((thigh|knee|shin|calf)/.test(t))));
+    if (lack.length && (own("head") || lack.length > 2)) out.push(`a person this small is drawn best by the forms for people; without ${lack.join(", ")} it stays a pile of balls. With LETTER head (head,R) the engine places eyes, tones and lines pixel by pixel (help npc)`);
+    const skull = lines.map((t) => /^\S\s+head\s+\([^)]*?([\d.]+)\)/.exec(t)).find(Boolean); if (skull && +skull[1] * model.scale * 2.1 < h * 0.24) out.push(`the head is ${Math.round(+skull[1] * model.scale * 2.1)} of ${h} px: at this size a head of a third of the height has room for eyes and hair`);
+    const gone = lines.filter((t) => !/^\S\s+(dot|line|head|hair|hand|foot|torso|arm|leg|cloth|wing|fan|coat)\b/.test(t)).filter((t) => { const r = [...t.matchAll(/\([a-z_]\w*,([^()]*)\)/g)].flatMap((m) => m[1].split(",").slice(-1).map(Number)).filter((v) => v > 0); return r.length && Math.max(...r) * model.scale < 0.55; }); if (gone.length) out.push(`${gone.length} line${gone.length > 1 ? "s are" : " is"} thinner than a pixel and flicker${gone.length > 1 ? "" : "s"} when it moves (${gone[0].slice(0, 40)}): make it at least ${(0.75 / model.scale).toFixed(1)} thick or leave it out`);
+  }
   if (human && size >= 48) {
     if (!worn("foot|digits", "foot")) out.push("the feet are plain tubes: LETTER foot (foot,R) len=N sole=LETTER makes heel, instep and toe in one form with a flat sole that grows out of the shin");
     const own = (k: string) => lines.some((t) => new RegExp(`^\\S\\s+${k}\\b`).test(t));
@@ -94,7 +102,7 @@ export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints
   if (!hard && size >= 48 && !at(["coat", "spikes", "fan", "branch", "cloth", "crystal", "wing", "hair"])) out.push("nothing breaks the outline: smooth skin all around looks inflated. coat (hair or plates) on the back, neck, elbows and heels, spikes for a crest");
   const l = render(doc).nodes.get(id)?.raster; if (l && h <= 140) {
     const T = doc.palette.lightnessTable(), g = n.props.ground ? doc.palette.resolve(n.props.ground.split("|")[0]) : -1, on = Uint8Array.from(l.data, (v) => (v && v !== g ? 1 : 0)), s = creatureStats(Float32Array.from(l.data, (v) => T[v]), on, Uint8Array.from(l.data), l.w, l.h);
-    if (s) out.push(...creatureReport(s).tips.filter((t) => !(hard && /^(large smooth|flat patches)/.test(t)) && !(model.sunk && t.startsWith("the lower edge")) && !(side && t.startsWith("all feet stand")) && !(twins.length && t.startsWith("no limb")) && !(at(["coat"]) && t.startsWith("large smooth"))).slice(0, 3));
+    if (s) out.push(...creatureReport(s).tips.filter((t) => !(tiny(model) && SMALL_OK.test(t)) && !(hard && /^(large smooth|flat patches)/.test(t)) && !(model.sunk && t.startsWith("the lower edge")) && !(side && t.startsWith("all feet stand")) && !(twins.length && t.startsWith("no limb")) && !(at(["coat"]) && t.startsWith("large smooth"))).slice(0, 3));
   }
   return out;
 }
