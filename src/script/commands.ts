@@ -4,8 +4,9 @@
 import { Anim, boneOrder, checkAnim, checkRig, compose, halves, Part, Pose, posed, readRig, restOf, restPose, Rig, rigLetters } from "../core/rig.js";
 import { sheetSize } from "../perception/small.js";
 import { reviewMotion } from "../perception/space.js";
+import { isItem } from "../perception/item.js";
 import { reviewSculpt } from "../perception/creature.js";
-import { checkSculpt, clearLetters, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose, sunk } from "../core/sculpt.js";
+import { checkSculpt, madeLetters, clearLetters, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose, sunk } from "../core/sculpt.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
 import { parseModel, parseSAnim, parseSPose, speedNote } from "./sculptcmd.js";
 import { checkFx, Fx, FX_KINDS, FxKind } from "../core/fx.js";
@@ -176,12 +177,12 @@ function tintInside(ctx: ExecCtx, n: ArtNode, model: Sculpt): void {
   model.tint = tint; n.props.legend = encodeLegend(lg);
 }
 /** The deep ramp of a sculpted material: nearly black creases to bright glints around one color. */
-function deepRamp(ctx: ExecCtx, src: string): string {
+function deepRamp(ctx: ExecCtx, src: string, warm = false): string {
   const m = /^(#[0-9a-f]{6})(.*)$/i.exec(src), rgb = m && parseHex(m[1]); if (!m || !rgb || src.endsWith("!")) return src;
   const p = ctx.doc.palette, L = rgbToOklab(rgb).L, hi = Math.min(0.96, L + 0.32), lo = Math.max(0.13, L - 0.44), steps = Math.max(5, Math.min(7, Math.round((hi - lo) / 0.13) + 1)), dl = (hi - lo) / (steps - 1), base = Math.round((L - lo) / dl);
-  for (const [n, r] of p.ramps) if (r.options && toHexRGB(p.entry(r.indices[r.baseStep])!.rgb).toLowerCase() === m[1].toLowerCase() && r.indices.length === steps) return n + m[2];
+  for (const [n, r] of p.ramps) if (r.options && !!r.options.warm === warm && toHexRGB(p.entry(r.indices[r.baseStep])!.rgb).toLowerCase() === m[1].toLowerCase() && r.indices.length === steps) return n + m[2];
   let nm = `c${m[1].slice(1).toLowerCase()}`; for (let k = 2; p.has(nm); k++) nm = `c${m[1].slice(1).toLowerCase()}_${k}`;
-  p.generateRamp(nm, m[1], { steps, hueShift: 7, dl, baseIndex: base }); return nm + m[2];
+  p.generateRamp(nm, m[1], { steps, hueShift: 7, dl, baseIndex: base, ...(warm ? { warm } : {}) }); return nm + m[2];
 }
 
 function rigArg(ctx: ExecCtx, c: Command): ArtNode {
@@ -988,7 +989,7 @@ const defs: CommandDef[] = [
   },
   {
     verb: "sculpt", topic: "Nodes",
-    syntax: "sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  joint NAME (x,y,z) [parent=JOINT] [mirror]\n  chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]\n  light key|fill|rim|lamp color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N]\n  part NAME\n  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]\nend",
+    syntax: "sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  joint NAME (x,y,z) [parent=JOINT] [mirror]\n  chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]\n  light key|fill|rim|lamp color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N]\n  part NAME\n  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | lathe (JOINT) profile=[(r,h),...] | panel (JOINT) shape=[(a,b),...] | strap (points) | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]\nend",
     summary: "Creatures and characters of 24 to 256 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.",
     keys: { ...PLACEMENT_KEYS, size: "WxH of the picture (default: the canvas)", yaw: "how far the nose turns from the side view toward the viewer: 0 side, 35 three-quarter (default), 90 front, 180 other side; negative = seen from behind", pitch: "how far the camera looks down: 0 level, 20 (default), 60 steep top-down", face: "left (default) or right", scale: "pixels per unit", room: "free pixels under the lowest point (default 1): space for a lunge or a blow", shadow: "COLOR of the shadow on the ground (default none)", ground: "cut: nothing below y=0 is drawn, so a body can rise out of the ground; none ends that", light: "light direction (default: spec light, else top_left)", add: "true: replace only the parts and joints given here", outline: "as for sprite (default dark)", note: "free-text note", layer: "scene layer", behind: "draw behind this node", in_front_of: "draw in front of this node" },
     flags: ["touching"],
@@ -1009,7 +1010,7 @@ const defs: CommandDef[] = [
       const gr = c.kv.get("ground"); if (gr && gr !== "cut" && gr !== "none") throw new ArtError(`ground is cut or none, not "${gr}"`); if (gr ? gr === "cut" : was?.sunk) model.sunk = true;
       const used = checkSculpt(model), legend = new Map<string, LegendEntry>(); if (old) for (const [k, e] of decodeLegend(old.props.legend)) if (used.has(k)) legend.set(k, e);
       const unused: string[] = [];
-      for (const [k, v] of c.kv) if (k.length === 1) { if (used.has(k)) legend.set(k, legendEntry(ctx, deepRamp(ctx, v), `${name}_${k}`, true)); else unused.push(k); }
+      const crafted = madeLetters(model); for (const [k, v] of c.kv) if (k.length === 1) { if (used.has(k)) legend.set(k, legendEntry(ctx, deepRamp(ctx, v, crafted.has(k)), `${name}_${k}`, true)); else unused.push(k); }
       const missing = [...used].filter((k) => !legend.has(k)); if (missing.length) throw new ArtError(`no material given for ${missing.map((k) => `"${k}"`).join(", ")}`, { hint: `add ${missing.map((k) => `${k}=MATERIAL`).join(" ")} to the sculpt line; materials: help materials` });
       if (unused.length) ctx.warnings.push(`line ${c.line}: ${unused.map((k) => `"${k}"`).join(", ")} is given a material but no shape uses it`);
       const light = c.kv.get("light") ?? old?.props.light ?? (doc.spec.light as string) ?? "top_left"; lightDir(light);
@@ -1032,7 +1033,7 @@ const defs: CommandDef[] = [
       if (oc) { n.effects = n.effects.filter((q) => q.type !== "outline"); if (ol !== "none") n.effects.push({ type: "outline", color: oc, mode: ol === "tinted" ? "tinted" : ol === "selective" ? "selective" : "outer", corners: false, light }); }
       resculpt(ctx, n, pose, model, true);
       ctx.info.push(`${name}: ${Math.ceil(e[2] - e[0])}x${Math.ceil(e[3] - e[1])} px at yaw ${model.yaw}, pitch ${model.pitch}; ${model.joints.length} joints, parts ${model.parts.map((p) => p.name).join(", ")}. Check the model from all sides with view kind=sculpt, the result with view kind=sprite`);
-      const rough = reviewSculpt(doc, n.id, model, sculptProps(doc, n.props, pose, model).r.joints); (ctx.advice ??= new Map()).set(name, rough); if (!was && !doc.spec.idea && Math.max(w, h) >= 48) ctx.info.push(`no plan is written down. Before you add detail: help design, then spec idea="..." shape="..." focus="..." values="...", and view kind=read to see whether the outline tells it`); if (rough.length) ctx.info.push(`${name} is not finished yet (for creatures; ignore what a plain object does not need):\n${rough.map((t) => `  - ${t}`).join("\n")}`);
+      const rough = reviewSculpt(doc, n.id, model, sculptProps(doc, n.props, pose, model).r.joints); (ctx.advice ??= new Map()).set(name, rough); if (!was && !doc.spec.idea && Math.max(w, h) >= 48) ctx.info.push(`no plan is written down. Before you add detail: help design, then spec idea="..." shape="..." focus="..." values="...", and view kind=read to see whether the outline tells it`); if (rough.length) ctx.info.push(`${name} is not finished yet (${isItem(name, model) ? "a made thing: help items" : model.joints.length < 3 ? "for creatures; a hat, garment, bag, tool or other made thing: help items" : "for creatures; ignore what a plain object does not need"}):\n${rough.map((t) => `  - ${t}`).join("\n")}`);
     },
   },
   {
@@ -1378,7 +1379,7 @@ const defs: CommandDef[] = [
       }
       if (n.kind === "sprite") {
         const lg = decodeLegend(n.props.legend), big = Math.max(n.props.rows.split("/").length, n.props.rows.indexOf("/")) >= VOLUME_FROM; let hit = false;
-        for (const [k, v] of [...c.kv]) if (k.length === 1 && lg.has(k)) { lg.set(k, legendEntry(ctx, n.props.sculpt ? deepRamp(ctx, v) : v, `${n.name}_${k}`, big)); c.kv.delete(k); hit = true; }
+        for (const [k, v] of [...c.kv]) if (k.length === 1 && lg.has(k)) { lg.set(k, legendEntry(ctx, n.props.sculpt ? deepRamp(ctx, v, madeLetters(JSON.parse(n.props.sculpt)).has(k)) : v, `${n.name}_${k}`, big)); c.kv.delete(k); hit = true; }
         if (n.props.sculpt && c.kv.has("light")) { lightDir(c.kv.get("light")!); n.props.light = c.kv.get("light")!; hit = true; }
         if (hit) { n.props.legend = encodeLegend(lg); if (n.props.sculpt) resculpt(ctx, n, posedAs(n.props), undefined, true); ctx.doc.touch(); markChanged(ctx, n.id); if (!c.kv.size) return; }
         const ok = new Set([...Object.keys(PLACEMENT_KEYS), "x", "y", "light", "layer", "behind", "in_front_of", "note", "touching"]);

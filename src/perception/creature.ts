@@ -7,6 +7,7 @@ import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { ArtError } from "../core/errors.js";
 import { formCount, plainRows, readSculpt, SAnim, Sculpt, stillPose, tiny } from "../core/sculpt.js";
+import { isItem, reviewItem } from "./item.js";
 import { reviewMotion } from "./space.js";
 import { bodyOf, hardShare, reviewDesign, twins } from "./design.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
@@ -64,6 +65,7 @@ export function creatureReport(s: CreatureStats): { text: string; off: number; t
 
 /** What a sculpt still lacks, said without being asked: rough models look finished to their author. */
 export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints: { name: string; x: number; y: number }[]): string[] {
+  if (isItem(doc.get(id).name, model)) return reviewItem(doc, id, model); // no haunches, elbows or stances on a hat
   const n = doc.get(id), out: string[] = reviewDesign(doc, id, model), hard = hardShare(doc, id, model) > 0.45, letters = plainRows(model, n.props.rows).replace(/[./]/g, ""), rows = n.props.rows.split("/"), h = rows.filter((r) => /[^.]/.test(r)).length;
   if (h < 24 || !letters.length) return out;
   const W = Math.max(...rows.map((r) => r.search(/\.*$/))) - Math.min(...rows.map((r) => { const q = r.search(/[^.]/); return q < 0 ? 999 : q; })), size = Math.max(W, h);

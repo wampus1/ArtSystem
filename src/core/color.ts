@@ -114,6 +114,8 @@ export interface RampOptions {
   dl: number;
   /** Index of the base color in the ramp; default is just above the middle (more shadow steps than highlights). */
   baseIndex?: number;
+  /** Yellows darken toward orange and brown, not through green. */
+  warm?: boolean;
 }
 
 export const WARM_HUE = 90;
@@ -133,8 +135,8 @@ export function generateRamp(base: RGB, opt: RampOptions): RGB[] {
     const k = i - bi; // >0 lighter, <0 darker
     if (k === 0) { out.push({ ...base }); continue; }
     const L = Math.max(0.08, Math.min(0.98, b.L + k * opt.dl));
-    const target = k > 0 ? WARM_HUE : COOL_HUE;
-    const h = b.C < 0.02 ? b.h : rotateToward(b.h, target, Math.abs(k) * Math.abs(opt.hueShift));
+    const gold = !!opt.warm && k < 0 && b.C > 0.04 && b.h > 58 && b.h < 112, target = k > 0 ? WARM_HUE : gold ? 38 : COOL_HUE;
+    const h = b.C < 0.02 ? b.h : rotateToward(b.h, target, Math.abs(k) * Math.abs(opt.hueShift) * (gold ? 1.5 : 1));
     // highlights keep most of their chroma: measured professional references keep or even raise
     // chroma toward the light (lightest-darkest chroma +0.00..+0.04), so the taper is gentle
     const taper = k > 0 ? 1 - 0.06 * k : 1 - 0.05 * -k;

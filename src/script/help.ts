@@ -70,6 +70,58 @@ Four times the pixels of 16x16 are for form and one or two details, not for a bi
    that are hard to write as rows. Or draw the map itself with contours: help 64x64.
 9. Tiles at 32 px get bigger bricks, boards and stones with cracks and chips by themselves; scale= overrides the unit size.`;
 
+export const ITEMS = `THINGS PEOPLE MAKE: HATS, CLOTHES, ARMOR, BAGS, TOOLS, BOTTLES (24 px and more; built in a sculpt, help sculpt)
+A thing is not a lump. It is a thin wall around a hollow, or a flat piece cut to an outline, with finished edges, joined by seams
+and held by fittings. Balls and discs make neither. Three forms do:
+
+  LETTER lathe (JOINT,dx,dy,dz) profile=[(RADIUS,HEIGHT),...]    ONE LINE TURNED AROUND THE UPRIGHT AXIS. From the middle of the top to
+                              the rim: crown, side, brim, all in one. Points are joined smoothly; the same point twice is a corner.
+      thick=N                 the wall; 0 = solid. The underside and the inside are really open
+      lining=LETTER           the inside; darker and of another material than the outside
+      trim=LETTER w=N         a binding along every edge, of the rim and of each opening
+      band=[(LETTER,TOP,LOW),...]    ribbons and hoops around it between two heights
+      gap=[(ANGLE,WIDTH,TOP,LOW,ROUND)]    an opening: 0 = the front, 90 = its own left, WIDTH in degrees. Face of a hood or a helmet,
+                              neckline, slit of a coat, a missing back. As often as you need
+      seams=N stitch=LETTER   panels sewn together from top to rim; thread beside each seam and along the edges
+      oval=N                  wider (over 1) or flatter (under 1) from side to side: chests, shoes, flasks
+      curl=SIDES,FRONT,BACK   the rim rises or drops there; wave=N,HEIGHT makes it uneven; lobes=N,DEPTH gathers the cloth in puffs
+      tilt=(swing,out,twist)  worn at an angle; tilt=90 lays it on its side: lamps, lenses, muzzles, rolled cloth
+  LETTER panel (JOINT,dx,dy,dz) shape=[(ACROSS,UP),...]    A FLAT PIECE CUT TO AN OUTLINE, around that point; 'sharp' = straight edges.
+      face=side|front|top     which way it shows its face (across = forward for side and top, its own left for front)
+      hole=[(a,b),...] thick=N bend=R (wrapped around a radius R; R,R2 = a bowl)  puff=N (padded)  bevel=N (ground to an edge)
+      vein=LETTER bow=N       a shaft with slanted lines to both sides, and how far it bends: feathers, leaves
+      trim= stitch= w=        as above. For flaps, collars, peaks, buckles, badges, shields, blades, soles, labels, crowns
+  LETTER strap (p) (p) ... w=N on=LETTERS stitch=LETTER    a band that LIES ON what is under it from point to point: belts, chin straps,
+                              baldrics, laces, reins. It bends with the body
+  Lines: 'seam' (word) only darkens, dash=ON,OFF is thread. coat on=LETTER grows fur or tufts on a lathe or panel, along the edge too.
+
+SURFACES that say what it is made of (LETTER=COLOR:SURFACE): knit, weave, straw, leather, quilt, rib, fur, wood, scales; finishes metal,
+glass, gem, wet. One or two on the large areas, calm ones between them. Fittings of metal are small.
+
+ORDER OF WORK
+  1. Say what it is for and who made it, in one sentence: rich or poor, new or worn, soft or stiff. It decides every number below.
+  2. Look at a real one in your mind from the side and write down its profile: where is it widest, where does it turn, is the crown
+     higher than the brim is wide? Two hats differ in the profile, not in the color.
+  3. Silhouette first: view kind=read. If the black shape could be any hat, exaggerate the one part that only this one has.
+  4. Hollow: lining, openings. Something worn is empty; one should see where the head or the arm goes in.
+  5. Edges: a trim, a hem, a cuff, a rolled rim. Then where pieces meet: a band or seams.
+  6. One story at the focus: a buckle, a patch, a feather, a dent, a knot. Off the middle. Not five of them.
+  7. Soft things are never even: wave, curl, a tilt, folds. Hard things are, but have rivets and an edge that catches light.
+
+SIZE AND ANGLE
+  Icons: yaw=50 to 75, pitch=12 to 30. Flat wide things (brims, plates) need the higher pitch or only their edge shows. Shields, badges and
+  gloves nearly from the front. Leave outline=dark on: an item without outline drowns in an inventory slot.
+  Build it once in large units (about 50 across) and set scale=N for each size: stitches drop out by themselves at small scales and
+  trims stay one pixel wide. Under 24 px draw a map instead (help small).
+  A set: same angle, same light, same outline, each filling its slot to the same degree.
+
+WEARING IT
+  The same lines hung on a joint of a person: profile radii a little more than those of what is under it (head radius plus 1 or 2),
+  hair ... hat=1 so that no hair comes through, short hair (len=) under a hood. The brim stays above the eyes. Open coats and vests: a
+  lathe on the chest joint with gap at angle 0 and oval over 1; belts and baldrics: strap on=LETTERS OF THE CLOTHES.
+  ghost (word) on a form: it hides what is behind it and is not drawn itself. Copy the head as a ghost to get a layer of the hat alone
+  that fits over a sprite of the head.
+`;
 export const NPC = `PEOPLE OF 24 TO 40 PX: PLAYERS AND NPCS OF A MAP GAME (read help sculpt first; everything there about joints holds)
 One sculpt gives all directions: draw once, export with dirs=4. Never draw the four views by hand, never mirror.
 Below a head of 13 px the forms head, hair, torso, arm, leg, hand and foot change to pixel work by themselves: eyes of 1x2 px at an
@@ -269,6 +321,8 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER shell (JOINT,dx,dy,dz,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N dir=(x,y,z)    ARMOR and carapace: the
                                           point and radii are the AREA covered, the plate takes the form of the body in
                                           it. trim = its edge (w=N wide), bands = overlapping strips along dir
+    LETTER lathe | panel | strap ...      MADE THINGS: a profile turned around an axis (hollow, with brim, opening, lining, trim), a flat
+                                          piece cut to an outline, a band that lies on the body. Hats, clothes, bags, tools: help items
     LETTER fan (JOINT,dx,dy,dz,length) ... n=N w=N dir=(x,y,z) to=(x,y,z)    overlapping blades along a line, turning from
                                           dir to to: feathers, fins, leaves, frills. Two or three rows make a wing
     LETTER wing (SHOULDER) (ELBOW) (WRIST) len=N n=N w=N dir=(x,y,z) cover=LETTER bone=LETTER tip=LETTER    a feathered
@@ -551,15 +605,16 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help design FIRST for anything that should look good; help VERB for syntax, keys and an example; help conventions; help lint; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help design FIRST for anything that should look good; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
   if (["design", "idea", "concept", "boss", "bosses", "family", "variants", "silhouette", "critique-art", "pixelart", "pixel-art"].includes(topic)) return DESIGN;
   if (topic === "conventions") return CONVENTIONS;
   if (topic === "lint") return "LINT RULES\n" + Object.entries(RULES).map(([k, v]) => `  ${k.padEnd(22)} ${v}`).join("\n");
-  if (["small", "sprites", "16x16", "items", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
+  if (["small", "sprites", "16x16", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
+  if (["items", "item", "clothes", "clothing", "hat", "hats", "helmet", "helmets", "armor", "armour", "outfit", "equipment", "gear", "props", "tools", "lathe", "panel", "strap"].includes(topic)) return ITEMS;
   if (["npc", "npcs", "player", "players", "villager", "villagers", "topdown", "top-down", "directions", "dirs", "spritesheet"].includes(topic)) return NPC;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
   if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
@@ -568,7 +623,7 @@ export function helpText(topic?: string): string {
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials", "design"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

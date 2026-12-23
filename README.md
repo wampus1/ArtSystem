@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.23). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.24). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,18 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.24: hats, clothes and items
+
+<img src="examples/sculpt/items.png" width="900" alt="eighteen items: hats, helmets, a hood, goggles, a tunic, a satchel, a boot, a glove, a shield, an axe, a potion; below them the same as 32 px icons, and hats worn by map characters">
+
+- **`lathe`**: one line, from crown to rim, turned around an axis. A real wall around a real hollow, with `lining=`, `trim=`, `band=`,
+  `gap=` (faces of hoods, necklines), `seams=`, `stitch=`, and rims that `curl=` and `wave=`.
+- **`panel`**: a flat piece cut to an outline with holes, bent, padded or ground to an edge: flaps, buckles, shields, blades, feathers (`vein=`).
+- **`strap`**: a belt or baldric that lies on whatever is under it and moves with the body.
+- **Surfaces** `knit`, `weave`, `straw`, `leather`, `quilt`, `rib`; fur (`coat`) grows on made things too; yellow darkens to brown there, not to green.
+- **Advice for things.** Until now a hat was told to split its haunches and bend its elbows. Items get their own list, and **`help items`**
+  gives the order of work, icon angles and how to hang the same hat on a character.
 
 ## What's new in v0.23: players and NPCs
 

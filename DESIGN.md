@@ -1276,10 +1276,21 @@ Map characters made with v0.22 were weak although large people had improved. At 
 - **Palette keys**: `c4656b` + step 0 was the key of one tone and also the name of the whole ramp `c4656b0`. Keys no longer take a prefix that reads as another group's name.
 - Models without a `head` line are untouched. Limits: beards and hoods need their own forms; a face has no expression at this size; objects in the hand are not simplified.
 
-## 57. Remaining gaps
+## 57. v0.24: made things
+
+Items drawn by a model with v0.23 were closed balls with lens-shaped brims and craters for openings. Three causes: no form had a wall and a hollow, nothing could draw along an edge, and the receipts answered with advice for creatures.
+
+- **`src/core/made.ts`**: distance to a profile turned around an axis (wall, oval, curl, wave, lobes, gaps, bands) and to an extruded outline (holes, bend, puff, bevel, bow). `turnedSpot` and `panelSpot` give the place on the piece: along it, around it, distance to the nearest edge, position along that edge, inside or outside. Trims, stitches, seams, linings and the new surfaces are drawn from these, so they follow every bend. Bent forms scale their distance down to stay safe for ray casting.
+- **`strap`** is a `shell` whose area is a line snapped to the skin.
+- **Small scales** (under 0.62): no thread, trims of one pixel.
+- **Light**: made things keep a floor in the shade (light comes back from all around a small object); ramps of their letters turn yellow toward brown. Letters of other forms keep their ramps, so older art is unchanged.
+- **`src/perception/item.ts`** decides by joints, forms and name whether a sculpt is a thing, and gives advice for things instead of `reviewSculpt`.
+- Limits: a lathe is stiff, so a long skirt or coat made with it does not follow the legs (use `limb folds=` or `cloth`). Patterns (stripes, checks, embroidery) must be built from panels and lines. A name such as `thing7` with only balls in it is still taken for a creature.
+
+## 58. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
-- Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and hats, bags and armor are still built by hand from basic forms. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
+- Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
 - Cut-out rigs: pieces only turn, so light does not change and wide bends show their joints. The Unity importer is untested. Effects keep their direction when the joint they hang on turns.
 - Rigs (drawn parts): another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.
 
