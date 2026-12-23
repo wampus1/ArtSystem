@@ -28,6 +28,7 @@ export const CONVENTIONS = `CONVENTIONS
 
 export const SMALL = `SMALL ART (8x8 to 48x48: items, characters, monsters, tiles)
 The subject, pose, proportions, palette and level of finish are YOUR decisions, taken from the brief. Nothing here is a house style.
+0. More than one item, or a creature: help design first (idea, outline, values, accent, families without recolors).
 1. canvas 16 · spec subject="..." (light=, tileable=true for a tile). Decide before drawing: what single feature makes the thing
    recognizable, seen from where, and what fills the frame.
 2. Draw it as a map: sprite NAME LETTER=MATERIAL ... / rows / end. One letter per pixel, "." empty. Think in silhouette first.
@@ -109,7 +110,83 @@ function materialsText(): string {
   return `READY-MADE RAMPS (dark → light; base = third; sprites from 21 px up add two in-between steps). Added to the palette when first named: b=steel in a sprite, fill=steel, palette add steel gold.\nThey are a shortcut. A brief with its own mood deserves its own colors: b=#8fa3b8:metal, or palette ramp NAME #dark ... #light.\nThe finish says how light behaves and can be changed: steel:matte.\n` + [...by].map(([f, l]) => `${f}:\n${l.map((x) => "  " + x).join("\n")}`).join("\n");
 }
 
+export const DESIGN = `DESIGN: think before you draw (for every creature, character, boss, item worth looking at twice)
+Detail does not rescue a weak design. Most art that looks thrown together fails in the first two steps below, and then
+gets horns, cracks and glowing dots to make up for it. Painters work from large to small and test each stage; so do you.
+Nothing here is a style: which shapes, colors and mood is your decision, from the brief.
+
+1  THE IDEA: write it down first
+   spec idea="WHAT it is + the ONE thing that makes it this one and no other" shape="..." focus="..." values="..."
+   - idea   one sentence with a verb. Not "an ice golem" (a kind, with a color) but what it does, what happened to it, how it
+            moves and attacks. Everything later is measured against it: a part that says nothing about the idea goes.
+   - shape  one family of shapes for the whole figure: round (soft, slow, friendly), square (heavy, stubborn, safe),
+            pointed (fast, dangerous, wrong). Head, body, limbs, weapon and ornament all come from it; a single part
+            from another family draws the eye, so spend that on the focus.
+   - focus  the one place to look at first: a face, a core, a weapon. It gets the strongest contrast, the sharpest edge, the only
+            accent color and most of the detail. In a side view it has to sit on the profile or on the near flank:
+            what points at the viewer's shoulder is not seen.
+   - values which area is dark, which middle, which light (three groups, one of them leading with about 60%).
+   Think of three bodies for the idea that differ in stance and mass, then take the one whose outline alone tells it.
+
+2  THE BIG SHAPES: outline first
+   - One mass leads. Large, medium, small in clearly unequal sizes (about 60, 30, 10 of the area); equal parts look like a toy kit.
+     Exaggerate what the idea is about until it feels too much, and shrink the rest: huge arms want small legs.
+   - A line of action runs through all of it: a lean, a hunch, a coil. Straight and upright says nothing.
+   - The outline tells what it is AND what it does. Air between arm and body, leg and leg. Weapon, claws and head stand
+     clear of the body, never in front of face or chest while it rests. No two edges that just touch.
+   - Uneven beats even: different heights left and right, a gap in the row, one broken horn. Three equal spikes at equal
+     distances are a comb. The same goes for plates, ribs, cracks and rocks: big, small, small, gap, middle.
+   - Weight: it stands on something. Feet under the mass, or a wide stance; what comes out of the ground is cut by it
+     (sculpt ground=cut, a mound, rubble in loose groups, no ring of beads).
+   Stop here and look: view kind=read. If black does not say what it is, change THIS stage. Do not go on.
+
+3  BUILT LIKE WHAT IT IS MADE OF
+   flesh, fur      limb and ball that melt together (blend), coat, digits: masses over a skeleton
+   stone           rock: few large pieces with flat faces that wedge into each other, smaller ones where they meet. Joints are gaps
+                   or small stones, not elbows. Faces catch light as whole planes: no gradient, hardly any texture.
+                   One or two cracks that start at an edge and fork (crack); moss, snow, sand lie on TOP faces only
+   ice, crystal    crystal in clusters: one tall, the others lower and leaning away; clear planes, a lit edge
+   machine         box with bevel= and taper=, disc, limb as pipe or rod. A hull carries all; every place that turns shows its
+                   axle; things have a purpose (where does the fire burn, where does the steam leave?). A few rivets in rows
+   armor           shell over a body, each plate overlapping the next, trim on edges only
+   cloth           falls from where it is held (shoulder, belt) and rests on the ground. Robe: a limb with folds= and open; its last
+                   points on a joint of their own on the root, so that it bends when the body leans
+   lava, slime     one flowing mass; heat is brightest deep inside, crust or skin on the outside
+   A stone thing and an ice thing are not the same body in gray and in blue.
+
+4  VALUES, THEN COLORS
+   - Decide light and dark before hue. The three groups must still read in gray (view kind=read, 3 values). Dark against light at
+     the focus; neighbors of like value everywhere else.
+   - Few colors: a main hue for most of it, a neighbor of it for the second area, one accent, opposite in hue, on a tenth or
+     less. The accent appears at the focus and at most once more, weaker. Eyes, runes, seams and gems all glowing = none glows.
+   - Ramps shift in hue: shadows toward cool or toward the ambient color, lights toward warm; middle steps most
+     saturated. The engine does this for #hex and palette ramp; do not add gray or black versions by hand.
+   - One material, one ramp. If two parts have the same color, separate them by value or by a shadow, not by a line.
+
+5  DETAIL LAST, AND NOT EVERYWHERE
+   - Detail gathers at the focus and thins out from there. Between busy places lie calm ones: at least a third of the
+     figure has nothing on it but light.
+   - A detail follows the form it sits on and has a reason (a scar where it was hit, wear on an edge, straps that hold).
+   - Pixels belong to clusters: no lone specks, no strokes strewn over the skin, no bands that hug the outline
+     (light comes from one side), no two-pixel steps that repeat into stairs.
+   - Repeat one motif two or three times in different sizes (the form of the horn in the claws and in the belt buckle): that is
+     what makes a design feel like one thing.
+
+6  JUDGE IT LIKE SOMEONE WHO DID NOT DRAW IT
+   view kind=read   far away, in black, in three values, with half-closed eyes. Answer its questions in words.
+   Then: which three parts are the weakest? Rebuild the largest of them (sculpt NAME add=true). Two or three rounds like this are
+   normal. Read "is not finished yet" in the receipts, but fix causes: a missing idea is not cured by a coat of fur.
+
+A FAMILY (several bosses, a set of monsters, variants)
+   - They share a style: scale, outline, number of tones, light, a few palette colors. They do NOT share a skeleton.
+   - Before the second one, list for each: stance (upright, on all fours, crawling, hanging, coiled, rooted, floating), how many limbs,
+     where the head is, the largest mass, how it attacks. Any two must differ in at least three of these.
+   - Never start from the file of the last one. New joints, new parts, from the idea of this one.
+   - lineup (tool, or artsystem lineup) puts all of them side by side in black and names pairs that are one body in two colors.
+   - A real recolor of one creature (rank, season) is fine when it is meant: spec variant_of=NAME.`;
+
 export const SCULPT = `SCULPT: creatures and characters built in space (24 to 256 px)
+First help design: the idea, the outline and the material decide how it is built. A new creature gets a new skeleton.
 Drawing a turned body with contours is what goes wrong most: the figure ends up in a strict side or front
 view, all feet on one line, limbs glued to the body, everything in middle tones. Placing it in space is
 easier to get right, and the engine does the turning, covering, foreshortening, light and shadow.
@@ -134,8 +211,20 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     part PARTNAME                         a name for the lines after it, so that you can replace them later
     LETTER limb (JOINT,r) (JOINT,dx,dy,dz,r) (x,y,z,r)   a tube with a radius at each point, smooth through 3+
                                           folds=N [deep=N] = a skirt or robe: folds that open toward its last point
+                                          open (word) = ends in a straight edge there instead of a dome: hems, sleeves, pipes
     LETTER ball (JOINT,dx,dy,dz,rx,ry,rz)                also (x,y,z,r); tilt=(swing,out,twist) turns it
     LETTER box (JOINT,dx,dy,dz,hx,hy,hz) round=N         half sizes: stone, armor, crates
+                                          bevel=N cuts its edges into flat faces, taper=0..1 = width at the top: hulls, blocks,
+                                          pillars, boots, hammer heads (tilt=180 widens upward)
+    LETTER disc (JOINT,dx,dy,dz,R,H) axis=x|y|z round=N    R = radius, H = half its thickness: wheels, drums, barrels, axles
+    LETTER rock (JOINT,dx,dy,dz,rx,ry,rz) sides=N seed=N    a stone with flat faces, each lit as one plane and with a light edge.
+                                          Few large ones that overlap; another seed = another stone. rock (NAME*,FIRST,LAST) = one per
+                                          joint of a chain. For anything of stone, ore, bark plates, heavy shell
+    LETTER crystal (JOINT,r) (JOINT,dx,dy,dz,r) n=N spread=DEGREES sides=N    from its foot to its tip; second r near 0 = sharp.
+                                          n = a cluster of unequal ones that lean apart. Ice, gems, glass, horns, fangs
+    LETTER rubble (x,y,z,R) n=N size=MIN,MAX    broken stones in loose groups around something of radius R
+    LETTER crack (p) (p) ... n=BRANCHES w=N seed=N    a jagged break ON the skin that starts at the first point and forks: one long
+                                          one, from an edge inward, says more than ten strokes
     LETTER sheet (p) (p) (p) ...                         thin skin or cloth, a fan from the first point
     LETTER spikes (JOINT,dx,dy,dz,length) ... step=N dir=(x,y,z)    a row: crest, mane, claws, spines
     LETTER digits (JOINT,dx,dy,dz,r) n=N len=N spread=DEGREES dir=(x,y,z) stagger=N claw=LETTER    toes or fingers in a fan from
@@ -172,6 +261,7 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER dot (p) size=WxH · LETTER line (p) (p) w=N    single pixels ON the skin: eyes, mouth, teeth, seams.
                                           They move to the nearest surface; loose = free in the air (a string)
   end
+  sculpt NAME ground=cut draws nothing below y=0: a body that rises out of sand, water or a grave.
   A point with a joint follows it in every pose; plain points follow the root, or at=JOINT.
   mirror (word) = also on the other side · blend=N = how softly it grows into the rest (0 = a hard seam, 1 = a
   muscle, 3 = one mass) · cut (or the letter .) = carve away · paint = color the skin inside this shape only
@@ -408,10 +498,11 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help design FIRST for anything that should look good; help VERB for syntax, keys and an example; help conventions; help lint; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
+  if (["design", "idea", "concept", "boss", "bosses", "family", "variants", "silhouette", "critique-art", "pixelart", "pixel-art"].includes(topic)) return DESIGN;
   if (topic === "conventions") return CONVENTIONS;
   if (topic === "lint") return "LINT RULES\n" + Object.entries(RULES).map(([k, v]) => `  ${k.padEnd(22)} ${v}`).join("\n");
   if (["small", "sprites", "16x16", "items", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
@@ -423,7 +514,7 @@ export function helpText(topic?: string): string {
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

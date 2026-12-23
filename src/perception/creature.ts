@@ -6,8 +6,9 @@
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { ArtError } from "../core/errors.js";
-import { formCount, plainRows, readSculpt, SAnim, Sculpt } from "../core/sculpt.js";
+import { formCount, plainRows, readSculpt, SAnim, Sculpt, stillPose } from "../core/sculpt.js";
 import { reviewMotion } from "./space.js";
+import { bodyOf, hardShare, reviewDesign, twins } from "./design.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
 
 interface Norm { key: string; what: string; small: number[]; big: number[]; low?: string; high?: string; style?: boolean; pct?: boolean }
@@ -61,7 +62,7 @@ export function creatureReport(s: CreatureStats): { text: string; off: number; t
 
 /** What a sculpt still lacks, said without being asked: rough models look finished to their author. */
 export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints: { name: string; x: number; y: number }[]): string[] {
-  const n = doc.get(id), out: string[] = [], letters = plainRows(model, n.props.rows).replace(/[./]/g, ""), rows = n.props.rows.split("/"), h = rows.filter((r) => /[^.]/.test(r)).length;
+  const n = doc.get(id), out: string[] = reviewDesign(doc, id, model), hard = hardShare(doc, id, model) > 0.45, letters = plainRows(model, n.props.rows).replace(/[./]/g, ""), rows = n.props.rows.split("/"), h = rows.filter((r) => /[^.]/.test(r)).length;
   if (h < 24 || !letters.length) return out;
   const W = Math.max(...rows.map((r) => r.search(/\.*$/))) - Math.min(...rows.map((r) => { const q = r.search(/[^.]/); return q < 0 ? 999 : q; })), size = Math.max(W, h);
   const twins = joints.filter((j) => j.name.endsWith("_l") && !model.joints.some((k) => k.parent === j.name)).filter((j) => { const o = joints.find((k) => k.name === j.name.slice(0, -2) + "_r"); return o && Math.hypot(o.x - j.x, o.y - j.y) < 0.09 * size; }).map((j) => j.name.slice(0, -2));
@@ -69,7 +70,7 @@ export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints
   if (twins.length) out.push(side ? `strict side view: the left and right ${twins.join(", ")} lie on top of each other and read as one. Keep the view and part them: feet about ${Math.max(4, Math.round(size * 0.12))} px apart in x, or one lifted; the far wing, ear or horn raised or swung forward so that its edge shows (a pose: JOINT_r=(SWING,OUT,TWIST)). The engine already darkens the far side` : `the left and right ${twins.join(", ")} lie on top of each other in this view and read as one: give the two sides their own joints, one forward, one back`);
   if (side && size >= 48 && model.parts.some((p) => p.lines.some((q) => /\bdigits\b/.test(q.text) && !/\b(stagger|dir)=/.test(q.text)))) out.push("strict side view: the toes stand behind each other and merge. digits ... stagger=N (about the width of a toe) sets each one further back, so that every claw shows");
   const count = new Map<string, number>(); for (const c of letters) count.set(c, (count.get(c) ?? 0) + 1); const [top, k] = [...count].sort((a, b) => b[1] - a[1])[0];
-  if (size >= 48 && k > 0.74 * letters.length) out.push(`"${top}" covers ${Math.round((100 * k) / letters.length)}% of the figure: one color reads as clay. Give it two or three large areas (belly, mane, back plates, armor) in other values, small accents last`);
+  if (size >= 48 && k > (hard ? 0.86 : 0.74) * letters.length) out.push(`"${top}" covers ${Math.round((100 * k) / letters.length)}% of the figure: one color reads as clay. Give it two or three large areas (belly, mane, back plates, armor) in other values, small accents last`);
   // people: what gives a built figure away as a pile of tubes
   const J = (q: string) => model.joints.filter((j) => new RegExp(`^${q}(_[lr])?$`).test(j.name)), lines = model.parts.flatMap((p) => p.lines.map((q) => q.text)), worn = (kind: string, j: string) => lines.some((t) => new RegExp(`^\\S\\s+(${kind})\\b`).test(t) && new RegExp(`\\(${j}(_[lr])?[,)]`).test(t));
   const human = J("head").length > 0 && J("hand").length > 0 && J("foot").length > 0 && J("foot").length <= 2;
@@ -80,20 +81,21 @@ export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints
     const hard = lines.filter((t) => /^\S\s+limb\b/.test(t) && /blend=0(\.[0-4]\d*)?(\s|$)/.test(t) && /\((thigh|knee|foot|sho|elb|elbow|shin|calf)/.test(t)).length; if (hard > 2) out.push(`${hard} limb lines on arms and legs have a hard seam (blend under 0.5), so every segment shows: one limb through the whole leg with four or five radii (wide at the muscle, narrow above the joint), blend=1 to 2 where it goes on in the same color`);
     if (!lines.some((t) => /^\S\s+(cloth|coat|fan|sheet)\b/.test(t)) && !lines.some((t) => /folds=/.test(t))) out.push("nothing on this person hangs or trails: a cape, coat tails, sash, sleeves or long hair (cloth on a chain, limb ... folds=N for a robe) shows weight and makes every move larger");
   }
-  const forms = formCount(model), want = Math.round(size / 3);
-  if (size >= 48 && forms < want) out.push(`${forms} forms for ${size} px is a block-out: at this size about ${want} or more. Split chest, shoulder blade, belly, haunch, knee, heel; ${human ? "add a collar, belt, cuffs, folds, brows and nose, plates over plates" : "add digits, a jaw, brows, a coat"}`);
+  const forms = formCount(model), want = Math.round(size / (hard ? 6 : 3));
+  if (size >= 48 && forms < want) out.push(`${forms} forms for ${size} px is a block-out: at this size about ${want} or more. Split chest, shoulder blade, belly, haunch, knee, heel; ${human ? "add a collar, belt, cuffs, folds, brows and nose, plates over plates" : "add digits, a jaw, brows, a coat"}`.replace(/ Split chest.*/, hard ? " Large pieces first, then smaller ones where they meet: joints, a brow, broken edges, rivets, pipes" : "$&"));
   const at = (l: string[]) => model.parts.some((p) => p.lines.some((q) => l.includes(q.text.split(/\s+/)[1]?.toLowerCase())));
-  if (size >= 48 && !at(["coat", "spikes", "fan", "branch", "cloth"])) out.push("nothing breaks the outline: smooth skin all around looks inflated. coat (hair or plates) on the back, neck, elbows and heels, spikes for a crest");
+  if (!hard && size >= 48 && !at(["coat", "spikes", "fan", "branch", "cloth", "crystal", "wing"])) out.push("nothing breaks the outline: smooth skin all around looks inflated. coat (hair or plates) on the back, neck, elbows and heels, spikes for a crest");
   const l = render(doc).nodes.get(id)?.raster; if (l && h <= 140) {
     const T = doc.palette.lightnessTable(), g = n.props.ground ? doc.palette.resolve(n.props.ground.split("|")[0]) : -1, on = Uint8Array.from(l.data, (v) => (v && v !== g ? 1 : 0)), s = creatureStats(Float32Array.from(l.data, (v) => T[v]), on, Uint8Array.from(l.data), l.w, l.h);
-    if (s) out.push(...creatureReport(s).tips.filter((t) => !(side && t.startsWith("all feet stand")) && !(twins.length && t.startsWith("no limb")) && !(at(["coat"]) && t.startsWith("large smooth"))).slice(0, 3));
+    if (s) out.push(...creatureReport(s).tips.filter((t) => !(hard && /^(large smooth|flat patches)/.test(t)) && !(model.sunk && t.startsWith("the lower edge")) && !(side && t.startsWith("all feet stand")) && !(twins.length && t.startsWith("no limb")) && !(at(["coat"]) && t.startsWith("large smooth"))).slice(0, 3));
   }
   return out;
 }
 
 /** The same for every sculpt in a picture, one line each: for tools that build without reading receipts. */
 export function adviceFor(doc: ArtDocument): string[] {
-  return [...doc.nodes.values()].filter((n) => n.props.sculpt && !n.hidden).flatMap((n) => { const m = readSculpt(n.props)!; return reviewSculpt(doc, n.id, m, sculptProps(doc, n.props, posedAs(n.props), m).r.joints).map((t) => `${n.name}: ${t}`).concat(Object.entries(JSON.parse(n.props.anims ?? "{}") as Record<string, SAnim>).flatMap(([k, a]) => reviewMotion(m, a).map((t) => `${n.name} ${k}: ${t}`))); });
+  const all = [...doc.nodes.values()].filter((n) => n.props.sculpt && !n.hidden), same = all.length > 1 ? twins(all.map((n) => { const m = readSculpt(n.props)!; return { body: bodyOf(n.name, m, sculptProps(doc, n.props, stillPose(), m).r.rows) ?? undefined, variant: doc.spec.variant_of as string | undefined }; })) : new Map<string, string>();
+  return [...same].map(([k, t]) => `${k}: ${t}`).concat(all.flatMap((n) => { const m = readSculpt(n.props)!; return reviewSculpt(doc, n.id, m, sculptProps(doc, n.props, posedAs(n.props), m).r.joints).map((t) => `${n.name}: ${t}`).concat(Object.entries(JSON.parse(n.props.anims ?? "{}") as Record<string, SAnim>).flatMap(([k, a]) => reviewMotion(m, a).map((t) => `${n.name} ${k}: ${t}`))); }));
 }
 export function measureCreature(doc: ArtDocument, a?: string): string {
   const r = render(doc), W = doc.canvas.w, H = doc.canvas.h; let on = new Uint8Array(W * H), col = r.canvas.data, name = "the picture";

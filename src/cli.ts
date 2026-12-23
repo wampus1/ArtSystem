@@ -21,7 +21,7 @@ async function main(argv: string[]) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help") { console.log(cmd === "help" ? helpText(rest[0]) : USAGE); return 0; }
   if (cmd === "mcp") { await (await import("./mcp/server.js")).serve(); return undefined; } // lives as long as its input
-  if (cmd === "init" || cmd === "build" || cmd === "export") {
+  if (cmd === "init" || cmd === "build" || cmd === "export" || cmd === "lineup") {
     const pos: string[] = [], o: Record<string, string | boolean> = {}, flags = ["maps", "rig", "watch", "force", "json", "strict"], keys = ["target", "scale", "art", "out", "client", "only", "node"];
     for (let i = 0; i < rest.length; i++) {
       const a = rest[i], k = a.replace(/^--/, "").split("=")[0]; if (!a.startsWith("--")) pos.push(a); else if (flags.includes(k)) o[k] = true;
@@ -31,6 +31,7 @@ async function main(argv: string[]) {
     const opt = { ...(o.target ? { target: String(o.target) } : {}), ...(scale ? { scale } : {}), ...(o.maps ? { maps: true } : {}), ...(o.rig ? { rig: true } : {}), ...(o.node ? { node: String(o.node) } : {}) }, w = await import("./workflow.js");
     if (cmd === "init") { console.log(w.init(pos[0] ?? ".", { ...opt, ...(o.art ? { art: String(o.art) } : {}), ...(o.out ? { out: String(o.out) } : {}), ...(o.client ? { clients: o.client === "none" ? [] : o.client === "all" ? Object.keys(w.CLIENTS) : String(o.client).split(",") } : {}) })); return 0; }
     if (cmd === "export") { if (!pos.length) throw new ArtError("export needs a source", { hint: "artsystem export FILE.art --target T --out FOLDER" }); let bad = 0; for (const f of pos) { const r = w.buildOne({ file: f, dir: String(o.out ?? "."), name: f.split(/[\\/]/).pop()!.replace(/\.art(\.json)?$/i, ""), opt }); console.log(o.json ? JSON.stringify(r) : r.text + w.adviceText(r.advice)); if (!r.ok || (o.strict && r.advice?.length)) bad++; } return bad ? 1 : 0; }
+    if (cmd === "lineup") { const r = w.lineup(pos[0] ?? "."), f = String(o.out ?? "lineup.png"); (await import("node:fs")).writeFileSync(f, r.png); console.log(`${f}: ${r.text}`); return 0; }
     if (o.watch) return w.watchBuild(pos[0] ?? ".", (t) => console.log(t), opt);
     const r = await w.build(pos[0] ?? ".", { ...opt, only: o.only as string | undefined, force: !!o.force }); console.log(o.json ? JSON.stringify(r) : r.text); return r.ok && !(o.strict && r.built.some((b) => b.advice?.length)) ? 0 : 1;
   }
@@ -74,6 +75,8 @@ const USAGE = `usage:
   artsystem build [DIR] [--watch] [--only NAME] [--force] [--json] [--strict]
                 art folder → files for the engine, only what changed. Prints what still looks unfinished
                 (advice in --json); --strict turns that into exit code 1
+  artsystem lineup [DIR] [--out OUT.png]
+                all creatures side by side, in color and in black; names pairs that are one body in two colors
   artsystem export FILE.art --target T [--out FOLDER] [--scale N] [--maps] [--rig]
                 one picture, no project needed
   artsystem mcp the server for AI tools

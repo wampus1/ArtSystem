@@ -19,12 +19,19 @@ import { critique } from "../perception/critique.js";
 import { view, VIEW_KINDS } from "../render/views.js";
 import { helpText } from "../script/help.js";
 import { bundle, TARGETS } from "../render/targets.js";
-import { build, builtBySave, init } from "../workflow.js";
+import { build, builtBySave, init, lineup } from "../workflow.js";
 
 const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). It has no templates: subject, silhouette, proportions, palette and style are yours to decide from the brief.
+BEFORE ANY CREATURE, CHARACTER, BOSS OR SET: read help design. In short:
+   1. spec idea="one sentence: what makes it this one" shape="round|square|pointed + why" focus="where one looks first" values="what is dark, middle, light".
+   2. Big shapes only: one leading mass, unequal sizes, a lean or hunch, head and weapon clear of the body. view kind=read: if the black shape does not say what it is, change the build, not the details.
+   3. Build it like its material: stone from rock, ice from crystal, machines from box bevel= / disc, flesh from limb and ball. Never stone out of muscles with cracks on it.
+   4. Three value groups, few hues, one accent at the focus. Detail last, at the focus, calm areas between.
+   5. A second creature gets a NEW skeleton, stance and proportions. One body in other colors with other horns is a failure; the tools compare and say so (lineup).
+   Then judge it with view kind=read, name its weakest part and rebuild that, two or three rounds, before you call it done.
 SMALL ART (8-48 px: items, characters, monsters, tiles): read help small, then draw a material map. You write the silhouette in letters, the engine lights each form, separates parts and adds the outline:
    canvas 16 / sprite NAME a=#hex b=#hex:metal e=#hex! / rows of letters / end → view kind=sprite → send the map again to improve it. Tiles: spec tileable=true, texture X kind=... or a map with outline=none, view kind=tile. Variants: copy NEW OLD cell=(1,0) recolor=[old=new].
-   CREATURES AND CHARACTERS from 24 to 96 px: read help sculpt. You place joints, masses and limbs in space (x forward, y up, z its left); the engine turns the body to any angle, foreshortens, covers, lights and shadows it, and the result is an ordinary sprite that can be posed and animated. It avoids what goes wrong in drawn figures: flat side views, feet on one line, limbs glued to the body. view kind=sculpt (six sides), measure what=creature (against 1104 creatures drawn by people).
+   CREATURES AND CHARACTERS from 24 to 96 px: read help sculpt. You place joints, masses and limbs in space (x forward, y up, z its left); the engine turns the body to any angle, foreshortens, covers, lights and shadows it, and the result is an ordinary sprite that can be posed and animated. It avoids what goes wrong in drawn figures: flat side views, feet on one line, limbs glued to the body. view kind=sculpt (six sides), kind=read (far, black, three values, squint), measure what=creature (against 1104 creatures drawn by people).
    Objects of 48-96 px and flat graphic styles: read help 64x64 and draw the sprite with path/limb/line instead of rows. Silhouette with gaps first, limbs that start inside the body, far limbs -3, :planes for hard things, then a few hand-placed shadows (-1 path ...).
    Lost where something is? measure what=space (parts, distances, what is at a pixel, what hides or floats). People: help sculpt, PEOPLE. Colored light: light key|fill|rim|lamp in the sculpt block.
    MOTION is worked out by rules in the anim block (help motion, read LIKE AN ANIMATOR first; measure what=motion shows the timing): step plants feet, spring gives tails and ropes weight, turn/drive/slide move machines, lamp lights the body; fx makes fire, breath, smoke, sparks, lightning, rain (help fx) and can hang on a joint.
@@ -73,7 +80,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.19.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.20.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
@@ -161,7 +168,7 @@ export function createServer(): McpServer {
   }, guard(() => text(critique(session.s.doc, session.s.waivedSet()))));
 
   server.registerTool("view", {
-    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64, possible up to 96x96), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check), rig (bones over a rigged sprite and each part alone, hidden areas included), sculpt (a sculpted creature from six sides with its joints), anim (every frame of an animation plus all on top of each other; anim=NAME; frames=4 draws only four of them, much faster for large creatures). Prefer text tools for exact pixels; use views for gestalt.",
+    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64, possible up to 96x96), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), read (judge a design: 1x, black shape, three values, squint; use it after every large change), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check), rig (bones over a rigged sprite and each part alone, hidden areas included), sculpt (a sculpted creature from six sides with its joints), anim (every frame of an animation plus all on top of each other; anim=NAME; frames=4 draws only four of them, much faster for large creatures). Prefer text tools for exact pixels; use views for gestalt.",
     inputSchema: {
       kind: z.enum(VIEW_KINDS).optional(), node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
       x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
@@ -175,6 +182,11 @@ export function createServer(): McpServer {
     const v = view(s.doc, { kind, region, budget: a.budget, before, grid: a.grid, anim: a.anim, frames: a.frames, node: a.node });
     return { content: [{ type: "image" as const, data: v.png.toString("base64"), mimeType: "image/png" }, { type: "text" as const, text: `${kind} ${v.width}x${v.height} (~${v.tokens} tokens) · ${v.note}` }] as Content[], isError: false };
   }));
+
+  server.registerTool("lineup", {
+    description: "All creatures and characters saved in the project's art folder side by side on one ground line, in color and as black shapes, with a warning for every pair that is one body in two colors. Look at it before designing the next one and after saving it. only=[names] picks some, all=true takes every picture.",
+    inputSchema: { dir: z.string().optional(), only: z.array(z.string()).optional(), all: z.boolean().optional() },
+  }, guard((a) => { const r = lineup(a.dir ?? ".", a); return { content: [{ type: "image" as const, data: r.png.toString("base64"), mimeType: "image/png" }, { type: "text" as const, text: r.text }] as Content[], isError: false }; }));
 
   server.registerTool("diff", {
     description: "Text diff vs a checkpoint (against=NAME) or the previous transaction: pixels changed and where, nodes added/removed/changed.",

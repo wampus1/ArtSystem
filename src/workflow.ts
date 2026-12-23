@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { ArtError } from "./core/errors.js";
 import { adviceFor } from "./perception/creature.js";
+import { bodiesOf, Body, twins } from "./perception/design.js";
 import { bundle, isTarget, Target, TARGETS } from "./render/targets.js";
+import { lineupSheet } from "./render/views.js";
+import { render } from "./core/render.js";
 import { Session } from "./session.js";
 
 export const CONFIG = "artsystem.json";
@@ -56,12 +59,15 @@ project). \`artsystem build\` turns them into ${c.target} files in \`${c.out}/\`
 
 With the \`artsystem\` MCP server:
 
+0. \`help design\` before every creature, character or set, and \`lineup\` to see what exists already. Write the idea
+   down (\`spec idea= shape= focus= values=\`). A new creature gets a new skeleton and stance, never a recolored old one.
 1. \`help\` for the subject at hand: \`sculpt\` (creatures), \`small\` (items, tiles), \`motion\`, \`fx\`.
-2. \`project_new\`, then \`apply\` with \`view=...\`: draw, look at the returned picture, correct.
+2. \`project_new\`, then \`apply\` with \`view=...\`: draw, look at the returned picture, correct. \`view kind=read\` judges the design: large shapes first.
 3. \`critique\`, and \`view kind=anim\` for everything that moves (frames=4 for a quick look).
 4. \`project_save path=${c.art}/NAME.art.json\`. Saving here also builds the game's files.
 
-Without it: write \`${c.art}/NAME.art\`, then \`artsystem run ${c.art}/NAME.art --view zoom:look.png\` and \`artsystem build\`.
+Without it: write \`${c.art}/NAME.art\`, then \`artsystem run ${c.art}/NAME.art --view zoom:look.png\` and \`artsystem build\`;
+\`artsystem help design\`, \`--view read:look.png\` and \`artsystem lineup\` show the same as above.
 Both print advice on what still looks unfinished although nothing failed. Read it before you call a picture done.
 `;
 export function init(dir: string, o: Options & { art?: string; out?: string; clients?: string[] } = {}): string {
@@ -81,13 +87,13 @@ export function init(dir: string, o: Options & { art?: string; out?: string; cli
 const SOURCE = /\.art(\.json)?$/i, nameOf = (f: string) => basename(f).replace(SOURCE, "");
 function sources(dir: string): string[] { return existsSync(dir) ? readdirSync(dir, { withFileTypes: true }).filter((e) => !e.name.startsWith(".")).flatMap((e) => (e.isDirectory() ? sources(join(dir, e.name)) : SOURCE.test(e.name) ? [join(dir, e.name)] : [])).sort() : []; }
 export interface Job { file: string; dir: string; name: string; opt: Options }
-export interface Built { file: string; ok: boolean; text: string; files: string[]; fresh?: boolean; /** what still looks unfinished; nothing failed */ advice?: string[] }
+export interface Built { file: string; ok: boolean; text: string; files: string[]; fresh?: boolean; /** what still looks unfinished; nothing failed */ advice?: string[]; /** the bodies in it, to compare with those of other sources */ bodies?: Body[]; variant?: string }
 /** One source to the files of its target. A script with a failed line builds nothing: half a creature in the game is worse than yesterday's. */
 export function buildOne(j: Job): Built {
   try {
     let warn: string[] = [], s: Session; if (/\.json$/i.test(j.file)) s = Session.open(j.file);
     else { s = new Session(); const r = s.apply(readFileSync(j.file, "utf8"), { label: j.file }); if (r.failed) return { file: j.file, ok: false, text: r.text, files: [] }; warn = r.advice.filter((t) => ![...s.doc.nodes.values()].some((n) => n.props.sculpt && (t.startsWith(`${n.name}: `) || t.startsWith(`${n.name} `)))); }
-    const b = bundle(s.doc, { ...j.opt, dir: j.dir, name: j.name }); return { file: j.file, ok: true, ...b, advice: [...adviceFor(s.doc), ...warn] };
+    const b = bundle(s.doc, { ...j.opt, dir: j.dir, name: j.name }); return { file: j.file, ok: true, ...b, advice: [...adviceFor(s.doc), ...warn], bodies: bodiesOf(s.doc).map((q) => ({ ...q, name: q.name === j.name ? q.name : `${j.name}/${q.name}` })), variant: s.doc.spec.variant_of as string | undefined };
   } catch (e) { return { file: j.file, ok: false, text: e instanceof ArtError ? e.format() : `internal error: ${(e as Error).stack ?? e}`, files: [] }; }
 }
 export const adviceText = (l?: string[]) => (l?.length ? `\n     works, but still looks unfinished:${l.map((t) => `\n     - ${t}`).join("")}` : "");
@@ -99,7 +105,7 @@ export async function build(from = ".", o: { only?: string; force?: boolean } & 
   for (const f of all) { const k = relative(art, f).replace(SOURCE, ""); if (seen.has(k)) throw new ArtError(`${relative(dir, seen.get(k)!)} and ${relative(dir, f)} would write the same files`, { hint: "keep one of them" }); seen.set(k, f); }
   if (only) { all = all.filter((f) => resolve(only) === f || nameOf(f) === only); if (!all.length) throw new ArtError(`"${only}" is not a source in ${cfg.art}/`, { suggestions: sources(art).map(nameOf) }); }
   if (!all.length) return { ok: true, text: `no .art or .art.json in ${cfg.art}/ yet`, built: [] };
-  let man: Record<string, { hash: string; files: string[]; advice?: string[] }> = {}; try { man = JSON.parse(read(join(out, MAN)) || "{}"); } catch { /* build it all */ }
+  let man: Record<string, { hash: string; files: string[]; advice?: string[]; bodies?: Body[]; variant?: string }> = {}; try { man = JSON.parse(read(join(out, MAN)) || "{}"); } catch { /* build it all */ }
   const code = statSync(fileURLToPath(import.meta.url)).mtimeMs, jobs: (Job & { hash: string; key: string })[] = [], built: Built[] = [];
   for (const file of all) {
     const key = relative(art, file).split(sep).join("/"), { art: _a, out: _o, files, ...base } = cfg, opt: Options = { ...base, ...files?.[nameOf(file)], ...over }, text = readFileSync(file, "utf8"), h = createHash("sha1").update(text + JSON.stringify(opt) + code);
@@ -108,12 +114,23 @@ export async function build(from = ".", o: { only?: string; force?: boolean } & 
     jobs.push({ file, dir: dirname(join(out, key)), name: nameOf(file), opt, hash, key });
   }
   // several pictures at once, one thread each
-  const queue = [...jobs], done = (j: (typeof jobs)[number], b: Built) => { built.push(b); if (b.ok) man[j.key] = { hash: j.hash, files: b.files.map((f) => relative(out, f)), advice: b.advice }; };
+  const queue = [...jobs], done = (j: (typeof jobs)[number], b: Built) => { built.push(b); if (b.ok) man[j.key] = { hash: j.hash, files: b.files.map((f) => relative(out, f)), advice: b.advice, bodies: b.bodies, variant: b.variant }; };
   if (jobs.length < 2) for (const j of jobs) done(j, buildOne(j));
   else await Promise.all(Array.from({ length: Math.min(jobs.length, Math.max(1, availableParallelism())) }, async () => { for (let j = queue.shift(); j; j = queue.shift()) { const job = j; done(job, await new Promise<Built>((ok) => { const w = new Worker(new URL("./build-worker.js", import.meta.url), { workerData: { file: job.file, dir: job.dir, name: job.name, opt: job.opt } }); w.once("message", ok); w.once("error", (e) => ok({ file: job.file, ok: false, text: String(e), files: [] })); w.once("exit", (c) => c && ok({ file: job.file, ok: false, text: `worker ended with ${c}`, files: [] })); })); } }));
   if (jobs.length) { mkdirSync(out, { recursive: true }); writeFileSync(join(out, MAN), JSON.stringify(man, null, 1)); }
-  built.sort((a, b) => (a.file < b.file ? -1 : 1)); const bad = built.filter((b) => !b.ok).length, same = built.filter((b) => b.fresh).length;
-  return { ok: !bad, built, text: [...built.filter((b) => !b.fresh).map((b) => `${b.ok ? "ok  " : "FAIL"} ${relative(dir, b.file)}: ${b.text.split(`${out}${sep}`).join("")}${adviceText(b.advice)}`), ...built.filter((b) => b.fresh && b.advice?.length).map((b) => `     ${relative(dir, b.file)}: unchanged, ${b.advice!.length} points of advice still open (--force shows them)`), `${built.length - bad - same} built, ${same} unchanged, ${bad} failed → ${cfg.out}/`].join("\n") };
+  // one body in several files: only the project as a whole can show it
+  const there = new Set(sources(art).map((f) => relative(art, f).split(sep).join("/"))), same = twins(Object.keys(man).filter((k) => there.has(k)).sort().flatMap((k) => (man[k].bodies ?? []).map((body) => ({ body, variant: man[k].variant, file: k }))));
+  for (const b of built) for (const q of man[relative(art, b.file).split(sep).join("/")]?.bodies ?? []) if (same.has(q.name)) b.advice = [`${q.name}: ${same.get(q.name)}`, ...(b.advice ?? [])];
+  built.sort((a, b) => (a.file < b.file ? -1 : 1)); const bad = built.filter((b) => !b.ok).length, kept = built.filter((b) => b.fresh).length;
+  return { ok: !bad, built, text: [...built.filter((b) => !b.fresh).map((b) => `${b.ok ? "ok  " : "FAIL"} ${relative(dir, b.file)}: ${b.text.split(`${out}${sep}`).join("")}${adviceText(b.advice)}`), ...built.filter((b) => b.fresh && b.advice?.length).map((b) => `     ${relative(dir, b.file)}: unchanged, ${b.advice!.length} points of advice still open (--force shows them)`), `${built.length - bad - kept} built, ${kept} unchanged, ${bad} failed → ${cfg.out}/`].join("\n") };
+}
+/** All creatures and characters of a project side by side, in color and in black. all = every picture, not only sculpts. */
+export function lineup(from = ".", o: { only?: string[]; all?: boolean } = {}): { png: Buffer; text: string } {
+  const at = config(from); if (!at) throw new ArtError(`no ${CONFIG} here or above`, { hint: "artsystem init, or view kind=read for one picture" }); const art = resolve(at.dir, at.cfg.art), files = sources(art).filter((f) => !o.only?.length || o.only.includes(nameOf(f))), items: Parameters<typeof lineupSheet>[0] = [], bodies: { body: Body; variant?: string }[] = [];
+  for (const f of files) { let d; try { if (/\.json$/i.test(f)) d = Session.open(f).doc; else { const s = new Session(); if (s.apply(readFileSync(f, "utf8"), { label: f }).failed) continue; d = s.doc; } } catch { continue; } const B = bodiesOf(d); if (!B.length && !o.all && !o.only?.length) continue;
+    const c = render(d).canvas, lut = d.palette.lut(), W = d.canvas.w, H = d.canvas.h, rgba = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i++) if (c.data[i]) rgba.set(lut.subarray(c.data[i] * 4, c.data[i] * 4 + 4), i * 4); items.push({ name: nameOf(f), w: W, h: H, rgba }); for (const b of B) bodies.push({ body: { ...b, name: b.name === nameOf(f) ? b.name : `${nameOf(f)}/${b.name}` }, variant: d.spec.variant_of as string | undefined }); }
+  if (!items.length) throw new ArtError(`no creatures in ${at.cfg.art}/ yet`, { hint: "project_save NAME.art.json there first; all=true takes every picture" });
+  const same = [...twins(bodies)].map(([k, t]) => `${k}: ${t}`); return { png: lineupSheet(items).png, text: `${items.length} pictures. Cover the colored row: does every black shape still have its own name? Do sizes, stances and outlines differ as much as the creatures should?${same.length ? `\n${same.join("\n")}` : ""}` };
 }
 /** Build now and after every save until stopped. */
 export async function watchBuild(from: string, say: (t: string) => void, o: Options = {}): Promise<never> {

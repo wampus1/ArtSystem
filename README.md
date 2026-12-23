@@ -43,6 +43,19 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.20: design before detail
+
+<img src="examples/sculpt/design-family.png" width="780" alt="a furnace machine, a burrowing serpent, a crystal beast, a masked monk and a stone giant, in color and as black shapes">
+
+- **`help design`**: how to get from an idea to a figure that looks thought through. Idea, family of shapes, focus and values first (`spec idea= shape= focus= values=`), then large shapes, then building it the way its material is, then values and few colors, detail last. A section on families says how several bosses differ in more than color. The MCP instructions and the notes of `init` start with it.
+- **Forms for hard things**: `rock` (flat faces, lit edges), `crystal` (single or in clusters), `rubble`, `crack` (one break that forks), `box bevel= taper=`; `limb ... open` ends in a straight hem; `sculpt NAME ground=cut` lets a body rise out of the ground.
+- **`view kind=read`**: the figure at 1x, as a black shape, in three values and with half-closed eyes, next to the plan it should keep.
+
+<img src="examples/sculpt/design-read.png" width="780" alt="the furnace machine at 1x and 2x, in black, in three values, blurred">
+
+- **`lineup`** (tool and command): all creatures of a project side by side, in color and in black. It, `build` and saving into a project name creatures that are one body in two colors; `spec variant_of=NAME` says that it is meant.
+- **The review sees more**: stone or machines built from balls, pieces in the air, a body under the ground, arms or a weapon in front of the face, strokes strewn over the skin, robes that tip over like a bell, too many hues, no value groups, accents everywhere. It no longer asks stone and steel for fur.
+
 ## What's new in v0.19: people, colored light, timing, a sense of place
 
 <img src="examples/sculpt/people-light.png" width="780" alt="an armored king under warm, green and red light, and a sorceress in a folded robe">

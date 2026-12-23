@@ -1230,13 +1230,27 @@ An AI that builds bosses with v0.14 wrote down where it struggled. Its points an
 
 Read for the animation and anatomy guidance: [Pixelblog 17](https://www.slynyrd.com/blog/2019/5/21/pixelblog-17-human-anatomy), [49](https://www.slynyrd.com/blog/2024/3/25/pixelblog-49-realistic-human-anatomy) and [56](https://www.slynyrd.com/blog/2025/5/23/pixelblog-56-top-down-character-attack-animation), [the 12 principles in games](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games), [Twelve basic principles](https://en.wikipedia.org/wiki/Twelve_basic_principles_of_animation), [Walk cycle](https://en.wikipedia.org/wiki/Walk_cycle).
 
-## 53. Remaining gaps
+## 53. v0.20: design before detail
 
+Three sheets of bosses made by another AI showed the same faults whatever their subject: six golems on one skeleton, six serpents on another, stone and steel built from muscle balls with cracks drawn on, a weapon across the face, robes that tip over as rigid bells, bodies that go on under a ring of stones. The engine drew what it was told. What was missing came earlier: an idea, an outline, a construction, and someone who says that it is the last creature again.
+
+- **Guidance** (`help design`, abstract on purpose: no coordinates, no bodies to copy). Its order is the one that tutorials and creature designers agree on: outline before inner detail, unequal sizes, one family of shapes, a motif that returns, value groups, contrast and detail at one focus with calm around it, checks in black, in gray and blurred. The tutorial sites themselves were out of reach from the build machine; the sources below were read as search extracts.
+- **Plan as data**: `spec idea= shape= focus= values=`. The first model of 48 px or more without one gets a reminder; `view kind=read` repeats the plan next to the picture.
+- **Flat faces** are one more kind of primitive: the maximum over a list of planes in the axes of the form. `rock` jitters directions on a sphere, scales them to the ellipsoid and pulls each plane in by 7 to 24%; `crystal` is a prism with a slanted tip; a box with `bevel` or `taper` gets its edges cut. They never melt into neighbors unless `blend=` says so. Where two faces meet and the upper one turns to the light, a pixel of light runs along the edge.
+- **`crack`** becomes short lines, each on the joint that is nearest, with hash-driven turns and forks. It lies on the skin like any line.
+- **Likeness** of two bodies: share of joints with a partner within 7% of the body's size, and overlap of the outlines on a 24x24 grid. The attack versions of four older creatures score 1.00 and 1.00 with their originals; the nearest pair of different creatures 0.35 and 0.63. The build manifest keeps the bodies, so one changed file is compared with all others.
+- **Checks** look at the build, not at taste, and each names the form that solves it.
+
+Sources: [Creative Bloq on creature design](https://www.creativebloq.com/features/15-tips-for-better-creature-design), [Pedro Medeiros, How to start making pixel art](https://medium.com/pixel-grimoire/how-to-start-making-pixel-art-4-f57f51dcfa02), [Slynyrd, Pixelblog 13: Rocks](https://slynyrd.com/blog/2019/1/22/pixelblog-13-rocks), [Readable game art](https://bugnet.io/blog/readable-game-art-why-clarity-beats-detail), [Why great monsters are recognizable at a glance](https://gametyrant.com/news/why-great-video-game-monsters-are-recognizable-at-a-glance), [Shape language in character design](https://rocketbrush.com/blog/shape-language-in-game-character-design-how-to-make-characters-readable-and-consistent), [The pixel art tutorial index on Pixel Joint](https://gwern.net/doc/www/pixeljoint.com/ddfba8b00ecdc232df4936b61575ca99d5aba345.html).
+
+## 54. Remaining gaps
+
+- Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people need several tries. Hand-set pixels don't follow a new angle or pose.
 - Cut-out rigs: pieces only turn, so light does not change and wide bends show their joints. The Unity importer is untested. Effects keep their direction when the joint they hang on turns.
 - Rigs (drawn parts): another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.
 
-- Fine detail: no `focus`, squint test, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
+- Fine detail: no `focus`, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
 - Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.
 - Separation and outlines still run per object before stacking. Outlines recomputed on the composite, broken where objects overlap, would be closer to how pros draw.
 - The style check measures tones and texture detail. It does not yet measure projection (front versus three-quarter), so a flat-on house next to a three-quarter tower passes.

@@ -75,7 +75,7 @@ style preset=flat detail=2
 
 ### `spec`
 
-Record the brief that critique checks against: subject, size, palette_max, light, style, parts=[a,b,...], must_read_at.
+Record the brief and your plan (help design): idea, shape, focus, values; view kind=read holds the picture against them. critique checks subject, size, palette_max, light, style, parts=[a,b,...], must_read_at.
 
 ```
 spec key=value ...
@@ -84,6 +84,11 @@ spec key=value ...
 | key | meaning |
 |---|---|
 | `subject=` | what this is |
+| `idea=` | one sentence: what makes it this one and no other |
+| `shape=` | its family of shapes |
+| `focus=` | the one place to look at first |
+| `values=` | which area is dark, middle, light |
+| `variant_of=` | NAME of the creature this is meant to be a recolor of |
 | `size=` | WxH target |
 | `palette_max=` | maximum colors used |
 | `light=` | light direction |
@@ -314,7 +319,7 @@ end
 Creatures and characters of 24 to 256 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.
 
 ```
-sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
+sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
   joint NAME (x,y,z) [parent=JOINT] [mirror]
   chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]
   light key|fill|rim|lamp color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N]
@@ -347,6 +352,7 @@ end
 | `scale=` | pixels per unit |
 | `room=` | free pixels under the lowest point (default 1): space for a lunge or a blow |
 | `shadow=` | COLOR of the shadow on the ground (default none) |
+| `ground=` | cut: nothing below y=0 is drawn, so a body can rise out of the ground; none ends that |
 | `light=` | light direction (default: spec light, else top_left) |
 | `add=` | true: replace only the parts and joints given here |
 | `outline=` | as for sprite (default dark) |

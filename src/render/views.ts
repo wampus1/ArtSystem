@@ -17,7 +17,7 @@ import { sculptProps } from "../core/sculptnode.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "read"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -267,6 +267,22 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       note = `${s}px per art pixel; right: ${k}x on dark, mid and light backgrounds, silhouette, values, and real sizes 1x-3x. Ask: is it recognizable at 1x, does the silhouette alone say what it is, do the parts separate in values?`;
       break;
     }
+    case "read": {
+      // the tests painters make before they add detail: far away, in black, in three values, with half-closed eyes
+      let bx0 = reg.x1, by0 = reg.y1, bx1 = reg.x0, by1 = reg.y0; for (let y = reg.y0; y <= reg.y1; y++) for (let x = reg.x0; x <= reg.x1; x++) if (r.canvas.data[y * W + x]) { bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y); }
+      if (bx1 < bx0) throw new ArtError("nothing is drawn there"); const w = bx1 - bx0 + 1, h = by1 - by0 + 1; if (w > 384 || h > 384) throw new ArtError(`kind=read is for figures up to 384 px, this is ${w}x${h}`, { hint: "view a node or region" });
+      const k = Math.max(1, Math.min(4, Math.round(290 / Math.max(w, h)))), pad = 6, MID: [number, number, number] = [118, 128, 122], L = (c: [number, number, number]) => lightness({ r: c[0], g: c[1], b: c[2] });
+      const cell = (z: number, bg: [number, number, number], f: (x: number, y: number) => [number, number, number] | null) => { const im = new Img(w * z + 2 * pad, h * z + 2 * pad, bg); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = f(bx0 + x, by0 + y); if (c) im.rect(pad + x * z, pad + y * z, z, z, c); } return im; };
+      const all: number[] = []; for (let y = by0; y <= by1; y++) for (let x = bx0; x <= bx1; x++) { const c = paint(x, y); if (c) all.push(L(c)); } all.sort((a, b) => a - b); let g = [all[Math.floor(all.length * 0.15)], all[Math.floor(all.length * 0.5)], all[Math.floor(all.length * 0.88)]]; // three groups that fit this figure
+      for (let t = 0; t < 12; t++) { const s = [0, 0, 0], n = [0, 0, 0]; for (const v of all) { const i = v < (g[0] + g[1]) / 2 ? 0 : v < (g[1] + g[2]) / 2 ? 1 : 2; s[i] += v; n[i]++; } g = g.map((v, i) => (n[i] ? s[i] / n[i] : v)); }
+      const group = (v: number) => (v < (g[0] + g[1]) / 2 ? 0 : v < (g[1] + g[2]) / 2 ? 1 : 2), share = [0, 0, 0]; for (const v of all) share[group(v)]++; const tone = [26, 128, 232];
+      const three = (x: number, y: number): [number, number, number] | null => { const c = paint(x, y); if (!c) return null; const v = tone[group(L(c))]; return [v, v, v]; };
+      const f = Math.max(3, Math.round(Math.max(w, h) / 20)), blur = (x: number, y: number): [number, number, number] | null => { const X = Math.floor((x - bx0) / f) * f + bx0, Y = Math.floor((y - by0) / f) * f + by0; let n = 0, s = 0; const a = [0, 0, 0]; for (let v = 0; v < f; v++) for (let u = 0; u < f; u++) { const c = X + u <= bx1 && Y + v <= by1 ? paint(X + u, Y + v) : null; s++; if (c) { n++; a[0] += c[0]; a[1] += c[1]; a[2] += c[2]; } } return n * 3 > s ? [a[0] / n, a[1] / n, a[2] / n] : null; };
+      const panels = [cell(1, MID, paint), cell(k, MID, paint), cell(k, [255, 255, 255], (x, y) => (paint(x, y) ? [0, 0, 0] : null)), cell(k, [150, 160, 190], three), cell(k, MID, blur)];
+      img = hstack(panels, ["1x", `${k}x`, "black", "3 values", "squint"]);
+      note = `values: ${share.map((v, i) => `${Math.round((100 * v) / all.length)}% ${["dark", "middle", "light"][i]}`).join(", ")}. Ask, from left to right: does 1x say what it is? Does black alone say what it is and what it does (count its limbs, find its head)? Do the three values make large connected shapes, one of them leading, or crumbs? With half-closed eyes, where do you look first, and is that the face or the weapon? A no means: change the big forms, not the details${["idea", "shape", "focus", "values"].some((q) => doc.spec[q]) ? `. Your plan: ${["idea", "shape", "focus", "values"].filter((q) => doc.spec[q]).map((q) => `${q}: ${doc.spec[q]}`).join(" · ")}. Does the picture keep it?` : ""}`;
+      break;
+    }
     case "anim": {
       // every frame in reading order, then all of them on top of each other: arcs, slipping feet and
       // parts that jump show there at once
@@ -365,4 +381,13 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
   }
   const png = img!.png();
   return { png, width: img!.w, height: img!.h, tokens: estimateTokens(img!.w, img!.h), note };
+}
+
+/** Several figures side by side on one ground line, each in color and in black: a family shows whether its members differ. */
+export function lineupSheet(items: { name: string; w: number; h: number; rgba: Uint8Array }[]): { png: Buffer; width: number; height: number } {
+  const cut = items.map((q) => { let x0 = q.w, y0 = q.h, x1 = -1, y1 = -1; for (let i = 0; i < q.w * q.h; i++) if (q.rgba[i * 4 + 3] > 40) { const x = i % q.w, y = (i / q.w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } return { ...q, x0, y0, bw: Math.max(1, x1 - x0 + 1), bh: Math.max(1, y1 - y0 + 1) }; });
+  const f = Math.ceil(Math.max(...cut.map((q) => Math.max(q.bw, q.bh))) / 256), W = (q: (typeof cut)[number]) => Math.max(Math.ceil(q.bw / f), textWidth(q.name, 1)) + 14, MAX = 1200, rows: (typeof cut)[] = [[]]; let run = 0; for (const q of cut) { if (run + W(q) > MAX && rows[rows.length - 1].length) { rows.push([]); run = 0; } rows[rows.length - 1].push(q); run += W(q); }
+  const z = rows.length === 1 && run * 2 <= MAX && f === 1 ? 2 : 1, high = rows.map((r) => Math.ceil(Math.max(...r.map((q) => q.bh)) / f)), img = new Img(z * Math.max(...rows.map((r) => r.reduce((a, q) => a + W(q), 0))), high.reduce((a, h) => a + z * (2 * h + 12) + 18, 0), [118, 128, 122]); let Y = 0;
+  rows.forEach((r, k) => { let X = 0; const h = high[k]; img.rect(0, Y + z * (h + 6), img.w, z * (h + 6), [240, 240, 236]); for (const q of r) { const dx = X + z * 7; for (let y = 0; y < Math.floor(q.bh / f); y++) for (let x = 0; x < Math.floor(q.bw / f); x++) { const i = ((q.y0 + y * f) * q.w + q.x0 + x * f) * 4; if (q.rgba[i + 3] <= 40) continue; const top = h - Math.floor(q.bh / f) + y + 3; img.rect(dx + x * z, Y + top * z, z, z, [q.rgba[i], q.rgba[i + 1], q.rgba[i + 2]]); img.rect(dx + x * z, Y + (top + h + 6) * z, z, z, [0, 0, 0]); } img.text(dx, Y + z * (2 * h + 12) + 4, q.name, 1); X += z * W(q); } Y += z * (2 * h + 12) + 18; });
+  return { png: encodeRGBA(img.w, img.h, img.data), width: img.w, height: img.h };
 }
