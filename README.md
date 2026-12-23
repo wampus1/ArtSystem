@@ -43,18 +43,16 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.29: a new portrait style
+## What's new in v0.29: an optional cartoon portrait style
 
-<img src="examples/portrait/portraits.png" width="756" alt="six character portraits in the drawn style: a girl with a ponytail, a shouting captain in plate, a sad guard in mail, a frightened blond boy, a laughing builder in a feathered hat, a woman with curls and a flower">
-
-<img src="examples/portrait/moods.png" width="972" alt="two characters in six moods each: calm, joy, sad, anger, surprise, fear">
-
-- **Designed, not rendered.** Heads are now composed as shapes: a contour for every angle, large eyes with lash, iris, pupil and shine, brows and mouths with real expression.
-- **Hair** in big tapered locks, fringes, combed-back styles and round curls, each with a lit side, a shaded side and a broken shine.
-- **Color**: shadows lean to violet and gain color, lights lean to yellow, lines take the dark tone of what they enclose instead of black.
-- `style=modeled` keeps the old look; portraits made before stay as they were until you ask for `style=drawn`.
+- `style=drawn` draws portrait heads as flat designed shapes with very large eyes. It was the default in v0.29.0; since v0.29.1 the style of v0.28 is the default again, because its faces have more character.
+- Portraits made with v0.29.0 go back with `portrait NAME style=modeled`.
 
 ## What's new in v0.28: detail, texture and shading in portraits
+
+<img src="examples/portrait/portraits.png" width="756" alt="six character portraits with strands in the hair, riveted plate and mail, stitched collars and folds in the cloth">
+
+<img src="examples/portrait/moods.png" width="972" alt="two of them in six moods: calm, joy, sad, anger, surprise, fear">
 
 - **Shading**: faces have planes (brow, cheekbone, bridge of the nose, chin, eye sockets), cloth has a full range of tones with drawn folds, and shaded edges get light thrown back.
 - **Texture**: strands follow every lock of hair; mail shows its rings in light and in shadow; `:weave`, `:rough` and `:leather` have their own grain; plates have a few dents.

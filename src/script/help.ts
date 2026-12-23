@@ -73,18 +73,13 @@ ARMOR  is many stiff pieces over soft ones, never one grey skin. Under everythin
  form into N bands from top to bottom. Every plate: another letter or an edge (trim=) where it meets the next. The engine gives metal its hard
  bands: bright, mid, a dark core, light thrown back on the far side. Keep the hoop of a coif narrow at the neck, or it becomes a lampshade.
 
-STYLE  style=drawn (default): the head is designed as shapes, as on paper: one contour for each angle, large eyes built from lash, iris and
- shine, brows and mouth that carry the mood, hair in big tapered locks, lines in the dark tone of what they enclose, shadows that lean to violet.
- style=modeled: the head is built in space and lit: smaller features, quieter, for sober or realistic pictures; only there do real= ink= bridge=
- nostril= brow= matter. Keep one style for a whole cast.
- In the drawn style: give eyes white= AND iris= in a clear color, mouth inner= and teeth= (moods that open it need both), blush= for the young.
- Colors: choose clean middle tones with some saturation; the engine makes the shadows and lights. Greyed colors stay grey.
- The hair makes the person: decide part, fringe or free forehead, length, volume, then rough= for loose tips, wave=, or curl= (from 0.6: round curls).
- Exaggerate one thing (jaw, brows, nose, hair mass, size of the eyes: 0.85 stern, 1.1 young) and keep the rest calm. Moods may go to full strength.
+STYLE  Leave style= out (modeled): the head is built in space and lit. style=drawn is a flat cartoon head with very large eyes; there real= ink=
+ bridge= nostril= brow= do nothing. Use it only when that look is asked for. Keep one style for a whole cast.
+ The hair makes the person: decide part, fringe or free forehead, length, volume, then rough= for loose tips, wave= or curl=.
 
 WHAT MAKES IT PROFESSIONAL
- a. It is DRAWN: a dark line where one thing passes in front of another, planes of light on the skin (brow,
-    cheek, nose) with one clear shadow, folds pulled from armpit and shoulder, strands and a broken shine in the hair. So decide shapes and edges, not shades.
+ a. It is DRAWN (ink=1, the default): a dark line where one thing passes in front of another, planes of light on the skin (brow,
+    cheek, nose) with one clear shadow, folds pulled from armpit and shoulder, strands and a broken shine in the hair. So decide shapes and edges, not shades. ink=0 gives soft tones without lines.
  b. The face fills the frame: head= about 0.6 of the height, 0.5 with a hat, helmet or armor. Shoulders may run out of the picture.
  c. Hair follows the skull: volume= 0.2 to 0.5 for most people, more only when big hair is the point. It lies over brows and ears; keep a fringe
     (fringe= about 3 or more) above the eyes when the brows must speak. Hair is a few large pointed locks: w= 1 to 1.4, a fringe with uneven tips (rough=), not many thin ones.

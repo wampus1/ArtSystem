@@ -1344,6 +1344,8 @@ Three rounds of better shading did not fix the look, because the shapes came fro
 - Hats and other solids on the head turn by less than half the yaw, since a drawn face shifts its features less than a sphere would.
 - Limits: beyond about 55 degrees the face is still a three-quarter view; there is no true profile. Pitch is suggested, not constructed.
 
+**v0.29.1**: judged worse than v0.28 in use, so it is optional and `modeled` is the default again. Every head shares one contour and one eye, which removes the person; the large glassy eye dominates; hair reads as a cap. A style is not better for being cleaner.
+
 ## 63. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
