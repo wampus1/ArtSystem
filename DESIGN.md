@@ -1331,7 +1331,20 @@ v0.27 swung from rendered to flat: two tones on skin and cloth, no grain. Beside
 - **Edge work**: `stitch=` and `rivets=` mark a band along the form's edge field, then pixels are chosen greedily at an even distance.
 - Limits: ends of short bobs are still round; weave is grain, not a printed cloth pattern.
 
-## 62. Remaining gaps
+## 62. v0.29: the drawn style
+
+Three rounds of better shading did not fix the look, because the shapes came from a lit 3D head: small features, generic contours, hair as a shell. The portraits studied (64 px and 128 px sets on OpenGameArt, 48 px RPG faces) are compositions of designed shapes.
+
+- **`portraitdrawn.ts`** draws the head in 2D. The clothes, hats and armor still come from the solids of `portrait.ts`, cast without the head features; their depth decides per pixel what lies in front. Space, form language and moods are shared, so any portrait can switch style.
+- **Contour**: a front and a three-quarter outline of 15 points each, blended by the sine of the yaw and always drawn turning right, then mirrored. jaw=, chin=, cheek=, young= move points.
+- **Features** are evaluated at pixel centers with strokes never thinner than a pixel, so eyes stay crisp at any size. The eye: upper lash thicker toward the outside, white with the lid's shadow, iris dark above and light below, pupil, two lights.
+- **Hair**: locks as tapered ribbons along nested arcs from the parting; a mass beneath closes gaps; later locks overlap earlier ones and draw a line on them. curl= packs rounds instead.
+- **Lines** are one pixel on the thing behind, in the darkest tone of the thing in front.
+- **`vividRamp`**: seven tones, base at 4; hue turns toward violet in shadow and yellow in light.
+- Hats and other solids on the head turn by less than half the yaw, since a drawn face shifts its features less than a sphere would.
+- Limits: beyond about 55 degrees the face is still a three-quarter view; there is no true profile. Pitch is suggested, not constructed.
+
+## 63. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

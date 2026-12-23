@@ -4,10 +4,11 @@
 
 import { ArtError, suggest } from "./errors.js";
 import type { CellInfo } from "./sculpt.js";
+import { drawHead } from "./portraitdrawn.js";
 
 export type V3 = [number, number, number];
 export interface PForm { letter: string; kind: string; pts: number[][]; kv: Record<string, string>; flags: string[]; line: number }
-export interface Portrait { w: number; h: number; head: number; at?: [number, number]; turn: V3; body: number; light: V3; rim: number; ink?: number; mood: Record<string, number>; gaze?: [number, number]; forms: PForm[] }
+export interface Portrait { w: number; h: number; head: number; at?: [number, number]; turn: V3; body: number; light: V3; rim: number; ink?: number; style?: "drawn" | "modeled"; mood: Record<string, number>; gaze?: [number, number]; forms: PForm[] }
 export interface PortraitCast { rows: string[]; tones: string; who: Int16Array; notes: string[]; eyes: [number, number][]; box: [number, number, number, number] }
 
 // ---------------------------------------------------------------- moods
@@ -106,7 +107,9 @@ function torsoOf(f: PForm | undefined, yg = 0, plain = 0): Field {
 interface Solid { id: number; f: PForm; field: Field; space: "h" | "b" | "w"; letter: string; at?: (x: number, y: number, z: number) => string; c: V3; R: number; fold?: number; cloth?: boolean; part?: (x: number, y: number, z: number) => number; rim?: (x: number, y: number, z: number) => number }
 interface Lock { id: number; letter: string; p: V3[]; w: number[]; n: V3[]; shade: number; seed: number; feather?: boolean }
 const num0 = (f: PForm, k: string, d: number) => (f.kv[k] !== undefined ? Number(f.kv[k]) : d);
-export function castPortrait(P: Portrait, info: (l: string) => CellInfo): PortraitCast {
+const HEADWORK = new Set(["hair", "beard", "eyes", "brows", "mouth", "lock"]);
+export function castPortrait(P0: Portrait, info: (l: string) => CellInfo): PortraitCast {
+  const drawn = P0.style === "drawn" && P0.forms.some((f) => f.kind === "face"), P: Portrait = drawn ? { ...P0, turn: [P0.turn[0] * 0.45, P0.turn[1] * 0.8, P0.turn[2]], forms: P0.forms.filter((f) => !HEADWORK.has(f.kind) && !((["dot", "line", "rings"].includes(f.kind)) && f.pts[0][1] >= -10.5 && f.kv.on !== "body")).map((f) => (f.kind === "face" ? { ...f, kv: { ...f.kv, ears: "0" } } : f)) } : P0;
   const { w, h } = P, U = P.head / 20, get = (k: string) => P.forms.find((f) => f.kind === k), M = faceOf(P.mood); if (P.gaze) { M.gx += P.gaze[0]; M.gy += P.gaze[1]; }
   const F = get("face"), hides = P.forms.some((f) => f.kind === "lathe" && (f.kv.on ?? "head") === "head" && !f.kv.at && ((p) => Math.min(...p) < -1 && Math.max(...p) > -1)(lists(f.kv.profile).filter((q) => q[0] > 5.5 && q[0] < 8.5).map((q) => q[1])) && !(f.kv.open && poly(lists(f.kv.open), 6.3, -1) < 0)), tress = get("hair"), H = headOf(F, M, hides || ((P.ink ?? 1) > 0 && !!tress && num0(tress, "len", 12) >= 7 && num0(tress, "back", 0) < 0.4 && !F?.kv.point && !F?.kv.ears)), lift0 = 1.7 * H.kv("young", 0) + 1.1 * (1 - H.real), T = torsoOf(get("torso"), H.kv("young", 0), 1 - H.real), Rh = rot(P.turn[0], P.turn[1] + M.nod, P.turn[2] + M.tilt), Rb = rot(P.body, 0, 0), pv: V3 = [0, -6, -3.4], pb: V3 = [0, 0, -4], [cx, cy] = P.at ?? [w / 2, h * 0.49], notes: string[] = [];
   const hw = (v: V3): V3 => add(ap(Rh, sub(v, pv)), pv), hl = (v: V3): V3 => add(back(Rh, sub(v, pv)), pv), bw = (v: V3): V3 => add(ap(Rb, sub(v, pb)), pb), bl = (v: V3): V3 => add(back(Rb, sub(v, pb)), pb), local = { h: hl, b: bl, w: (v: V3) => v }, world = { h: hw, b: bw, w: (v: V3) => v };
@@ -247,9 +250,12 @@ export function castPortrait(P: Portrait, info: (l: string) => CellInfo): Portra
       else { const C = f.kind === "rings" ? f.pts.map((q) => Array.from({ length: 41 }, (_, k) => { const a = (k / 40) * Math.PI * 2, r = num(f, "r", q[2] ?? 2); return [q[0] * g + Math.cos(a) * r, q[1] + Math.sin(a) * r]; })) : [curve(f.pts.map((q) => [q[0] * g, q[1]]), 12)];
         for (const c of C) { const v = c.map((q) => px(put(q[0], q[1]))); if (f.kind === "rings") { const z = Math.max(...v.map((q) => q[2])); v.forEach((q) => { q[2] = z; }); } for (let k = 0; k + 1 < v.length; k++) { const n = Math.max(1, Math.ceil(Math.max(Math.abs(v[k + 1][0] - v[k][0]), Math.abs(v[k + 1][1] - v[k][1])) * 1.01)); for (let t = 0; t <= n; t++) for (let e = 0; e < W; e++) dab(lerp(v[k][0], v[k + 1][0], t / n), lerp(v[k][1], v[k + 1][1], t / n) + e, lerp(v[k][2], v[k + 1][2], t / n)); } } } }
   }
+  let drawnEyes: [number, number][] | undefined; if (drawn) { const fc = new Uint8Array(N0); for (let i = 0; i < N0; i++) if (who[i] === skinId && F) { let c = 0; for (let a = 0; a < 4; a++) c += bare[(((i / w) | 0) * SS + (a >> 1)) * SW + (i % w) * SS + (a & 1)]; fc[i] = c > 1 ? 1 : 0; }
+    const hat = P0.forms.filter((f) => f.kind === "lathe" && (f.kv.on ?? "head") === "head" && !f.kv.at).map((f) => Math.min(...lists(f.kv.profile).filter((q) => q[0] < 8.4).map((q) => q[1])));
+    drawnEyes = drawHead(P0, M, { letter, step, dep, who, face: fc, skin: F ? skinId : -1, onHead: (q) => (solids[q]?.space !== "h" ? 0 : solids[q].f.kind === "lathe" || solids[q].f.kind === "panel" ? 2 : 1), px: (p, b) => px(b ? bw(p) : hw(p)), cx, cy }, info, U, hat.length ? Math.min(...hat) : 99).eyes; }
   const tones = letter.map((l, i) => { if (l === ".") return "."; const C = info(l); return C.fixed ? "." : String(clamp(C.base + step[i], 0, Math.min(9, C.n - 1))); }).join(""), rows = Array.from({ length: h }, (_, y) => letter.slice(y * w, y * w + w).join(""));
   let x0 = w, y0 = h, x1 = -1, y1 = -1; for (let i = 0; i < N0; i++) if (letter[i] !== ".") { const x = i % w, y = (i / w) | 0; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-  return { rows, tones, who, notes, eyes, box: [x0, y0, x1, y1] };
+  return { rows, tones, who, notes, eyes: drawnEyes ?? eyes, box: [x0, y0, x1, y1] };
 }
 /** Folds as drawn: long tapered strokes from where cloth is held (armpit, shoulder, neck), each dark with a light side. */
 function creases(q: V3, seed: number, lx: number): number {

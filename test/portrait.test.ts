@@ -26,7 +26,7 @@ test("moods change the face and nothing else; the same input gives the same pict
   a.s.apply("portrait p mood=calm"); assert.deepEqual(a.n.props.rows.split("/"), b.rows); for (const m of Object.keys(MOODS)) assert.ok(Object.values(faceOf({ [m]: 1 })).every(Number.isFinite));
 });
 test("a hood covers the hair and leaves the face free", () => {
-  const { rows } = go(person("turn=(15)", "  m lathe profile=[(0,12),(5,11),(7.8,7),(7.8,-4),(9,-13)] open=[(-5,6),(5,6),(5,-6),(0,-10),(-5,-6)]\n")); assert.ok(count(rows, "m") > 200); assert.ok(count(rows, "i") >= 2); assert.ok(count(rows, "h") < 60);
+  const { rows } = go(person("turn=(15)", "  m lathe profile=[(0,12),(5,11),(7.8,7),(7.8,-4),(9,-13)] open=[(-5,6),(5,6),(5,-6),(0,-10),(-5,-6)]\n")); assert.ok(count(rows, "m") > 200); assert.ok(count(rows, "i") >= 2); assert.ok(count(rows, "h") < count(go(person("turn=(15)")).rows, "h") / 2);
 });
 test("add keeps the rest, advice names what is missing, mistakes say where", () => {
   const { s, n } = go(person()), was = count(n.props.rows.split("/"), "r"); assert.ok(!s.apply("portrait p add=true l=#a85850\n  l mouth width=1.3 full=1\nend").failed); assert.ok(count(n.props.rows.split("/"), "r") > was - 20);
@@ -40,15 +40,15 @@ test("the help teaches the language and gives no ready-made person", () => {
   const t = helpText("portrait").split("syntax:")[0]; assert.match(t, /BEFORE THE FIRST LINE/); assert.ok(!/(lock|limb|ball|line|dot|rings) \(-?\d/.test(t)); assert.ok(!/(profile|shape|open)=\[\(-?\d/.test(t)); assert.ok(!/=#[0-9a-f]{6}/i.test(t));
 });
 test("faces are quiet by default: three tones of skin, no painted lips; real= brings the anatomy back", () => {
-  const tones = (x: string) => { const { n, rows } = go(person("turn=(20)").replace("s face", `s face${x}`)), T = n.props.tones, eye = rows.findIndex((r) => r.includes("i")), all: string[] = []; for (let y = eye - 6; y < eye + 8; y++) for (let i = 0; i < 48; i++) if (rows[y][i] === "s") all.push(T[y * 48 + i]); const set = new Set(all.filter((t) => all.filter((u) => u === t).length > all.length * 0.05)); return { set, // broad tones; the nose is drawn with single pixels
+  const tones = (x: string) => { const { n, rows } = go(person("turn=(20) style=modeled").replace("s face", `s face${x}`)), T = n.props.tones, eye = rows.findIndex((r) => r.includes("i")), all: string[] = []; for (let y = eye - 6; y < eye + 8; y++) for (let i = 0; i < 48; i++) if (rows[y][i] === "s") all.push(T[y * 48 + i]); const set = new Set(all.filter((t) => all.filter((u) => u === t).length > all.length * 0.05)); return { set, // broad tones; the nose is drawn with single pixels
  lips: count(rows, "l") }; };
   const a = tones(""), b = tones(" real=1"); assert.ok(a.set.size <= 3, [...a.set].join()); assert.ok(b.lips > a.lips);
 });
 test("a portrait is drawn: contours part jaw, hair and collar, ink=0 leaves them out", () => {
-  const a = count(go(person("turn=(20)")).rows, "k"), b = count(go(person("turn=(20) ink=0")).rows, "k"); assert.ok(a > b + 40, `${a} ${b}`);
+  const a = count(go(person("turn=(20) style=modeled")).rows, "k"), b = count(go(person("turn=(20) style=modeled ink=0")).rows, "k"); assert.ok(a > b + 40, `${a} ${b}`);
 });
 test("plates overlap in lames, brows never lie on a helmet", () => {
-  const plate = (x: string) => count(go(person("turn=(20)", `  m lathe profile=[(6,-9),(9,-16)] at=(0,0,-4) on=body${x}\n`)).rows, "k"); assert.ok(plate(" lames=3") > plate("") + 8);
+  const plate = (x: string) => count(go(person("turn=(20) style=modeled", `  m lathe profile=[(6,-9),(9,-16)] at=(0,0,-4) on=body${x}\n`)).rows, "k"); assert.ok(plate(" lames=3") > plate("") + 8);
   const { rows, n } = go(person("turn=(20) mood=surprise", "  m lathe profile=[(0,12),(6,10),(8,1.6)]\n")); void n; const low = rows.findIndex((r) => r.includes("i")); assert.ok(rows.slice(0, low - 6).every((r) => !/m+h+m/.test(r)));
   assert.match(new Session().apply(person("", "  m ball (13,-16,-4,5) on=body mirror\n  m panel shape=[(-6,-15),(6,-15),(0,-30)]\n")).text, /smooth all over/);
 });
@@ -58,7 +58,16 @@ test("hair lies over the eyebrows and close to the skull", () => {
   const wide = (v: number) => { const c = go(text(`len=9 volume=${v}`)).rows.map((r) => r.lastIndexOf("h") - r.indexOf("h")); return Math.max(...c); }, head = 62; assert.ok(wide(0.3) < head * 0.86, String(wide(0.3))); assert.ok(wide(1) > wide(0.3));
 });
 test("stitches and rivets run along an edge without touching, and never leak onto other forms", () => {
-  const { rows } = go(person("turn=(20)", "  r garment open=[(-6,-9),(6,-9),(0,-26)] thick=1 stitch=w\n  m lathe profile=[(0,12.4),(6.2,9.4),(7.8,4.2)] trim=k tw=1 rivets=w\n")), top = rows.slice(0, 26), low = rows.slice(44);
+  const { rows } = go(person("turn=(20) style=modeled", "  r garment open=[(-6,-9),(6,-9),(0,-26)] thick=1 stitch=w\n  m lathe profile=[(0,12.4),(6.2,9.4),(7.8,4.2)] trim=k tw=1 rivets=w\n")), top = rows.slice(0, 26), low = rows.slice(44);
   assert.ok(count(top, "w") >= 2, `rivets ${count(top, "w")}`); assert.ok(count(low, "w") >= 4, `stitches ${count(low, "w")}`);
   for (const part of [top, low]) for (const [y, r] of part.entries()) for (let x = 0; x < r.length; x++) if (r[x] === "w") assert.ok(r[x + 1] !== "w" && part[y + 1]?.[x] !== "w");
+});
+const inks = (n: { props: Record<string, string> }, l: string, x0: number, x1: number, y0: number, y1: number) => { const r = n.props.rows.split("/"), w = r[0].length; let c = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (r[y][x] === l && n.props.tones[y * w + x] === "0") c++; return c; };
+test("the drawn style is the default: big eyes with lash, iris and shine, coloured lines, vivid ramps; modeled stays as it was", () => {
+  const a = go(person("turn=(20)")), b = go(person("turn=(20) style=modeled")); assert.ok(count(a.rows, "i") + count(a.rows, "w") > 1.5 * (count(b.rows, "i") + count(b.rows, "w"))); assert.ok(inks(a.n, "h", 0, 48, 0, 40) > 12, "hair is lined in its own dark"); assert.notDeepEqual(a.rows, b.rows);
+  a.s.apply("portrait p mood=joy"); assert.equal(JSON.parse(a.n.props.portrait).style, "drawn"); b.s.apply("portrait p mood=joy"); assert.equal(JSON.parse(b.n.props.portrait).style, undefined);
+  assert.match(new Session().apply(person("style=manga")).text, /drawn or modeled/);
+});
+test("a drawn head mirrors, keeps both eyes at any turn, and every mood is its own picture", () => {
+  for (const y of [-55, -35, 0, 35, 55]) { const { rows } = go(person(`turn=(${y})`)); assert.ok(count(rows, "i") >= 8, `turn ${y}`); } const seen = new Set<string>(); const q = go(person("turn=(20)")); for (const m of Object.keys(MOODS)) { q.s.apply(`portrait p mood=${m}`); seen.add(q.n.props.rows + q.n.props.tones); } assert.equal(seen.size, Object.keys(MOODS).length);
 });

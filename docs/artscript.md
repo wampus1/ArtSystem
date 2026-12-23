@@ -382,7 +382,7 @@ end
 The head and shoulders of a character, 48 to 192 px high: dialog portraits, character cards, avatars. A skull with a face that turns, features set pixel by pixel, hair in locks, clothes in layers, one light with its shadows, and moods that move brows, lids, cheeks and mouth. A line `portrait NAME mood=anger` without a block gives the same person another face; add=true replaces the forms of the same kind and letter. Read help portrait first.
 
 ```
-portrait NAME [size=WxH] [head=PX] [at=(x,y)] [turn=(yaw,pitch,roll)] [body=DEG] [mood=NAME[:AMOUNT][+NAME:AMOUNT...]] [gaze=(x,y)] [moods=NAME,NAME,...] [talk=true] [light=top_left] [rim=0..1] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
+portrait NAME [size=WxH] [head=PX] [at=(x,y)] [turn=(yaw,pitch,roll)] [body=DEG] [mood=NAME[:AMOUNT][+NAME:AMOUNT...]] [gaze=(x,y)] [moods=NAME,NAME,...] [talk=true] [style=drawn|modeled] [light=top_left] [rim=0..1] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
   LETTER FORM (points) key=value ...    (the forms: help portrait)
 end
 ```
@@ -405,7 +405,8 @@ end
 | `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
 | `offset=` | nudge (dx,dy) |
 | `size=` | WxH of the picture (default: the canvas) |
-| `ink=` | 1 (default): drawn, with dark contours between forms and flat tones; 0: painted, soft tones and no lines |
+| `style=` | drawn (default): designed shapes, large expressive eyes, swinging locks, colored lines, rich colors; modeled: a head built in space and lit, more sober |
+| `ink=` | modeled only. 1 (default): drawn, with dark contours between forms and flat tones; 0: painted, soft tones and no lines |
 | `head=` | height of the head from crown to chin in pixels (default 0.6 of the height) |
 | `turn=` | (yaw,pitch,roll) of the head in degrees: + turns it to the right of the picture, lifts the chin, tips it to the right (default (24,0,0)) |
 | `body=` | how far the shoulders turn (default half the yaw) |
