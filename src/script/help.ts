@@ -91,6 +91,7 @@ and held by fittings. Balls and discs make neither. Three forms do:
       hole=[(a,b),...] thick=N bend=R (wrapped around a radius R; R,R2 = a bowl)  puff=N (padded)  bevel=N (ground to an edge)
       vein=LETTER bow=N       a shaft with slanted lines to both sides, and how far it bends: feathers, leaves
       trim= stitch= w=        as above. For flaps, collars, peaks, buckles, badges, shields, blades, soles, labels, crowns
+  LETTER wear (JOINT) (JOINT) arc=FROM,TO span=LOW,HIGH    color around the body, no thickness: vests, aprons, stripes, sashes (help npc)
   LETTER strap (p) (p) ... w=N on=LETTERS stitch=LETTER    a band that LIES ON what is under it from point to point: belts, chin straps,
                               baldrics, laces, reins. It bends with the body
   Lines: 'seam' (word) only darkens, dash=ON,OFF is thread. coat on=LETTER grows fur or tufts on a lathe or panel, along the edge too.
@@ -126,7 +127,9 @@ export const NPC = `PEOPLE OF 24 TO 40 PX: PLAYERS AND NPCS OF A MAP GAME (read 
 One sculpt gives all directions: draw once, export with dirs=4. Never draw the four views by hand, never mirror.
 Below a head of 13 px the forms head, hair, torso, arm, leg, hand and foot change to pixel work by themselves: eyes of 1x2 px at an
 even distance, three tones per material in whole patches, one dark line between arm and trunk, the neck in shade, flat soles.
-Folds, muscles, brows and whites of eyes are left out. So do not add them, and no texture (:folds, :fur) either.
+Each piece is then toned as a piece: lit side, shaded side, folds below the belt, a band of light and strands on the hair, a cuff, a toe
+cap, a dark line where two pieces of one color meet, a shade under what hangs over. Muscles, brows, whites of eyes are left out. So do not
+add shading, texture (:folds, :fur) or small balls for detail: give LETTERS (materials) to areas instead, and let the engine tone them.
   1. SIZE  Model at twice the size or more, with scale= to come down. pitch=4 to 8, light=top_left. Same canvas, scale and
      joints for everybody in the game, so that hats and animations fit all of them; children and giants get longer or shorter bones.
   2. SHAPE  A head a third of the height or a little less; shoulders a little wider than the head without hair; hands and feet
@@ -135,10 +138,19 @@ Folds, muscles, brows and whites of eyes are left out. So do not add them, and n
   3. AREAS  Three or four, each at least 3 px high: hair, top, trousers, boots. Neighbors differ in lightness, not only in hue.
      One small accent (buckle, scarf, feather) in the strongest color, near the face. A strap or trim is 1 px wide or it is not there:
      radius times scale of at least 0.7. Pale cloth and metal need a darker neighbor (belt, collar, glove) or they run together.
-  4. HATS AND ARMOR  A hat is a ball or shell around the head joint plus a flat disk for the brim; the brim covers the hair and
-     ends above the eyes, 2 px of forehead or shadow between. Give the hair hat=1: what is
-     above the brim then lies flat and cannot come through. A helmet is a shell a little larger than the head and replaces the hair
-     above it. Armor: one chest shell, two shoulder balls, boots and gloves of metal. More plates than that turn to noise.
+  4. CLOTHES ARE PAINTED ON, NOT PUT ON  Every solid piece on the body adds a pixel all around, and three of them make a barrel. So:
+     LETTER wear (LOWER_JOINT) (UPPER_JOINT) arc=FROM,TO span=LOW,HIGH [rise=N] [trim=LETTER] [on=LETTERS]    colors the body without
+     making it thicker, right from every side. arc = degrees around it: 0 front, 90 its own left, 180 back. span = height: 0 at the first
+     joint, 1 at the second, less or more goes beyond. rise = its left side is so much higher.
+       open vest or coat: an arc that leaves out the 40 to 60 degrees around 0, high span · apron: an arc around 0, span from below the hip
+       scarf: the full circle, a low span at the neck (over 1) · belt, stripe, hem: the full circle, a span of 0.1 · strap over the
+       shoulder: the same with rise · panel down a robe: a narrow arc around 0 · breastplate: metal, full circle, upper half
+     It lies on trunk, neck and skirt of those joints; on sleeves or legs with their joints. Sleeves, cuffs, boots, gloves, belts, hems:
+     the settings of arm, leg and torso. Solid pieces only for what really stands off: a bag, a sheath, a scarf's end, a shoulder plate.
+     HATS  LETTER lathe on the head joint (help items). Here the engine fits it: wall of one pixel, brim at most half a head wider, wide
+     crowns low, rim above the eyes, no trim. band= for a ribbon. Hair with hat=1. Hoods: lathe with gap=; the hair under them is
+     shortened. Built from balls or discs nothing is fitted: brim radius 1.3 to 1.5 times that of the head, crown no wider than the hair.
+     Shoulder plates 0.35 to 0.45 of the head radius. More plates than two and a breastplate turn to noise.
   5. STANCE  Arms hang a little bent, hands in front of the hips and apart from them; feet a shoe's width apart. For the
      front view it may be nearly symmetric. Let the side view have a forward chest and a head ahead of the neck.
   6. ROBES  torso ... skirt= down to the ankles hides the legs: leave leg out, keep foot. Put a trim on the whole lower edge with
@@ -321,7 +333,7 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER shell (JOINT,dx,dy,dz,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N dir=(x,y,z)    ARMOR and carapace: the
                                           point and radii are the AREA covered, the plate takes the form of the body in
                                           it. trim = its edge (w=N wide), bands = overlapping strips along dir
-    LETTER lathe | panel | strap ...      MADE THINGS: a profile turned around an axis (hollow, with brim, opening, lining, trim), a flat
+    LETTER lathe | panel | strap | wear ...    MADE THINGS: a profile turned around an axis (hollow, with brim, opening, lining, trim), a flat
                                           piece cut to an outline, a band that lies on the body. Hats, clothes, bags, tools: help items
     LETTER fan (JOINT,dx,dy,dz,length) ... n=N w=N dir=(x,y,z) to=(x,y,z)    overlapping blades along a line, turning from
                                           dir to to: feathers, fins, leaves, frills. Two or three rows make a wing

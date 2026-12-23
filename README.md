@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.24). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.25). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -43,6 +43,17 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.25: small people again
+
+<img src="examples/sculpt/npcs.png" width="780" alt="six map characters: trader, baker, scout, guard, sage and dancer, from the front, turned, from the side and from behind"> <img src="examples/sculpt/npcs-walk.gif" width="780" alt="the same six walking">
+
+- **Toned like pixel work, not like a small photo.** With a head under 13 px the engine now knows which piece each pixel belongs to and
+  shades hair, face, sleeve, trouser, skirt, boot and hat each by its own rules: strands, folds, cuffs, toe caps, clean lines between.
+- **`wear`** paints clothing around the body by angle and height: vests, aprons, sashes, scarves, breastplates. No thickness, right from every side.
+- **Hats fit.** A `lathe` on the head of a small person gets a thin wall, a brim of sensible width, a low crown, and stays above the eyes.
+- Eyes stay visible beside dark hair, feet are as wide as their shoes, hair stays under hoods.
+- Advice names oversized hats, balloon shoulders and barrel trunks. Large people, creatures and items are unchanged.
+
 ## What's new in v0.24: hats, clothes and items
 
 <img src="examples/sculpt/items.png" width="900" alt="eighteen items: hats, helmets, a hood, goggles, a tunic, a satchel, a boot, a glove, a shield, an axe, a potion; below them the same as 32 px icons, and hats worn by map characters">
@@ -56,8 +67,6 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
   gives the order of work, icon angles and how to hang the same hat on a character.
 
 ## What's new in v0.23: players and NPCs
-
-<img src="examples/sculpt/npcs.png" width="780" alt="six map characters, each facing front and side, walking, and from behind"> <img src="examples/sculpt/npcs-walk.gif" width="780" alt="the same six walking">
 
 - **Small people are pixel work now.** When a head is under 13 px tall, `head`, `hair`, `torso`, `arm`, `leg`, `hand` and `foot` change by
   themselves: level eyes of 1x2 px, few tones in whole patches, a line between arm and trunk, a mirrored front view, flat soles.

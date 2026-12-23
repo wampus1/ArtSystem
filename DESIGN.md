@@ -1287,7 +1287,16 @@ Items drawn by a model with v0.23 were closed balls with lens-shaped brims and c
 - **`src/perception/item.ts`** decides by joints, forms and name whether a sculpt is a thing, and gives advice for things instead of `reviewSculpt`.
 - Limits: a lathe is stiff, so a long skirt or coat made with it does not follow the legs (use `limb folds=` or `cloth`). Patterns (stripes, checks, embroidery) must be built from panels and lines. A name such as `thing7` with only balls in it is still taken for a creature.
 
-## 58. Remaining gaps
+## 58. v0.25: small people, second pass
+
+Worn things looked too big and details got lost. Causes: every solid piece adds a wall, a rim and an outline to a head ten pixels wide, and tones came from light sampled on the form, which at this size falls into blotches.
+
+- **`src/core/smallfolk.ts`** replaces the tones after casting. Cells are grouped by role (hair, face, trunk, arm, hand, leg, shoe, thing), material and limb; each group is toned by position in its row and height, then by what hangs over it and what it touches. Colored lamps still add steps; a sculpt with its own key light keeps the sampled light.
+- **`wear`** has no solid. At each hit the angle around the axis between two joints and the height along it decide the letter. Strips are never thinner than a pixel.
+- **`fitted()`** reshapes a lathe on the head joint of a small person: radius `R(1 + 0.5 tanh)`, height above the skull likewise (wide crowns lower than pointed ones), rim raised over the eyes, trim and lining dropped unless it has an opening.
+- Limits: faces have one expression; in a side view the arm hides most of the trunk, so patterns there are hardly seen; hats of balls and discs are not fitted, only commented on; under 24 px a drawn map is better.
+
+## 59. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

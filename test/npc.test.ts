@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { Session } from "../src/session.js";
 import { helpText } from "../src/script/help.js";
 import { bundle, dirsOf } from "../src/render/targets.js";
+import { reviewSculpt } from "../src/perception/creature.js";
+import { readSculpt } from "../src/core/sculpt.js";
 import { view } from "../src/render/views.js";
 
 const person = (yaw: number, hair = "h hair (head,9) len=4 fringe=0.3", size = "32x44") => `canvas ${size}
@@ -64,3 +66,17 @@ test("a color whose hex ends in digits keeps its own tone", () => {
   const { s } = go(person(90)), p = s.doc.palette, e = p.entry(p.resolve("c4656b0"))!; assert.deepEqual([e.rgb].flat().length > 0 && JSON.stringify(e.rgb), JSON.stringify(p.entry(p.ramps.get("c4656b0")!.indices[p.ramps.get("c4656b0")!.baseStep])!.rgb));
 });
 test("help npc explains and shows no body", () => { const t = helpText("npc"); assert.match(t, /dirs=4/); assert.doesNotMatch(t, /(limb|ball|box|head|torso|leg|arm) \([a-z_]*,?-?\d/); });
+
+const with_ = (x: string, yaw = 90) => go(person(yaw).replace("\nend", `\n    ${x}\nend`)), wideOf = (rows: string[], c: string) => Math.max(0, ...rows.map((r) => r.lastIndexOf(c) - r.indexOf(c) + (r.includes(c) ? 1 : 0)));
+test("wear colors the body from the right side and adds no pixel", () => {
+  const plain = go(person(90)).rows, body = (r: string[]) => r.join("").replace(/\./g, "").length, front = with_("l wear (hip) (chest) arc=-50,50 span=0.3,1.1").rows, back = with_("l wear (hip) (chest) arc=-50,50 span=0.3,1.1", 270).rows;
+  assert.equal(body(front), body(plain)); const count = (r: string[]) => r.join("").split("l").length; assert.ok(count(front) > count(plain) + 12); assert.equal(count(back), count(go(person(270)).rows));
+  const strip = with_("g wear (hip) (chest) arc=0,360 span=0.5,0.52").rows; assert.ok(wideOf(strip, "g") >= 5, "never thinner than a pixel");
+});
+test("a hat is fitted to a small head and leaves the eyes free", () => {
+  const { rows } = with_("g lathe (head,0,-3,0) profile=[(0,24),(12,22),(12,2),(30,0)] thick=4 trim=l lining=l"), head = wideOf(go(person(90)).rows, "h"); assert.ok(wideOf(rows, "g") <= head * 1.7, `${wideOf(rows, "g")} over ${head}`);
+  assert.equal(rows.join("").split("k").length - 1, 4); assert.ok(!rows.slice(0, 16).join("").includes("l"));
+});
+test("advice names a hat that is too wide and a trunk of too many solids", () => {
+  const { s, n } = with_("g disc (head,0,4,0,22,1) axis=y\n    g ball (chest,8)\n    g ball (hip,8)\n    b ball (chest,2,0,0,8)"), t = reviewSculpt(s.doc, n.id, readSculpt(n.props)!, []).join("\n"); assert.match(t, /wide hat/); assert.match(t, /barrel/);
+});
