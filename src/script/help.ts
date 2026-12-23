@@ -292,19 +292,38 @@ WHERE THINGS ARE  Don't guess from the picture, ask:
     measure what=space a=NAME b=JOINT:JOINT   the way from one to the other in units, in words and in pixels
     view kind=sculpt                          side, front and top have rulers in the same units
 
-PEOPLE  (heroes, villains, human bosses)
-  Proportion is a choice: grown people are 7 to 8 heads tall in life, heroes in comics 8 and more, but a sprite needs its
-  face, so 5 to 6.5 heads for a boss and 3 to 4 for small ones. measure what=space counts them. Wrists reach the hip joint,
-  elbows the waist; hands are as long as the face, feet longer than that. Bones of left and right have the same length.
-  Silhouette first: filled in black it must still say who this is. One big shape (cape, hat, weapon, hair, one huge
-  shoulder) and unequal sides; the rest stays quiet. Shoulders wider than hips says strength, the reverse a robe or grace.
-  No segments: draw a leg as ONE limb from hip to ankle with four or five radii, thickest at thigh and calf, thin above
-  knee and ankle; let foot and hand grow out of it (same letter, blend about 1). Balls only as knee, elbow and shoulder plates.
-  Clothes are not skin in another color: give them edges (collar, cuff, belt, hem), a second layer on top of the first, and
-  let something hang. Armor: plates over plates with a trim, dark cloth between them at the joints.
-  Face: brow ridge, nose and chin leave the outline of the head. In a near side view one eye, 3x2 with its light toward the
-  nose; one pixel changes the expression. Hair is a mass with a hairline and a few strands that end in points.
-  Detail sits where one looks: face, chest, weapon hand. Legs and cape stay calm.
+PEOPLE  (heroes, villains, human bosses, townsfolk)
+  Forms that know a body. They set no look: build, age, clothes and stance are yours. Joints: hip, chest, neck, head,
+  then sho_l elb_l hand_l and thigh_l knee_l foot_l, and the same with _r.
+    LETTER torso (HIP,R) [(WAIST,R)] (CHEST,R) (NECK,R)    pelvis, rib cage, shoulders; each leans with its own piece of the
+                                          spine. wide= (across : deep), waist=, bust=, belly=, muscle= shape it; neck=LETTER bare
+                                          skin, hips=LETTER trousers, belt=LETTER, collar=LETTER, skirt=LENGTH folds=N = the tail of
+                                          a tunic, coat or dress: it lies on the thighs and moves with them
+    LETTER leg (THIGH,R) (KNEE,R) (FOOT,R)    thigh, knee, calf, ankle. muscle=, boot=LETTER high=0..1 (share of the shin),
+                                          loose=0..1 = cloth gathers at the knee and over the boot, cuff=LETTER
+    LETTER arm (SHOULDER,R) (ELBOW,R) (HAND,R)    the same with glove=LETTER high=, sleeve=LETTER short=0..1 (a short sleeve
+                                          over a bare arm), loose=, cuff=LETTER
+    LETTER head (HEAD,R) eye=LETTER white=LETTER brows=LETTER lips=LETTER    R = the skull. jaw= chin= nose= brow= long= make the
+                                          person, dir= where the face looks, ear=0 none. Eyes take the pixels there is room for
+    LETTER hair (HEAD,R) len=N n=LOCKS fringe=0..1 vary=0..1 dir=    locks from the crown, unequal, ending in points. dir up = it
+                                          stands. form=beard = along the jaw. Same R as the head. Long hair: limbs on a chain
+  Then hand and foot in the letter of skin, glove or boot. A handle goes through the FIST, not the wrist: its joint lies about
+  1.4 R further along dir than the hand joint, and it hangs on the hand joint.
+  1. WHO, before any joint: age, trade, temper, what the hands are doing. Build follows: jaw, shoulders, belly, stance.
+  2. GESTURE: one curve from heel to crown. The hip pushes one way, the chest answers the other, the head leads. Weight over
+     one foot, the other out in front or behind; knees never both straight, feet at different x. The two arms do different things,
+     with air between arm and body. Hip, chest and head exactly above each other = a post.
+  3. PROPORTION is a choice by size: life is 7 to 8 heads. About 100 px: 5.5 to 6.5. 64 px: 4.5 to 5. 48 px: about 4.
+     32 px: 3 to 3.5. Below 70 px make hands and feet a fifth larger too. Wrists reach the hip, elbows the waist, a hand is as long
+     as the face, a foot longer. Left and right bones have the same length. measure what=space counts the heads.
+  4. HEAD: brow, nose, chin leave the outline. Near a side view one eye, dark toward the nose, white behind it; one pixel
+     changes the temper. Do not paint every feature: eye, shadow under the brow, mouth. Hair is one mass with a hairline, then a
+     few locks that break the outline; hat or helmet sits low, on top of it, and leaves the face free.
+  5. CLOTHES in layers, each with an edge: shirt, then vest, coat or plate (shell on=LETTER trim=), then belt, collar, cuffs, bag.
+     Folds start where cloth is pulled or pressed: elbow, knee, belt, boot top. Between them it stays calm. Two or three values far
+     enough apart that shirt, trousers and boots part at a glance; the brightest contrast near face and hands.
+  6. Something hangs or trails: cape, coat tail, sash, long hair, a plume. One big shape says who it is, filled in black.
+  A shape that no person wears (cut, spikes, extra balls) needs a reason. Never carve (.) near a face: it opens the skull.
 
 ORDER OF WORK
   1. POSE FIRST. Decide what it is doing, then place the joints: weight over one foot, a bent spine, a head that

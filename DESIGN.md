@@ -1243,10 +1243,23 @@ Three sheets of bosses made by another AI showed the same faults whatever their 
 
 Sources: [Creative Bloq on creature design](https://www.creativebloq.com/features/15-tips-for-better-creature-design), [Pedro Medeiros, How to start making pixel art](https://medium.com/pixel-grimoire/how-to-start-making-pixel-art-4-f57f51dcfa02), [Slynyrd, Pixelblog 13: Rocks](https://slynyrd.com/blog/2019/1/22/pixelblog-13-rocks), [Readable game art](https://bugnet.io/blog/readable-game-art-why-clarity-beats-detail), [Why great monsters are recognizable at a glance](https://gametyrant.com/news/why-great-video-game-monsters-are-recognizable-at-a-glance), [Shape language in character design](https://rocketbrush.com/blog/shape-language-in-game-character-design-how-to-make-characters-readable-and-consistent), [The pixel art tutorial index on Pixel Joint](https://gwern.net/doc/www/pixeljoint.com/ddfba8b00ecdc232df4936b61575ca99d5aba345.html).
 
-## 54. Remaining gaps
+## 54. v0.21: people
+
+Side by side with the human units of The Battle for Wesnoth (looked at, not copied), ours had small heads, faces of a few stray pixels, hair like a helmet, legs like pipes and one garment from neck to foot. The drawn ones have large heads and hands, a wide stance, three or four garments that part at a glance, and gaps between arm and body. Advice alone had not helped, because every author had to invent anatomy from balls and limbs each time.
+
+- **`torso`, `arm`, `leg`, `head`, `hair`** expand to limbs, balls and dots, as `foot` and `hand` do, so light, poses and export need nothing new. Joints and radii come from the author, and so does the pose. The settings change build and features; there is no preset person, pose or gait.
+- **Skirts** add a sleeve of cloth around each thigh, on the joint of the thigh, that melts into the bell on the hip. That is why no knee comes through in a stride.
+- **Faces** scale by pixels, not by units: an eye is 1x2, 2x2 or 3x2 with the dark toward the nose. It may shine through a thin lock in front of it, as drawn sprites do. The eye behind the bridge of the nose is left out. Below 5 px of skull radius the eye moves toward the nose and the temple is kept free.
+- **Skin** on these forms takes no glints. Older models keep theirs, so their pictures do not change.
+- **Checks**: thresholds for spine, arms and head count are rules of thumb. A guard at attention is a post on purpose.
+- **Contact** is measured at more points along a limb, and thin forms now connect others; before, a hammer head on a thin handle was reported as floating.
+
+The tutorial sites were out of reach from the build machine and were read as search extracts: [Pixelblog 17](https://www.slynyrd.com/blog/2019/5/21/pixelblog-17-human-anatomy) (one stroke for the spine first), [Pixelblog 52](https://slynyrd.com/blog/2024/9/26/pixelblog-52-idle-fighting-stance), [So you want to be a pixel artist, chapter 8](https://web.cs.wpi.edu/~claypool/courses/frontiers-06/samples/pixel-artist/chapter8.htm) (eyes two pixels tall), [pixnote](https://pixnote.net/en/learn/character) (heads by canvas size), [Clip Studio on poses](https://tips.clip-studio.com/en-us/articles/6073) (counterpoise) and [on fabric](https://tips.clip-studio.com/en-us/articles/6809) (folds at belts and boot tops), [Tuts+](https://design.tutsplus.com/tutorials/how-to-make-pixel-characters--cms-26263) (hair in segments, only some shaded).
+
+## 55. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
-- Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people need several tries. Hand-set pixels don't follow a new angle or pose.
+- Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and hats, bags and armor are still built by hand from basic forms. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
 - Cut-out rigs: pieces only turn, so light does not change and wide bends show their joints. The Unity importer is untested. Effects keep their direction when the joint they hang on turns.
 - Rigs (drawn parts): another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.
 

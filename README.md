@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.18). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.21). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,18 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.21: people with a body, a face and clothes
+
+<img src="examples/sculpt/people-family.png" width="780" alt="a smith, a duelist, a guard, a mage and a young man in side view, and four of them again at 64, 48 and 32 px">
+
+<img src="examples/sculpt/people-walk.gif" width="300" alt="the mage walks, skirt, hair and cape follow"> <img src="examples/sculpt/people-smash.gif" width="340" alt="the smith swings a hammer">
+
+- **Forms that know a body**: `torso` (pelvis, rib cage and shoulders that lean each on their own), `leg` and `arm` (thigh, calf, narrow joints), `head` (skull, brow, nose, jaw, ear, and eyes with as many pixels as there is room for) and `hair` (locks from the crown, fringe, beard). Numbers such as `jaw=`, `nose=`, `waist=`, `belly=`, `muscle=` make one person differ from the next; none of them brings a look of its own.
+- **Clothes are part of them**: `skirt=` lies on the thighs and walks with them, `loose=` gathers at knee, elbow and boot top, `boot=`, `glove=`, `sleeve=`, `belt=`, `collar=`, `cuff=` each have an edge.
+- **From 128 down to 32 px** with the same forms: eyes, fringe and temples adapt to the size.
+- **`help sculpt`, section PEOPLE** is new: who it is, gesture, proportions by size, head, layers of clothing, how a hand holds a shaft.
+- **The review of a person** names a head that is a ball, a trunk that is one tube, a figure that stands like a post, two arms that do the same, too many heads for its size. It no longer calls a shaft in the fist floating or hair behind an arm a hidden face.
 
 ## What's new in v0.20: design before detail
 

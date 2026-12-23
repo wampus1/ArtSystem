@@ -153,3 +153,58 @@ ${feet}end`;
   assert.match(say(go(body("")).s), /feet are plain tubes[\s\S]*hands are lumps[\s\S]*nothing on this person hangs/); assert.doesNotMatch(say(good.s), /plain tubes|lumps|hangs or trails/);
   assert.match(helpText("sculpt"), /PEOPLE/); assert.match(helpText("motion"), /LIKE AN ANIMATOR/);
 });
+
+test("torso, arm, leg, head and hair: bodies without tubes, eyes at every size, a skirt that hides the thigh", () => {
+  const who = (k: number, extra = "", yaw = 20) => `canvas 96x96
+sculpt t size=96x96 scale=${k} yaw=${yaw} pitch=5 s=#c08a68:skin h=#5a3422 k=#101018! w=#f8f0e4! r=#8e2f38 b=#3a4a66 l=#5b3b28 g=#d0a040
+  joint hip (0,40,0)
+  joint chest (3,60,0) parent=hip
+  joint neck (6,72,0) parent=chest
+  joint head (9,80,0) parent=neck
+  joint sho_l (0,66,10) parent=chest
+  joint elb_l (-9,54,14) parent=sho_l
+  joint hand_l (2,46,16) parent=elb_l
+  joint sho_r (4,66,-10) parent=chest
+  joint elb_r (12,56,-14) parent=sho_r
+  joint hand_r (24,60,-12) parent=elb_r
+  joint thigh_l (-1,38,5) parent=hip
+  joint knee_l (2,23,7) parent=thigh_l
+  joint foot_l (-10,5,8) parent=knee_l
+  joint thigh_r (1,38,-5) parent=hip
+  joint knee_r (13,25,-6) parent=thigh_r
+  joint foot_r (12,5,-7) parent=knee_r
+  part p
+    r torso (hip,6.4) (chest,7.4) (neck,3) hips=b neck=s ${extra}
+    b leg (thigh_l,6) (knee_l,4.2) (foot_l,3) boot=l high=0.6 loose=0.6
+    b leg (thigh_r,6) (knee_r,4.2) (foot_r,3) boot=l high=0.6 loose=0.6
+    l foot (foot_l,3.4) len=13
+    l foot (foot_r,3.4) len=13
+    s arm (sho_l,4.2) (elb_l,3.2) (hand_l,2.3) sleeve=r short=0.5
+    s hand (hand_l,2.8) dir=(1,-0.5,0) grip=1
+    s arm (sho_r,4.2) (elb_r,3.2) (hand_r,2.3) sleeve=r short=0.5
+    s hand (hand_r,2.8) dir=(1,0,0) grip=1
+    s head (head,${k < 0.5 ? 9.6 : 7.4}) eye=k white=w
+    h hair (head,${k < 0.5 ? 9.6 : 7.4}) len=5 fringe=0.4
+end`;
+  for (const k of [1, 0.6, 0.35]) { const rows = rowsOf(go(who(k)).s); for (const c of ["k", "s", "h", "r", "b", "l"]) assert.ok(cells(rows, c).length >= (c === "k" ? 1 : 4), `${c} shows at scale ${k}`); }
+  assert.equal(cells(rowsOf(go(who(1, "", 270)).s), "k").length, 0, "no eyes on the back of the head");
+  const bare = cells(rowsOf(go(who(1)).s), "b").length, long = rowsOf(go(who(1, "skirt=14 belt=g")).s); assert.ok(cells(long, "b").length < bare * 0.6 && cells(long, "g").length >= 3, "the skirt covers the thighs, the belt lies on it");
+  const { s, n } = go(who(1)), said = reviewSculpt(s.doc, n.id, readSculpt(n.props)!, []).join("\n"); assert.doesNotMatch(said, /is a ball|one tube|like a post|same way|block-out|lumps/);
+  const tubes = who(1).replace(/s head .*/, "s ball (head,7)").replace(/r torso .*/, "r limb (hip,6) (chest,7)").replace(/joint (chest|neck|head) \(\d+,/g, "joint $1 (0,"), b = go(tubes); assert.match(reviewSculpt(b.s.doc, b.n.id, readSculpt(b.n.props)!, []).join("\n"), /head is a ball[\s\S]*one tube[\s\S]*like a post/);
+  const bad = new Session().apply(who(1, "waist=9")); assert.equal(bad.failed, 1); assert.match(bad.text, /waist is a number from/);
+  assert.match(new Session().apply(who(1).replace("(knee_l,4.2) (foot_l,3)", "(foot_l,3)")).text, /leg needs at least 3 points/);
+  assert.match(helpText("sculpt"), /LETTER torso[\s\S]*LETTER hair/);
+});
+
+test("a shaft held in the fist does not count as floating", () => {
+  const { s, n } = go(`canvas 80x80
+sculpt t size=80x80 yaw=0 pitch=0 a=#a08060 o=#604020
+  joint hip (0,30,0)
+  joint hand (14,34,0) parent=hip
+  part p
+    a limb (hip,8) (hand,4) blend=0
+  part spear
+    o limb (hand,2,-30,0,1.2) (hand,2,40,0,1.2) blend=0
+end`);
+  assert.doesNotMatch(reviewSculpt(s.doc, n.id, readSculpt(n.props)!, []).join("\n"), /in the air/);
+});
