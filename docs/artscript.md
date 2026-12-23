@@ -389,7 +389,7 @@ end
 
 | key | meaning |
 |---|---|
-| `at=` | (x,y) where the point between the eyes sits when the head looks straight ahead (default the middle, 0.42 of the height) |
+| `at=` | (x,y) where the point between the eyes sits when the head looks straight ahead (default the middle, 0.49 of the height) |
 | `anchor=` | point expression; the node's own `pin` point is placed there (e.g. canvas.bottom_center+(0,-2)) |
 | `pin=` | which point of this node goes to anchor (top_left\|top_center\|top_right\|center_left\|center\|center_right\|bottom_left\|bottom_center\|bottom_right); defaults to the anchor's point name |
 | `above=` | node name: place directly above it |
@@ -405,7 +405,8 @@ end
 | `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
 | `offset=` | nudge (dx,dy) |
 | `size=` | WxH of the picture (default: the canvas) |
-| `head=` | height of the head from crown to chin in pixels (default 0.56 of the height) |
+| `ink=` | 1 (default): drawn, with dark contours between forms and flat tones; 0: painted, soft tones and no lines |
+| `head=` | height of the head from crown to chin in pixels (default 0.6 of the height) |
 | `turn=` | (yaw,pitch,roll) of the head in degrees: + turns it to the right of the picture, lifts the chin, tips it to the right (default (24,0,0)) |
 | `body=` | how far the shoulders turn (default half the yaw) |
 | `mood=` | one or more of calm, joy, laugh, smug, sad, worry, fear, surprise, anger, rage, disgust, tired, pain, thinking, blink, talk, talk2, or a single movement: smile, open, teeth, browIn, browOut, knit, lid, squint, wide, gx, gy, tilt, nod, sneer; joined with +, each with :amount |

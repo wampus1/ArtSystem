@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.26). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.27). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -43,11 +43,19 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.26: character portraits
+## What's new in v0.27: portraits that are drawn
 
-<img src="examples/portrait/portraits.png" width="756" alt="six character portraits: a girl with a ponytail, a shouting captain, a sad guard, a frightened boy, a laughing builder in a feathered hat and a child with a flower in the hair">
+<img src="examples/portrait/portraits.png" width="756" alt="six character portraits: a girl with a ponytail, a shouting captain in plate, a sad guard in mail, a frightened boy, a laughing builder in a feathered hat and a child with a flower in the hair">
 
 <img src="examples/portrait/moods.png" width="972" alt="two of them in six moods: calm, joy, sad, anger, surprise, fear">
+
+- After studying portraits by pixel artists, the finish changed from *rendered* to *drawn*: **ink contours** where jaw, hair, collar and plates pass in front of
+  each other, **flat skin with one clear shadow**, hair as **pointed locks with strand lines and a broken shine**, a head that fills the frame. `ink=0` brings the soft look back.
+- **Armor in pieces**: `lames=` cuts shoulders and collars into overlapping plates, `ridge=` gives helmets and breastplates a center line. Metal has hard
+  bands, a dark core, reflected light and bright edges; mail shows its rings quietly.
+- `lock ... barbs=1` is a feather. The guide has a section on building armor; advice names smooth armor and heads that are too small.
+
+## What's new in v0.26: character portraits
 
 - **`portrait`**: head and shoulders from 48 to 208 px high. Not ovals with stickers: a skull with brow, sockets, cheekbones, nose, jaw and neck that
   turns, tips and nods, under one lamp with real shadows. Eyes, brows and mouth are then set pixel by pixel, as one would by hand.

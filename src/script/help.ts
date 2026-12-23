@@ -50,20 +50,30 @@ FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; wh
          forehead down to that height; without it the hair falls to both sides) back=0..1 (combed back) volume= w= (width of a lock) wave= curl= rough=
          line=Y (hairline, about 6; higher recedes) side=Y (how low before the ear) seed=
  beard   len= full= (0 chin only, 1 up to the ears) lip= (mustache, 0 none) w= wave= rough=
- lock    (x,y,z) (x,y,z) ... w= n=N spread=N taper= : one lock or a bundle where YOU want it: ponytail, braid, loose strand, feather, tassel. mirror
+ lock    (x,y,z) (x,y,z) ... w= n=N spread=N taper= [barbs=1: a feather] : one lock or a bundle where YOU want it: ponytail, braid, loose strand, feather, tassel. mirror
  garment thick= loose= open=[(x,y),...] (the neckline as an outline on the front) trim=LETTER tw= (its width) neck= : covers the shoulders. Each
          further garment lies over the ones before: shirt, vest, coat, from inside to outside
- panel   shape=[(x,y),...] thick= bulge= trim= tw= on=body|head [mirror] [behind]: a piece laid on what is there: collar halves, lapels, apron, strap,
+ panel   shape=[(x,y),...] thick= bulge= ridge= lames= trim= tw= on=body|head [mirror] [behind]: a piece laid on what is there: collar halves, lapels, apron, strap,
          breastplate, badge, eye patch. Run a strap past the shoulder line, or it ends in the air
- lathe   profile=[(r,y),...] thick= open=[(x,y),...] trim= tw= bands=[(LETTER,y0,y1),...] tilt=(side,back) wave=(n,height) sweep=(x,z) on= at=(x,y,z)
+ lathe   profile=[(r,y),...] thick= open=[(x,y),...] trim= tw= bands=[(LETTER,y0,y1),...] tilt=(side,back) wave=(n,height) sweep=(x,z) ridge= lames= on= at=(x,y,z)
          turned around the head: hat, helmet, hood, coif, crown; with on=body collar or gorget. open= cuts out the face. The skull is 6.5 wide there:
          a crown narrower than 7 comes through the hair
- limb    (x,y,z,r) ... | ball (x,y,z,r) or (x,y,z,rx,ry,rz) blend= tilt= : horns, bun, beads, buttons, flower. on=head|body mirror
+ limb    (x,y,z,r) ... | ball (x,y,z,r) or (x,y,z,rx,ry,rz) blend= tilt= lames= : shoulder plates, horns, bun, beads, buttons, flower. on=head|body mirror
  line    (x,y) ... w= tone= | dot (x,y) r= | rings (x,y,r): on the skin or the cloth: scar, tattoo, freckles, stitches, glasses. LETTER "-" changes
          no color, only the tone (tone=-1): wrinkle, seam, dent
 Surfaces after a material: :scales (mail) :weave :knit :rib :quilt :straw :rough; finishes :skin :metal :leather :gem :wet. Skin needs :skin.
 
+ARMOR  is many stiff pieces over soft ones, never one grey skin. Under everything mail or quilted cloth (a garment, a coif as a lathe with open=),
+ then plates that end where the body must bend: breastplate (panel, ridge= gives the center line that splits light and dark), shoulders (one ball
+ each on=body, wider than the shoulder, tilted outward, lames=2 to 4 overlapping bands), neck (lathe on=body), helmet (lathe, ridge=). lames=N cuts a
+ form into N bands from top to bottom. Every plate: another letter or an edge (trim=) where it meets the next. The engine gives metal its hard
+ bands: bright, mid, a dark core, light thrown back on the far side. Keep the hoop of a coif narrow at the neck, or it becomes a lampshade.
+
 WHAT MAKES IT PROFESSIONAL
+ a. It is DRAWN (ink=1, the default): a dark line where one thing passes in front of another, one flat tone and one clear shadow on the skin,
+    strand lines and a broken shine in the hair. So decide shapes and edges, not shades. ink=0 gives soft tones without lines.
+ b. The face fills the frame: head= about 0.6 of the height, 0.5 with a hat, helmet or armor. Shoulders may run out of the picture.
+ c. Hair is a few large pointed locks: w= 1 to 1.4, a fringe with uneven tips (rough=), not many thin ones.
  0. Appeal before anatomy. At this size every extra plane, wrinkle, nostril and painted lip makes a face older, harder and stranger. Keep real= at
     0 to 0.3 unless the brief wants grim or grotesque; above that children look like small adults and calm people look like wax. full= over 0.6
     paints the lips: only for people who wear color. age= over 0.5 draws lines. If a face feels wrong, take something away.

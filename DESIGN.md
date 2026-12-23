@@ -1308,7 +1308,18 @@ Portraits drawn from shapes failed in the same way every time: a disc on a pipe,
 - **Appeal**: the first version lit the full anatomy and looked uncanny, children most of all. By default the light now sees a simplified head (`soft`), skin keeps three tones, the nose is a few pixels, lips are a line, the lower face is shorter, the eyes keep their natural size; the neck always stands in the shadow of the jaw. `real=` blends back.
 - Limits: up to 80 degrees of yaw, humans and humanlike heads only (muzzles and beaks: `sculpt`), no hands. An 80x104 portrait takes one to three seconds; many moods with talk=true take minutes at large sizes.
 
-## 60. Remaining gaps
+## 60. v0.27: drawn, not rendered
+
+Compared with hand-made portraits (packs on OpenGameArt at 64 to 128 px, tutorials by Slynyrd and on the Wesnoth wiki), v0.26 had no lines inside the outline, soft gradients on skin, hair as one textured lump and heads at half the frame.
+
+- **Ink pass** (`castPortrait`, `inked`): after the tones are cleaned, a pixel becomes a contour when a neighbor of another form, another lame or the jaw lies in front of it. Contours take the lash color, lines within hair the lock's own dark tone. Faces get no automatic lines: the nose is drawn as a corner.
+- **Tones**: skin has two, cloth two, hair three. Locks share the light of the whole mass; only the shine differs from lock to lock.
+- **Fringe**: separate wide locks fanned from the parting, each with its own length and a long taper.
+- **Metal** is banded by the angle to the lamp: bright, light, mid, dark core, reflected light; plate edges toward the lamp get one brighter pixel. Mail keeps three tones and dots.
+- **Construction**: `lames=` displaces a surface in steps and numbers the bands (`part`), `ridge=` raises a crease.
+- Limits: ends of short bobs are still round; long chins at strong pitch look flat.
+
+## 61. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
