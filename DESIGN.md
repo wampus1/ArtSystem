@@ -1305,6 +1305,7 @@ Portraits drawn from shapes failed in the same way every time: a disc on a pipe,
 - **Hair**: roots on rings around the crown. Each lock walks along the skull, is pushed away from the face, then falls and slides over the shoulders. Drawn as ribbons with a round top, a band of light and a dark edge.
 - **Light**: one lamp, shadows searched on the depth of the picture (so hair, hats and collars all cast them), soft occlusion, optional rim. Tones use fixed thresholds, so they stay the same from mood to mood, then ragged borders and crumbs are removed.
 - **Features** are drawn last on the pixel grid by column: lash line, white, iris, one glint, crease, lips, teeth. Moods are sums of a dozen movements that change both skull and features.
+- **Appeal**: the first version lit the full anatomy and looked uncanny, children most of all. By default the light now sees a simplified head (`soft`), skin keeps three tones, the nose is a few pixels, lips are a line, the lower face is shorter, the eyes keep their natural size; the neck always stands in the shadow of the jaw. `real=` blends back.
 - Limits: up to 80 degrees of yaw, humans and humanlike heads only (muzzles and beaks: `sculpt`), no hands. An 80x104 portrait takes one to three seconds; many moods with talk=true take minutes at large sizes.
 
 ## 60. Remaining gaps

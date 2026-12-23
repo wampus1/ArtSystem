@@ -51,6 +51,7 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 
 - **`portrait`**: head and shoulders from 48 to 208 px high. Not ovals with stickers: a skull with brow, sockets, cheekbones, nose, jaw and neck that
   turns, tips and nods, under one lamp with real shadows. Eyes, brows and mouth are then set pixel by pixel, as one would by hand.
+  Faces are simple and friendly by default; `real=` adds anatomy for grim or grotesque characters.
 - **Hair** grows in overlapping locks from a parting, lies on skull and shoulders, and parts around the face. Beards, braids and loose strands too.
 - **Clothes in layers**: garments with necklines and trims, collars, straps, aprons, plates, and hats, hoods and helmets with a cut-out for the face.
 - **Moods**: `portrait NAME mood=anger:0.6` gives the same person another face. `moods=` with `talk=true` exports every face with loops for speaking and blinking.

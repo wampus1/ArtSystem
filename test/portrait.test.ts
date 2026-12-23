@@ -18,7 +18,8 @@ test("a portrait has a face with two eyes, a mouth, hair above and clothes below
   const y = (l: string) => rows.map((r, i) => (r.includes(l) ? i : -1)).filter((i) => i >= 0); assert.ok(y("h")[0] < y("i")[0] && y("i")[0] < y("l")[0] && y("l")[0] < y("r")[0] + 20);
 });
 test("the head turns to the side it is told to, and the eyes look where they should", () => {
-  const eyes = (a: string) => mid(go(person(a)).rows, "i"); assert.ok(eyes("turn=(30)") > eyes("turn=(0)") + 1); assert.ok(eyes("turn=(-30)") < eyes("turn=(0)") - 1); assert.ok(eyes("turn=(0) gaze=(1,0)") > eyes("turn=(0) gaze=(-1,0)") + 0.5);
+  const eyes = (a: string) => mid(go(person(a)).rows, "i"); assert.ok(eyes("turn=(30)") > eyes("turn=(0)") + 1); assert.ok(eyes("turn=(-30)") < eyes("turn=(0)") - 1); for (const [from, to] of [[0, 24], [24, 48]]) { // each eye by itself
+    const one = (a: string) => mid(go(person(a)).rows.map((r) => r.slice(from, to)), "i"); assert.ok(one("turn=(0) gaze=(1,0)") > one("turn=(0) gaze=(-1,0)") + 0.5, `eye from ${from}`); }
 });
 test("moods change the face and nothing else; the same input gives the same picture", () => {
   const a = go(person()), b = go(person()); assert.deepEqual(a.rows, b.rows); const before = count(a.rows, "r"); a.s.apply("portrait p mood=laugh"); const rows = a.n.props.rows.split("/"); assert.notDeepEqual(rows, b.rows); assert.ok(count(rows, "i") < 3, "a laugh shuts the eyes"); assert.ok(Math.abs(count(rows, "r") - before) < 25);
@@ -37,4 +38,8 @@ test("moods are exported as frames for a dialog, and shown side by side", () => 
 });
 test("the help teaches the language and gives no ready-made person", () => {
   const t = helpText("portrait").split("syntax:")[0]; assert.match(t, /BEFORE THE FIRST LINE/); assert.ok(!/(lock|limb|ball|line|dot|rings) \(-?\d/.test(t)); assert.ok(!/(profile|shape|open)=\[\(-?\d/.test(t)); assert.ok(!/=#[0-9a-f]{6}/i.test(t));
+});
+test("faces are quiet by default: three tones of skin, no painted lips; real= brings the anatomy back", () => {
+  const tones = (x: string) => { const { n, rows } = go(person("turn=(20)").replace("s face", `s face${x}`)), T = n.props.tones, eye = rows.findIndex((r) => r.includes("i")), set = new Set<string>(); for (let y = eye - 6; y < eye + 8; y++) for (let i = 0; i < 48; i++) if (rows[y][i] === "s") set.add(T[y * 48 + i]); return { set, lips: count(rows, "l") }; };
+  const a = tones(""), b = tones(" real=1"); assert.ok(a.set.size <= 4, [...a.set].join()); assert.ok(b.lips > a.lips);
 });

@@ -35,13 +35,14 @@ BEFORE THE FIRST LINE, write down (spec idea="..."): three facts about the perso
 this person has, the mood, and three values: which is lightest and darkest of hair, skin, clothes. Neighbors must differ: hair and skin,
 skin and collar, clothes and background. For a cast: vary turn, width, jaw, nose, hair outline and shoulders. Never one head with other hats.
 
-SPACE  one unit is 1/20 of the head. Crown y=10, eyes y=0, bottom of the nose about -3.5, mouth about -5.3, chin -10, pit of the neck about -16.
+SPACE  one unit is 1/20 of the head. Crown y=10, eyes y=0, nose about -2.6, mouth about -5, chin about -8.3 (real=1: -3.5, -5.6, -10), pit of the neck about -15.
 The face is about 5 wide to each side, the head 6.5, the shoulders 15. x goes to the right of the picture (as if seen from the front, whatever the
 turn), z toward the viewer: tip of the nose about 8, middle of the head -2. (x,y) alone lies on the surface.
 
 FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; what you leave out is average, so change what makes this person.
  face    width= long= (1 = average) jaw= (narrow to square) chin= cheek= (hollow to full) brow= nose= (1; length) bridge= nostril= ears= (1; 0 none)
-         point= (pointed ears) neck= age= (lines, hollows) young= (a child: round, large eyes, small jaw) blush=LETTER
+         point= (pointed ears) neck= age= (lines, hollows) young= (a child: round, large eyes, small jaw)
+         real=0..1 (0, the default: simple planes, small nose, clear eyes; 1: full anatomy) blush=LETTER (mixed half and half with the skin)
  eyes    LETTER is the lash line. white=LETTER iris=LETTER size= (1) gap= tilt= open= (1) lash=LETTER (long lashes) bags=1 pupil=
  brows   w= arch= tilt= y= len= rough=          mouth   width= (1) full= inner=LETTER teeth=LETTER (both show when it opens)
  torso   wide= (1) build= bust= drop= (shoulders lower): only needed to change the body under the clothes
@@ -63,6 +64,9 @@ FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; wh
 Surfaces after a material: :scales (mail) :weave :knit :rib :quilt :straw :rough; finishes :skin :metal :leather :gem :wet. Skin needs :skin.
 
 WHAT MAKES IT PROFESSIONAL
+ 0. Appeal before anatomy. At this size every extra plane, wrinkle, nostril and painted lip makes a face older, harder and stranger. Keep real= at
+    0 to 0.3 unless the brief wants grim or grotesque; above that children look like small adults and calm people look like wax. full= over 0.6
+    paints the lips: only for people who wear color. age= over 0.5 draws lines. If a face feels wrong, take something away.
  1. Turn. 15 to 40 degrees of yaw, the shoulders (body=) less or the other way, a little pitch or roll. Straight ahead only for a reason.
  2. One lamp from the side and above. rim= gives a second edge of light on the dark side: good on dark backgrounds.
  3. Large shapes first: look at view kind=silhouette. Hair, hat and shoulders must tell the person before any face is seen.

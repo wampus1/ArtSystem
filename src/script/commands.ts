@@ -180,9 +180,9 @@ function tintInside(ctx: ExecCtx, n: ArtNode, model: Sculpt): void {
   model.tint = tint; n.props.legend = encodeLegend(lg);
 }
 /** The deep ramp of a sculpted material: nearly black creases to bright glints around one color. */
-function deepRamp(ctx: ExecCtx, src: string, warm = false): string {
+function deepRamp(ctx: ExecCtx, src: string, warm = false, soft = false): string {
   const m = /^(#[0-9a-f]{6})(.*)$/i.exec(src), rgb = m && parseHex(m[1]); if (!m || !rgb || src.endsWith("!")) return src;
-  const p = ctx.doc.palette, L = rgbToOklab(rgb).L, hi = Math.min(0.96, L + 0.32), lo = Math.max(0.13, L - 0.44), steps = Math.max(5, Math.min(7, Math.round((hi - lo) / 0.13) + 1)), dl = (hi - lo) / (steps - 1), base = Math.round((L - lo) / dl);
+  const p = ctx.doc.palette, L = rgbToOklab(rgb).L, hi = Math.min(0.96, L + 0.32), lo = Math.max(0.13, L - 0.44), metal = /:metal|:gem/.test(m[2]), steps = soft && !metal ? 6 : Math.max(5, Math.min(7, Math.round((hi - lo) / 0.13) + 1)), dl = soft && !metal ? (/:skin/.test(m[2]) ? 0.075 : 0.085) : (hi - lo) / (steps - 1), base = soft && !metal ? 3 : Math.round((L - lo) / dl);
   for (const [n, r] of p.ramps) if (r.options && !!r.options.warm === warm && toHexRGB(p.entry(r.indices[r.baseStep])!.rgb).toLowerCase() === m[1].toLowerCase() && r.indices.length === steps) return n + m[2];
   let nm = `c${m[1].slice(1).toLowerCase()}`; for (let k = 2; p.has(nm); k++) nm = `c${m[1].slice(1).toLowerCase()}_${k}`;
   p.generateRamp(nm, m[1], { steps, hueShift: 7, dl, baseIndex: base, ...(warm ? { warm } : {}) }); return nm + m[2];
@@ -1058,7 +1058,8 @@ const defs: CommandDef[] = [
       const t = nums("turn", 3, 1), turn: [number, number, number] = t ? [t[0], t[1] ?? 0, t[2] ?? 0] : was?.turn ?? [24, 0, 0]; if (Math.abs(turn[0]) > 80) throw new ArtError("a portrait turns up to 80 degrees; from behind there is no face", { hint: "help sculpt draws a figure from any side" });
       const at = nums("at", 2, 2) ?? was?.at, gaze = nums("gaze", 2, 2) ?? was?.gaze, model: Portrait = { w, h, head: nums("head", 1)?.[0] ?? was?.head ?? Math.round(h * 0.56), ...(at ? { at: at as [number, number] } : {}), turn, body: nums("body", 1)?.[0] ?? (t || !was ? Math.round(turn[0] / 2) : was.body), light, rim: nums("rim", 1)?.[0] ?? was?.rim ?? 0, mood, ...(gaze ? { gaze: gaze as [number, number] } : {}), forms };
       const used = portraitLetters(model), legend = new Map<string, LegendEntry>(); if (old) for (const [k, e] of decodeLegend(old.props.legend)) if (used.has(k)) legend.set(k, e);
-      const unused: string[] = []; for (const [k, v] of c.kv) if (k.length === 1) { if (used.has(k)) legend.set(k, legendEntry(ctx, deepRamp(ctx, v, true), `${name}_${k}`, true)); else unused.push(k); }
+      const fc = forms.find((f) => f.kind === "face"), bl = fc?.kv.blush, sv = fc && c.kv.get(fc.letter), bv = bl && c.kv.get(bl); if (sv && bv && bl !== fc!.letter) { const a = parseHex(sv.slice(0, 7)), b = parseHex(bv.slice(0, 7)); if (a && b) { const x = rgbToOklab(a), y = rgbToOklab(b), g = (u: number, v: number) => u + (v - u) * 0.5; c.kv.set(bl!, toHexRGB(oklabToRgb({ L: x.L - 0.02, a: g(x.a, y.a), b: g(x.b, y.b) })) + bv.slice(7)); } } // blood under the skin, not paint on it
+      const unused: string[] = []; for (const [k, v] of c.kv) if (k.length === 1) { if (used.has(k)) legend.set(k, legendEntry(ctx, deepRamp(ctx, v, true, true), `${name}_${k}`, true)); else unused.push(k); }
       const missing = [...used].filter((k) => !legend.has(k)); if (missing.length) throw new ArtError(`no material given for ${missing.map((k) => `"${k}"`).join(", ")}`, { hint: `add ${missing.map((k) => `${k}=MATERIAL`).join(" ")} to the portrait line` }); if (unused.length) ctx.warnings.push(`line ${c.line}: ${unused.map((k) => `"${k}"`).join(", ")} is given a material but no form uses it`);
       let props: Record<string, string> = { ...(old ? Object.fromEntries(Object.entries(old.props).filter(([k]) => ["moods", "talk", "layer", "behind", "in_front_of", "offset"].includes(k))) : {}), rows: "", legend: encodeLegend(legend) }; for (const k of ["layer", "behind", "in_front_of"]) if (c.kv.has(k)) props[k] = c.kv.get(k)!; if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
       if (moods) { if (moods === "none") delete props.moods; else props.moods = moods; } const tk = c.kv.get("talk"); if (tk === "true") props.talk = "1"; else if (tk === "false") delete props.talk;
@@ -1412,7 +1413,7 @@ const defs: CommandDef[] = [
       }
       if (n.kind === "sprite") {
         const lg = decodeLegend(n.props.legend), big = Math.max(n.props.rows.split("/").length, n.props.rows.indexOf("/")) >= VOLUME_FROM; let hit = false;
-        for (const [k, v] of [...c.kv]) if (k.length === 1 && lg.has(k)) { lg.set(k, legendEntry(ctx, n.props.portrait ? deepRamp(ctx, v, true) : n.props.sculpt ? deepRamp(ctx, v, madeLetters(JSON.parse(n.props.sculpt)).has(k)) : v, `${n.name}_${k}`, big)); c.kv.delete(k); hit = true; }
+        for (const [k, v] of [...c.kv]) if (k.length === 1 && lg.has(k)) { lg.set(k, legendEntry(ctx, n.props.portrait ? deepRamp(ctx, v, true, true) : n.props.sculpt ? deepRamp(ctx, v, madeLetters(JSON.parse(n.props.sculpt)).has(k)) : v, `${n.name}_${k}`, big)); c.kv.delete(k); hit = true; }
         if (hit && n.props.portrait) { n.props.legend = encodeLegend(lg); n.props = portraitProps(ctx.doc, n.props).props; }
         if (n.props.sculpt && c.kv.has("light")) { lightDir(c.kv.get("light")!); n.props.light = c.kv.get("light")!; hit = true; }
         if (hit) { n.props.legend = encodeLegend(lg); if (n.props.sculpt) resculpt(ctx, n, posedAs(n.props), undefined, true); ctx.doc.touch(); markChanged(ctx, n.id); if (!c.kv.size) return; }
