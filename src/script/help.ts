@@ -309,6 +309,10 @@ PEOPLE  (heroes, villains, human bosses, townsfolk)
                                           stands. form=beard = along the jaw. Same R as the head. Long hair: limbs on a chain
   Then hand and foot in the letter of skin, glove or boot. A handle goes through the FIST, not the wrist: its joint lies about
   1.4 R further along dir than the hand joint, and it hangs on the hand joint.
+  Joints are made for you: a point of bone outside the bend, a fold inside it, narrow wrists and ankles, a line where a limb
+  passes in front of the trunk. Do not cover them with balls. Give knee and elbow a radius of about 2/3 of thigh and shoulder,
+  wrist and ankle about 1/2, and bend them: a limb that is nearly straight has no joint to see. A foot whose joint ends a leg
+  gets a heel and an arch; its R is that of the ankle or a little more.
   1. WHO, before any joint: age, trade, temper, what the hands are doing. Build follows: jaw, shoulders, belly, stance.
   2. GESTURE: one curve from heel to crown. The hip pushes one way, the chest answers the other, the head leads. Weight over
      one foot, the other out in front or behind; knees never both straight, feet at different x. The two arms do different things,

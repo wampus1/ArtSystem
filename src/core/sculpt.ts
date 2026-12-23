@@ -107,7 +107,7 @@ export function solveJoints(s: Sculpt, pose: SPose): Solved {
 const KINDS = ["limb", "ball", "box", "disc", "sheet", "spikes", "digits", "coat", "shell", "fan", "branch", "wing", "blade", "cloth", "hand", "foot", "torso", "arm", "leg", "head", "hair", "rock", "crystal", "rubble", "crack", "dot", "line"] as const;
 type Kind = (typeof KINDS)[number];
 interface SPoint { joint?: string; v: number[] }
-interface Shape3 { /** what makes one torso, limb, face or head of hair differ from another */ body: Record<string, number>; ink: Record<string, string>; /** the form for people this bit belongs to */ of?: string; /** limb: ends in a straight edge instead of a dome (robe, sleeve, trouser leg) */ open?: boolean; /** cut with flat faces: a stone, a crystal, a box with beveled or slanted sides */ facet?: "rock" | "crystal" | "box"; sides: number; bevel: number; taper: number; seed: number; /** says nothing when it is out of sight */ quiet?: boolean; /** foot: what lies on the ground, and the heights between which a form exists */ sole: string; slab?: [number, number]; /** cloth: ripples across it and how deep they are */ folds: number; deep: number; /** hand: 0 open, 1 a fist */ grip: number; /** shell: bends with the body instead of keeping its form */ soft?: boolean; /** made by digits */ toe?: boolean; /** digits: how far each next one stands back */ stagger: number; /** coat: what stays free of it */ bare: { j?: string; l?: string; v?: number[] }[]; letter: string; kind: Kind; pts: SPoint[]; at?: string; blend?: number; cut: boolean; paint: boolean; on?: string; mirror: boolean; tilt: V3; round: number; step: number; dir: V3; thick: number; size: [number, number]; w: number; loose: boolean; r: number; n: number; len: number; spread: number; claw: string; lift: number; form: "hair" | "plate" | "bump"; pupil: string; trim: string; bands: number; ring: number; arc: number; axis: string; axisSet: boolean; rot?: M3; clear: boolean; dirSet: boolean; to: V3; toSet: boolean; cover: string; bone: string; tip: string; leaf: string; row: number; part: number; line: number; side: 0 | 1 | -1 }
+interface Shape3 { /** what makes one torso, limb, face or head of hair differ from another */ body: Record<string, number>; ink: Record<string, string>; /** the form for people this bit belongs to */ of?: string; /** limb of the body it is part of: limbs never melt into each other, arms not into the trunk either */ sep?: string; /** a line that only darkens what it crosses, by so many steps */ crease?: number; /** limb: ends in a straight edge instead of a dome (robe, sleeve, trouser leg) */ open?: boolean; /** cut with flat faces: a stone, a crystal, a box with beveled or slanted sides */ facet?: "rock" | "crystal" | "box"; sides: number; bevel: number; taper: number; seed: number; /** says nothing when it is out of sight */ quiet?: boolean; /** foot: what lies on the ground, and the heights between which a form exists */ sole: string; slab?: [number, number]; /** cloth: ripples across it and how deep they are */ folds: number; deep: number; /** hand: 0 open, 1 a fist */ grip: number; /** shell: bends with the body instead of keeping its form */ soft?: boolean; /** made by digits */ toe?: boolean; /** digits: how far each next one stands back */ stagger: number; /** coat: what stays free of it */ bare: { j?: string; l?: string; v?: number[] }[]; letter: string; kind: Kind; pts: SPoint[]; at?: string; blend?: number; cut: boolean; paint: boolean; on?: string; mirror: boolean; tilt: V3; round: number; step: number; dir: V3; thick: number; size: [number, number]; w: number; loose: boolean; r: number; n: number; len: number; spread: number; claw: string; lift: number; form: "hair" | "plate" | "bump"; pupil: string; trim: string; bands: number; ring: number; arc: number; axis: string; axisSet: boolean; rot?: M3; clear: boolean; dirSet: boolean; to: V3; toSet: boolean; cover: string; bone: string; tip: string; leaf: string; row: number; part: number; line: number; side: 0 | 1 | -1 }
 export const isSculptLine = (t: string) => new RegExp(`^(\\S)\\s+(${KINDS.join("|")})\\b`, "i").test(t);
 
 /** Settings of the forms for people: a range, or one letter. */
@@ -182,8 +182,9 @@ function digits(o: Shape3): Shape3[] {
 }
 /** Heel, instep, ball and toe in one flowing form with a flat sole. The sole lies on the ground if the ankle is where it should be above it. */
 function foot(o: Shape3, s: Sculpt): Shape3[] {
-  const out: Shape3[] = [], F = unit(o.dirSet ? [o.dir[0], 0, o.dir[2]] : [1, 0, 0]);
+  const out: Shape3[] = [], F = unit(o.dirSet ? [o.dir[0], 0, o.dir[2]] : [1, 0, 0]), legs = s.parts.flatMap((p) => p.lines.map((l) => /^\S\s+leg\s+.*\(([^,()]+),[^()]*\)[^()]*$/.exec(l.text)?.[1].trim())).filter(Boolean);
   for (const p of o.pts) {
+    if (legs.includes(p.joint)) { out.push(...shoe(o, p, s, F)); continue; }
     const r = p.v[p.v.length - 1], c = (p.v.length === 4 ? p.v.slice(0, 3) : [0, 0, 0]) as V3, j = s.joints.find((q) => q.name === p.joint || q.name === `${p.joint}_l`), y = (j?.p[1] ?? 0) + c[1], h = y > r * 0.9 && y < r * 3.2 ? y : r * 1.5, L = o.len === 4 ? r * 4.4 : o.len, form = o.leaf || "boot", lo = c[1] - h;
     const at = (f: number, up: number, q: number): SPoint => { const v: V3 = add(c, mul(F, f * L)); return { joint: p.joint, v: [v[0], lo + up, v[2], q] }; }, k = o.blend ?? r * 0.45, m = Math.min(h, r * 1.9);
     const chains = (g: number): SPoint[][] => [
@@ -211,7 +212,7 @@ function torso(o: Shape3, s: Sculpt): Shape3[] {
   if (b.skirt) { const L = b.skirt, y0 = rh * beltAt; out.push({ ...o, kind: "limb", pts: [rim(y0 + rh * 0.2, girth * 0.96), rim(y0 - Math.min(L * 0.35, rh), rh * (0.55 + 0.5 * b.wide)), rim(y0 - L, rh * (0.6 + 0.5 * b.wide) + L * 0.16)], blend: 0.8, folds: o.folds === 3 ? 8 : o.folds, open: true });
     // it lies on the thighs and goes with them, so no knee comes through it
     for (const g of s.parts.flatMap((p) => p.lines)) { const t = /^\S\s+leg\s+\((.*?)\)\s*\((.*?)\)/.exec(g.text); if (!t) continue; const pt = (q: string): SPoint => { const v = q.split(","); return { joint: v[0].trim(), v: v.slice(1).map(Number) }; }, A = pt(t[1]), a = restAt(A, s), B = pt(t[2]), u = sub(restAt(B, s), a), l = len(u) || 1, T = Math.min(0.97, Math.max(0.15, (L - y0 + (h[1] - a[1])) / l)), r = (q: number) => radius(A) + (Math.max(radius(B), radius(A) * 0.75) - radius(A)) * q; if (A.v.some(Number.isNaN)) continue; const near = s.joints.find((j) => j.name === A.joint)?.parent; if (near !== H.joint && A.joint !== H.joint) continue;
-      const q = (f: number, k: number): SPoint => ({ joint: A.joint, v: [...add(offs(A), mul(u, f)), r(f) * k] }); out.push({ ...o, kind: "limb", pts: [q(0, 1.1), q(T * 0.5, 1.17), q(T, 1.3)], blend: 1.6, folds: 5, open: true }); } }
+      const q = (f: number, k: number): SPoint => ({ joint: A.joint, v: [...add(offs(A), mul(u, f)), r(f) * k] }); out.push({ ...o, kind: "limb", pts: [q(0, 1.1), q(T * 0.5, 1.17), q(T, 1.3)], blend: 1.6, folds: 0, open: true }); } }
   if (o.ink.belt) out.push({ ...o, kind: "ball", letter: o.ink.belt, pts: [{ joint: H.joint, v: [...add(offs(H), mul(hy, rh * beltAt)), (rh * 0.5 + rw * 0.5) * 1.1 * (b.skirt ? 0 : 1) + (b.skirt ? girth * 1.12 : 0), Math.max(1.3, rc * 0.17), Math.max(girth, (rh * 0.5 + rw * 0.5) * b.wide * 1.02) * (b.skirt ? 1.12 : 1)] }], tilt: [th, 0, 0], blend: 0, round: 0.6 });
   if (o.ink.collar && N) { const rn = radius(N), y = rc * 1.12; out.push({ ...o, kind: "ball", letter: o.ink.collar, pts: [{ joint: C.joint, v: [...add(offs(C), add(mul(cx, -rc * 0.02), mul(cy, y))), rn * 1.75, Math.max(1.3, rn * 0.55), rn * 1.9] }], tilt: [tc - 8, 0, 0], blend: 0 }); }
   if (N) { const rn = radius(N), base = add(offs(C), add(mul(cx, -rc * 0.1), mul(cy, rc * 0.95))); out.push({ ...o, kind: "limb", letter: o.ink.neck ?? o.letter, pts: [{ joint: C.joint, v: [...base, rn * (o.ink.neck ? 1.1 : 1.35)] }, { joint: N.joint, v: [...offs(N), rn] }], blend: k * 0.7 }); for (const g of [1, -1]) out.push({ ...o, kind: "limb", pts: [{ joint: C.joint, v: [...add(offs(C), add(mul(cy, rc * 0.82), [0, 0, g * rc * b.wide * 0.86])), rc * 0.24] }, { joint: C.joint, v: [...add(base, mul(cy, rn * (o.ink.neck ? 0.25 : 1))), rn * 0.8] }], blend: k }); }
@@ -223,26 +224,41 @@ function bones(o: Shape3, s: Sculpt): Shape3[] {
   const [A, B, C] = o.pts, a = restAt(A, s), b = restAt(B, s), c = restAt(C, s), [r0, r1, r2] = o.pts.map(radius), m = o.body.muscle ?? 0.5, leg = o.kind === "leg", k = o.blend ?? Math.max(0.8, r1 * 0.45), u = sub(b, a), v = sub(c, b), out: Shape3[] = [];
   const front = (d: V3): V3 => { const n = unit(d), x: V3 = [1, 0, 0], q = sub(x, mul(n, dot(x, n))); return len(q) > 0.3 ? unit(q) : unit(sub([0, 1, 0], mul(n, n[1]))); }, fu = front(u), fv = front(v);
   const on = (q: SPoint, d: V3, t: number, f: V3, out: number, r: number): SPoint => ({ joint: q.joint, v: [...add(offs(q), add(mul(d, t), mul(f, out))), r] }), L = (pts: SPoint[], bl = k) => out.push({ ...o, kind: "limb", pts, blend: bl });
+  // a joint has an outside, where the bone shows, and an inside, where skin and cloth fold
+  const nu = unit(u), nv = unit(v), turn = sub(nu, nv), bent = len(turn), F1 = leg ? fu : mul(fu, -1), out1 = bent > 0.35 ? unit(add(mul(unit(turn), Math.min(1, bent)), mul(F1, Math.max(0, 0.6 - bent)))) : F1, S = s.scale;
+  const seam = (Q: SPoint, at: V3, dir: V3, r: number, depth = 1) => { if (r * S < 2) return; for (const g of [1, -1]) { const z: V3 = [0, 0, g]; out.push({ ...o, kind: "line", quiet: true, crease: depth, w: 1, pts: [add(at, add(mul(dir, r * 1.02), mul(z, r * 0.2))), add(at, add(mul(dir, r * 0.72), mul(z, r * 0.75))), add(at, add(mul(dir, r * 0.1), mul(z, r * 1.02)))].map((p) => ({ joint: Q.joint, v: add(offs(Q), p) })) }); } };
+  const knob = (d: V3, x: number, r: number, long: number, bl: number) => { const t = unit(sub(nv, mul(d, dot(nv, d)))); out.push({ ...o, kind: "limb", pts: [{ joint: B.joint, v: [...add(offs(B), add(mul(d, x), mul(t, -long))), r] }, { joint: B.joint, v: [...add(offs(B), add(mul(d, x), mul(t, long))), r * 0.88] }], blend: bl }); };
   if (leg) {
-    L([on(A, u, 0, fu, 0, r0 * 0.96), on(A, u, 0.35, fu, r0 * 0.1, r0 * (0.86 + 0.1 * m)), on(A, u, 0.76, fu, r1 * 0.05, r1 * 1.08), on(B, v, 0, fv, r1 * 0.08, r1), on(B, v, 0.27, fv, -r1 * (0.12 + 0.2 * m), r1 * (0.94 + 0.12 * m)), on(B, v, 0.68, fv, -r2 * 0.1, (r1 * 0.35 + r2 * 0.65) * (o.ink.boot ? 0.9 : 1)), on(C, v, 0, fv, 0, r2 * (o.ink.boot ? 0.7 : 1))]);
-    if (m > 0.2) { L([on(A, u, 0.18, fu, r0 * 0.3, r0 * 0.5), on(A, u, 0.5, fu, r0 * (0.22 + 0.16 * m), r0 * 0.56), on(A, u, 0.84, fu, r1 * 0.26, r1 * 0.6)], k * 0.8); if (!o.ink.boot) L([on(B, v, 0.1, fv, -r1 * 0.24, r1 * 0.5), on(B, v, 0.28, fv, -r1 * (0.3 + 0.3 * m), r1 * 0.62), on(B, v, 0.52, fv, -r2 * 0.4, r2 * 0.66)], k * 0.8); }
+    const thin = o.ink.boot ? 0.72 : 0.86;
+    L([on(A, u, 0, fu, 0, r0 * 0.96), on(A, u, 0.32, fu, r0 * 0.12, r0 * (0.86 + 0.1 * m)), on(A, u, 0.8, fu, r1 * 0.1, r1 * 0.92), on(A, u, 1, fu, 0, r1 * 0.84)]);
+    L([on(B, v, 0, fv, 0, r1 * 0.84), on(B, v, 0.13, fv, -r1 * 0.08, r1 * 0.82), on(B, v, 0.3, fv, -r1 * (0.16 + 0.18 * m), r1 * (0.86 + 0.12 * m)), on(B, v, 0.68, fv, -r2 * 0.12, (r1 * 0.24 + r2 * 0.66) * (o.ink.boot ? 0.9 : 1)), on(B, v, 0.9, fv, 0, r2 * thin), on(C, v, 0, fv, 0, r2 * thin)], r1 * 0.22);
+    knob(out1, r1 * 0.36, r1 * 0.58, r1 * 0.3, r1 * 0.3);
+    if (m > 0.2) { L([on(A, u, 0.18, fu, r0 * 0.3, r0 * 0.5), on(A, u, 0.5, fu, r0 * (0.22 + 0.16 * m), r0 * 0.54), on(A, u, 0.78, fu, r1 * 0.3, r1 * 0.5)], k * 0.8); if (!o.ink.boot) L([on(B, v, 0.12, fv, -r1 * 0.26, r1 * 0.46), on(B, v, 0.29, fv, -r1 * (0.32 + 0.3 * m), r1 * 0.6), on(B, v, 0.52, fv, -r2 * 0.42, r2 * 0.6)], k * 0.7); }
+    seam(B, [0, 0, 0], mul(out1, -1), r1 * 0.9, 2); seam(B, mul(nv, r1 * 0.7), out1, r1 * 0.95);
   } else {
-    const side = a[2] > 0.5 ? 1 : a[2] < -0.5 ? -1 : 0; out.push({ ...o, kind: "ball", pts: [{ joint: A.joint, v: [...add(offs(A), [0, -r0 * 0.12, side * r0 * 0.12]), r0 * (1.04 + 0.1 * m), r0 * (1.12 + 0.12 * m), r0 * 1.04] }], blend: k });
-    L([on(A, u, 0, fu, 0, r0 * 0.86), on(A, u, 0.45, fu, r0 * 0.12 * m, r0 * (0.8 + 0.12 * m)), on(A, u, 0.84, fu, 0, r1 * 0.94), on(B, v, 0.03, fv, 0, r1), on(B, v, 0.28, fv, r1 * 0.08, r1 * (1 + 0.14 * m)), on(B, v, 0.72, fv, 0, (r1 * 0.3 + r2 * 0.75)), on(C, v, 0, fv, 0, r2)]);
+    const side = a[2] > 0.5 ? 1 : a[2] < -0.5 ? -1 : 0; out.push({ ...o, kind: "ball", pts: [{ joint: A.joint, v: [...add(offs(A), [0, -r0 * 0.16, side * r0 * 0.1]), r0 * (1.0 + 0.1 * m), r0 * (1.14 + 0.12 * m), r0 * 1.0] }], blend: k * 0.8 });
+    L([on(A, u, 0, fu, 0, r0 * 0.84), on(A, u, 0.45, fu, r0 * 0.12 * m, r0 * (0.74 + 0.14 * m)), on(A, u, 0.82, fu, 0, r1 * 0.84), on(A, u, 1, fu, 0, r1 * 0.78)]);
+    L([on(B, v, 0, fv, 0, r1 * 0.78), on(B, v, 0.2, fv, r1 * 0.06, r1 * (0.98 + 0.14 * m)), on(B, v, 0.42, fv, r1 * 0.04, r1 * (0.9 + 0.1 * m)), on(B, v, 0.8, fv, 0, r1 * 0.14 + r2 * 0.74), on(C, v, 0, fv, 0, r2 * 0.84)], r1 * 0.2);
+    const under = sub([0, -1, 0], mul(nu, -nu[1])); if (len(under) > 0.55 && r0 * S >= 2) for (const g of side ? [side] : [1, -1]) out.push({ ...o, kind: "line", quiet: true, crease: len(under) > 0.8 ? 2 : 1, w: 1, pts: [[0.1, 1.3, 0.3], [0, 0.8, 0.85], [-0.1, 0.1, 1.06]].map(([x, y, z]) => ({ joint: A.joint, v: add(offs(A), add(add(mul(nu, x * r0), mul(unit(under), y * r0)), [0, 0, g * z * r0])) })) }); // a raised arm starts at the armpit
+    knob(out1, r1 * 0.42, r1 * 0.46, r1 * 0.12, r1 * 0.3);
     if (m > 0.6) L([on(A, u, 0.3, fu, r0 * 0.3, r0 * 0.5), on(A, u, 0.55, fu, r0 * 0.36 * m, r0 * 0.54), on(A, u, 0.8, fu, r1 * 0.2, r1 * 0.5)], k * 0.6);
+    seam(B, [0, 0, 0], mul(out1, -1), r1 * 0.9, 2);
   }
-  if (o.body.loose) { // cloth gathers where a joint bends and where a boot or cuff stops it: few folds, on a slant, with a crease between them
-    const q = o.body.loose, end = o.ink.boot ?? o.ink.glove ? 1 - (o.body.high ?? (leg ? 0.7 : 0.6)) : 0.94, at = (t: number) => (leg ? r1 + (r2 - r1) * t : r1 + (r2 - r1) * t) * (1.03 + 0.2 * q), g = r1 * 0.3 * q;
-    const roll = (Q: SPoint, d: V3, f: V3, t: number, r: number, tilt: number) => { const e = (r * 0.55) / (len(d) || 1); L([on(Q, d, t - e * (1 + tilt), f, g, r * 0.92), on(Q, d, t, f, 0, r * 1.02), on(Q, d, t + e * (1 - tilt), f, -g, r * 0.9)], 0.35); };
-    const l = (r1 * 1.15) / (len(v) || 1); for (let i = 0; i < 3; i++) { const t = end - l * (0.45 + i * 1.05); if (t > 0.16) roll(B, v, fv, t, at(t) * (1.06 - 0.05 * i), i % 2 ? -0.4 : 0.5); } roll(A, u, fu, 0.86, r1 * (1.06 + 0.12 * q), 0.6); roll(B, v, fv, 0.05, r1 * (1.04 + 0.1 * q), -0.5);
+  const back = (t: number) => (leg ? -r1 * (0.2 + 0.26 * m) * Math.max(0, 1 - Math.abs(t - 0.3) / 0.5) : 0);
+  if (o.body.loose) { // cloth: a little wider, one fold that sags over boot or cuff, and drawn lines that run from the inside of the bend
+    const q = o.body.loose, end = o.ink.boot ?? o.ink.glove ? 1 - (o.body.high ?? (leg ? 0.7 : 0.6)) : 0.92, wide = 1 + 0.16 * q, l = r1 / (len(v) || 1);
+    L([on(A, u, 0.7, fu, 0, r1 * 0.9 * wide), on(A, u, 1, fu, 0, r1 * 0.86 * wide)], 0.8); L([on(B, v, leg ? -0.02 : 0, fv, 0, r1 * 0.86 * wide), on(B, v, Math.max(0.1, end - l * 1.2), fv, back(Math.max(0.1, end - l * 1.2)) * 0.7, r1 * (leg ? 0.92 : 0.9) * wide), on(B, v, end + l * 0.1, fv, back(end), r1 * (leg ? 0.94 : 0.86) * (wide + 0.1 * q))], 0.5); out[out.length - 1].open = true;
+    const inside = mul(out1, -1); seam(A, mul(nu, len(u) - r1 * 1.1), inside, r1 * wide); seam(B, mul(nv, r1 * 1.05), inside, r1 * wide);
   }
   const over = o.ink.boot ?? o.ink.glove; // a boot or gauntlet over the lower half, with a turned-over top
-  if (over) { const t0 = 1 - (o.body.high ?? (leg ? 0.7 : 0.6)), w = (t: number) => (leg ? (t < 0.3 ? r1 * (0.94 + 0.12 * m) : r1 * 0.94 + ((r2 * 1.04 - r1 * 0.94) * (t - 0.3)) / 0.7) : r1 + (r2 - r1) * t), back = (t: number) => (leg ? -r1 * (0.12 + 0.2 * m) * Math.max(0, 1 - Math.abs(t - 0.3) / 0.5) : 0), g = Math.max(0.7, r2 * 0.2), low: Shape3 = { ...o, kind: "limb", letter: over, pts: [t0, (t0 + 1) / 2, 0.98].map((t) => on(B, v, t, fv, back(t), w(t) + g)), blend: 0.3, open: leg }; out.push(low); const l = len(v) || 1, b0 = Math.max(1.6, r2 * 0.6) / l; out.push({ ...o, kind: "limb", letter: over, pts: [on(B, v, t0 - b0 * 0.5, fv, back(t0), w(t0) + g * 2.1 + r1 * 0.2 * (o.body.loose ?? 0)), on(B, v, t0 + b0 * 0.6, fv, back(t0), w(t0) + g * 1.5 + r1 * 0.12 * (o.body.loose ?? 0))], blend: 0, open: true }); }
+  const tuck = o.body.loose ? r1 * (leg ? 0.94 : 0.86) * (1 + 0.26 * o.body.loose) + 0.8 : 0;
+  if (over) { const t0 = 1 - (o.body.high ?? (leg ? 0.7 : 0.6)), w = (t: number) => (leg ? (t < 0.3 ? r1 * (0.94 + 0.12 * m) : r1 * 0.94 + ((r2 * 0.86 - r1 * 0.94) * (t - 0.3)) / 0.7) : r1 + (r2 - r1) * t), g = Math.max(0.7, r2 * 0.2), low: Shape3 = { ...o, kind: "limb", letter: over, pts: [t0, t0 * 0.6 + 0.4, t0 * 0.25 + 0.75, 0.98].map((t) => on(B, v, t, fv, back(t), w(t) * (t < 0.9 ? 1 : 0.92) + g * (leg && t > 0.7 ? 0.55 : 1))), blend: 0.3, open: leg }; out.push(low); const l = len(v) || 1, b0 = Math.max(1.6, r2 * 0.6) / l; out.push({ ...o, kind: "limb", letter: over, pts: [on(B, v, t0 - b0 * 0.5, fv, back(t0), Math.max(w(t0) + g * 1.7, tuck)), on(B, v, t0 + b0 * 0.6, fv, back(t0), Math.max(w(t0) + g * 1.4, tuck * 0.96))], blend: 0, open: true }); }
   if (o.ink.sleeve) { // a short sleeve: it stands off the arm and its hem is open
     const t = o.body.short ?? 0.55, side = a[2] > 0.5 ? 1 : a[2] < -0.5 ? -1 : 0, c0: Shape3 = { ...o, kind: "limb", letter: o.ink.sleeve, pts: [on(A, u, -0.02, fu, 0, r0 * 1.16), on(A, u, t * 0.5, fu, 0, r0 * (1.16 + 0.05 * m)), on(A, u, t, fu, 0, r0 * 1.2)], blend: 0.8, open: true };
     out.push({ ...o, kind: "ball", letter: o.ink.sleeve, pts: [{ joint: A.joint, v: [...add(offs(A), [0, 0, side * r0 * 0.1]), r0 * (1.24 + 0.1 * m), r0 * (1.26 + 0.12 * m), r0 * 1.2] }], blend: 0.8 }, c0);
   }
-  if (o.ink.cuff) { const w = o.w === 1 ? Math.max(1.4, r2 * 0.8) : o.w, l = len(v) || 1; out.push({ ...o, kind: "limb", letter: o.ink.cuff, pts: [on(C, v, -(w + r2 * 0.4) / l, fv, 0, r2 * 1.22), on(C, v, -r2 * 0.4 / l, fv, 0, r2 * 1.28)], blend: 0 }); }
+  if (o.ink.cuff) { const w = o.w === 1 ? Math.max(1.4, r2 * 0.8) : o.w, l = len(v) || 1; out.push({ ...o, kind: "limb", letter: o.ink.cuff, pts: [on(C, v, -(w + r2 * 0.4) / l, fv, 0, r2 * 1.12), on(C, v, -r2 * 0.4 / l, fv, 0, r2 * 1.2)], blend: 0 }); }
+  const tag = `${leg ? "l" : "a"}${o.line}${a[2] < 0 ? "r" : "l"}`; for (const q of out) q.sep = tag;
   return out;
 }
 /** Skull, brow, cheeks, nose, jaw and ear in one form, and eyes that fit the size it is drawn at. The point is the middle of the skull. */
@@ -283,14 +299,28 @@ function hair(o: Shape3): Shape3[] {
   return out;
 }
 const PEOPLE: Partial<Record<Kind, (o: Shape3, s: Sculpt) => Shape3[]>> = { torso, arm: bones, leg: bones, head, hair };
+/** The foot at the end of a leg: a narrow ankle, a heel that stands out behind it, an instep like a ramp, the ball of the foot and a toe; under a shoe an arch. */
+function shoe(o: Shape3, p: SPoint, s: Sculpt, F: V3): Shape3[] {
+  const r = radius(p), c = offs(p), y = restAt(p, s)[1], h = y > r * 0.9 && y < r * 3.2 ? y : r * 1.5, L = o.len === 4 ? r * 4.4 : o.len, form = o.leaf || "boot", bare = form === "bare", lo = c[1] - h, W: V3 = [-F[2], 0, F[0]], out: Shape3[] = [], k = o.blend ?? r * 0.35, S = s.scale;
+  const at = (f: number, up: number, q: number, side = 0): SPoint => { const v = add(add(c, mul(F, f * L)), mul(W, side)); return { joint: p.joint, v: [v[0], lo + up, v[2], q] }; }, thin = o.sole ? Math.max(1, r * 0.3) : 0, limb = (pts: SPoint[], over: Partial<Shape3> = {}) => out.push({ ...o, kind: "limb", pts, blend: k, slab: [lo + thin * 0.8, 1e6], ...over });
+  const tip = form === "point", soles = (g: number): SPoint[][] => [[at(-0.13, r * 0.42, r * 0.62 + g), at(-0.02, r * 0.46, r * 0.62 + g)], [at(0.42, r * 0.36, r * 0.62 + g), at(tip ? 0.56 : 0.6, r * 0.34, r * (tip ? 0.5 : 0.56) + g), ...(tip ? [at(0.82, r * 0.2, r * 0.14 + g)] : [at(0.7, r * 0.3, r * 0.42 + g)])]];
+  limb([at(0, h, r * 0.8), at(0.03, h * 0.66, r * 0.76), at(0.17, r * 0.92, r * 0.66), at(0.36, r * 0.62, r * 0.56), at(0.55, r * 0.42, r * 0.5)]);
+  limb([at(0, h, r * 0.78), at(-0.05, h * 0.55, r * 0.66), at(-0.12, r * 0.55, r * 0.62)]);
+  limb([at(-0.1, r * 0.7, r * 0.5), at(0.18, r * 0.8, r * 0.46), at(0.45, r * 0.5, r * 0.5)]);
+  for (const pts of soles(0)) limb(pts); if (o.sole) for (const pts of soles(0.35)) limb(pts, { letter: o.sole, blend: 0, slab: [lo, lo + thin] });
+  if (bare) for (const g of [1, -1]) limb([at(0, h * 0.8, r * 0.34, g * r * 0.62), at(0.01, h * 0.74, r * 0.3, g * r * 0.66)], { blend: 0.4 });
+  if (r * S > 2.9 && !bare) for (const g of [1, -1]) out.push({ ...o, kind: "line", quiet: true, crease: 1, w: 1, pts: [at(0.16, r * 1.5, 0, 0), at(0.1, r * 1.32, 0, g * r * 0.6), at(0.0, r * 1.2, 0, g * r * 0.8)].map((q) => ({ joint: q.joint, v: q.v.slice(0, 3) })) }); // where the shoe bends
+  for (const q of out) q.sep = `l${o.line}${p.joint}`; return out;
+}
 /** A palm, four fingers side by side that curl around what they hold, and a thumb that closes over them. */
-function hand(o: Shape3): Shape3[] {
+function hand(o: Shape3, s: Sculpt): Shape3[] {
   const D = unit(o.dirSet ? o.dir : [0, -1, 0]), out: Shape3[] = [], own = !len(o.to); let N = own ? ([0, 0, -1] as V3) : unit(o.to); N = sub(N, mul(D, dot(N, D))); N = len(N) < 0.1 ? unit(cross(D, [1, 0, 0])) : unit(N); const W = unit(cross(D, N)), up = W[0] < 0 ? mul(W, -1) : W; // the thumb is in front
   for (const p of o.pts) {
     const r = p.v[p.v.length - 1], c = (p.v.length === 4 ? p.v.slice(0, 3) : [0, 0, 0]) as V3, L = o.len === 4 ? r * 1.9 : o.len, f = Math.max(0.55, r * 0.36), curl = o.grip * 100 * RAD, at = (v: V3, q: number): SPoint => ({ joint: p.joint, v: [...add(c, v), q] });
     out.push({ ...o, kind: "limb", pts: [at([0, 0, 0], r * 0.72), at(mul(D, r * 0.9), r * 0.86)], blend: o.blend ?? 0.6 });
-    for (let i = 0; i < 4; i++) { let v = add(mul(D, r * 1.35), mul(up, (1.5 - i) * r * 0.5)), a = curl * 0.55; const P = [at(v, f)], l = L * (i === 3 ? 0.78 : i === 1 ? 1.06 : 1); for (let k = 0; k < 3; k++) { v = add(v, mul(add(mul(D, Math.cos(a)), mul(N, Math.sin(a))), l / 3)); P.push(at(v, f * (1 - 0.1 * k))); a += curl; } out.push({ ...o, kind: "limb", pts: P, blend: 0.15, toe: true }); }
+    const rows: SPoint[][] = []; for (let i = 0; i < 4; i++) { let v = add(mul(D, r * 1.35), mul(up, (1.5 - i) * r * 0.5)), a = curl * 0.55; const P = [at(v, f)]; rows.push(P); const l = L * (i === 3 ? 0.78 : i === 1 ? 1.06 : 1); for (let k = 0; k < 3; k++) { v = add(v, mul(add(mul(D, Math.cos(a)), mul(N, Math.sin(a))), l / 3)); P.push(at(v, f * (1 - 0.1 * k))); a += curl; } out.push({ ...o, kind: "limb", pts: P, blend: 0.15, toe: true }); }
     const t = add(add(mul(D, r * 0.35), mul(up, r * 0.75)), mul(N, r * 0.15)), e = unit(add(add(mul(D, 0.75), mul(up, 0.75 * (1 - o.grip))), mul(N, 0.3 + o.grip * 0.8))); out.push({ ...o, kind: "limb", pts: [at(t, f * 1.2), at(add(t, mul(e, L * 0.42)), f * 1.05), at(add(add(t, mul(e, L * 0.42)), mul(unit(add(e, mul(up, -o.grip))), L * 0.3)), f * 0.8)], blend: 0.3, toe: true });
+    if (s.parts.some((q) => q.lines.some((l) => /^\S\s+arm\b/.test(l.text))) && r * s.scale >= 2.6) for (let i = 0; i < 3; i++) if (r * s.scale > 3.4 || i === 1) out.push({ ...o, kind: "line", quiet: true, crease: 1, w: 1, pts: rows[i].map((q, k) => ({ joint: q.joint, v: add(mul(add(offs(q), offs(rows[i + 1][k])), 0.5), mul(N, -f * (k < 2 ? 1 : 0.4))) })) });
   }
   return out;
 }
@@ -380,7 +410,7 @@ function shapes(s: Sculpt): Shape3[] {
   const key = JSON.stringify([s.joints, s.parts, s.scale]), hit = parsed.get(key); if (hit) return hit;
   const names = new Set(s.joints.map((j) => j.name)), out: Shape3[] = [];
   s.parts.forEach((p, k) => p.lines.forEach((l) => {
-    const line = parse(l, k); if (line.kind === "head" || line.kind === "hair") line.body.scale = s.scale; for (const o of unstar(line, s).flatMap((q) => (q.kind === "digits" ? digits(q) : q.kind === "foot" ? foot(q, s) : q.kind === "hand" ? hand(q) : PEOPLE[q.kind] ? PEOPLE[q.kind]!({ ...q, of: q.kind }, s) : q.kind === "rock" ? [{ ...q, kind: "ball" as Kind, facet: "rock" as const, blend: q.blend ?? 0 }] : q.kind === "box" && (q.bevel || q.taper !== 1) ? [{ ...q, facet: "box" as const, blend: q.blend ?? 0 }] : q.kind === "crystal" ? crystals(q) : q.kind === "rubble" ? rubble(q) : q.kind === "crack" ? crack(q, s) : q.kind === "branch" ? branch(q) : q.kind === "wing" ? wing(q, s) : [q])).flatMap(ringed)) {
+    const line = parse(l, k); if (line.kind === "head" || line.kind === "hair") line.body.scale = s.scale; for (const o of unstar(line, s).flatMap((q) => (q.kind === "digits" ? digits(q) : q.kind === "foot" ? foot(q, s) : q.kind === "hand" ? hand(q, s) : PEOPLE[q.kind] ? PEOPLE[q.kind]!({ ...q, of: q.kind }, s) : q.kind === "rock" ? [{ ...q, kind: "ball" as Kind, facet: "rock" as const, blend: q.blend ?? 0 }] : q.kind === "box" && (q.bevel || q.taper !== 1) ? [{ ...q, facet: "box" as const, blend: q.blend ?? 0 }] : q.kind === "crystal" ? crystals(q) : q.kind === "rubble" ? rubble(q) : q.kind === "crack" ? crack(q, s) : q.kind === "branch" ? branch(q) : q.kind === "wing" ? wing(q, s) : [q])).flatMap(ringed)) {
     const refs = [...o.pts.map((q) => q.joint), o.at].filter((v): v is string => !!v);
     for (const r of refs) if (!names.has(r) && !names.has(r + "_l")) throw new ArtError(`line ${o.line}: there is no joint "${r}"`, { hint: `joints: ${s.joints.map((j) => j.name).join(", ")}` });
     const two = o.mirror || refs.some((r) => !names.has(r));
@@ -658,13 +688,13 @@ const sdPrims = (o: Solid, x: number, y: number, z: number, cap: number): number
 
 let hitId = -1; // which solid the last field() call was nearest to
 function field(list: Solid[], x: number, y: number, z: number): number {
-  let d = 1e9, id = -1, best = 1e9, grp = "";
+  let d = 1e9, id = -1, best = 1e9, grp = "", sep: string | undefined;
   for (const o of list) {
     if (o.s.paint) continue;
     const m = (o.s.cut ? -d : d + o.k) + o.R, X = x - o.c[0], Y = y - o.c[1], Z = z - o.c[2]; if (m < 0 || X * X + Y * Y + Z * Z > m * m) { if (o.s.cut || d < 1e8) continue; }
     if (o.s.cut) { const c = -sdSolid(o, x, y, z, 1e9); if (c > d) { d = c; if (o.s.letter !== ".") id = o.id; } continue; }
-    const q = sdSolid(o, x, y, z, d + o.k), k = grp && grp !== o.s.letter.toLowerCase() && o.s.blend === undefined ? 0 : o.k;
-    if (q < best) { best = q; id = o.id; }
+    const q = sdSolid(o, x, y, z, d + o.k), k = grp && grp !== o.s.letter.toLowerCase() && o.s.blend === undefined || (id >= 0 && sep !== o.s.sep && ((sep && o.s.sep) || (sep ?? o.s.sep)![0] === "a")) ? 0 : o.k;
+    if (q < best) { best = q; id = o.id; sep = o.s.sep; }
     if (k > 0 && Math.abs(d - q) < k) { const h = (k - Math.abs(d - q)) / k; d = Math.min(d, q) - (h * h * k) / 4; } else d = Math.min(d, q);
     if (q <= best) grp = o.s.letter.toLowerCase();
   }
@@ -856,7 +886,7 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
     const i = y * w + x; if (letter[i] === "." || info(letter[i]).fixed) continue;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const xx = x + dx, yy = y + dy, j = yy * w + xx, bx = x - dx, by2 = y - dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h || letter[j] === ".") continue;
-      const jump = depth[j] - depth[i]; const own = who[i] === who[j], drape = own && solids[who[i]].s.kind === "cloth"; if (jump < (drape ? 7 : own ? 4 : 2.2)) continue;
+      const jump = depth[j] - depth[i]; const own = who[i] === who[j], drape = own && solids[who[i]].s.kind === "cloth", limbs = !own && who[i] >= 0 && who[j] >= 0 && (solids[who[i]].s.sep ?? solids[who[j]].s.sep) !== undefined && solids[who[i]].s.sep !== solids[who[j]].s.sep; if (limbs && jump > 0.7 && info(letter[i]).group === info(letter[j]).group) { step[i] = Math.max(0, Math.min(base[i], base[j]) - (jump > 1.6 ? 2 : 1)); break; } if (jump < (drape ? 7 : own ? 4 : 2.2)) continue;
       if (drape) { step[i] = Math.max(0, Math.min(base[i], base[j]) - 1); break; } // a fold is soft, not a cut
       if (bx < 0 || by2 < 0 || bx >= w || by2 >= h || letter[by2 * w + bx] === ".") continue; // too thin to lose a pixel
       const shade = -dx * lx - dy * ly < -0.2; step[i] = Math.min(step[i], shade || jump > 6 ? 0 : Math.max(0, Math.min(base[i], base[j]) - 2)); break;
@@ -888,11 +918,12 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
       lead.x = x; lead.y = y;
     });
   }
+  const creased = new Set<number>();
   for (const q of decals) {
     if (only && (q.s.pts[0].joint ?? q.s.at ?? s.joints[0].name) !== only) continue;
     if (!q.s.loose && q.s.kind !== "dot") q.pts = (q.s.kind === "line" ? (q.pts.length > 2 ? spline(q.pts.map((v) => ({ v, r: 0 })), 6) : [0, 1, 2, 3, 4, 5, 6].map((k) => ({ v: add(mul(q.pts[0], 1 - k / 6), mul(q.pts[1], k / 6)), r: 0 }))).map((c) => c.v) : q.pts).map((p) => (q.set ? p : snap(p)));
     const C = info(q.s.letter), at = (p: V3): [number, number, number] => [p[0] + s.ox, s.oy - p[1], p[2]]; let shown = 0;
-    const put = (x: number, y: number, d: number) => { if (x < 0 || y < 0 || x >= w || y >= h) return; const i = y * w + x; if (letter[i] === "." && !q.s.loose) return; if (d < depth[i] - (q.s.loose ? 1 : q.s.of ? Math.max(1.8, q.s.thick * s.scale) : 1.8 + 0.3 * Math.max(...q.s.size))) return; letter[i] = q.s.letter; tone[i] = C.fixed ? "." : String(Math.min(9, C.base)); shown++; };
+    const put = (x: number, y: number, d: number) => { if (x < 0 || y < 0 || x >= w || y >= h) return; const i = y * w + x; if (letter[i] === "." && !q.s.loose) return; if (q.s.crease) { if (d > depth[i] - 1.6 && tone[i] !== "." && info(letter[i]).group === C.group && !creased.has(i)) { creased.add(i); tone[i] = String(Math.max(0, +tone[i] - q.s.crease)); } return; } if (d < depth[i] - (q.s.loose ? 1 : q.s.of ? Math.max(1.8, q.s.thick * s.scale) : 1.8 + 0.3 * Math.max(...q.s.size))) return; letter[i] = q.s.letter; tone[i] = C.fixed ? "." : String(Math.min(9, C.base)); shown++; };
     if (q.s.kind === "dot") for (const p of q.pts) { if (q.s.of) { const e = 0.6, n = (k: number) => { const a = [...p] as V3, b = [...p] as V3; a[k] += e; b[k] -= e; return field(core, ...a) - field(core, ...b); }, g: V3 = [n(0), n(1), n(2)]; if (g[2] / (len(g) || 1) < 0.12) continue; } // the eye on the far side of the nose
       const { w: a, h: b, x: x0, y: y0 } = spotOf.get(p)!, d = p[2] + buried(p); for (let v = 0; v < b; v++) for (let u = 0; u < a; u++) put(x0 + u, y0 + v, d); }
     else { let lastX = NaN, lastY = NaN; const c = q.s.loose && q.pts.length > 2 ? spline(q.pts.map((v) => ({ v, r: 0 })), 8) : q.pts.map((v) => ({ v, r: 0 }));

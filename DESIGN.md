@@ -1256,7 +1256,17 @@ Side by side with the human units of The Battle for Wesnoth (looked at, not copi
 
 The tutorial sites were out of reach from the build machine and were read as search extracts: [Pixelblog 17](https://www.slynyrd.com/blog/2019/5/21/pixelblog-17-human-anatomy) (one stroke for the spine first), [Pixelblog 52](https://slynyrd.com/blog/2024/9/26/pixelblog-52-idle-fighting-stance), [So you want to be a pixel artist, chapter 8](https://web.cs.wpi.edu/~claypool/courses/frontiers-06/samples/pixel-artist/chapter8.htm) (eyes two pixels tall), [pixnote](https://pixnote.net/en/learn/character) (heads by canvas size), [Clip Studio on poses](https://tips.clip-studio.com/en-us/articles/6073) (counterpoise) and [on fabric](https://tips.clip-studio.com/en-us/articles/6809) (folds at belts and boot tops), [Tuts+](https://design.tutsplus.com/tutorials/how-to-make-pixel-characters--cms-26263) (hair in segments, only some shaded).
 
-## 55. Remaining gaps
+## 55. v0.22: joints
+
+The people of v0.21 were still soft where parts meet. Enlarged next to drawn sprites the reason was plain: a drawn body is a set of units, each with its own light, parted by a dark line and narrow where it turns. Ours was one smooth union.
+
+- **Two chains per limb** meet at the joint with little blending, so the bend keeps an inside corner. A small bar on the outer side is kneecap or elbow. Outside is the difference of the two bone directions; for a straight limb it is the front of a knee and the back of an elbow.
+- **`sep`**: limbs never blend with each other, arms not with the trunk either. Where one crosses another part of the same material, the part behind loses one or two steps along the edge.
+- **`crease`** lines darken what they cross instead of painting a color, only on their own material and only once per pixel. They carry folds, finger gaps, the armpit of a raised arm and the bend of a shoe, and leave out what would be smaller than about two pixels.
+- **Shoes** of a leg are built of heel, instep and ball with a gap between the soles. A foot without a `leg` line keeps its old form, so older models do not change.
+- Limits: outside and inside are found in the rest pose. A knee or elbow that a pose bends the other way keeps its point where it was.
+
+## 56. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and hats, bags and armor are still built by hand from basic forms. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

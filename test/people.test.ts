@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Session } from "../src/session.js";
-import { plainRows, readSculpt, SAnim, sculptAt, solveJoints, stillPose } from "../src/core/sculpt.js";
+import { formsOf as checkForms, plainRows, readSculpt, SAnim, sculptAt, solveJoints, stillPose } from "../src/core/sculpt.js";
 import { measure } from "../src/perception/measure.js";
 import { reviewSculpt } from "../src/perception/creature.js";
 import { baseMap } from "../src/render/maps.js";
@@ -207,4 +207,30 @@ sculpt t size=80x80 yaw=0 pitch=0 a=#a08060 o=#604020
     o limb (hand,2,-30,0,1.2) (hand,2,40,0,1.2) blend=0
 end`);
   assert.doesNotMatch(reviewSculpt(s.doc, n.id, readSculpt(n.props)!, []).join("\n"), /in the air/);
+});
+
+test("joints: an arm parts from the trunk, bends have a fold, ankles are narrower than calves, trousers stay in the boot", () => {
+  const build = (arm: string) => go(`canvas 110x110
+sculpt t size=110x110 yaw=0 pitch=0 a=#a06040 b=#405070 l=#5b3b28
+  joint hip (0,50,0)
+  joint chest (0,74,0) parent=hip
+  joint sho_l (0,82,10) parent=chest
+  joint elb_l (-16,66,14) parent=sho_l
+  joint hand_l (2,54,16) parent=elb_l
+  joint thigh_l (0,48,5) parent=hip
+  joint knee_l (8,28,6) parent=thigh_l
+  joint foot_l (-4,7,7) parent=knee_l
+  part p
+    a torso (hip,8) (chest,9)
+    ${arm}
+    b leg (thigh_l,8) (knee_l,6) (foot_l,4) loose=1 boot=l high=0.5
+    l foot (foot_l,4.4) len=17
+end`);
+  const { s, n } = build("a arm (sho_l,5) (elb_l,4) (hand_l,3)"), rows = rowsOf(s), forms = checkForms(readSculpt(n.props)!);
+  assert.ok(new Set(forms.filter((f) => f.sep).map((f) => f.sep)).size >= 3, "arm, leg and foot are units of their own");
+  assert.ok(forms.some((f) => f.crease && f.kind === "line"), "folds are drawn");
+  assert.ok(![...rows.join("")].some((c) => !".abl".includes(c)), "a fold brings no color of its own");
+  const wide = (y: number) => [...rows[y]].filter((c) => c === "l").length, ys = rows.flatMap((_, y) => (wide(y) ? [y] : [])), top = ys[0], h = ys[ys.length - 1] - top;
+  const calf = Math.max(...ys.slice(1, Math.round(h * 0.4)).map(wide)), ankle = Math.min(...ys.slice(Math.round(h * 0.4), Math.round(h * 0.8)).map(wide)); assert.ok(ankle < calf * 0.8, `ankle ${ankle}, calf ${calf}`);
+  assert.equal(cells(rows, "b").filter(([, y]) => y > top + 9).length, 0, "no trouser over the boot");
 });

@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.21). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.22). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,15 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.22: joints
+
+<img src="examples/sculpt/people-joints.png" width="780" alt="the smith and the duelist before and after: elbows, knees, wrists and ankles">
+
+- **Elbows and knees** have a point of bone outside and a fold inside instead of bending like a hose. Wrists and ankles are narrow.
+- **Limbs stay apart**: an arm no longer melts into the trunk; a line shows where it passes in front, and at the armpit when it is raised.
+- **Shoes** on a `leg` have a heel, an arch and an instep; boot tops close over loose trousers. **Fists** show their fingers.
+- Folds of loose cloth are drawn lines, not bulges. Settings are the same as before: people made with v0.21 gain by being built again.
 
 ## What's new in v0.21: people with a body, a face and clothes
 
