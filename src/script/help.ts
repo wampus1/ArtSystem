@@ -61,7 +61,11 @@ FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; wh
  limb    (x,y,z,r) ... | ball (x,y,z,r) or (x,y,z,rx,ry,rz) blend= tilt= lames= : shoulder plates, horns, bun, beads, buttons, flower. on=head|body mirror
  line    (x,y) ... w= tone= | dot (x,y) r= | rings (x,y,r): on the skin or the cloth: scar, tattoo, freckles, stitches, glasses. LETTER "-" changes
          no color, only the tone (tone=-1): wrinkle, seam, dent
-Surfaces after a material: :scales (mail) :weave :knit :rib :quilt :straw :rough; finishes :skin :metal :leather :gem :wet. Skin needs :skin.
+Surfaces after a material: :scales (mail) :weave (linen, denim) :rough (felt, wool) :leather :knit :rib :quilt :straw; finishes :skin :metal :gem :wet.
+Skin needs :skin. Say what each thing is made of: a material without a surface is smooth, plain cloth. One or two textured things per person and
+quiet ones beside them.
+stitch=LETTER (garment, panel, lathe) sews along the edge, rivets=LETTER (panel, lathe) sets studs there, both spaced by the engine. They make a
+collar, strap or plate look made by hand; use them where the eye should rest, not on every edge.
 
 ARMOR  is many stiff pieces over soft ones, never one grey skin. Under everything mail or quilted cloth (a garment, a coif as a lathe with open=),
  then plates that end where the body must bend: breastplate (panel, ridge= gives the center line that splits light and dark), shoulders (one ball
@@ -70,8 +74,8 @@ ARMOR  is many stiff pieces over soft ones, never one grey skin. Under everythin
  bands: bright, mid, a dark core, light thrown back on the far side. Keep the hoop of a coif narrow at the neck, or it becomes a lampshade.
 
 WHAT MAKES IT PROFESSIONAL
- a. It is DRAWN (ink=1, the default): a dark line where one thing passes in front of another, one flat tone and one clear shadow on the skin,
-    strand lines and a broken shine in the hair. So decide shapes and edges, not shades. ink=0 gives soft tones without lines.
+ a. It is DRAWN (ink=1, the default): a dark line where one thing passes in front of another, planes of light on the skin (brow,
+    cheek, nose) with one clear shadow, folds pulled from armpit and shoulder, strands and a broken shine in the hair. So decide shapes and edges, not shades. ink=0 gives soft tones without lines.
  b. The face fills the frame: head= about 0.6 of the height, 0.5 with a hat, helmet or armor. Shoulders may run out of the picture.
  c. Hair follows the skull: volume= 0.2 to 0.5 for most people, more only when big hair is the point. It lies over brows and ears; keep a fringe
     (fringe= about 3 or more) above the eyes when the brows must speak. Hair is a few large pointed locks: w= 1 to 1.4, a fringe with uneven tips (rough=), not many thin ones.

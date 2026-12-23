@@ -1320,7 +1320,18 @@ Compared with hand-made portraits (packs on OpenGameArt at 64 to 128 px, tutoria
 - **Construction**: `lames=` displaces a surface in steps and numbers the bands (`part`), `ridge=` raises a crease.
 - Limits: ends of short bobs are still round; long chins at strong pitch look flat.
 
-## 61. Remaining gaps
+## 61. v0.28: portrait detail, texture and shading
+
+v0.27 swung from rendered to flat: two tones on skin and cloth, no grain. Beside hand-made portraits the missing parts were strands within each lock, planes of the face, folds, and texture that says what a thing is made of.
+
+- **Strands**: each lock ribbon is divided across its width into cells a few pixels wide; a cell may carry a dark line that begins and ends along the lock. Roots are dark, the edge to the lamp lit, the shine broken per strand.
+- **Face**: soft masks in head space, mirrored to the lamp side, add light on brow, cheekbone, nose bridge and chin and take it from sockets, nose side, lip and hollow cheek. `young=` halves them, `age=` deepens the hollows.
+- **Folds** (`creases`): tapered strokes from armpit, shoulder and neck, dark with a lit side.
+- **Contours** on skin and hair take that material's darkest tone rather than the line color; shaded edges get one step of reflected light.
+- **Edge work**: `stitch=` and `rivets=` mark a band along the form's edge field, then pixels are chosen greedily at an even distance.
+- Limits: ends of short bobs are still round; weave is grain, not a printed cloth pattern.
+
+## 62. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

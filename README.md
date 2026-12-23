@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.27). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.28). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -43,11 +43,17 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.27: portraits that are drawn
+## What's new in v0.28: detail, texture and shading in portraits
 
-<img src="examples/portrait/portraits.png" width="756" alt="six character portraits: a girl with a ponytail, a shouting captain in plate, a sad guard in mail, a frightened boy, a laughing builder in a feathered hat and a child with a flower in the hair">
+<img src="examples/portrait/portraits.png" width="756" alt="six character portraits with strands in the hair, riveted plate and mail, stitched collars and folds in the cloth">
 
 <img src="examples/portrait/moods.png" width="972" alt="two of them in six moods: calm, joy, sad, anger, surprise, fear">
+
+- **Shading**: faces have planes (brow, cheekbone, bridge of the nose, chin, eye sockets), cloth has a full range of tones with drawn folds, and shaded edges get light thrown back.
+- **Texture**: strands follow every lock of hair; mail shows its rings in light and in shadow; `:weave`, `:rough` and `:leather` have their own grain; plates have a few dents.
+- **Craft**: `stitch=LETTER` sews along an edge, `rivets=LETTER` sets studs, evenly spaced however the edge runs.
+
+## What's new in v0.27: portraits that are drawn
 
 - After studying portraits by pixel artists, the finish changed from *rendered* to *drawn*: **ink contours** where jaw, hair, collar and plates pass in front of
   each other, **flat skin with one clear shadow**, hair as **pointed locks with strand lines and a broken shine**, a head that fills the frame. `ink=0` brings the soft look back.

@@ -57,3 +57,8 @@ test("hair lies over the eyebrows and close to the skull", () => {
   const open = go(text("len=9")).rows, deep = go(text("len=9 fringe=0.6")).rows; assert.ok(count(open, "b") > 8); assert.ok(count(deep, "b") < count(open, "b") / 2, `${count(deep, "b")} of ${count(open, "b")}`);
   const wide = (v: number) => { const c = go(text(`len=9 volume=${v}`)).rows.map((r) => r.lastIndexOf("h") - r.indexOf("h")); return Math.max(...c); }, head = 62; assert.ok(wide(0.3) < head * 0.86, String(wide(0.3))); assert.ok(wide(1) > wide(0.3));
 });
+test("stitches and rivets run along an edge without touching, and never leak onto other forms", () => {
+  const { rows } = go(person("turn=(20)", "  r garment open=[(-6,-9),(6,-9),(0,-26)] thick=1 stitch=w\n  m lathe profile=[(0,12.4),(6.2,9.4),(7.8,4.2)] trim=k tw=1 rivets=w\n")), top = rows.slice(0, 26), low = rows.slice(44);
+  assert.ok(count(top, "w") >= 2, `rivets ${count(top, "w")}`); assert.ok(count(low, "w") >= 4, `stitches ${count(low, "w")}`);
+  for (const part of [top, low]) for (const [y, r] of part.entries()) for (let x = 0; x < r.length; x++) if (r[x] === "w") assert.ok(r[x + 1] !== "w" && part[y + 1]?.[x] !== "w");
+});
