@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.25). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.26). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,19 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.26: character portraits
+
+<img src="examples/portrait/portraits.png" width="756" alt="six character portraits: a girl with a ponytail, a shouting captain, a sad guard, a frightened boy, a laughing builder in a feathered hat and a child with a flower in the hair">
+
+<img src="examples/portrait/moods.png" width="972" alt="two of them in six moods: calm, joy, sad, anger, surprise, fear">
+
+- **`portrait`**: head and shoulders from 48 to 208 px high. Not ovals with stickers: a skull with brow, sockets, cheekbones, nose, jaw and neck that
+  turns, tips and nods, under one lamp with real shadows. Eyes, brows and mouth are then set pixel by pixel, as one would by hand.
+- **Hair** grows in overlapping locks from a parting, lies on skull and shoulders, and parts around the face. Beards, braids and loose strands too.
+- **Clothes in layers**: garments with necklines and trims, collars, straps, aprons, plates, and hats, hoods and helmets with a cut-out for the face.
+- **Moods**: `portrait NAME mood=anger:0.6` gives the same person another face. `moods=` with `talk=true` exports every face with loops for speaking and blinking.
+- `help portrait` teaches how to decide on a person first. Advice names mask-like front views, hidden eyes, stiff poses and plain clothes. `view kind=moods` shows all faces.
 
 ## What's new in v0.25: small people again
 

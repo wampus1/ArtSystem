@@ -21,7 +21,7 @@ export interface Receipt { ok: boolean; tx: number | null; text: string; failed:
 
 interface HistoryEntry { tx: number; label: string; before: ArtDocument; script: string }
 
-const CREATORS = new Set(["shape", "sprite", "sculpt", "fx", "copy", "feature", "make", "pixels", "group", "mirror", "import"]);
+const CREATORS = new Set(["shape", "sprite", "sculpt", "portrait", "fx", "copy", "feature", "make", "pixels", "group", "mirror", "import"]);
 
 export class Session {
   doc = new ArtDocument();

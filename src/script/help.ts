@@ -26,6 +26,58 @@ export const CONVENTIONS = `CONVENTIONS
 - Grid rows: space-separated keys, one token per cell. "_" keeps the existing pixel. Rows may keep the "y:" labels and the
   column ruler that inspect_region prints, so its output can be edited and pasted back.`;
 
+export const PORTRAIT = `PORTRAITS (head and shoulders, 48 to 208 px high: dialogs, character cards)
+Who this is, the age, the style of hair and dress, the pose and the colors are YOUR decisions, taken from the brief. Nothing here is a house style.
+Do NOT draw a portrait from ovals, outlines and flat shapes: that gives a disc with stickers on a pipe. Here the skull, the features, the
+hair and the cloth stand in space, one lamp lights them, and the engine sets the pixels. You decide the person.
+
+BEFORE THE FIRST LINE, write down (spec idea="..."): three facts about the person that can be SEEN (work, temper, a history), one thing only
+this person has, the mood, and three values: which is lightest and darkest of hair, skin, clothes. Neighbors must differ: hair and skin,
+skin and collar, clothes and background. For a cast: vary turn, width, jaw, nose, hair outline and shoulders. Never one head with other hats.
+
+SPACE  one unit is 1/20 of the head. Crown y=10, eyes y=0, bottom of the nose about -3.5, mouth about -5.3, chin -10, pit of the neck about -16.
+The face is about 5 wide to each side, the head 6.5, the shoulders 15. x goes to the right of the picture (as if seen from the front, whatever the
+turn), z toward the viewer: tip of the nose about 8, middle of the head -2. (x,y) alone lies on the surface.
+
+FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; what you leave out is average, so change what makes this person.
+ face    width= long= (1 = average) jaw= (narrow to square) chin= cheek= (hollow to full) brow= nose= (1; length) bridge= nostril= ears= (1; 0 none)
+         point= (pointed ears) neck= age= (lines, hollows) young= (a child: round, large eyes, small jaw) blush=LETTER
+ eyes    LETTER is the lash line. white=LETTER iris=LETTER size= (1) gap= tilt= open= (1) lash=LETTER (long lashes) bags=1 pupil=
+ brows   w= arch= tilt= y= len= rough=          mouth   width= (1) full= inner=LETTER teeth=LETTER (both show when it opens)
+ torso   wide= (1) build= bust= drop= (shoulders lower): only needed to change the body under the clothes
+ hair    grows in locks from a parting. part=-1..1 len= (from the crown: 5 cropped, 12 to the jaw, 22 shoulder, 32 chest) fringe=Y (falls over the
+         forehead down to that height; without it the hair falls to both sides) back=0..1 (combed back) volume= w= (width of a lock) wave= curl= rough=
+         line=Y (hairline, about 6; higher recedes) side=Y (how low before the ear) seed=
+ beard   len= full= (0 chin only, 1 up to the ears) lip= (mustache, 0 none) w= wave= rough=
+ lock    (x,y,z) (x,y,z) ... w= n=N spread=N taper= : one lock or a bundle where YOU want it: ponytail, braid, loose strand, feather, tassel. mirror
+ garment thick= loose= open=[(x,y),...] (the neckline as an outline on the front) trim=LETTER tw= (its width) neck= : covers the shoulders. Each
+         further garment lies over the ones before: shirt, vest, coat, from inside to outside
+ panel   shape=[(x,y),...] thick= bulge= trim= tw= on=body|head [mirror] [behind]: a piece laid on what is there: collar halves, lapels, apron, strap,
+         breastplate, badge, eye patch. Run a strap past the shoulder line, or it ends in the air
+ lathe   profile=[(r,y),...] thick= open=[(x,y),...] trim= tw= bands=[(LETTER,y0,y1),...] tilt=(side,back) wave=(n,height) sweep=(x,z) on= at=(x,y,z)
+         turned around the head: hat, helmet, hood, coif, crown; with on=body collar or gorget. open= cuts out the face. The skull is 6.5 wide there:
+         a crown narrower than 7 comes through the hair
+ limb    (x,y,z,r) ... | ball (x,y,z,r) or (x,y,z,rx,ry,rz) blend= tilt= : horns, bun, beads, buttons, flower. on=head|body mirror
+ line    (x,y) ... w= tone= | dot (x,y) r= | rings (x,y,r): on the skin or the cloth: scar, tattoo, freckles, stitches, glasses. LETTER "-" changes
+         no color, only the tone (tone=-1): wrinkle, seam, dent
+Surfaces after a material: :scales (mail) :weave :knit :rib :quilt :straw :rough; finishes :skin :metal :leather :gem :wet. Skin needs :skin.
+
+WHAT MAKES IT PROFESSIONAL
+ 1. Turn. 15 to 40 degrees of yaw, the shoulders (body=) less or the other way, a little pitch or roll. Straight ahead only for a reason.
+ 2. One lamp from the side and above. rim= gives a second edge of light on the dark side: good on dark backgrounds.
+ 3. Large shapes first: look at view kind=silhouette. Hair, hat and shoulders must tell the person before any face is seen.
+ 4. Clothes in two or three layers with an edge (trim) and one worn or crafted thing. That is where the trade shows.
+ 5. Asymmetry: a parting off the middle, one loose lock, a crooked hat, one raised brow, one strap.
+ 6. Few colors, repeated: the color of the eyes or of a trim comes back once elsewhere.
+ 7. Background: quiet, one or two tones, darker behind the lit side or lighter behind the shaded side. No pattern behind a face.
+
+MOODS  mood=joy | mood=sad:0.6 | mood=anger:0.5+gx:0.8. Halves look more natural than extremes. gaze=(x,y) moves the eyes, turn=(yaw,pitch,roll)
+adds posture: pride lifts the chin, shame lowers it, doubt tips the head. moods=calm,joy,anger,... keeps a list: view kind=moods shows them side by
+side, and export target=... writes one frame for each, with talk=true also NAME_talk and NAME_blink loops for a dialog box.
+
+STEPS  spec idea → face, eyes, brows, mouth → view kind=actual → hair → view kind=silhouette → clothes → the one special thing → view kind=moods.
+Change one thing with add=true (a face, eyes, brows, mouth or torso replaces the old one; others replace those of the same letter and kind).`;
+
 export const SMALL = `SMALL ART (8x8 to 48x48: items, characters, monsters, tiles)
 The subject, pose, proportions, palette and level of finish are YOUR decisions, taken from the brief. Nothing here is a house style.
 0. More than one item, or a creature: help design first (idea, outline, values, accent, families without recolors).
@@ -617,7 +669,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help design FIRST for anything that should look good; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help design FIRST for anything that should look good; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -628,6 +680,7 @@ export function helpText(topic?: string): string {
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["items", "item", "clothes", "clothing", "hat", "hats", "helmet", "helmets", "armor", "armour", "outfit", "equipment", "gear", "props", "tools", "lathe", "panel", "strap"].includes(topic)) return ITEMS;
   if (["npc", "npcs", "player", "players", "villager", "villagers", "topdown", "top-down", "directions", "dirs", "spritesheet"].includes(topic)) return NPC;
+  if (["portrait", "portraits", "face", "faces", "avatar", "avatars", "dialog", "dialogue", "bust", "mood", "moods", "expression", "expressions"].includes(topic)) return `${PORTRAIT}\n\n${verbText("portrait")}`;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
   if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
   if (["motion", "timing", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
@@ -635,7 +688,7 @@ export function helpText(topic?: string): string {
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials", "design"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

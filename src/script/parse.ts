@@ -95,6 +95,10 @@ export function parseScript(text: string): ParseResult {
     let cmd: Command;
     try { cmd = toCommand(tokens, ln, t); } catch (e) { errors.push(withLine(e, ln)); continue; }
     if (cmd.verb === "grid" || (cmd.verb === "patch" && cmd.pos.length < 2) || cmd.verb === "anim" || (cmd.verb === "sprite" && !cmd.kv.has("rows"))) { cmd.rows = []; grid = cmd; continue; }
+    if (cmd.verb === "portrait") {
+      const next = lines.slice(i + 1).map((q) => stripComment(q).trim()).find(Boolean) ?? "";
+      if (/^end$|^\S\s+(face|eyes|brows|mouth|torso|hair|beard|lock|garment|panel|lathe|limb|ball|line|dot|rings)\b/i.test(next)) { cmd.rows = []; grid = cmd; continue; }
+    }
     if (cmd.verb === "sculpt") { // without a block it only changes the view of a model that exists
       const next = lines.slice(i + 1).map((q) => stripComment(q).trim()).find(Boolean) ?? "";
       if (/^(joint|chain|part|light)\s|^end$|^\S\s+(cloth|hand|foot|torso|arm|leg|head|hair|rock|crystal|rubble|crack|limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|dot|line)\b/i.test(next)) { cmd.rows = []; grid = cmd; continue; }

@@ -5,9 +5,12 @@ import { Anim, boneOrder, checkAnim, checkRig, compose, halves, Part, Pose, pose
 import { sheetSize } from "../perception/small.js";
 import { reviewMotion } from "../perception/space.js";
 import { isItem } from "../perception/item.js";
+import { reviewPortrait } from "../perception/portrait.js";
 import { reviewSculpt } from "../perception/creature.js";
 import { checkSculpt, madeLetters, clearLetters, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose, sunk } from "../core/sculpt.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
+import { FACE_KEYS, MOODS, moodOf, parseForms, Portrait, portraitLetters } from "../core/portrait.js";
+import { portraitProps, readPortrait } from "../core/portraitnode.js";
 import { parseModel, parseSAnim, parseSPose, speedNote } from "./sculptcmd.js";
 import { checkFx, Fx, FX_KINDS, FxKind } from "../core/fx.js";
 import { followJoints, setFx } from "../core/fxnode.js";
@@ -334,7 +337,7 @@ function need(c: Command, i: number, what: string): string {
 function checkKeys(c: Command, def: CommandDef) {
   for (const k of c.kv.keys()) {
     if (def.verb === "pose") continue; // bones
-    if ((def.verb === "sprite" || def.verb === "sculpt" || def.verb === "edit") && k.length === 1) continue; // letters of the legend
+    if ((def.verb === "sprite" || def.verb === "sculpt" || def.verb === "portrait" || def.verb === "edit") && k.length === 1) continue; // letters of the legend
     if (!(k in def.keys)) throw new ArtError(`${c.verb}: unknown key "${k}="`, { suggestions: suggest(k, Object.keys(def.keys)), hint: `allowed: ${Object.keys(def.keys).join(", ")}` });
   }
 }
@@ -1037,6 +1040,36 @@ const defs: CommandDef[] = [
     },
   },
   {
+    verb: "portrait", topic: "Nodes",
+    syntax: "portrait NAME [size=WxH] [head=PX] [at=(x,y)] [turn=(yaw,pitch,roll)] [body=DEG] [mood=NAME[:AMOUNT][+NAME:AMOUNT...]] [gaze=(x,y)] [moods=NAME,NAME,...] [talk=true] [light=top_left] [rim=0..1] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...\n  LETTER FORM (points) key=value ...    (the forms: help portrait)\nend",
+    summary: "The head and shoulders of a character, 48 to 192 px high: dialog portraits, character cards, avatars. A skull with a face that turns, features set pixel by pixel, hair in locks, clothes in layers, one light with its shadows, and moods that move brows, lids, cheeks and mouth. A line `portrait NAME mood=anger` without a block gives the same person another face; add=true replaces the forms of the same kind and letter. Read help portrait first.",
+    keys: { ...PLACEMENT_KEYS, size: "WxH of the picture (default: the canvas)", head: "height of the head from crown to chin in pixels (default 0.56 of the height)", at: "(x,y) where the point between the eyes sits when the head looks straight ahead (default the middle, 0.42 of the height)", turn: "(yaw,pitch,roll) of the head in degrees: + turns it to the right of the picture, lifts the chin, tips it to the right (default (24,0,0))", body: "how far the shoulders turn (default half the yaw)", mood: `one or more of ${Object.keys(MOODS).join(", ")}, or a single movement: ${FACE_KEYS.join(", ")}; joined with +, each with :amount`, moods: "a list of faces that export and view kind=moods show: calm,joy,anger:0.6,sad+gx:1; none ends it", talk: "true: every face of moods= also gets frames for speaking and blinking on export", gaze: "(x,y) from -1 to 1: where the eyes look", light: "where the lamp stands: a direction, or (x,y,z)", rim: "light from behind on the shaded side, 0 to 1 (default 0)", outline: "as for sprite (default dark)", add: "true: keep the forms not given here", offset: "nudge (dx,dy)", note: "free-text note", layer: "scene layer", behind: "draw behind this node", in_front_of: "draw in front of this node" },
+    flags: ["touching"],
+    example: "portrait thing size=64x80 s=#a87050:skin k=#201820 w=#e0dcd0 r=#5a6a80\n  s face\n  k eyes white=w\n  r garment\nend",
+    run(ctx, c) {
+      const doc = ctx.doc, name = need(c, 0, "name"), old = doc.get(ctx.parent).children.map((id) => doc.get(id)).find((n) => n.name === name), was = old ? readPortrait(old.props) : null;
+      if (old && !was) throw new ArtError(`"${name}" exists and is not a portrait`, { hint: `delete ${name} first, or use another name` }); if (!c.rows?.length && !was) throw new ArtError("the portrait is empty", { hint: "form lines, then end (help portrait)" });
+      const sm = c.kv.has("size") ? /^(\d+)x(\d+)$/i.exec(c.kv.get("size")!) : null; if (c.kv.has("size") && !sm) throw new ArtError(`size must look like 80x104, got "${c.kv.get("size")}"`);
+      const w = sm ? +sm[1] : was?.w ?? doc.canvas.w, h = sm ? +sm[2] : was?.h ?? doc.canvas.h; if (w < 24 || h < 24 || w > 256 || h > 256) throw new ArtError(`a portrait is 24x24 to 256x256, not ${w}x${h}`);
+      const nums = (k: string, n: number, few = n): number[] | undefined => { const v = c.kv.get(k); if (v === undefined) return undefined; const l = v.replace(/[()]/g, "").split(",").map(Number); if (l.length > n || l.length < few || l.some(Number.isNaN)) throw new ArtError(`${k} must be ${n > 1 ? `(${"n,".repeat(n).slice(0, -1)})` : "a number"}, got "${v}"`); return l; };
+      const got = c.rows?.length ? parseForms(c.rows, tokenize) : was!.forms, same = (a: (typeof got)[number], b: (typeof got)[number]) => a.kind === b.kind && (a.letter === b.letter || ["face", "eyes", "brows", "mouth", "torso"].includes(a.kind)), forms = c.rows?.length && was && c.kv.get("add") === "true" ? [...was.forms.filter((f) => !got.some((g) => same(f, g))), ...got] : got;
+      const mood = c.kv.has("mood") ? moodOf(c.kv.get("mood")!) : was?.mood ?? {}, moods = c.kv.get("moods"); if (moods && moods !== "none") moods.split(",").forEach(moodOf);
+      const lt = c.kv.get("light") ?? (was ? undefined : (doc.spec.light as string) ?? "top_left"); let light = was?.light ?? [-0.55, 0.6, 0.62]; if (lt?.includes(",")) light = nums("light", 3, 3) as [number, number, number]; else if (lt) { const [lx, ly] = lightDir(lt); light = [lx * 0.8, -ly * 0.8, 0.62]; }
+      const t = nums("turn", 3, 1), turn: [number, number, number] = t ? [t[0], t[1] ?? 0, t[2] ?? 0] : was?.turn ?? [24, 0, 0]; if (Math.abs(turn[0]) > 80) throw new ArtError("a portrait turns up to 80 degrees; from behind there is no face", { hint: "help sculpt draws a figure from any side" });
+      const at = nums("at", 2, 2) ?? was?.at, gaze = nums("gaze", 2, 2) ?? was?.gaze, model: Portrait = { w, h, head: nums("head", 1)?.[0] ?? was?.head ?? Math.round(h * 0.56), ...(at ? { at: at as [number, number] } : {}), turn, body: nums("body", 1)?.[0] ?? (t || !was ? Math.round(turn[0] / 2) : was.body), light, rim: nums("rim", 1)?.[0] ?? was?.rim ?? 0, mood, ...(gaze ? { gaze: gaze as [number, number] } : {}), forms };
+      const used = portraitLetters(model), legend = new Map<string, LegendEntry>(); if (old) for (const [k, e] of decodeLegend(old.props.legend)) if (used.has(k)) legend.set(k, e);
+      const unused: string[] = []; for (const [k, v] of c.kv) if (k.length === 1) { if (used.has(k)) legend.set(k, legendEntry(ctx, deepRamp(ctx, v, true), `${name}_${k}`, true)); else unused.push(k); }
+      const missing = [...used].filter((k) => !legend.has(k)); if (missing.length) throw new ArtError(`no material given for ${missing.map((k) => `"${k}"`).join(", ")}`, { hint: `add ${missing.map((k) => `${k}=MATERIAL`).join(" ")} to the portrait line` }); if (unused.length) ctx.warnings.push(`line ${c.line}: ${unused.map((k) => `"${k}"`).join(", ")} is given a material but no form uses it`);
+      let props: Record<string, string> = { ...(old ? Object.fromEntries(Object.entries(old.props).filter(([k]) => ["moods", "talk", "layer", "behind", "in_front_of", "offset"].includes(k))) : {}), rows: "", legend: encodeLegend(legend) }; for (const k of ["layer", "behind", "in_front_of"]) if (c.kv.has(k)) props[k] = c.kv.get(k)!; if (c.kv.has("offset")) { parseExpr(c.kv.get("offset")!); props.offset = c.kv.get("offset")!; }
+      if (moods) { if (moods === "none") delete props.moods; else props.moods = moods; } const tk = c.kv.get("talk"); if (tk === "true") props.talk = "1"; else if (tk === "false") delete props.talk;
+      const made = portraitProps(doc, props, model); props = made.props; const kv = new Map(c.kv); kv.delete("at"); const place = parsePlacement({ ...c, kv }) ?? old?.place ?? { mode: "at" as const, at: `(${Math.floor((doc.canvas.w - w) / 2)},${doc.canvas.h - h})` };
+      const ol = c.kv.get("outline") ?? "dark", oc = !old || c.kv.has("outline") ? outlineColor(ctx, !["dark", "tinted", "selective", "none"].includes(ol) ? ol : undefined) : ""; let n: ArtNode;
+      if (old) { if (old.overlay.size) ctx.warnings.push(`line ${c.line}: ${old.overlay.size} pixels painted by hand on the old ${name} were dropped with it`); n = old; n.props = props; n.place = place; n.overlay = new Overlay(); } else { n = doc.addNode(ctx.parent, name, "sprite", props, place); ctx.created.push(doc.path(n.id)); } if (c.kv.has("note")) n.note = unquote(c.kv.get("note")!);
+      if (oc) { n.effects = n.effects.filter((q) => q.type !== "outline"); if (ol !== "none") n.effects.push({ type: "outline", color: oc, mode: ol === "tinted" ? "tinted" : ol === "selective" ? "selective" : "outer", corners: false, light: "top_left" }); }
+      doc.touch(); markChanged(ctx, n.id); ctx.info.push(`${name}: head ${model.head} px, turned ${turn[0]}, mood ${Object.entries(mood).map(([k, v]) => `${k} ${v}`).join(" + ") || "calm"}`); const rough = reviewPortrait(doc, props, model, made.r); (ctx.advice ??= new Map()).set(name, rough); if (rough.length) ctx.info.push(`${name} is not finished yet (help portrait):\n${rough.map((t) => `  - ${t}`).join("\n")}`);
+    },
+  },
+  {
     verb: "fx", topic: "Nodes",
     syntax: "fx NAME fire|jet|smoke|sparks|bolt|burst|fall size=WxH color=#hex|RAMP|[#dark,...,#light] [dir=90] [n=N] [sway=1] [len=N] [speed=1] [frames=N] [fps=12] [seed=N] [follow=SCULPT.JOINT] [offset=(dx,dy)] [start=FRAME] [stop=FRAME] [PLACEMENT]",
     summary: "An effect that moves by itself and loops without a seam: fire (tongues that bend and let go of licks), jet (a stream that opens into a cone: breath, steam, a hose), smoke (lit puffs), sparks (thrown, falling, cooling), bolt (lightning that strikes anew), burst (an explosion, plays once), fall (rain, snow, ash, leaves; tiles in both directions). It draws in the flat steps of one ramp. follow= hangs it on a joint, so a torch burns in a moving hand and breath leaves a turning head. It burns along in every animation of the picture; alone its animation is called loop. A glow or point light with source=NAME flickers with it. A second fx in another color behind or in front makes it richer.",
@@ -1372,14 +1405,15 @@ const defs: CommandDef[] = [
       const n = nodeArg(ctx, c);
       if (c.kv.has("recolor")) {
         recolorNode(ctx, n, recolorMap(ctx, c.kv.get("recolor")!));
-        for (const id of [n.id, ...descendants(ctx.doc, n.id)]) { const q = ctx.doc.get(id); if (q.props.sculpt) resculpt(ctx, q, posedAs(q.props), undefined, true); }
+        for (const id of [n.id, ...descendants(ctx.doc, n.id)]) { const q = ctx.doc.get(id); if (q.props.sculpt) resculpt(ctx, q, posedAs(q.props), undefined, true); else if (q.props.portrait) q.props = portraitProps(ctx.doc, q.props).props; }
         ctx.doc.touch(); markChanged(ctx, n.id);
         c.kv.delete("recolor");
         if (!c.kv.size) return;
       }
       if (n.kind === "sprite") {
         const lg = decodeLegend(n.props.legend), big = Math.max(n.props.rows.split("/").length, n.props.rows.indexOf("/")) >= VOLUME_FROM; let hit = false;
-        for (const [k, v] of [...c.kv]) if (k.length === 1 && lg.has(k)) { lg.set(k, legendEntry(ctx, n.props.sculpt ? deepRamp(ctx, v, madeLetters(JSON.parse(n.props.sculpt)).has(k)) : v, `${n.name}_${k}`, big)); c.kv.delete(k); hit = true; }
+        for (const [k, v] of [...c.kv]) if (k.length === 1 && lg.has(k)) { lg.set(k, legendEntry(ctx, n.props.portrait ? deepRamp(ctx, v, true) : n.props.sculpt ? deepRamp(ctx, v, madeLetters(JSON.parse(n.props.sculpt)).has(k)) : v, `${n.name}_${k}`, big)); c.kv.delete(k); hit = true; }
+        if (hit && n.props.portrait) { n.props.legend = encodeLegend(lg); n.props = portraitProps(ctx.doc, n.props).props; }
         if (n.props.sculpt && c.kv.has("light")) { lightDir(c.kv.get("light")!); n.props.light = c.kv.get("light")!; hit = true; }
         if (hit) { n.props.legend = encodeLegend(lg); if (n.props.sculpt) resculpt(ctx, n, posedAs(n.props), undefined, true); ctx.doc.touch(); markChanged(ctx, n.id); if (!c.kv.size) return; }
         const ok = new Set([...Object.keys(PLACEMENT_KEYS), "x", "y", "light", "layer", "behind", "in_front_of", "note", "touching"]);

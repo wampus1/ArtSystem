@@ -377,6 +377,62 @@ sculpt thing size=48x48 a=#8a5a9c b=#c8b060:metal x=#201828!
 end
 ```
 
+### `portrait`
+
+The head and shoulders of a character, 48 to 192 px high: dialog portraits, character cards, avatars. A skull with a face that turns, features set pixel by pixel, hair in locks, clothes in layers, one light with its shadows, and moods that move brows, lids, cheeks and mouth. A line `portrait NAME mood=anger` without a block gives the same person another face; add=true replaces the forms of the same kind and letter. Read help portrait first.
+
+```
+portrait NAME [size=WxH] [head=PX] [at=(x,y)] [turn=(yaw,pitch,roll)] [body=DEG] [mood=NAME[:AMOUNT][+NAME:AMOUNT...]] [gaze=(x,y)] [moods=NAME,NAME,...] [talk=true] [light=top_left] [rim=0..1] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
+  LETTER FORM (points) key=value ...    (the forms: help portrait)
+end
+```
+
+| key | meaning |
+|---|---|
+| `at=` | (x,y) where the point between the eyes sits when the head looks straight ahead (default the middle, 0.42 of the height) |
+| `anchor=` | point expression; the node's own `pin` point is placed there (e.g. canvas.bottom_center+(0,-2)) |
+| `pin=` | which point of this node goes to anchor (top_left\|top_center\|top_right\|center_left\|center\|center_right\|bottom_left\|bottom_center\|bottom_right); defaults to the anchor's point name |
+| `above=` | node name: place directly above it |
+| `below=` | node name: place directly below it |
+| `left_of=` | node name: place to its left |
+| `right_of=` | node name: place to its right |
+| `gap=` | pixels between this node and the above/below/left_of/right_of reference (default 0 = touching) |
+| `align=` | start\|center\|end along the other axis for above/below/left_of/right_of (default center) |
+| `inside=` | node name: place within it (use at=(fx,fy), default (0.5,0.5) = centered) |
+| `center=` | node name: shorthand for inside=NODE at=(0.5,0.5) |
+| `on=` | node name: stand on its top surface (the engine finds the surface under this node's footprint); at=fx (0..1) slides along it; sink=px |
+| `embedded=` | node name: sit IN it — sunk to the lowest surface point under the footprint, the part below the surface hidden (houses on rock, posts in sand) |
+| `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
+| `offset=` | nudge (dx,dy) |
+| `size=` | WxH of the picture (default: the canvas) |
+| `head=` | height of the head from crown to chin in pixels (default 0.56 of the height) |
+| `turn=` | (yaw,pitch,roll) of the head in degrees: + turns it to the right of the picture, lifts the chin, tips it to the right (default (24,0,0)) |
+| `body=` | how far the shoulders turn (default half the yaw) |
+| `mood=` | one or more of calm, joy, laugh, smug, sad, worry, fear, surprise, anger, rage, disgust, tired, pain, thinking, blink, talk, talk2, or a single movement: smile, open, teeth, browIn, browOut, knit, lid, squint, wide, gx, gy, tilt, nod, sneer; joined with +, each with :amount |
+| `moods=` | a list of faces that export and view kind=moods show: calm,joy,anger:0.6,sad+gx:1; none ends it |
+| `talk=` | true: every face of moods= also gets frames for speaking and blinking on export |
+| `gaze=` | (x,y) from -1 to 1: where the eyes look |
+| `light=` | where the lamp stands: a direction, or (x,y,z) |
+| `rim=` | light from behind on the shaded side, 0 to 1 (default 0) |
+| `outline=` | as for sprite (default dark) |
+| `add=` | true: keep the forms not given here |
+| `note=` | free-text note |
+| `layer=` | scene layer |
+| `behind=` | draw behind this node |
+| `in_front_of=` | draw in front of this node |
+
+Flags: `touching`
+
+Example:
+
+```
+portrait thing size=64x80 s=#a87050:skin k=#201820 w=#e0dcd0 r=#5a6a80
+  s face
+  k eyes white=w
+  r garment
+end
+```
+
 ### `fx`
 
 An effect that moves by itself and loops without a seam: fire (tongues that bend and let go of licks), jet (a stream that opens into a cone: breath, steam, a hose), smoke (lit puffs), sparks (thrown, falling, cooling), bolt (lightning that strikes anew), burst (an explosion, plays once), fall (rain, snow, ash, leaves; tiles in both directions). It draws in the flat steps of one ramp. follow= hangs it on a joint, so a torch burns in a moving hand and breath leaves a turning head. It burns along in every animation of the picture; alone its animation is called loop. A glow or point light with source=NAME flickers with it. A second fx in another color behind or in front makes it richer.

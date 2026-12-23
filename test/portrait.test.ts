@@ -1,0 +1,40 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Session } from "../src/session.js";
+import { helpText } from "../src/script/help.js";
+import { bundle } from "../src/render/targets.js";
+import { view } from "../src/render/views.js";
+import { MOODS, faceOf } from "../src/core/portrait.js";
+
+const LET = "s=#b87858:skin k=#201820 w=#eee6da i=#4a7a90 l=#a85850 h=#6a4028 r=#486a8c c=#d8c8a0 m=#9098a8:metal", person = (args = "", more = "") => `canvas 48x64\nportrait p size=48x64 ${args} ${LET.split(" ").filter((q) => (q[0] !== "m" || more.includes("m lathe"))).join(" ")}\n  s face\n  k eyes white=w iris=i\n  h brows\n  l mouth\n  h hair len=8\n  r garment open=[(-3,-9),(3,-9),(0,-18)] trim=c\n${more}end`;
+const go = (t: string) => { const s = new Session(), r = s.apply(t); assert.ok(!r.failed, r.text); const n = [...s.doc.nodes.values()].find((q) => q.props.portrait)!; return { s, n, r, rows: n.props.rows.split("/") }; };
+const mid = (rows: string[], l: string) => { let a = 0, n = 0; rows.forEach((r) => [...r].forEach((c, x) => { if (c === l) { a += x; n++; } })); return n ? a / n : NaN; }, count = (rows: string[], l: string) => rows.join("").split(l).length - 1;
+
+test("a portrait has a face with two eyes, a mouth, hair above and clothes below", () => {
+  const { rows } = go(person()); assert.equal(rows.length, 64); assert.ok(rows.every((r) => r.length === 48)); for (const l of "skwilhrc") assert.ok(count(rows, l) > 2, l);
+  const y = (l: string) => rows.map((r, i) => (r.includes(l) ? i : -1)).filter((i) => i >= 0); assert.ok(y("h")[0] < y("i")[0] && y("i")[0] < y("l")[0] && y("l")[0] < y("r")[0] + 20);
+});
+test("the head turns to the side it is told to, and the eyes look where they should", () => {
+  const eyes = (a: string) => mid(go(person(a)).rows, "i"); assert.ok(eyes("turn=(30)") > eyes("turn=(0)") + 1); assert.ok(eyes("turn=(-30)") < eyes("turn=(0)") - 1); assert.ok(eyes("turn=(0) gaze=(1,0)") > eyes("turn=(0) gaze=(-1,0)") + 0.5);
+});
+test("moods change the face and nothing else; the same input gives the same picture", () => {
+  const a = go(person()), b = go(person()); assert.deepEqual(a.rows, b.rows); const before = count(a.rows, "r"); a.s.apply("portrait p mood=laugh"); const rows = a.n.props.rows.split("/"); assert.notDeepEqual(rows, b.rows); assert.ok(count(rows, "i") < 3, "a laugh shuts the eyes"); assert.ok(Math.abs(count(rows, "r") - before) < 25);
+  a.s.apply("portrait p mood=calm"); assert.deepEqual(a.n.props.rows.split("/"), b.rows); for (const m of Object.keys(MOODS)) assert.ok(Object.values(faceOf({ [m]: 1 })).every(Number.isFinite));
+});
+test("a hood covers the hair and leaves the face free", () => {
+  const { rows } = go(person("turn=(15)", "  m lathe profile=[(0,12),(5,11),(7.8,7),(7.8,-4),(9,-13)] open=[(-5,6),(5,6),(5,-6),(0,-10),(-5,-6)]\n")); assert.ok(count(rows, "m") > 200); assert.ok(count(rows, "i") >= 2); assert.ok(count(rows, "h") < 60);
+});
+test("add keeps the rest, advice names what is missing, mistakes say where", () => {
+  const { s, n } = go(person()), was = count(n.props.rows.split("/"), "r"); assert.ok(!s.apply("portrait p add=true l=#a85850\n  l mouth width=1.3 full=1\nend").failed); assert.ok(count(n.props.rows.split("/"), "r") > was - 20);
+  const r = new Session().apply("canvas 48x64\nportrait q turn=(0) s=#b87858:skin\n  s face\nend"); assert.match(r.text, /no eyes/); assert.match(r.text, /straight ahead/); assert.match(new Session().apply("canvas 48x64\nportrait q s=#b87858:skin\n  s face jaww=1\nend").text, /line 3: face has no jaww=/); assert.match(new Session().apply(person("mood=hapy")).text, /no mood "hapy"/);
+});
+test("moods are exported as frames for a dialog, and shown side by side", () => {
+  const { s } = go(person("moods=calm,anger:0.7 talk=true")), dir = mkdtempSync(join(tmpdir(), "art-")); bundle(s.doc, { dir, name: "p", target: "json" }); const j = JSON.parse(readFileSync(join(dir, "p.json"), "utf8")); for (const k of ["calm", "calm_talk", "calm_blink", "anger_0_7", "anger_0_7_talk"]) assert.ok(j.animations[k], k);
+  assert.match(JSON.stringify(view(s.doc, { kind: "moods" })).slice(-4000), /moods/);
+});
+test("the help teaches the language and gives no ready-made person", () => {
+  const t = helpText("portrait").split("syntax:")[0]; assert.match(t, /BEFORE THE FIRST LINE/); assert.ok(!/(lock|limb|ball|line|dot|rings) \(-?\d/.test(t)); assert.ok(!/(profile|shape|open)=\[\(-?\d/.test(t)); assert.ok(!/=#[0-9a-f]{6}/i.test(t));
+});

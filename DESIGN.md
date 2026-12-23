@@ -1296,7 +1296,18 @@ Worn things looked too big and details got lost. Causes: every solid piece adds 
 - **`fitted()`** reshapes a lathe on the head joint of a small person: radius `R(1 + 0.5 tanh)`, height above the skull likewise (wide crowns lower than pointed ones), rim raised over the eyes, trim and lining dropped unless it has an opening.
 - Limits: faces have one expression; in a side view the arm hides most of the trunk, so patterns there are hardly seen; hats of balls and discs are not fitted, only commented on; under 24 px a drawn map is better.
 
-## 59. Remaining gaps
+## 59. v0.26: portraits
+
+Portraits drawn from shapes failed in the same way every time: a disc on a pipe, seen dead-on, hair as a helmet, one diagonal shadow over everything, eyes and mouth like stickers. `sculpt` is made for whole bodies, so portraits have a renderer of their own.
+
+- **`src/core/portrait.ts`**: the head is a signed distance field (cranium, face, jaw, cheekbones, brow, sockets, nose, mouth, ears) with settings for width, jaw, nose, age, childhood. One unit is 1/20 of the head, eyes at 0. Neck and shoulders follow head and body, which turn separately.
+- **Layers**: garments are the body's surface moved outward, minus an outline for the neckline; panels are outlines laid on it; lathes turn around the head and can be cut open for the face.
+- **Hair**: roots on rings around the crown. Each lock walks along the skull, is pushed away from the face, then falls and slides over the shoulders. Drawn as ribbons with a round top, a band of light and a dark edge.
+- **Light**: one lamp, shadows searched on the depth of the picture (so hair, hats and collars all cast them), soft occlusion, optional rim. Tones use fixed thresholds, so they stay the same from mood to mood, then ragged borders and crumbs are removed.
+- **Features** are drawn last on the pixel grid by column: lash line, white, iris, one glint, crease, lips, teeth. Moods are sums of a dozen movements that change both skull and features.
+- Limits: up to 80 degrees of yaw, humans and humanlike heads only (muzzles and beaks: `sculpt`), no hands. An 80x104 portrait takes one to three seconds; many moods with talk=true take minutes at large sizes.
+
+## 60. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

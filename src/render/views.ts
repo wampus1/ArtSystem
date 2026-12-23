@@ -13,12 +13,14 @@ import { animNames, frames } from "./frames.js";
 import { dirsOf, facing } from "./targets.js";
 import { boneEnds, posed, readPose, readRig, solve } from "../core/rig.js";
 import { readSculpt, stillPose, extent, project, V3 } from "../core/sculpt.js";
+import { moodOf } from "../core/portrait.js";
+import { withMood } from "../core/portraitnode.js";
 import { decodeLegend } from "../core/sprite.js";
 import { sculptProps } from "../core/sculptnode.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "read"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -305,6 +307,12 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       lines.forEach((l, j) => { img.text(1, j * ch + 2, ways[j], 1); l.forEach((d, k) => { const X = k * cw, Y = j * ch + 11; img.rect(X, Y, cols * s, rows * s, [120, 144, 112]); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const v = d[(reg.y0 + y) * W + reg.x0 + x]; if (v) img.rect(X + x * s, Y + y * s, s, s, [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]]); } }); });
       note = `the four ways to face, standing first${want ? `, then ${want}` : ""}, ${s}px per art pixel. Ask: is it the same person in every row (hair, belt, bag), does the face look out of the front row, do left and right hold things in the same hand? Export all of it: target=... dirs=4`;
       break;
+    }
+    case "moods": {
+      const n = [...doc.nodes.values()].find((q) => q.props.portrait && (!opt.node || q.id === doc.find(opt.node))); if (!n) throw new ArtError("there is no portrait here", { hint: "help portrait" });
+      const list = (n.props.moods ?? "calm,joy,sad,anger,surprise,fear").split(",").slice(0, 12), per = Math.min(list.length, 4), nr = Math.ceil(list.length / per), s = Math.max(1, Math.min(6, Math.floor(MAX_EDGE / (cols * per + 8)), Math.floor((MAX_EDGE - 13 * nr) / (rows * nr)), Math.floor(Math.sqrt((budget * 750) / (cols * per * rows * nr))))), cw = cols * s + 4, ch = rows * s + 13, lut = doc.palette.lut(); img = new Img(cw * per, ch * nr, [255, 255, 255]);
+      list.forEach((m, k) => { const d = doc.clone(), q = d.get(n.id); q.props = withMood(d, q.props, moodOf(m)); d.touch(); const v = render(d).canvas.data, X = (k % per) * cw, Y = Math.floor(k / per) * ch; img.text(X + 1, Y + 2, m, 1); img.rect(X, Y + 11, cols * s, rows * s, [96, 92, 104]); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const c = v[(reg.y0 + y) * W + reg.x0 + x]; if (c) img.rect(X + x * s, Y + 11 + y * s, s, s, [lut[c * 4], lut[c * 4 + 1], lut[c * 4 + 2]]); } });
+      note = `${n.name} in ${list.length} moods${n.props.moods ? "" : " (none are stored: portrait NAME moods=...)"}, ${s}px per art pixel. Ask: does each face say its word without the label, and is it still the same person?`; break;
     }
     case "rig": {
       // the bones over the faded sprite, and every part on its own with what the others hide

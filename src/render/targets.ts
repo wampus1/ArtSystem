@@ -10,6 +10,8 @@ import { render } from "../core/render.js";
 import { playOrder, Pose, posed } from "../core/rig.js";
 import { extent, readSculpt, SAnim, SPose, stillPose } from "../core/sculpt.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
+import { moodOf } from "../core/portrait.js";
+import { withMood } from "../core/portraitnode.js";
 import { followJoints } from "../core/fxnode.js";
 import { groundSpeed } from "../core/motion.js";
 import { animNames, frames } from "./frames.js";
@@ -58,6 +60,9 @@ export function collect(doc: ArtDocument, o: { scale?: number; maps?: boolean; t
   for (const a of animNames(base)) { const f = frames(base, a), sp = Math.max(0, ...[...base.nodes.values()].filter((n) => n.props.sculpt && n.props.anims).map((n) => { const q = (JSON.parse(n.props.anims) as Record<string, SAnim>)[a]; return q ? groundSpeed(q) * readSculpt(n.props)!.scale : 0; })); add(a + tail, f.anim.fps, f.anim.mode, f.docs, playOrder(f.anim), sp); }
   const posers = [...base.nodes.values()].filter((n) => !n.hidden && n.props.poses), names = [...new Set(posers.flatMap((n) => Object.keys(JSON.parse(n.props.poses))))].filter((n) => !clips.some((c) => c.name === n + tail));
   for (const p of names) { const d = base.clone(); for (const n of posers) { const m = d.get(n.id), q = JSON.parse(n.props.poses)[p]; if (q) m.props = m.props.sculpt ? sculptProps(d, m.props, q as SPose).props : posed(m.props, q as Pose); } followJoints(d); d.touch(); add(p + tail, 1, "once", [d], [0]); }
+  if (!way) for (const n of [...base.nodes.values()].filter((q) => q.props.portrait && q.props.moods && !q.hidden)) for (const m of n.props.moods.split(",")) { // faces for a dialog: each mood, and with talk the frames that speak and blink
+    const face = (plus: Record<string, number>) => { const d = base.clone(), q = d.get(n.id); q.props = withMood(d, q.props, { ...moodOf(m), ...plus }); d.touch(); return d; }, tag = m.replace(/[^a-z0-9]+/gi, "_"), nm = clips.some((c) => c.name === tag) ? `${n.name}_${tag}` : tag, still = face({}); add(nm, 1, "once", [still], [0]);
+    if (n.props.talk) { add(`${nm}_talk`, 9, "loop", [still, face({ talk: 1 }), face({ talk2: 1 }), face({ talk: 0.6 })], [0, 1, 2, 3]); add(`${nm}_blink`, 12, "once", [face({ lid: 0.55 }), face({ blink: 1 }), face({ lid: 0.55 })], [0, 1, 2]); } }
   if (docs.length === first || (way && !clips.slice(clip0).some((c) => /^(still|idle|stand)/.test(c.name)))) add(way ? `still${tail}` : "still", 1, "once", [base], [0]);
   }
   const { w: CW, h: CH } = doc.canvas, bg = doc.canvas.bg !== "transparent" ? doc.palette.resolve(doc.canvas.bg) : 0, raw = docs.map((d) => { const c = render(d).canvas.data; return bg ? c.map((v) => v || bg) : c; });
