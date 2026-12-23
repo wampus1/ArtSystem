@@ -73,7 +73,8 @@ WHAT MAKES IT PROFESSIONAL
  a. It is DRAWN (ink=1, the default): a dark line where one thing passes in front of another, one flat tone and one clear shadow on the skin,
     strand lines and a broken shine in the hair. So decide shapes and edges, not shades. ink=0 gives soft tones without lines.
  b. The face fills the frame: head= about 0.6 of the height, 0.5 with a hat, helmet or armor. Shoulders may run out of the picture.
- c. Hair is a few large pointed locks: w= 1 to 1.4, a fringe with uneven tips (rough=), not many thin ones.
+ c. Hair follows the skull: volume= 0.2 to 0.5 for most people, more only when big hair is the point. It lies over brows and ears; keep a fringe
+    (fringe= about 3 or more) above the eyes when the brows must speak. Hair is a few large pointed locks: w= 1 to 1.4, a fringe with uneven tips (rough=), not many thin ones.
  0. Appeal before anatomy. At this size every extra plane, wrinkle, nostril and painted lip makes a face older, harder and stranger. Keep real= at
     0 to 0.3 unless the brief wants grim or grotesque; above that children look like small adults and calm people look like wax. full= over 0.6
     paints the lips: only for people who wear color. age= over 0.5 draws lines. If a face feels wrong, take something away.

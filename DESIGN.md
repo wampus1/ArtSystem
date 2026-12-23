@@ -1315,6 +1315,7 @@ Compared with hand-made portraits (packs on OpenGameArt at 64 to 128 px, tutoria
 - **Ink pass** (`castPortrait`, `inked`): after the tones are cleaned, a pixel becomes a contour when a neighbor of another form, another lame or the jaw lies in front of it. Contours take the lash color, lines within hair the lock's own dark tone. Faces get no automatic lines: the nose is drawn as a corner.
 - **Tones**: skin has two, cloth two, hair three. Locks share the light of the whole mass; only the shine differs from lock to lock.
 - **Fringe**: separate wide locks fanned from the parting, each with its own length and a long taper.
+- **Order**: brows, lids and mouth are only ever set on skin, so whatever hangs in front stays in front. Long hair that is not combed back covers the ears. Locks are pulled in beside the head; `volume=` raises them less than before.
 - **Metal** is banded by the angle to the lamp: bright, light, mid, dark core, reflected light; plate edges toward the lamp get one brighter pixel. Mail keeps three tones and dots.
 - **Construction**: `lames=` displaces a surface in steps and numbers the bands (`part`), `ridge=` raises a crease.
 - Limits: ends of short bobs are still round; long chins at strong pitch look flat.

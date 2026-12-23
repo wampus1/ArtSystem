@@ -53,6 +53,7 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
   each other, **flat skin with one clear shadow**, hair as **pointed locks with strand lines and a broken shine**, a head that fills the frame. `ink=0` brings the soft look back.
 - **Armor in pieces**: `lames=` cuts shoulders and collars into overlapping plates, `ridge=` gives helmets and breastplates a center line. Metal has hard
   bands, a dark core, reflected light and bright edges; mail shows its rings quietly.
+- **Hair lies on the head**: closer to the skull, falling along the cheeks instead of flaring, over eyebrows and ears.
 - `lock ... barbs=1` is a feather. The guide has a section on building armor; advice names smooth armor and heads that are too small.
 
 ## What's new in v0.26: character portraits

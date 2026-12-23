@@ -52,3 +52,8 @@ test("plates overlap in lames, brows never lie on a helmet", () => {
   const { rows, n } = go(person("turn=(20) mood=surprise", "  m lathe profile=[(0,12),(6,10),(8,1.6)]\n")); void n; const low = rows.findIndex((r) => r.includes("i")); assert.ok(rows.slice(0, low - 6).every((r) => !/m+h+m/.test(r)));
   assert.match(new Session().apply(person("", "  m ball (13,-16,-4,5) on=body mirror\n  m panel shape=[(-6,-15),(6,-15),(0,-30)]\n")).text, /smooth all over/);
 });
+test("hair lies over the eyebrows and close to the skull", () => {
+  const text = (hair: string) => `canvas 80x104\nportrait p size=80x104 turn=(0) s=#b87858:skin k=#201820 w=#eee6da i=#4a7a90 h=#6a4028 b=#20c040 r=#486a8c\n  s face\n  k eyes white=w iris=i\n  b brows\n  h hair ${hair}\n  r garment\nend`;
+  const open = go(text("len=9")).rows, deep = go(text("len=9 fringe=0.6")).rows; assert.ok(count(open, "b") > 8); assert.ok(count(deep, "b") < count(open, "b") / 2, `${count(deep, "b")} of ${count(open, "b")}`);
+  const wide = (v: number) => { const c = go(text(`len=9 volume=${v}`)).rows.map((r) => r.lastIndexOf("h") - r.indexOf("h")); return Math.max(...c); }, head = 62; assert.ok(wide(0.3) < head * 0.86, String(wide(0.3))); assert.ok(wide(1) > wide(0.3));
+});
