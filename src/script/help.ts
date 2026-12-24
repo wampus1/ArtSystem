@@ -47,8 +47,8 @@ FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; wh
  eyes    LETTER is the lash line. white=LETTER iris=LETTER size= (1) gap= tilt= open= (1) lash=LETTER (long lashes) bags=1 pupil=
  brows   w= arch= tilt= y= len= rough=          mouth   width= (1) full= inner=LETTER teeth=LETTER (both show when it opens)
  torso   wide= (1) build= bust= drop= (shoulders lower): only needed to change the body under the clothes
- hair    grows in locks from a parting. part=-1..1 len= (from the crown: 5 cropped, 12 to the jaw, 22 shoulder, 32 chest) fringe=Y (falls over the
-         forehead down to that height; without it the hair falls to both sides) back=0..1 (combed back) volume= w= (width of a lock) wave= curl= rough=
+ hair    is one carved mass of overlapping pointed clumps, combed from a parting, with grooves and one band of shine. part=-1..1 len= (from the crown: 5 cropped, 12 to the jaw, 22 shoulder, 32 chest) fringe=Y (falls over the
+         forehead down to that height; without it the hair falls to both sides) back=0..1 (combed back) volume= w= (width of a lock) wave= curl= (to 0.6 waves, above packed curls) rough=
          line=Y (hairline, about 6; higher recedes) side=Y (how low before the ear) seed=
  beard   len= full= (0 chin only, 1 up to the ears) lip= (mustache, 0 none) w= wave= rough=
  lock    (x,y,z) (x,y,z) ... w= n=N spread=N taper= [barbs=1: a feather] : one lock or a bundle where YOU want it: ponytail, braid, loose strand, feather, tassel. mirror
@@ -62,6 +62,8 @@ FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; wh
  limb    (x,y,z,r) ... | ball (x,y,z,r) or (x,y,z,rx,ry,rz) blend= tilt= lames= : shoulder plates, horns, bun, beads, buttons, flower. on=head|body mirror
  line    (x,y) ... w= tone= | dot (x,y) r= | rings (x,y,r): on the skin or the cloth: scar, tattoo, freckles, stitches, glasses. LETTER "-" changes
          no color, only the tone (tone=-1): wrinkle, seam, dent
+ carve   (x,y) (x,y) ... w= h= on=head|body [mirror]: relief on what is there, lit by the lamp. h=-1..1, below 0 cuts a groove, above 0 raises a ridge.
+         LETTER carves only that material, "-" all: a deep scar, a fold where a strap pulls, chasing on a breastplate, a sunken cheek, quilting
 Surfaces after a material: :scales (mail) :weave (linen, denim) :rough (felt, wool) :leather :knit :rib :quilt :straw; finishes :skin :metal :gem :wet.
 Skin needs :skin. Say what each thing is made of: a material without a surface is smooth, plain cloth. One or two textured things per person and
 quiet ones beside them.
@@ -99,7 +101,11 @@ MOODS  mood=joy | mood=sad:0.6 | mood=anger:0.5+gx:0.8. Halves look more natural
 adds posture: pride lifts the chin, shame lowers it, doubt tips the head. moods=calm,joy,anger,... keeps a list: view kind=moods shows them side by
 side, and export target=... writes one frame for each, with talk=true also NAME_talk and NAME_blink loops for a dialog box.
 
-STEPS  spec idea → face, eyes, brows, mouth → view kind=actual → hair → view kind=silhouette → clothes → the one special thing → view kind=moods.
+MEASURE  measure what=portrait a=NAME compares it with 63 portraits drawn by people: noise, size of the calm areas, borders, contrast, for the whole
+and for each material, and names the material that is off. Usual cause: everything is textured. A picture needs one large plain thing beside the
+crafted one. The numbers do not see likeness or charm: look at it as well.
+
+STEPS  spec idea → face, eyes, brows, mouth → view kind=actual → hair → view kind=silhouette → clothes → the one special thing → measure what=portrait → view kind=moods.
 Change one thing with add=true (a face, eyes, brows, mouth or torso replaces the old one; others replace those of the same letter and kind).`;
 
 export const SMALL = `SMALL ART (8x8 to 48x48: items, characters, monsters, tiles)

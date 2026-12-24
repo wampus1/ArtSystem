@@ -1366,7 +1366,18 @@ Painted features on a smooth head looked pasted on; real=1 had the anatomy, but 
 - Folds from smiling depend on age. Strong ones on a young face look like a muzzle.
 - Hair on solids, in beards and under hats gets strands in angular cells around the head.
 
-## 65. Remaining gaps
+## 65. v0.32: carving the rest, and measuring it
+
+What made portraits hard to author: nothing said whether a picture was noisy or which part caused it; hair was up to a hundred separate ribbons that no key could turn into a shape; folds were strokes painted at fixed places; texture was random specks.
+
+- `hair.ts`: a field over the skull in coordinates (across, along the comb direction). `clumps` splits it into cells whose ends are points; height, tone and part all come from the same cell, so outline, grooves, shine and lines agree. The face is kept free by one jagged opening. Lines between clumps start at different distances from the crown; starting together they look like a pumpkin.
+- Strands in front of the shoulder are indexed by x, not by angle around the head: with depth in the index, clumps break where the chest bulges.
+- `cloth.ts`: folds as a height field; light added = slope toward the lamp, plus a dark line in the crease that runs out. `border` gives edges a thickness, `grain` places texture by the distance of a pixel's light to the next tone.
+- `clusters.ts`: crumbs, size of areas, borders and runs, computed the same way for our portraits and for 63 drawn ones. It showed that calm areas were too small (skin half tones, mail), which was not seen by eye.
+- Tried and dropped: more ribbons in larger sizes (still ribbons), short overlapping tiers (scales), packed rounds for loose curls (camouflage).
+- Limits: our calm areas are still smaller than in most drawn portraits, because every material has four or more tones. Mail stays noisier than people draw it. The reference set is small and leans on a few artists. Folds have fixed origins; only `carve` puts one elsewhere.
+
+## 66. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

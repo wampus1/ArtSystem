@@ -8,6 +8,9 @@ import { helpText } from "../src/script/help.js";
 import { bundle } from "../src/render/targets.js";
 import { view } from "../src/render/views.js";
 import { MOODS, faceOf } from "../src/core/portrait.js";
+import { measure } from "../src/perception/measure.js";
+import { clusterStats } from "../src/perception/clusters.js";
+import { drape, relit } from "../src/core/cloth.js";
 
 const LET = "s=#b87858:skin k=#201820 w=#eee6da i=#4a7a90 l=#a85850 h=#6a4028 r=#486a8c c=#d8c8a0 m=#9098a8:metal", person = (args = "", more = "") => `canvas 48x64\nportrait p size=48x64 ${args} ${LET.split(" ").filter((q) => (q[0] !== "m" || /^ {2}m /m.test(more))).join(" ")}\n  s face\n  k eyes white=w iris=i\n  h brows\n  l mouth\n  h hair len=8\n  r garment open=[(-3,-9),(3,-9),(0,-18)] trim=c\n${more}end`;
 const go = (t: string) => { const s = new Session(), r = s.apply(t); assert.ok(!r.failed, r.text); const n = [...s.doc.nodes.values()].find((q) => q.props.portrait)!; return { s, n, r, rows: n.props.rows.split("/") }; };
@@ -79,4 +82,22 @@ test("short hair stays above the jaw, long hair falls past it, and a small tilt 
 test("faces are sculpted: relief gives the skin more tones, detail=0 leaves them out, and a frown folds the brow", () => {
   const at = (x: string, m = "calm") => go(person(`turn=(20) mood=${m}`).replace("s face", `s face${x}`)), used = (q: ReturnType<typeof go>) => { const T = q.n.props.tones, c = new Map<string, number>(); q.n.props.rows.replace(/\//g, "").split("").forEach((l: string, i: number) => { if (l === "s") c.set(T[i], (c.get(T[i]) ?? 0) + 1); }); return [...c.values()].filter((n) => n > 3).length; };
   const a = at(""), b = at(" detail=0"); assert.ok(used(a) >= 5, String(used(a))); assert.notEqual(a.n.props.tones, b.n.props.tones); assert.notEqual(at("", "anger").n.props.tones, a.n.props.tones);
+});
+const sized = (z: string, args = "", more = "") => person(args, more).replace("canvas 48x64", `canvas ${z}`).replace("size=48x64", `size=${z}`);
+test("hair and beard are carved: len, fringe, part and rough change the mass, and long hair lies on the shoulders, not in them", () => {
+  const at = (h: string, b = "") => go(sized("64x80", "turn=(20)", b).replace("h hair len=8", `h hair ${h}`)).rows, low = (r: string[]) => Math.max(...r.map((q, y) => (q.includes("h") ? y : -1)));
+  const short = at("len=6"), long = at("len=24"); assert.ok(low(long) > low(short) + 15, `${low(long)} ${low(short)}`); assert.ok(count(long, "h") > count(short, "h") * 1.3); assert.notDeepEqual(at("len=8 fringe=3"), at("len=8")); assert.notDeepEqual(at("len=8 part=-0.8"), at("len=8 part=0.8")); assert.notDeepEqual(at("len=12 rough=0"), at("len=12 rough=1"));
+  const bearded = at("len=6", "  h beard len=6 full=1\n"); assert.ok(count(bearded, "h") > count(short, "h") + 100);
+});
+test("folds are relief: smooth cloth has slopes both toward and away from the lamp; loose=0 shows less of them", () => {
+  let up = 0, down = 0; for (let x = -11; x <= 11; x += 0.5) for (let y = -22; y <= -12; y += 0.5) { const v = relit((a, b) => drape(a, b, 3, 1), x, y, [-0.55, 0.6, 0.62]); if (v > 0.1) up++; if (v < -0.1) down++; } assert.ok(up > 10 && down > 10, `${up} ${down}`);
+  const at = (l: number) => go(sized("64x80", "head=40").replace("r garment", `r garment loose=${l}`)).n.props.tones; assert.notEqual(at(0), at(1));
+});
+test("carve cuts and raises: a groove and a ridge light opposite sides, only the named material changes", () => {
+  const at = (l: string) => go(sized("96x120", "turn=(0) head=60", l)).n.props, plain = at(""), cut = at("  r carve (5,-13) (9,-19) w=0.5 h=-1\n"), ridge = at("  r carve (5,-13) (9,-19) w=0.5 h=1\n"); assert.equal(cut.rows, plain.rows); assert.notEqual(cut.tones, plain.tones); assert.notEqual(cut.tones, ridge.tones);
+  const L = plain.rows.replace(/\//g, ""); [...cut.tones].forEach((t, i) => { if (t !== plain.tones[i]) assert.equal(L[i], "r"); }); assert.ok(new Session().apply(person("", "  r carve (5,-13)\n")).failed);
+});
+test("measure what=portrait compares with drawn portraits and names the material that is off", () => {
+  const n = 40, noise = new Int32Array(n * n).map((_, i) => (((i + 1) * 2654435761) >>> 24) % 5), flat = new Int32Array(n * n).map((_, i) => (i % n < 20 ? 1 : 2)), L = new Float32Array(n * n).fill(0.5); assert.ok(clusterStats(noise, L, n, n)!.crumbs > 0.1); assert.equal(clusterStats(flat, L, n, n)!.crumbs, 0); assert.ok(clusterStats(flat, L, n, n)!.mass > 0.3);
+  const t = measure(go(sized("80x104", "")).s.doc, "portrait", { a: "p" }); assert.match(t, /63 drawn portraits/); assert.match(t, /s face/); assert.match(t, /h .*hair/); const s = new Session(); s.apply("canvas 32"); assert.throws(() => measure(s.doc, "portrait", {}), /no portrait/);
 });
