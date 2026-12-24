@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.30). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.31). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -43,11 +43,19 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.30: the portrait style, refined
+## What's new in v0.31: sculpted faces
 
 <img src="examples/portrait/portraits.png" width="756" alt="six character portraits: a girl with a ponytail, a shouting captain, a sad guard in mail, a frightened blond boy, a laughing builder in a feathered hat, a woman with curls and a flower">
 
 <img src="examples/portrait/moods.png" width="972" alt="two of them in six moods: calm, joy, sad, anger, surprise, fear">
+
+- **Features are sculpted**: eyelids and their creases, nose wings and nostrils, lips, chin and brow muscles are relief on the head, lit by the same lamp. Before, they were pixels painted on a smooth egg.
+- **Flesh moves with the mood**: cheeks rise in a smile, the brow folds when it knits, the forehead wrinkles when it lifts, age deepens the folds.
+- **Skin has twice as many tones**, so fine form shows without hard patches. Lash, iris and the line of the mouth are still set pixel by pixel.
+- **Beards and hair under hats** are carved into strands.
+- `face detail=0..1.5` sets how strongly the relief shows (1 by default).
+
+## What's new in v0.30: the portrait style, refined
 
 - **Faces**: the shadow follows the side of the head instead of cutting across cheek and mouth.
 - **Hair** lies close at the sides, short hair is layered and ends above the jaw, long hair falls straight past it onto the shoulders, tails show their strands.

@@ -39,10 +39,10 @@ test("moods are exported as frames for a dialog, and shown side by side", () => 
 test("the help teaches the language and gives no ready-made person", () => {
   const t = helpText("portrait").split("syntax:")[0]; assert.match(t, /BEFORE THE FIRST LINE/); assert.ok(!/(lock|limb|ball|line|dot|rings) \(-?\d/.test(t)); assert.ok(!/(profile|shape|open)=\[\(-?\d/.test(t)); assert.ok(!/=#[0-9a-f]{6}/i.test(t));
 });
-test("faces are quiet by default: three tones of skin, no painted lips; real= brings the anatomy back", () => {
+test("faces are quiet by default: at most five broad tones of skin (whole and half steps), no painted lips; real= brings the anatomy back", () => {
   const tones = (x: string) => { const { n, rows } = go(person("turn=(20)").replace("s face", `s face${x}`)), T = n.props.tones, eye = rows.findIndex((r) => r.includes("i")), all: string[] = []; for (let y = eye - 6; y < eye + 8; y++) for (let i = 0; i < 48; i++) if (rows[y][i] === "s" && T[y * 48 + i] !== "0") all.push(T[y * 48 + i]); const set = new Set(all.filter((t) => all.filter((u) => u === t).length > all.length * 0.05)); return { set, // broad tones; the nose is drawn with single pixels, tone 0 is the contour
  lips: count(rows, "l") }; };
-  const a = tones(""), b = tones(" real=1"); assert.ok(a.set.size <= 3, [...a.set].join()); assert.ok(b.lips > a.lips);
+  const a = tones(""), b = tones(" real=1"); assert.ok(a.set.size <= 5, [...a.set].join()); assert.ok(b.lips > a.lips);
 });
 test("a portrait is drawn: contours part jaw, hair and collar, ink=0 leaves them out", () => {
   const a = count(go(person("turn=(20)")).rows, "k"), b = count(go(person("turn=(20) ink=0")).rows, "k"); assert.ok(a > b + 40, `${a} ${b}`);
@@ -75,4 +75,8 @@ const HAIR = (k: string) => person(`turn=(15)`).replace(/  h hair[^\n]*/, `  h h
 test("short hair stays above the jaw, long hair falls past it, and a small tilt leaves the mouth level", () => {
   const low = (r: string[]) => r.reduce((m, q, y) => (q.includes("h") ? y : m), 0), a = go(HAIR("len=6")), b = go(HAIR("len=20")); assert.ok(low(b.rows) - low(a.rows) > 8, `${low(a.rows)} ${low(b.rows)}`);
   const at = (t: string) => { const { n } = go(person(t)), r = n.props.rows.split("/"), ys = r.map((q, y) => (q.includes("l") ? y : -1)).filter((y) => y >= 0); return Math.max(...ys) - Math.min(...ys); }; assert.ok(at("turn=(10,0,4)") <= at("turn=(10)") + 1);
+});
+test("faces are sculpted: relief gives the skin more tones, detail=0 leaves them out, and a frown folds the brow", () => {
+  const at = (x: string, m = "calm") => go(person(`turn=(20) mood=${m}`).replace("s face", `s face${x}`)), used = (q: ReturnType<typeof go>) => { const T = q.n.props.tones, c = new Map<string, number>(); q.n.props.rows.replace(/\//g, "").split("").forEach((l: string, i: number) => { if (l === "s") c.set(T[i], (c.get(T[i]) ?? 0) + 1); }); return [...c.values()].filter((n) => n > 3).length; };
+  const a = at(""), b = at(" detail=0"); assert.ok(used(a) >= 5, String(used(a))); assert.notEqual(a.n.props.tones, b.n.props.tones); assert.notEqual(at("", "anger").n.props.tones, a.n.props.tones);
 });

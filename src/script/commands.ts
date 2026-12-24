@@ -182,7 +182,7 @@ function tintInside(ctx: ExecCtx, n: ArtNode, model: Sculpt): void {
 /** The deep ramp of a sculpted material: nearly black creases to bright glints around one color. */
 function deepRamp(ctx: ExecCtx, src: string, warm = false, soft = false): string {
   const m = /^(#[0-9a-f]{6})(.*)$/i.exec(src), rgb = m && parseHex(m[1]); if (!m || !rgb || src.endsWith("!")) return src;
-  const p = ctx.doc.palette, L = rgbToOklab(rgb).L, hi = Math.min(0.96, L + 0.32), lo = Math.max(0.13, L - 0.44), metal = /:metal|:gem/.test(m[2]), steps = soft && !metal ? 6 : Math.max(5, Math.min(7, Math.round((hi - lo) / 0.13) + 1)), dl = soft && !metal ? (/:skin/.test(m[2]) ? 0.105 : 0.1) : (hi - lo) / (steps - 1), base = soft && !metal ? 3 : Math.round((L - lo) / dl);
+  const p = ctx.doc.palette, L = rgbToOklab(rgb).L, hi = Math.min(0.96, L + 0.32), lo = Math.max(0.13, L - 0.44), metal = /:metal|:gem/.test(m[2]), skin = soft && /:skin/.test(m[2]), steps = skin ? 10 : soft && !metal ? 6 : Math.max(5, Math.min(7, Math.round((hi - lo) / 0.13) + 1)), dl = soft && !metal ? (skin ? 0.0525 : 0.1) : (hi - lo) / (steps - 1), base = skin ? 6 : soft && !metal ? 3 : Math.round((L - lo) / dl);
   for (const [n, r] of p.ramps) if (r.options && !!r.options.warm === warm && toHexRGB(p.entry(r.indices[r.baseStep])!.rgb).toLowerCase() === m[1].toLowerCase() && r.indices.length === steps) return n + m[2];
   let nm = `c${m[1].slice(1).toLowerCase()}`; for (let k = 2; p.has(nm); k++) nm = `c${m[1].slice(1).toLowerCase()}_${k}`;
   p.generateRamp(nm, m[1], { steps, hueShift: 7, dl, baseIndex: base, ...(warm ? { warm } : {}) }); return nm + m[2];

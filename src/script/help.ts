@@ -42,7 +42,8 @@ turn), z toward the viewer: tip of the nose about 8, middle of the head -2. (x,y
 FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; what you leave out is average, so change what makes this person.
  face    width= long= (1 = average) jaw= (narrow to square) chin= cheek= (hollow to full) brow= nose= (1; length) bridge= nostril= ears= (1; 0 none)
          point= (pointed ears) neck= age= (lines, hollows) young= (a child: round, large eyes, small jaw)
-         real=0..1 (0, the default: simple planes, small nose, clear eyes; 1: full anatomy) blush=LETTER (mixed half and half with the skin)
+         detail=0..1.5 (1: lids, nose wings, lips, chin and brow are sculpted and move with the mood; less = smoother and younger, more = harder)
+         real=0..1 (0, the default: simple proportions, small nose, clear eyes; 1: anatomical proportions, painted lips) blush=LETTER (mixed half and half with the skin)
  eyes    LETTER is the lash line. white=LETTER iris=LETTER size= (1) gap= tilt= open= (1) lash=LETTER (long lashes) bags=1 pupil=
  brows   w= arch= tilt= y= len= rough=          mouth   width= (1) full= inner=LETTER teeth=LETTER (both show when it opens)
  torso   wide= (1) build= bust= drop= (shoulders lower): only needed to change the body under the clothes

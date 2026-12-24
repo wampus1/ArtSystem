@@ -1356,7 +1356,17 @@ The user chose to keep the v0.28 look, so each fault got its own fix and the pro
 - Brows look for the first free height under a fringe.
 - Curls (curl= from 0.4) keep their volume.
 
-## 64. Remaining gaps
+## 64. v0.31: sculpted faces
+
+Painted features on a smooth head looked pasted on; real=1 had the anatomy, but with stiff proportions. Now the proportions of the plain head stay and the anatomy is laid on it as relief.
+
+- `relief(x, y)` gives the height of the features in face coordinates and is subtracted from the distance field of the head, so outline, light and occlusion agree. Lids, lips, cheeks and folds take the mood as input.
+- Broad light still comes from the simple egg (`soft`). The difference between the carved normal and the egg's, along the lamp, is added on top, weaker in small pictures. That keeps one quiet shadow and shows the form inside it.
+- New skin ramps have 10 tones (base 6): whole steps are every second tone, and `fine` adds the half steps after cleanup. Ramps of older portraits with 6 tones keep working.
+- Folds from smiling depend on age. Strong ones on a young face look like a muzzle.
+- Hair on solids, in beards and under hats gets strands in angular cells around the head.
+
+## 65. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
