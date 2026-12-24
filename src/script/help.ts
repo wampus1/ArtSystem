@@ -47,9 +47,11 @@ FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; wh
  eyes    LETTER is the lash line. white=LETTER iris=LETTER size= (1) gap= tilt= open= (1) lash=LETTER (long lashes) bags=1 pupil=
  brows   w= arch= tilt= y= len= rough=          mouth   width= (1) full= inner=LETTER teeth=LETTER (both show when it opens)
  torso   wide= (1) build= bust= drop= (shoulders lower): only needed to change the body under the clothes
- hair    is one carved mass of overlapping pointed clumps, combed from a parting, with grooves and one band of shine. part=-1..1 len= (from the crown: 5 cropped, 12 to the jaw, 22 shoulder, 32 chest) fringe=Y (falls over the
+ hair    is one carved mass of pointed locks that run unbroken from root to tip, combed from a parting, with grooves and one band of shine. part=-1..1 len= (from the crown: 5 cropped, 12 to the jaw, 22 shoulder, 32 chest) fringe=Y (falls over the
          forehead down to that height; without it the hair falls to both sides) back=0..1 (combed back) volume= w= (width of a lock) wave= curl= (to 0.6 waves, above packed curls) rough=
          line=Y (hairline, about 6; higher recedes) side=Y (how low before the ear) seed=
+         tuck=-1|1|2 (combed behind the left ear of the picture, the right, both; hair shorter than 6 does so by itself, tuck=0 stops it)
+         loose=0..1 (single strands that break the outline and hang by the ear; above 0.7 one over the forehead)
  beard   len= full= (0 chin only, 1 up to the ears) lip= (mustache, 0 none) w= wave= rough=
  lock    (x,y,z) (x,y,z) ... w= n=N spread=N taper= [barbs=1: a feather] : one lock or a bundle where YOU want it: ponytail, braid, loose strand, feather, tassel. mirror
  garment thick= loose= open=[(x,y),...] (the neckline as an outline on the front) trim=LETTER tw= (its width) neck= : covers the shoulders. Each

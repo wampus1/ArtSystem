@@ -1386,7 +1386,19 @@ Drawn portraits have as many separate patches as ours; the difference is that on
 - Plain mail without any pattern read as felt, so calm parts keep every second row.
 - Limits: still in the lower part of the drawn range. Hair is the busiest thing left, by design.
 
-## 67. Remaining gaps
+## 67. v0.34: hair that holds together
+
+Seen beside drawn portraits, our hair fell into segments. Three causes, all in how a lock is indexed:
+
+- Tiers: long hair and tails were cut at fixed lengths, so every lock ended at the ear and another began. Now there is one tier; a lock runs from root to tip and thins out.
+- The index across the locks depended on depth. Where hair lies on a shoulder the depth changes downwards, which drew lines across. It now passes over smoothly to the distance from the middle, in the same direction of counting.
+- The skull ended in a lip under the hair; hanging hair now blends over a longer distance.
+
+Ears are drawn (contour, shaded hollow) wherever hair leaves them free. `measure what=portrait` reports the share of hair lines that run across: 0.11 to 0.17 before, 0.07 to 0.09 now for straight hanging hair. Combed-back and wavy hair is not judged, lines across are right there.
+
+Tried and dropped: strands over the cheeks and forehead by default. They crossed the eyes and looked like cracks.
+
+## 68. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

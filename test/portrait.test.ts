@@ -105,3 +105,8 @@ test("one calm tone carries each material: skin and cloth are not cut into equal
   const p = go(sized("96x120", "turn=(20) head=60")).n.props, L = p.rows.replace(/\//g, ""), share = (l: string) => { const c = new Map<string, number>(); let n = 0; [...L].forEach((q, i) => { if (q === l) { n++; c.set(p.tones[i], (c.get(p.tones[i]) ?? 0) + 1); } }); return Math.max(...c.values()) / n; }; assert.ok(share("s") > 0.35, String(share("s"))); assert.ok(share("r") > 0.45, String(share("r")));
   const at = (x: string) => go(sized("96x120", "turn=(0) head=60", `  m panel shape=[(-7,-13),(7,-13),(7,-30),(-7,-30)]\n${x}`)).n.props.tones, a = at(""), b = at("  m carve (-3,-15) (3,-18) w=0.3 h=-1\n"); let d = 0; [...a].forEach((t, i) => { if (t !== b[i]) d++; }); assert.ok(d > 12, String(d));
 });
+test("hair is one connected mass: lines run along the locks, and tucked hair shows the ear", () => {
+  const look = (hair: string) => go(sized("128x160", "turn=(22) head=88").replace(/h hair [^\n]*/, `h hair ${hair}`));
+  for (const hair of ["len=22 part=0.3", "len=16 part=-0.4", "len=12 part=0"]) { const { s } = look(hair), t = measure(s.doc, "portrait", {}), v = /lines across the locks\s+([\d.]+)/.exec(t); assert.ok(v && Number(v[1]) < 0.12, `${hair}: ${v?.[1]}`); }
+  const skin = (hair: string) => count(look(hair).rows, "s"); assert.ok(skin("len=16 tuck=2") > skin("len=16") + 60, "the ear and the temple come free");
+});
