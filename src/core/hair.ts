@@ -23,7 +23,7 @@ function clumps(o: { w: number; ends: number[]; tooth: number; rough: number; se
       const W = (q.w / 2) * o.U, n = W > 6 ? 3 : W > 3.2 ? 2 : W > 2 ? 1 : 0; let v = 0, strand = 0;
       for (let i = 0; i < n; i++) { const a = -0.6 + (1.2 * (i + 0.5)) / n + 0.24 * (hash(q.id, i, o.seed + q.k) - 0.5); if (q.u > a) strand = i + 1; const s0 = q.k ? o.ends[q.k - 1] - 1 : 1.2, L = q.end - s0, t0 = s0 + L * 0.35 * hash(q.id, i + 3, o.seed), t1 = t0 + L * (0.35 + 0.4 * hash(q.id, i + 6, o.seed)); if (t > t0 && t < t1 && Math.abs(q.u - a) * W < 0.62) v -= 0.26; }
       const from = shine + 1.5 * hash(q.id * 7 + strand, 2, o.seed), to = from + 1.5 + 1.5 * hash(q.id * 7 + strand, 3, o.seed); if (v === 0 && t > from && t < to && Math.abs(q.u) < 0.86 && hash(q.id * 7 + strand, 4, o.seed) > 0.18) v += t > from + 0.5 && t < to - 0.6 ? 0.42 : 0.26;
-      return v + (hash(q.id, 11 + q.k, o.seed) - 0.5) * 0.2 - 0.14 * clamp(1 - (q.end - t) / 1.2, 0, 1); } };
+      return v + (hash(q.id, 11 + q.k, o.seed) - 0.5) * 0.1 - 0.14 * clamp(1 - (q.end - t) / 1.2, 0, 1); } };
 }
 
 const inPoly = (P: number[][], x: number, y: number) => { let d = 1e9, s = 1; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const ax = P[i][0], ay = P[i][1], ex = P[j][0] - ax, ey = P[j][1] - ay, wx = x - ax, wy = y - ay, t = clamp((wx * ex + wy * ey) / (ex * ex + ey * ey || 1), 0, 1), bx = wx - ex * t, by = wy - ey * t; d = Math.min(d, bx * bx + by * by); const c1 = y >= ay, c2 = y < P[j][1], c3 = ex * wy > ey * wx; if ((c1 && c2 && c3) || (!c1 && !c2 && !c3)) s = -s; } return s * Math.sqrt(d); };

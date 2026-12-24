@@ -40,7 +40,7 @@ export function border(kind: "cloth" | "leather" | "metal", d: number, U: number
 export function grain(surface: string, x: number, y: number, turn: number): number {
   const near = Math.abs(turn), to = Math.sign(turn);
   switch (surface) {
-    case "weave": return near > 0.72 && (x + y) % 3 === 0 && (y & 1) === 0 ? to : 0;
+    case "weave": return near > 0.82 && (x + y) % 3 === 0 && (y & 1) === 0 ? to : 0;
     case "rough": return near > 0.7 && hash((x + (y >> 1)) >> 1, y >> 1, 5) > 0.7 ? to : hash(x >> 1, y, 9) > 0.99 ? -1 : 0;
     case "leather": { const a = Math.floor((x + y * 0.5) / 6), b = Math.floor(y / 5), v = y - b * 5, u = (x + y * 0.5) / 6 - a; return near > 0.72 && hash(x >> 1, y, 21) > 0.6 ? to : hash(a, b, 22) > 0.8 && v === ((hash(a, b, 23) * 5) | 0) && u < 0.6 ? -1 : 0; }
     default: return 0;

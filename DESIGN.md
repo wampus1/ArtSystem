@@ -1377,7 +1377,16 @@ What made portraits hard to author: nothing said whether a picture was noisy or 
 - Tried and dropped: more ribbons in larger sizes (still ribbons), short overlapping tiers (scales), packed rounds for loose curls (camouflage).
 - Limits: our calm areas are still smaller than in most drawn portraits, because every material has four or more tones. Mail stays noisier than people draw it. The reference set is small and leans on a few artists. Folds have fixed origins; only `carve` puts one elsewhere.
 
-## 66. Remaining gaps
+## 66. v0.33: calm areas
+
+Drawn portraits have as many separate patches as ours; the difference is that one or two of them are very large. Ours split skin into four tones of about 20% each, so no patch passed 4 to 7% of the figure (drawn: 7 to 44%).
+
+- The base band of each material is wider; skin gets a half tone only where relief (`form`) is present. The typical area grew from 0.023 to 0.036 (drawn: 0.031 to 0.165), and the crumbs in mailed figures fell by 6 to 25%.
+- The light on cloth is blurred within one piece before it is banded. Smoothing tones afterwards cannot repair a ragged threshold.
+- Plain mail without any pattern read as felt, so calm parts keep every second row.
+- Limits: still in the lower part of the drawn range. Hair is the busiest thing left, by design.
+
+## 67. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

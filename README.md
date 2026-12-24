@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.32). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.33). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -43,11 +43,18 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.32: carved hair, relief in cloth, and a yardstick
+## What's new in v0.33: calmer portraits
 
 <img src="examples/portrait/portraits.png" width="756" alt="six character portraits: a girl with a ponytail, a shouting captain, a sad guard in mail, a frightened blond boy, a laughing builder in a feathered hat, a woman with curls and a flower">
 
 <img src="examples/portrait/moods.png" width="972" alt="two of them in six moods: calm, joy, sad, anger, surprise, fear">
+
+- **One tone carries each material.** Skin, cloth, metal and hair keep one dominant tone, with light and shadow as smaller shapes. Half tones appear only where the face has form. Drawn portraits do the same: their largest single area covers 7 to 44% of the figure.
+- **Cloth shadows are clean shapes**: ripples are taken out of the light before it is cut into tones, creases stay sharp.
+- **Mail** shows its full pattern only where the light turns, and a sparse one elsewhere.
+- **`carve` reads on metal**: carved lines are kept out of the cleanup, so chasing and emblems stay whole.
+
+## What's new in v0.32: carved hair, relief in cloth, and a yardstick
 
 - **Hair is carved**: one mass over the skull, cut into overlapping pointed clumps along the way it is combed, with grooves and one band of shine. Long hair lies on the shoulders. Beards, ponytails and braids are made the same way. `curl=` below 0.65 gives waves, above it packed curls.
 - **Folds are relief** lit by the same lamp: pinched at the armpit, running out over chest and sleeve. Hems and seams have thickness, leather is worn at the edge, plates have a rolled rim.
