@@ -1346,7 +1346,17 @@ Three rounds of better shading did not fix the look, because the shapes came fro
 
 **v0.29.1**: judged worse than v0.28 in use, so it is optional and `modeled` is the default again. Every head shares one contour and one eye, which removes the person; the large glassy eye dominates; hair reads as a cap. A style is not better for being cleaner.
 
-## 63. Remaining gaps
+## 63. v0.30: refining the modeled style
+
+The user chose to keep the v0.28 look, so each fault got its own fix and the proportions stayed.
+
+- Faces are lit by a copy of the lamp turned toward the side; from above, the terminator on an egg runs diagonally through the mouth.
+- Hair ribbons narrow where their normal points sideways (a flat strand seen from its edge), and lower rows are cut shorter when len= is small. Long strands may leave the surface below the ear; before, they were projected back onto the underside of the jaw.
+- The slope of the mouth from a small roll is dropped below 2.6 px: one stair step reads as a crooked mouth.
+- Brows look for the first free height under a fringe.
+- Curls (curl= from 0.4) keep their volume.
+
+## 64. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

@@ -40,7 +40,7 @@ test("the help teaches the language and gives no ready-made person", () => {
   const t = helpText("portrait").split("syntax:")[0]; assert.match(t, /BEFORE THE FIRST LINE/); assert.ok(!/(lock|limb|ball|line|dot|rings) \(-?\d/.test(t)); assert.ok(!/(profile|shape|open)=\[\(-?\d/.test(t)); assert.ok(!/=#[0-9a-f]{6}/i.test(t));
 });
 test("faces are quiet by default: three tones of skin, no painted lips; real= brings the anatomy back", () => {
-  const tones = (x: string) => { const { n, rows } = go(person("turn=(20)").replace("s face", `s face${x}`)), T = n.props.tones, eye = rows.findIndex((r) => r.includes("i")), all: string[] = []; for (let y = eye - 6; y < eye + 8; y++) for (let i = 0; i < 48; i++) if (rows[y][i] === "s") all.push(T[y * 48 + i]); const set = new Set(all.filter((t) => all.filter((u) => u === t).length > all.length * 0.05)); return { set, // broad tones; the nose is drawn with single pixels
+  const tones = (x: string) => { const { n, rows } = go(person("turn=(20)").replace("s face", `s face${x}`)), T = n.props.tones, eye = rows.findIndex((r) => r.includes("i")), all: string[] = []; for (let y = eye - 6; y < eye + 8; y++) for (let i = 0; i < 48; i++) if (rows[y][i] === "s" && T[y * 48 + i] !== "0") all.push(T[y * 48 + i]); const set = new Set(all.filter((t) => all.filter((u) => u === t).length > all.length * 0.05)); return { set, // broad tones; the nose is drawn with single pixels, tone 0 is the contour
  lips: count(rows, "l") }; };
   const a = tones(""), b = tones(" real=1"); assert.ok(a.set.size <= 3, [...a.set].join()); assert.ok(b.lips > a.lips);
 });
@@ -70,4 +70,9 @@ test("modeled is the default; style=drawn has big eyes, coloured lines and vivid
 });
 test("a drawn head mirrors, keeps both eyes at any turn, and every mood is its own picture", () => {
   for (const y of [-55, -35, 0, 35, 55]) { const { rows } = go(person(`turn=(${y}) style=drawn`)); assert.ok(count(rows, "i") >= 8, `turn ${y}`); } const seen = new Set<string>(); const q = go(person("turn=(20) style=drawn")); for (const m of Object.keys(MOODS)) { q.s.apply(`portrait p mood=${m}`); seen.add(q.n.props.rows + q.n.props.tones); } assert.equal(seen.size, Object.keys(MOODS).length);
+});
+const HAIR = (k: string) => person(`turn=(15)`).replace(/  h hair[^\n]*/, `  h hair ${k}`);
+test("short hair stays above the jaw, long hair falls past it, and a small tilt leaves the mouth level", () => {
+  const low = (r: string[]) => r.reduce((m, q, y) => (q.includes("h") ? y : m), 0), a = go(HAIR("len=6")), b = go(HAIR("len=20")); assert.ok(low(b.rows) - low(a.rows) > 8, `${low(a.rows)} ${low(b.rows)}`);
+  const at = (t: string) => { const { n } = go(person(t)), r = n.props.rows.split("/"), ys = r.map((q, y) => (q.includes("l") ? y : -1)).filter((y) => y >= 0); return Math.max(...ys) - Math.min(...ys); }; assert.ok(at("turn=(10,0,4)") <= at("turn=(10)") + 1);
 });
