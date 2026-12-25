@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.36). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.37). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,18 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.37: portraits modeled by the engine
+
+<img src="examples/portrait/small-modeling.png" width="1000" alt="twelve plain portraits in hats and hoods, before and after: light planes, folds, straw, knit, felt and fur, matching eyes">
+
+Same script lines above and below. An AI that used the tool in another project got flat hats and lifeless faces, because everything it left open fell back to "average".
+
+- **Light and shade on every form.** Each hat, hood, coat and head of hair gets a light plane, a middle and a shade in balance, wherever the lamp stands. Brims and hoods throw shadows, necklines get an edge, hoods and shoulders get folds.
+- **Materials show at small size:** straw, knit, felt, fur, leather, weave, each as a few marks where light turns to shade.
+- **Eyes are set to the pixel**, both on one row with the same height, whatever `size=` or `open=` say.
+- **Nobody is average.** Jaw, cheeks, nose, brows and age that a script leaves open are chosen from the name and reported. Young faces get some color in the cheeks (`blush=none` stops it).
+- **`help portrait`** says how to get from a mannequin with forty hats to forty people, and the review names repeated eyes and expressions and clothes without a material.
 
 ## What's new in v0.36: no more mixels on small people
 

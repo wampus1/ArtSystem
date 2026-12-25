@@ -29,7 +29,8 @@ export const CONVENTIONS = `CONVENTIONS
 export const PORTRAIT = `PORTRAITS (dialogs, character cards)
 SIZE  Work SMALL: 48x48 with a head of about 42 px, or 32x32 to 56x56, and show it 3 or 4 times as large (export scale=). That is how portraits
 in games are made, and it is where this tool is strongest. Heads up to 52 px get their own finish: one shadow plane, three tones a material, outlines
-in the darkest tone of the thing itself, few bold locks, no texture, no crumbs. Above that everything is rendered in full (up to 208 px): only when a large picture is asked for.
+in the darkest tone of the thing itself, few bold locks, a few bold marks for the material. Every form gets a light plane and a shade by itself, brims and
+hoods throw shadows, plain necklines get an edge, hoods and shoulders get folds. Do not shade by hand. Above that everything is rendered in full (up to 208 px): only when a large picture is asked for.
 In a small frame the head fills it (0.85 of the height, 0.75 with a hat or helmet) and the shoulders run out below. One accessory of 5 px and more says who
 this is; stitches, rivets, chasing and thin trims are lost. Strong plain colors, clearly different in lightness. Judge it with view kind=actual.
 Who this is, the age, the style of hair and dress, the pose and the colors are YOUR decisions, taken from the brief. Nothing here is a house style.
@@ -44,11 +45,25 @@ SPACE  one unit is 1/20 of the head. Crown y=10, eyes y=0, nose about -2.6, mout
 The face is about 5 wide to each side, the head 6.5, the shoulders 15. x goes to the right of the picture (as if seen from the front, whatever the
 turn), z toward the viewer: tip of the nose about 8, middle of the head -2. (x,y) alone lies on the surface.
 
+THE USUAL FAILURE is one mannequin in many hats: the same eyes, flat mouth and turn, smooth brown hats. The engine cannot guess a person. For EACH one decide:
+ 1. MATERIAL of everything worn, by its surface: straw, felt or fur (:rough), knitted (:knit), leather, cloth (:weave), metal. A letter without a surface is
+    smooth cloth. This is what makes a hat a hat; two neighbors should not be made of the same thing.
+ 2. LAYERS: at least two on the body, an inner one lighter or darker, and a collar, scarf or strap whose edge crosses the neck. A hat needs three pieces
+    that differ in lightness (crown, band or lining, brim); a hood shows its lining or a trim around the face.
+ 3. EYES: their own iris color, mostly brown, grey or green; blue on everybody looks like glass. Leave size=, open= and pupil= alone: at this size they are
+    set to the pixel. Low lids and looking sideways are moods (tired, smug, gaze=), not decoration.
+ 4. A MOOD that fits the life, at 0.3 to 0.6 (help below). Calm is a mood for few. Then turn=: some to the left, some to the right, some tipped.
+ 5. THE HEAD: young= 0.6 to 1 soft and round, 0 grown, age= 0.4 up worn; jaw=, cheek=, nose=, width= at least one of them far from the middle. What you leave
+    open the engine picks from the name and reports; copy it into your lines and push it.
+ 6. HAIR that suits: length, parting, fringe, tuck, and under a hat something that shows on both sides or nothing at all.
+ Do not write one template and loop over hats and colors. Write each person, look at it enlarged 6 times, name the weakest thing, change that, look again: two
+ or three rounds each. Six people made so beat forty from a loop. Look for: eyes level and both open, face not cut by hair or rim, hat not cut by the frame.
+
 FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; what you leave out is average, so change what makes this person.
  face    width= long= (1 = average) jaw= (narrow to square) chin= cheek= (hollow to full) brow= nose= (1; length) bridge= nostril= ears= (1; 0 none)
          point= (pointed ears) neck= age= (lines, hollows) young= (a child: round, large eyes, small jaw)
          detail=0..1.5 (1: lids, nose wings, lips, chin and brow are sculpted and move with the mood; less = smoother and younger, more = harder)
-         real=0..1 (0, the default: simple proportions, small nose, clear eyes; 1: anatomical proportions, painted lips) blush=LETTER (mixed half and half with the skin)
+         real=0..1 (0, the default: simple proportions, small nose, clear eyes; 1: anatomical proportions, painted lips) blush=LETTER (mixed half and half with the skin; small heads get a little by themselves, blush=none stops it)
  eyes    LETTER is the lash line. white=LETTER iris=LETTER size= (1) gap= tilt= open= (1) lash=LETTER (long lashes) bags=1 pupil=
  brows   w= arch= tilt= y= len= rough=          mouth   width= (1) full= inner=LETTER teeth=LETTER (both show when it opens)
  torso   wide= (1) build= bust= drop= (shoulders lower): only needed to change the body under the clothes
@@ -71,7 +86,7 @@ FORMS  LETTER FORM (points) key=value. Settings run from 0 to 1 unless noted; wh
          no color, only the tone (tone=-1): wrinkle, seam, dent
  carve   (x,y) (x,y) ... w= h= on=head|body [mirror]: relief on what is there, lit by the lamp. h=-1..1, below 0 cuts a groove, above 0 raises a ridge.
          LETTER carves only that material, "-" all: a deep scar, a fold where a strap pulls, chasing on a breastplate, a sunken cheek, quilting
-Surfaces after a material: :scales (mail) :weave (linen, denim) :rough (felt, wool) :leather :knit :rib :quilt :straw; finishes :skin :metal :gem :wet.
+Surfaces after a material: :scales (mail) :weave (linen, denim) :rough (felt, wool) :leather :knit :rib :quilt :straw :fur; finishes :skin :metal :gem :wet.
 Skin needs :skin. Say what each thing is made of: a material without a surface is smooth, plain cloth. One or two textured things per person and
 quiet ones beside them.
 stitch=LETTER (garment, panel, lathe) sews along the edge, rivets=LETTER (panel, lathe) sets studs there, both spaced by the engine. They make a

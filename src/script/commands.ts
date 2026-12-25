@@ -9,7 +9,7 @@ import { reviewPortrait } from "../perception/portrait.js";
 import { reviewSculpt } from "../perception/creature.js";
 import { checkSculpt, madeLetters, clearLetters, extent, readSculpt, SAnim, Sculpt, sculptAt, SPose, stillPose, sunk } from "../core/sculpt.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
-import { FACE_KEYS, isSmall, MOODS, moodOf, parseForms, Portrait, portraitLetters } from "../core/portrait.js";
+import { FACE_KEYS, isSmall, MOODS, moodOf, parseForms, type PForm, Portrait, portraitLetters } from "../core/portrait.js";
 import { portraitProps, readPortrait } from "../core/portraitnode.js";
 import { parseModel, parseSAnim, parseSPose, speedNote } from "./sculptcmd.js";
 import { checkFx, Fx, FX_KINDS, FxKind } from "../core/fx.js";
@@ -188,6 +188,17 @@ function deepRamp(ctx: ExecCtx, src: string, warm = false, soft = false): string
   p.generateRamp(nm, m[1], { steps, hueShift: 7, dl, baseIndex: base, ...(warm ? { warm } : {}) }); return nm + m[2];
 }
 
+/** What a brief leaves open about a face is not average: everybody would be the same mannequin. It is drawn from
+ *  the name (so it stays the same from mood to mood), within what looks natural, and said aloud. */
+function personal(m: { forms: PForm[] }, name: string, kv: Map<string, string>, legend: Map<string, LegendEntry> | null, skin: boolean): { said: string[] } {
+  const said: string[] = [], roll = (k: string) => { let h = 2166136261; for (const ch of `${name}|${kv.get(m.forms.find((f) => f.kind === "face")?.letter ?? "") ?? ""}|${k}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
+  const give = (kind: string, R: Record<string, [number, number]>) => { const i = m.forms.findIndex((f) => f.kind === kind); if (i < 0) return; const f = m.forms[i], add: Record<string, string> = {}; for (const [k, [a, b]] of Object.entries(R)) if (f.kv[k] === undefined) add[k] = String(Math.round((a + (b - a) * roll(kind + k)) * 100) / 100); const e = Object.entries(add); if (!e.length) return; m.forms = m.forms.map((q, j) => (j === i ? { ...f, kv: { ...f.kv, ...add } } : q)); said.push(`${kind} ${e.map(([k, v]) => `${k}=${v}`).join(" ")}`); };
+  const face = m.forms.find((f) => f.kind === "face"); if (!face) return { said }; const plain = !["jaw", "chin", "cheek", "nose", "width"].some((k) => face.kv[k] !== undefined);
+  if (plain) give("face", { width: [0.94, 1.05], jaw: [0.2, 0.75], chin: [0.25, 0.7], cheek: [0.3, 0.75], nose: [0.7, 1.15], ...(face.kv.age === undefined ? { young: [0.15, 0.7] as [number, number] } : {}) });
+  if (!m.forms.some((f) => f.kind === "brows" && ["w", "arch", "tilt"].some((k) => f.kv[k] !== undefined))) give("brows", { w: [0.42, 0.75], arch: [0.3, 0.8], tilt: [0, 0.3] });
+  if (face.kv.blush === undefined && skin && Number(face.kv.age ?? 0) < 0.5 && !m.forms.some((f) => f.kind === "beard")) { const src = kv.get(face.letter)?.slice(0, 7) ?? legend?.get(face.letter)?.color ?? "", rgb = parseHex(src); if (rgb) { const o = rgbToOklab(rgb); if (o.a > 0.015 && o.b > 0.01) { kv.set("~", `${toHexRGB(oklabToRgb({ L: o.L - 0.015, a: o.a + 0.012 + 0.03 * Math.min(1, Math.max(0, (o.L - 0.35) / 0.4)), b: o.b * 0.94 }))}:skin`); const i = m.forms.indexOf(m.forms.find((f) => f.kind === "face")!); m.forms = m.forms.map((q, j) => (j === i ? { ...q, kv: { ...q.kv, blush: "~" } } : q)); } } }
+  return { said };
+}
 /** Colours for small portraits: few tones, clearly apart, picked as by hand. Shadows gain colour and lean to red and violet, lights to yellow; the darkest is a coloured line, never black. */
 function smallRamp(ctx: ExecCtx, src: string): string {
   const m = /^(#[0-9a-f]{6})(.*)$/i.exec(src), rgb = m && parseHex(m[1]); if (!m || !rgb || src.endsWith("!") || /:metal|:gem|:glass|:glow/.test(m[2])) return deepRamp(ctx, src, true, true); const p = ctx.doc.palette, skin = /:skin/.test(m[2]), nm = `t${m[1].slice(1).toLowerCase()}${skin ? "s" : ""}`; if (p.has(nm)) return nm + m[2];
@@ -1075,6 +1086,7 @@ const defs: CommandDef[] = [
       const t = nums("turn", 3, 1), turn: [number, number, number] = t ? [t[0], t[1] ?? 0, t[2] ?? 0] : was?.turn ?? [24, 0, 0]; if (Math.abs(turn[0]) > 80) throw new ArtError("a portrait turns up to 80 degrees; from behind there is no face", { hint: "help sculpt draws a figure from any side" });
       const st0 = c.kv.get("style") ?? was?.style ?? "modeled"; if (st0 !== "drawn" && st0 !== "modeled") throw new ArtError(`style is drawn or modeled, not "${st0}"`);
       const at = nums("at", 2, 2) ?? was?.at, gaze = nums("gaze", 2, 2) ?? was?.gaze, model: Portrait = { w, h, head: nums("head", 1)?.[0] ?? was?.head ?? Math.round(h * (h <= 60 ? 0.86 : 0.6)), ...(at ? { at: at as [number, number] } : {}), turn, body: nums("body", 1)?.[0] ?? (t || !was ? Math.round(turn[0] / 2) : was.body), light, rim: nums("rim", 1)?.[0] ?? was?.rim ?? 0, ...((nums("ink", 1)?.[0] ?? was?.ink) !== undefined ? { ink: nums("ink", 1)?.[0] ?? was?.ink } : {}), ...((st0 ?? "drawn") === "drawn" ? { style: "drawn" as const } : {}), mood, ...(gaze ? { gaze: gaze as [number, number] } : {}), forms };
+      if (isSmall(model.head) && model.style !== "drawn" && c.rows?.length) { const { said } = personal(model, name, c.kv, old ? decodeLegend(old.props.legend) : null, /[^:]:skin/.test(c.kv.get(forms.find((f) => f.kind === "face")?.letter ?? "") ?? "x:skin")); if (said.length) ctx.info.push(`${name}: left open, so chosen for this name: ${said.join("  ")}. Write down what you want different: these make the person`); }
       const used = portraitLetters(model), legend = new Map<string, LegendEntry>(); if (old) for (const [k, e] of decodeLegend(old.props.legend)) if (used.has(k)) legend.set(k, e);
       const fc = forms.find((f) => f.kind === "face"), bl = fc?.kv.blush, sv = fc && c.kv.get(fc.letter), bv = bl && c.kv.get(bl); if (sv && bv && bl !== fc!.letter) { const a = parseHex(sv.slice(0, 7)), b = parseHex(bv.slice(0, 7)); if (a && b) { const x = rgbToOklab(a), y = rgbToOklab(b), g = (u: number, v: number) => u + (v - u) * 0.5; c.kv.set(bl!, toHexRGB(oklabToRgb({ L: x.L - 0.02, a: g(x.a, y.a), b: g(x.b, y.b) })) + bv.slice(7)); } } // blood under the skin, not paint on it
       const unused: string[] = []; for (const [k, v] of c.kv) if (k.length === 1) { if (used.has(k)) legend.set(k, legendEntry(ctx, model.style === "drawn" ? vividRamp(ctx, v) : isSmall(model.head) ? smallRamp(ctx, v) : deepRamp(ctx, v, true, true), `${name}_${k}`, true)); else unused.push(k); }

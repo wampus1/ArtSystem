@@ -1418,7 +1418,16 @@ Report: characters made by another AI look blocky, as if pixels had two sizes. T
 - `unblock` takes a corner off any patch that still fills a rectangle of 2x2 to 4x4.
 - `src/perception/mixels.ts`: `toneBlocks` (share of inner pixels in such patches) and `gridOf` (all color changes on a grid of 2 or more), used by the lint rule `mixels`. Measured share: reported sheet 3.7 %, v0.35 3.3 %, now 0.3 %; drawn sets 0.3 % and 0.6 %. The rule warns from two patches and 3 % on: about one in a hundred drawn people, 5 of 13 blocky frames tried.
 
-## 70. Remaining gaps
+## 70. v0.37: why another AI's portraits looked worse
+
+Forty portraits made elsewhere with the same tool looked like one mannequin. Rebuilding them with a plain script gave the same picture, so the difference was not skill but what stayed unsaid: which settings carry a face, that hats need a material, that one looks and corrects. Defaults have to be good, because defaults are what gets used.
+
+- **`src/core/portraitsmall.ts`** (heads up to 52 px). `relight` cuts each form's light by shares: 13 to 26 % light, 20 to 36 % shade on cloth, similar for face and hair, after a slight blur and a bias toward the lamp. Fixed thresholds had left hats flat or half black. `dress` adds thrown shadows, neckline edges, folds on shoulders and hoods, and material marks only inside a form.
+- **`littleEye`** replaces the general eye on small heads: rows shared by both eyes, iris of two or three pixels, dark pupil under the lid, one glint. The old one rounded each column by itself, which gave drips, low lids and eyes of different height.
+- **`personal`** fills open face settings from a hash of name and skin, stores and reports them.
+- `eyes open=` was documented but refused by the parser (read as an outline).
+
+## 71. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
