@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.34). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.35). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,17 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.35: portraits at the size they belong
+
+<img src="examples/portrait/small.png" width="1000" alt="twelve portraits of 48 by 48 pixels: ponytail, helmeted captain, blond boy, laughing builder in a feathered hat, woman with a flower, redhead, old man, elf, scarred brute, hooded mage, lady with a bun, girl">
+
+<img src="examples/portrait/small-moods.png" width="900" alt="two of them in six moods">
+
+- **48x48, shown 3 or 4 times as large**, is now the recommended size. Large portraits have to be rendered in full and show every weakness; small ones live from silhouette, a few tones and well placed pixels.
+- **Heads up to 52 px have a finish of their own:** one shadow plane on the face, three to four tones a material, bold locks, no texture, lines one pixel wide without doubled corners.
+- **Colored lines:** every outline is the darkest tone of the thing it surrounds. Shadows keep their color and lean to red brown or violet, dark materials stop short of black.
+- **The advice knows the size:** in a small frame the head fills the picture.
 
 ## What's new in v0.34: connected hair, calmer portraits
 

@@ -379,7 +379,7 @@ end
 
 ### `portrait`
 
-The head and shoulders of a character, 48 to 192 px high: dialog portraits, character cards, avatars. A skull with a face that turns, features set pixel by pixel, hair in locks, clothes in layers, one light with its shadows, and moods that move brows, lids, cheeks and mouth. A line `portrait NAME mood=anger` without a block gives the same person another face; add=true replaces the forms of the same kind and letter. Read help portrait first.
+The head and shoulders of a character, 32 to 192 px high, best at 48x48 shown 3 or 4 times as large: dialog portraits, character cards, avatars. A skull with a face that turns, features set pixel by pixel, hair in locks, clothes in layers, one light with its shadows, and moods that move brows, lids, cheeks and mouth. A line `portrait NAME mood=anger` without a block gives the same person another face; add=true replaces the forms of the same kind and letter. Read help portrait first.
 
 ```
 portrait NAME [size=WxH] [head=PX] [at=(x,y)] [turn=(yaw,pitch,roll)] [body=DEG] [mood=NAME[:AMOUNT][+NAME:AMOUNT...]] [gaze=(x,y)] [moods=NAME,NAME,...] [talk=true] [style=modeled|drawn] [light=top_left] [rim=0..1] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
@@ -407,7 +407,7 @@ end
 | `size=` | WxH of the picture (default: the canvas) |
 | `style=` | modeled (default): a head built in space and lit; drawn: a flat cartoon head with very large eyes, only when that is asked for |
 | `ink=` | modeled only. 1 (default): drawn, with dark contours between forms and flat tones; 0: painted, soft tones and no lines |
-| `head=` | height of the head from crown to chin in pixels (default 0.6 of the height) |
+| `head=` | height of the head from crown to chin in pixels (default 0.86 of the height up to 60 px, 0.6 above; heads up to 52 px get the finish of small sprites) |
 | `turn=` | (yaw,pitch,roll) of the head in degrees: + turns it to the right of the picture, lifts the chin, tips it to the right (default (24,0,0)) |
 | `body=` | how far the shoulders turn (default half the yaw) |
 | `mood=` | one or more of calm, joy, laugh, smug, sad, worry, fear, surprise, anger, rage, disgust, tired, pain, thinking, blink, talk, talk2, or a single movement: smile, open, teeth, browIn, browOut, knit, lid, squint, wide, gx, gy, tilt, nod, sneer; joined with +, each with :amount |
@@ -416,7 +416,7 @@ end
 | `gaze=` | (x,y) from -1 to 1: where the eyes look |
 | `light=` | where the lamp stands: a direction, or (x,y,z) |
 | `rim=` | light from behind on the shaded side, 0 to 1 (default 0) |
-| `outline=` | as for sprite (default dark) |
+| `outline=` | as for sprite (default dark; tinted for heads up to 52 px) |
 | `add=` | true: keep the forms not given here |
 | `note=` | free-text note |
 | `layer=` | scene layer |

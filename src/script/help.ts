@@ -26,7 +26,12 @@ export const CONVENTIONS = `CONVENTIONS
 - Grid rows: space-separated keys, one token per cell. "_" keeps the existing pixel. Rows may keep the "y:" labels and the
   column ruler that inspect_region prints, so its output can be edited and pasted back.`;
 
-export const PORTRAIT = `PORTRAITS (head and shoulders, 48 to 208 px high: dialogs, character cards)
+export const PORTRAIT = `PORTRAITS (dialogs, character cards)
+SIZE  Work SMALL: 48x48 with a head of about 42 px, or 32x32 to 56x56, and show it 3 or 4 times as large (export scale=). That is how portraits
+in games are made, and it is where this tool is strongest. Heads up to 52 px get their own finish: one shadow plane, three tones a material, outlines
+in the darkest tone of the thing itself, few bold locks, no texture, no crumbs. Above that everything is rendered in full (up to 208 px): only when a large picture is asked for.
+In a small frame the head fills it (0.85 of the height, 0.75 with a hat or helmet) and the shoulders run out below. One accessory of 5 px and more says who
+this is; stitches, rivets, chasing and thin trims are lost. Strong plain colors, clearly different in lightness. Judge it with view kind=actual.
 Who this is, the age, the style of hair and dress, the pose and the colors are YOUR decisions, taken from the brief. Nothing here is a house style.
 Do NOT draw a portrait from ovals, outlines and flat shapes: that gives a disc with stickers on a pipe. Here the skull, the features, the
 hair and the cloth stand in space, one lamp lights them, and the engine sets the pixels. You decide the person.
@@ -85,7 +90,7 @@ STYLE  Leave style= out (modeled): the head is built in space and lit. style=dra
 WHAT MAKES IT PROFESSIONAL
  a. It is DRAWN (ink=1, the default): a dark line where one thing passes in front of another, planes of light on the skin (brow,
     cheek, nose) with one clear shadow, folds pulled from armpit and shoulder, strands and a broken shine in the hair. So decide shapes and edges, not shades. ink=0 gives soft tones without lines.
- b. The face fills the frame: head= about 0.6 of the height, 0.5 with a hat, helmet or armor. Shoulders may run out of the picture.
+ b. The face fills the frame: head= about 0.85 of the height in a small frame; above 60 px 0.6, or 0.5 with a hat, helmet or armor. Shoulders may run out of the picture.
  c. Hair follows the skull: volume= 0.2 to 0.5 for most people, more only when big hair is the point. It lies over brows and ears; keep a fringe
     (fringe= about 3 or more) above the eyes when the brows must speak. Hair is a few large pointed locks: w= 1 to 1.4, a fringe with uneven tips (rough=), not many thin ones.
  0. Appeal before anatomy. At this size every extra plane, wrinkle, nostril and painted lip makes a face older, harder and stranger. Keep real= at

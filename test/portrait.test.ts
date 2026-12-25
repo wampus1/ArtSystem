@@ -13,6 +13,7 @@ import { clusterStats } from "../src/perception/clusters.js";
 import { drape, relit } from "../src/core/cloth.js";
 
 const LET = "s=#b87858:skin k=#201820 w=#eee6da i=#4a7a90 l=#a85850 h=#6a4028 r=#486a8c c=#d8c8a0 m=#9098a8:metal", person = (args = "", more = "") => `canvas 48x64\nportrait p size=48x64 ${args} ${LET.split(" ").filter((q) => (q[0] !== "m" || /^ {2}m /m.test(more))).join(" ")}\n  s face\n  k eyes white=w iris=i\n  h brows\n  l mouth\n  h hair len=8\n  r garment open=[(-3,-9),(3,-9),(0,-18)] trim=c\n${more}end`;
+const sized = (z: string, args = "", more = "") => person(args, more).replace("canvas 48x64", `canvas ${z}`).replace("size=48x64", `size=${z}`);
 const go = (t: string) => { const s = new Session(), r = s.apply(t); assert.ok(!r.failed, r.text); const n = [...s.doc.nodes.values()].find((q) => q.props.portrait)!; return { s, n, r, rows: n.props.rows.split("/") }; };
 const mid = (rows: string[], l: string) => { let a = 0, n = 0; rows.forEach((r) => [...r].forEach((c, x) => { if (c === l) { a += x; n++; } })); return n ? a / n : NaN; }, count = (rows: string[], l: string) => rows.join("").split(l).length - 1;
 
@@ -48,10 +49,11 @@ test("faces are quiet by default: at most five broad tones of skin (whole and ha
   const a = tones(""), b = tones(" real=1"); assert.ok(a.set.size <= 5, [...a.set].join()); assert.ok(b.lips > a.lips);
 });
 test("a portrait is drawn: contours part jaw, hair and collar, ink=0 leaves them out", () => {
-  const a = count(go(person("turn=(20)")).rows, "k"), b = count(go(person("turn=(20) ink=0")).rows, "k"); assert.ok(a > b + 40, `${a} ${b}`);
+  const big = (x: string) => count(go(sized("96x120", `turn=(20) head=64 ${x}`)).rows, "k"); assert.ok(big("") > big("ink=0") + 40);
+  const line = (x: string) => { const { n } = go(person(`turn=(20) ${x}`)), L = n.props.rows.replace(/\//g, ""); return [...L].filter((l, i) => "shr".includes(l) && n.props.tones[i] === "0").length; }; assert.ok(line("") > line("ink=0") + 25, `small: lines in the darkest tone of the thing itself, ${line("")} ${line("ink=0")}`);
 });
 test("plates overlap in lames, brows never lie on a helmet", () => {
-  const plate = (x: string) => count(go(person("turn=(20)", `  m lathe profile=[(6,-9),(9,-16)] at=(0,0,-4) on=body${x}\n`)).rows, "k"); assert.ok(plate(" lames=3") > plate("") + 8);
+  const plate = (x: string) => { const { n } = go(person("turn=(20)", `  m lathe profile=[(6,-9),(9,-16)] at=(0,0,-4) on=body${x}\n`)), L = n.props.rows.replace(/\//g, ""); return [...L].filter((l, i) => l === "m" && n.props.tones[i] === "0").length; }; assert.ok(plate(" lames=3") > plate("") + 8, `${plate(" lames=3")} ${plate("")}`);
   const { rows, n } = go(person("turn=(20) mood=surprise", "  m lathe profile=[(0,12),(6,10),(8,1.6)]\n")); void n; const low = rows.findIndex((r) => r.includes("i")); assert.ok(rows.slice(0, low - 6).every((r) => !/m+h+m/.test(r)));
   assert.match(new Session().apply(person("", "  m ball (13,-16,-4,5) on=body mirror\n  m panel shape=[(-6,-15),(6,-15),(0,-30)]\n")).text, /smooth all over/);
 });
@@ -80,10 +82,9 @@ test("short hair stays above the jaw, long hair falls past it, and a small tilt 
   const at = (t: string) => { const { n } = go(person(t)), r = n.props.rows.split("/"), ys = r.map((q, y) => (q.includes("l") ? y : -1)).filter((y) => y >= 0); return Math.max(...ys) - Math.min(...ys); }; assert.ok(at("turn=(10,0,4)") <= at("turn=(10)") + 1);
 });
 test("faces are sculpted: relief gives the skin more tones, detail=0 leaves them out, and a frown folds the brow", () => {
-  const at = (x: string, m = "calm") => go(person(`turn=(20) mood=${m}`).replace("s face", `s face${x}`)), used = (q: ReturnType<typeof go>) => { const T = q.n.props.tones, c = new Map<string, number>(); q.n.props.rows.replace(/\//g, "").split("").forEach((l: string, i: number) => { if (l === "s") c.set(T[i], (c.get(T[i]) ?? 0) + 1); }); return [...c.values()].filter((n) => n > 3).length; };
+  const at = (x: string, m = "calm") => go(sized("96x120", `turn=(20) head=64 mood=${m}`).replace("s face", `s face${x}`)), used = (q: ReturnType<typeof go>) => { const T = q.n.props.tones, c = new Map<string, number>(); q.n.props.rows.replace(/\//g, "").split("").forEach((l: string, i: number) => { if (l === "s") c.set(T[i], (c.get(T[i]) ?? 0) + 1); }); return [...c.values()].filter((n) => n > 3).length; };
   const a = at(""), b = at(" detail=0"); assert.ok(used(a) >= 5, String(used(a))); assert.notEqual(a.n.props.tones, b.n.props.tones); assert.notEqual(at("", "anger").n.props.tones, a.n.props.tones);
 });
-const sized = (z: string, args = "", more = "") => person(args, more).replace("canvas 48x64", `canvas ${z}`).replace("size=48x64", `size=${z}`);
 test("hair and beard are carved: len, fringe, part and rough change the mass, and long hair lies on the shoulders, not in them", () => {
   const at = (h: string, b = "") => go(sized("64x80", "turn=(20)", b).replace("h hair len=8", `h hair ${h}`)).rows, low = (r: string[]) => Math.max(...r.map((q, y) => (q.includes("h") ? y : -1)));
   const short = at("len=6"), long = at("len=24"); assert.ok(low(long) > low(short) + 15, `${low(long)} ${low(short)}`); assert.ok(count(long, "h") > count(short, "h") * 1.3); assert.notDeepEqual(at("len=8 fringe=3"), at("len=8")); assert.notDeepEqual(at("len=8 part=-0.8"), at("len=8 part=0.8")); assert.notDeepEqual(at("len=12 rough=0"), at("len=12 rough=1"));
@@ -109,4 +110,11 @@ test("hair is one connected mass: lines run along the locks, and tucked hair sho
   const look = (hair: string) => go(sized("128x160", "turn=(22) head=88").replace(/h hair [^\n]*/, `h hair ${hair}`));
   for (const hair of ["len=22 part=0.3", "len=16 part=-0.4", "len=12 part=0"]) { const { s } = look(hair), t = measure(s.doc, "portrait", {}), v = /lines across the locks\s+([\d.]+)/.exec(t); assert.ok(v && Number(v[1]) < 0.12, `${hair}: ${v?.[1]}`); }
   const skin = (hair: string) => count(look(hair).rows, "s"); assert.ok(skin("len=16 tuck=2") > skin("len=16") + 60, "the ear and the temple come free");
+});
+test("a small portrait gets the finish of a small sprite: few tones, lines in the color of the thing, hardly a stray pixel", () => {
+  const { s, n, r } = go(sized("48x48", "turn=(22) head=42")), p = n.props, L = p.rows.replace(/\//g, ""); assert.ok(!/fills the frame/.test(r.text), r.text);
+  for (const l of "shr") { const t = new Set([...L].flatMap((q, i) => (q === l ? [p.tones[i]] : []))); assert.ok(t.size <= 6, `${l}: ${t.size} tones`); }
+  assert.equal((n.effects.find((e) => e.type === "outline") as { mode: string }).mode, "tinted");
+  const key = [...L].map((c, i) => (c === "." ? "." : c + p.tones[i])); let lone = 0, all = 0; key.forEach((k, i) => { if (k === "." || "kwil".includes(k[0])) return; all++; if (![i - 1, i + 1, i - 48, i + 48, i - 49, i - 47, i + 47, i + 49].some((j) => key[j] === k)) lone++; }); assert.ok(lone / all < 0.03, `${lone} of ${all}`);
+  const dark = s.doc.palette.lightnessTable()[s.doc.palette.ramps.get([...s.doc.palette.ramps.keys()].find((q) => q.startsWith("t6a4028"))!)!.indices[0]]; assert.ok(dark > 0.12, "the darkest hair tone is a color, not black");
 });

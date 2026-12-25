@@ -1398,7 +1398,19 @@ Ears are drawn (contour, shaded hollow) wherever hair leaves them free. `measure
 
 Tried and dropped: strands over the cheeks and forehead by default. They crossed the eyes and looked like cracks.
 
-## 68. Remaining gaps
+## 68. v0.35: small portraits
+
+The verdict on 80 to 128 px portraits was that the tool is not good at that size. True: there every form must be right in anatomy and rendering. The same models at 48x48 already looked better without a change, so the work went there. What drawn 48 px faces do and ours did not:
+
+- The head fills the frame. Default head= is 0.86 of the height up to 60 px.
+- Few tones far apart. `smallRamp` picks them by share of the room down to L 0.19, so dark hair still has three tones and a line; evenly spaced steps ended in black.
+- One shadow plane. Relief counts half, band borders are shifted, patches under about 13 px join their neighbor, half tones are off.
+- Colored lines (`tinted`), one pixel wide: a pixel that only closes the corner of an L is removed.
+- Bold locks: lock width x1.5 (tails x1.9, beards x1.7), no grooves, no cloth texture.
+
+`isSmall(head)` (52 px and less) switches all of it. Larger portraits are unchanged.
+
+## 69. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
