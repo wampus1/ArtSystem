@@ -1410,7 +1410,15 @@ The verdict on 80 to 128 px portraits was that the tool is not good at that size
 
 `isSmall(head)` (52 px and less) switches all of it. Larger portraits are unchanged.
 
-## 69. Remaining gaps
+## 69. v0.36: mixels on small people
+
+Report: characters made by another AI look blocky, as if pixels had two sizes. The grid was clean; the shading was not. Tones filled rectangles of 2x2 and more beside lines 1 px wide. Two causes: a sculpt with its own key light skipped `toneSmall` for sampled light, and `toneSmall` itself cut columns and bands by thresholds.
+
+- `toneSmall` now runs for every small person. Shade counts pixels from the dark edge, light from the lit edge with a width that swells and tapers; hats get crescents by the distance to the rim; folds and strands are single lines with their own start and lean.
+- `unblock` takes a corner off any patch that still fills a rectangle of 2x2 to 4x4.
+- `src/perception/mixels.ts`: `toneBlocks` (share of inner pixels in such patches) and `gridOf` (all color changes on a grid of 2 or more), used by the lint rule `mixels`. Measured share: reported sheet 3.7 %, v0.35 3.3 %, now 0.3 %; drawn sets 0.3 % and 0.6 %. The rule warns from two patches and 3 % on: about one in a hundred drawn people, 5 of 13 blocky frames tried.
+
+## 70. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

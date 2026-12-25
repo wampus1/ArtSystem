@@ -82,7 +82,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.35.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.36.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'items' (hats, clothes, armor, bags, tools: hollow, sewn, trimmed), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
@@ -148,7 +148,7 @@ export function createServer(): McpServer {
   }));
 
   server.registerTool("lint", {
-    description: "Run pixel-art lint rules (orphan pixels, doubles, jaggies, banding, pillow shading, pure black, color budget, near-duplicate colors, ramp contrast, layout, off-canvas, hidden parts, slivers), calibrated on professional pixel art: hand-placed pixels that read as AA/highlights and consistent stepped contours are info, not warnings. Each finding has a stable id and often a fix. waive=[{id, reason}] accepts a finding deliberately (e.g. a sparkle pixel).",
+    description: "Run pixel-art lint rules (orphan pixels, doubles, jaggies, banding, pillow shading, mixels, pure black, color budget, near-duplicate colors, ramp contrast, layout, off-canvas, hidden parts, slivers), calibrated on professional pixel art: hand-placed pixels that read as AA/highlights and consistent stepped contours are info, not warnings. Each finding has a stable id and often a fix. waive=[{id, reason}] accepts a finding deliberately (e.g. a sparkle pixel).",
     inputSchema: {
       rules: z.array(z.string()).optional(), show_info: z.boolean().optional(),
       waive: z.array(z.object({ id: z.string(), reason: z.string() })).optional(),

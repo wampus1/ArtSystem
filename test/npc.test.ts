@@ -8,6 +8,9 @@ import { helpText } from "../src/script/help.js";
 import { bundle, dirsOf } from "../src/render/targets.js";
 import { reviewSculpt } from "../src/perception/creature.js";
 import { readSculpt } from "../src/core/sculpt.js";
+import { lint } from "../src/perception/lint.js";
+import { gridOf, toneBlocks } from "../src/perception/mixels.js";
+import { render } from "../src/core/render.js";
 import { view } from "../src/render/views.js";
 
 const person = (yaw: number, hair = "h hair (head,9) len=4 fringe=0.3", size = "32x44") => `canvas ${size}
@@ -79,4 +82,16 @@ test("a hat is fitted to a small head and leaves the eyes free", () => {
 });
 test("advice names a hat that is too wide and a trunk of too many solids", () => {
   const { s, n } = with_("g disc (head,0,4,0,22,1) axis=y\n    g ball (chest,8)\n    g ball (hip,8)\n    b ball (chest,2,0,0,8)"), t = reviewSculpt(s.doc, n.id, readSculpt(n.props)!, []).join("\n"); assert.match(t, /wide hat/); assert.match(t, /barrel/);
+});
+
+test("small people have no mixels, with or without a key light; lint finds them in other art", () => {
+  const share = (src: string) => { const { s, n } = go(src), p = s.doc.palette; return toneBlocks(render(s.doc).nodes.get(n.id)!.raster, (c) => { const e = p.entry(c); return e && e.step >= 0 ? e.group.length * 1000 + e.group.charCodeAt(1) + 1 : 0; }).share; };
+  for (const yaw of [0, 90, 180, 270]) for (const key of ["", "  light key color=#fff0d8 from=top_left\n"]) assert.ok(share(person(yaw).replace("  part p", `${key}  part p`)) < 0.03, `yaw ${yaw} ${key}`);
+  const w = 16, h = 16, big = new Uint8Array(w * h).map((_, i) => 1 + ((((i % w) >> 1) * 7 + ((i / w) >> 1) * 5) % 3)); assert.equal(gridOf({ x: 0, y: 0, w, h, data: big }), 2); big[37] = 9; assert.equal(gridOf({ x: 0, y: 0, w, h, data: big }), 1);
+  const flat = new Uint8Array(20 * 20).fill(2); for (const [x, y] of [[4, 4], [10, 4], [4, 10], [10, 10]]) for (let k = 0; k < 9; k++) flat[(y + ((k / 3) | 0)) * 20 + x + (k % 3)] = 3; assert.equal(toneBlocks({ x: 0, y: 0, w: 20, h: 20, data: flat }, () => 1).n, 4);
+  const { s } = go(person(90)); assert.equal([lint(s.doc, { rules: ["mixels"] })].flat().filter((f) => f.rule === "mixels").length, 0);
+});
+test("lint reports square patches of tone on a drawn node", () => {
+  const s = new Session(), r = s.apply("canvas 24x24\npalette ramp green #4c8c3a\nrect body at=(2,2) size=20x20 fill=green.3\nset (5,5)-(7,7)=green.1\nset (13,5)-(15,7)=green.1\nset (5,13)-(7,15)=green.1"); assert.ok(r.ok, r.text);
+  const f = [lint(s.doc, { rules: ["mixels"] })].flat(); assert.equal(f.length, 1, JSON.stringify(f)); assert.match(f[0].msg, /rectangles/);
 });

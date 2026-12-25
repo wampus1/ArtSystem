@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.35). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.36). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,14 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.36: no more mixels on small people
+
+<img src="examples/sculpt/npcs-shading.png" width="936" alt="five small characters in five views, before and after: square patches of tone are replaced by shading that follows the outline">
+
+- **Shading follows the outline.** Light and shade on small people taper to one pixel, folds and strands are single lines of unequal length. Before (left), square patches of 2x2 and more looked like larger pixels.
+- **A `light key` no longer switches this off.** It used to bring back sampled light, the main source of wedges and blocks.
+- **`lint` has a rule `mixels`** for any small art: square patches of tone, and parts drawn on a coarser grid than the rest of the picture.
 
 ## What's new in v0.35: portraits at the size they belong
 

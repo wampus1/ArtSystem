@@ -1000,12 +1000,12 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
       const shade = -dx * lx - dy * ly < -0.2; step[i] = Math.min(step[i], mini ? Math.max(floor(letter[i]), base[i] - (shade || jump > 6 ? 2 : 1)) : shade || jump > 6 ? 0 : Math.max(0, Math.min(base[i], base[j]) - 2)); break;
     }
   }
-  if (mini && !pose.light && !s.lights?.some((q) => q.kind === "key")) {
+  if (mini) {
     const roles = solids.map((o): { role: Role; limb?: string } => { const q = o.s, of = q.of; return q.mitt ? { role: "hand", limb: q.sep } : q.tread ? { role: "shoe", limb: q.pts[0].joint } : of === "hair" ? { role: "hair" } : of === "head" ? { role: "face" } : of === "torso" ? { role: "trunk" } : of === "arm" ? { role: "arm", limb: q.sep } : of === "leg" ? { role: q.letter === q.ink.boot ? "shoe" : "leg", limb: q.pts[0].joint?.slice(-2) } : (q.kind === "limb" || q.kind === "lathe") && q.pts[0].joint && q.pts.every((t) => t.joint === q.pts[0].joint) && solids.some((t) => t.s.of === "torso" && t.s.pts[0].joint === q.pts[0].joint && o.rad >= t.rad * 0.8 && o.R > 5) ? { role: "trunk" } : { role: "thing", limb: `${q.part}` }; });
     for (const q of roles) if (q.role === "shoe" && q.limb) q.limb = q.limb.slice(-2);
     toneSmall({ w, h, letter, who, depth, step, side: lx < 0 ? -1 : 1, role: (k) => roles[k], far: (k) => dimmed.has(k) && !!solids[k].s.sep?.startsWith("l"), ramp: (l) => { const C = info(l); return C.fixed ? null : { group: C.group, base: C.base, n: C.n, metal: C.finish === "metal", skin: C.finish === "skin", lit: C.finish === "glow" }; } });
     for (let i = 0; i < N; i++) if (letter[i] !== "." && extra[i] > 0.18 && !info(letter[i]).fixed) step[i] = Math.min(info(letter[i]).n - 1, step[i] + (extra[i] > 0.45 ? 2 : 1));
-  } else if (mini) whole(step, 2);
+  }
   for (let i = 0; i < N; i++) if (hue[i] >= 0 && warm[i] > 0.22) letter[i] = s.lit?.[hue[i]]?.[letter[i]] ?? letter[i]; // colored light
   const tone = Array.from({ length: N }, (_, i) => (letter[i] === "." || info(letter[i]).fixed ? "." : String(Math.min(9, step[i])))), hidden: string[] = [];
   // decals sit ON the skin: a point a little under or over it moves to the nearest surface first

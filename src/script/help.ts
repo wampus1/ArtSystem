@@ -219,6 +219,10 @@ even distance, three tones per material in whole patches, one dark line between 
 Each piece is then toned as a piece: lit side, shaded side, folds below the belt, a band of light and strands on the hair, a cuff, a toe
 cap, a dark line where two pieces of one color meet, a shade under what hangs over. Muscles, brows, whites of eyes are left out. So do not
 add shading, texture (:folds, :fur) or small balls for detail: give LETTERS (materials) to areas instead, and let the engine tone them.
+MIXELS  Shade set in squares of 2x2 and more, or wedges in steps of 2 px, look like larger pixels beside an outline of 1 px. The engine keeps clear of that:
+light and shade follow the outline and taper, folds and strands are single lines. It does so with a light key as well. Do not paint patches of
+tone over it by hand, never enlarge one piece of a picture (scale= is for the model, export scale= for the finished picture), and look at
+lint rules=[mixels]: it names nodes with square patches and nodes drawn on a coarser grid than the rest.
   1. SIZE  Model at twice the size or more, with scale= to come down. pitch=4 to 8, light=top_left. Same canvas, scale and
      joints for everybody in the game, so that hats and animations fit all of them; children and giants get longer or shorter bones.
   2. SHAPE  A head a third of the height or a little less; shoulders a little wider than the head without hair; hands and feet

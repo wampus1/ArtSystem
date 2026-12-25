@@ -1,6 +1,6 @@
 {
   "name": "artsystem",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "description": "An AI-first pixel & vector art engine: semantic scene graph, tokenizer-aware grid I/O, text-first perception, lint-driven refinement.",
   "type": "module",
   "main": "dist/src/index.js",

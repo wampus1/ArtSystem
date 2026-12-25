@@ -1359,4 +1359,5 @@ glass bottles.flask level=0.55 color=glass.0 shine=white
 | `hidden_part` | a node is drawn but fully covered by others |
 | `sliver` | a node is mostly covered and only a 1px-thin strip of it shows (reads as noise; hide it, move it, or reorder) |
 | `banding` | a strip of one tone, 1px wide, running between a darker and a lighter tone of the same ramp (tones stacked parallel to an edge read as lines, not form) |
+| `mixels` | pixels of two sizes in one picture: enlarged art beside art that is not, or shading in 2x2 to 4x4 rectangles within lines 1px wide |
 | `pure_black` | pure black (or near-black, untinted) in use; most pixel artists tint their darkest color toward the shadow hue (info: some styles use black deliberately) |

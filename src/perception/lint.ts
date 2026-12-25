@@ -4,6 +4,7 @@
 // Finding ids are deterministic ("orphan_pixel@22,9") so they can be referenced by apply_fixes
 // and waived with a reason across turns.
 
+import { gridOf, toneBlocks } from "./mixels.js";
 import { ArtDocument } from "../core/document.js";
 import { render, Rendered, opaqueCount, visibleCounts } from "../core/render.js";
 import { deltaE, lightness } from "../core/color.js";
@@ -37,6 +38,7 @@ export const RULES: Record<string, string> = {
   hidden_part: "a node is drawn but fully covered by others",
   sliver: "a node is mostly covered and only a 1px-thin strip of it shows (reads as noise; hide it, move it, or reorder)",
   banding: "a strip of one tone, 1px wide, running between a darker and a lighter tone of the same ramp (tones stacked parallel to an edge read as lines, not form)",
+  mixels: "pixels of two sizes in one picture: enlarged art beside art that is not, or shading in 2x2 to 4x4 rectangles within lines 1px wide",
   pure_black: "pure black (or near-black, untinted) in use; most pixel artists tint their darkest color toward the shadow hue (info: some styles use black deliberately)",
 };
 
@@ -121,6 +123,7 @@ function global(doc: ArtDocument, r: Rendered, add: Add, on: (rule: string) => b
   }
   if (on("pillow_shading")) pillow(doc, r, add);
   if (on("pure_black")) pureBlack(doc, r, add);
+  if (on("mixels")) mixels(doc, r, add);
   if (on("color_count") || on("near_duplicate_colors") || on("ramp_contrast")) colors(doc, r, add, on);
   if (on("off_canvas") || on("hidden_part") || on("sliver")) nodeChecks(doc, r, add, on);
 }
@@ -672,6 +675,18 @@ function banding(doc: ArtDocument, r: Rendered, add: Add, inc: { band: Uint8Arra
     add({ rule: "banding", severity: small ? "info" : "warn", x: fx, y: fy, node: ownerPath(doc, r, fx, fy), msg: `a ${n}px strip of ${key(doc, d[first])}, 1px wide, runs between a darker and a lighter tone: banding. Widen it to 2px+ in places, merge it into a neighbor tone, or vary the strip so it doesn't trace the edge`, id: `banding@${fx},${fy}` });
   }
   return band;
+}
+
+function mixels(doc: ArtDocument, r: Rendered, add: Add) {
+  const pal = doc.palette, ids = new Map<string, number>(), ramp = new Uint16Array(256), grids: { id: number; k: number }[] = [];
+  for (let i = 1; i < 256; i++) { const e = pal.entry(i); if (e && e.step >= 0) { if (!ids.has(e.group)) ids.set(e.group, ids.size + 1); ramp[i] = ids.get(e.group)!; } }
+  for (const n of doc.nodes.values()) {
+    const l = n.id === 0 || n.kind === "group" || n.hidden ? undefined : r.nodes.get(n.id), q = l?.raster; if (!q || q.w < 8 || q.h < 8 || q.w > 512 || q.h > 512) continue;
+    const k = gridOf(q); grids.push({ id: n.id, k }); if (k > 1 || q.w > 72 || q.h > 72 || n.effects.some((e) => e.type === "texture")) continue;
+    const b = toneBlocks(q, (c) => ramp[c]);
+    if (b.n >= 2 && b.share >= 0.03) add({ rule: "mixels", severity: "warn", node: doc.path(n.id), msg: `${b.n} patches of tone are plain rectangles of 2x2 to 4x4 px (first at ${b.at.join(",")}). Beside lines 1px wide they look like larger pixels. Let light and shade follow the outline and taper to 1px, draw folds and strands as single lines of unequal length, and take a corner off what is left`, id: `mixels@${doc.path(n.id)}` });
+  }
+  if (grids.some((g) => g.k === 1)) for (const g of grids) if (g.k > 1) add({ rule: "mixels", severity: "warn", node: doc.path(g.id), msg: `this is drawn on a grid of ${g.k}x${g.k} px while the rest of the picture uses single pixels. Draw it at the size it is shown at; enlarge only the finished picture, all of it, on export`, id: `mixels@${doc.path(g.id)}:grid` });
 }
 
 function pureBlack(doc: ArtDocument, r: Rendered, add: Add) {
