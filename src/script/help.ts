@@ -914,9 +914,39 @@ ORDER: key frames and waves, then step/hold/slide, then springs over everything.
 planted feet dark in the last picture, tails fanned out evenly.
 MOTION COMPUTED BY THE GAME (a hand that follows the mouse, feet on real ground): help export, rig=true.`;
 
+const MESH = `3D MODELS FOR FIRST PERSON AND OTHER 3D GAMES
+A sculpt has a real form, so it can leave as a model: few triangles, one texture with even pixels, skeleton, clips.
+  export PATH target=glb [height=METRES] [texel=N] [tris=N] [lod=N] [collision=true] [maps=true] [split=true]
+         [stepped=true] [light=baked] [density=N] [node=NAME]         look first: view kind=mesh
+Tested in Godot 4 (drag it in) and three.js; Blender, Unreal, and Unity with the glTFast package read the same format.
+height      how high it stands in the game. Without it one pixel of the sprite is 1/32 m. density = texels per metre instead
+texel       texels per unit of the sculpt; without it, as many as the sprite has pixels. 2 for what comes near the eye: things
+            held in the hand, faces, doors. All things of one game should end up near one density (the report gives texels per metre)
+tris        a limit; the form gives way evenly. A creature needs 1000 to 5000, a prop 50 to 800, a furnished room 1000 to 4000
+lod=2       two lighter files for far away, NAME_lod1 and NAME_lod2
+collision   Godot: a body inside the file. Elsewhere NAME_collision.glb. People and beasts want a capsule of the engine instead
+light       soft (default): the texture holds only colors, pattern and creases, the lights of the game do the rest. Lamps of
+            the sculpt come along as real lights. baked: light and shadows are painted in and the model needs no lights at all
+split       every group is a node of its own, to move, hide or pick up from code. Without it one draw call holds all of it
+stepped     clips jump from drawing to drawing instead of gliding
+WHAT MOVES  every anim becomes a clip (loops marked), every pose a clip of one key. Joints are the bones; in a sculpt that is
+            no place they are there without any anim too: hang a weapon on the bone of a hand. A clip with a step says how many
+            metres per second it walks: move the body just as fast, or the feet slide.
+WHERE IT STANDS  (0,0,0) of the sculpt is the origin of the model: put the ground at y=0 under the middle, for a thing that is
+            held put the grip there. x (forward) becomes +Z of the file.
+BUILDING FOR IT  a player walks around everything and looks up at it, so
+  - finish the back, the underside, the inside of what opens; a fitting shows on the side it was put on
+  - no holes to hide by the angle, no part that only works from one view (sheets have two sides but no thickness worth seeing)
+  - one sculpt per thing that repeats or moves alone (a door, a chair, a lamp); a room is its walls, floor and what never moves
+  - pieces of a level that shall fit together: the same length for all (say 64 units), walls that end exactly there, no trim
+    beyond the end, and the same colors
+  - round forms cost triangles, boxes and patterns (brick, boards, tiles, windows) nearly none
+view kind=mesh shows it from four sides, its triangles, and as a player sees it; anim=NAME picks the clip. Its text says
+what it costs. For a whole game in one go: artsystem init --target glb, then build.`;
+
 const EXPORT = `INTO ANY PROGRAM
 export PATH target=T [scale=N] [maps=true] [rig=true] [node=NAME] writes ALL animations and poses at once.
-(CLI: artsystem export FILE.art --target T --out FOLDER --maps --rig)
+(CLI: artsystem export FILE.art --target T --out FOLDER --maps --rig)   3D and first person games: target=glb, help 3d
 ${Object.entries(TARGETS).map(([k, v]) => `  ${k.padEnd(10)} ${v}`).join("\n")}
 All frames have one size, cut to what is ever drawn, with a pivot on the ground under the creature, so
 nothing jumps between animations. groundSpeed in the JSON = pixels per second at which feet don't slide.
@@ -962,13 +992,14 @@ export function helpText(topic?: string): string {
   if (["npc", "npcs", "player", "players", "villager", "villagers", "topdown", "top-down", "directions", "dirs", "spritesheet"].includes(topic)) return NPC;
   if (["portrait", "portraits", "face", "faces", "avatar", "avatars", "dialog", "dialogue", "bust", "mood", "moods", "expression", "expressions"].includes(topic)) return `${PORTRAIT}\n\n${verbText("portrait")}`;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
-  if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
+  if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
   if (["motion", "timing", "tween", "tweens", "tweening", "ease", "easing", "transition", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
+  if (["3d", "mesh", "glb", "gltf", "fps", "first-person", "first_person", "3d-game", "model3d", "lod", "collision"].includes(topic)) return MESH;
   if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "rig", "motion", "export", "materials", "design"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "rig", "motion", "export", "3d", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

@@ -1532,8 +1532,21 @@ The v0.42 scenes had three visible faults: curtains 29 units beside their window
 
 **Open.** With two real cores behind four virtual ones, threads gain little here. A group copied from another sculpt has to be written again. Nothing checks yet whether a moving door passes through its cabinet.
 
-## 78. Remaining gaps
+## 78. v0.45: from sculpt to 3D model
 
+A sculpt was always a form in space, but it only left as flat pictures. For a first person game it has to leave as a mesh. The steps are in `src/mesh`:
+
+1. **Two ways to triangles.** Hard forms (boxes, walls with openings, roofs, turned and cut forms, cloth) are built exactly, so a box is 12 triangles (`forms.ts`). Flesh that melts together has no surface of its own, so it is found in the distance field by dual contouring in sparse blocks, every point put on the skin (`net.ts`), and then thinned with quadric errors (`simplify.ts`). Faces inside something that moves with them are dropped. Two faces in one plane are set a hair apart.
+2. **Even pixels.** The skin is cut into patches that lie flat within about 50 degrees, stand upright, and end where a texel ends, so there is one pixel size everywhere (`unwrap.ts`).
+3. **Paint from the full model.** Every texel looks from the light mesh at the detailed sculpt and takes its letter, pattern, joint, stitch or eye, as a step of the author's ramp (`bake.ts`). By default it paints no light, only creases: the game lights it. What moves stiffly takes no contact shadow from what it only touches at rest. Details of whole pixels (pupils, rivets) are placed on whole texels, or they fall between two.
+4. **Rig.** Joints become bones. Weights follow the nearest flesh, at most two joints away, and skins that only touch (a hand beside a thigh) come apart. Clips are the solved poses, so reach, plant and tweens are in them; keys on a straight line are left out.
+5. **File.** A `.glb` with nearest filtering and mipmaps; loop and collision names for Godot.
+
+Checked with: the glTF validator (no errors or warnings), Godot 4.3 (import, loops, skeleton, lamps, a character body that stands on the floor and is stopped by a table), three.js. Unreal, Unity and Blender were not at hand. Export takes 1 to 3 s for most creatures and rooms, up to about 5 s for a large diorama.
+
+## 79. Remaining gaps
+
+- 3D models: cloth and hair move only with their joints, there is no simulation. Spokes of a wheel and bars of a window are painted, so gaps show dark up close. Sharp bends pinch as in any simple skinning. There are no levels, only single models: a map is put together in the engine.
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
 - Cut-out rigs: pieces only turn, so light does not change and wide bends show their joints. The Unity importer is untested. Effects keep their direction when the joint they hang on turns.

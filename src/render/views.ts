@@ -19,11 +19,14 @@ import { moodOf } from "../core/portrait.js";
 import { withMood } from "../core/portraitnode.js";
 import { decodeLegend } from "../core/sprite.js";
 import { sculptProps } from "../core/sculptnode.js";
+import { mesh } from "../mesh/model.js";
+import { report } from "../mesh/write.js";
+import { shot, shots } from "./meshview.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 import { review, reviewText } from "../perception/review.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review", "form", "plan"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review", "form", "plan", "mesh"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -392,6 +395,14 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
         if (joints) for (const j of r.r.joints) { const x = X + Math.round(j.x * s), y = Y + 11 + Math.round(j.y * s); if (j.x < 0 || j.y < 0 || j.x > side || j.y > side) continue; img.rect(x - 2, y - 2, 5, 5, [255, 255, 255]); img.rect(x - 1, y - 1, 3, 3, [210, 20, 60]); }
       });
       note = `${n.name} from six sides (red = joints; lines = every 20 units (40 for large ones), x forward, y up, z its left), ${s}px per pixel; side and front are level, top looks straight down. Check: limbs attached and not inside the body, both sides present, weight over the feet, eyes and claws on the surface`;
+      break;
+    }
+    case "mesh": {
+      // the finished 3D model as a game shows it
+      const n = [...doc.nodes.values()].find((q) => q.props.sculpt && (!opt.node || q.id === doc.find(opt.node))); if (!n) throw new ArtError("only a sculpt becomes a 3D model, and there is none here", { hint: "help sculpt" });
+      const m = mesh(doc, n), clip = opt.anim ? m.clips.find((c) => c.name === opt.anim) : m.clips[0]; if (opt.anim && !clip) throw new ArtError(`${n.name} has no clip ${opt.anim}`, { suggestions: m.clips.map((c) => c.name) }); const W = Math.max(200, Math.min(500, Math.floor(Math.sqrt((budget * 750) / 6 / 0.75)))), H = Math.round(W * 0.75), tiles = shots(m, !!readSculpt(n.props)!.place, clip?.name); img = new Img(W * 3 + 8, (H + 14) * 2, [255, 255, 255]);
+      tiles.forEach((t, k) => { const p = shot(m, W, H, t.eye, { wire: t.wire, clip: t.clip, time: t.time }), X = (k % 3) * (W + 4), Y = Math.floor(k / 3) * (H + 14); img.text(X + 1, Y + 2, t.name, 1); for (let y = 0; y < H; y++) img.data.set(p.subarray(y * W * 4, (y + 1) * W * 4), ((Y + 11 + y) * img.w + X) * 4); });
+      note = `${report(m, `${n.name} as target=glb`)}\nTo judge here: does the form hold from every side, also where a flat view never looks (behind, below)? Do eyes and marks sit where they should? Is anything open, or flat like paper? The numbers count for a whole room of such things.`;
       break;
     }
     case "plan": {

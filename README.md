@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.44). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.45). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,20 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.45: 3D models for first person games
+
+<img src="examples/mesh/room-godot.png" width="640" alt="a stone room lit by a stove, seen by a player in Godot">
+
+*A sculpted room and a wolf in Godot 4.3, lit in real time by the lamps that came along in the file.*
+
+- **`export target=glb`** turns every sculpt into a model (glTF 2.0): a light mesh, one texture with even pixels, a skeleton, all animations and poses as clips, lamps as real lights. Tested in Godot 4.3 and three.js. Blender, Unreal and Unity (with the glTFast package) read the same format, but were not tested.
+- **Few triangles.** Creatures take 700 to 5,600, a furnished room about 1,500, each in one or two draw calls. Faces nobody can see are left out, patterns such as brick and boards are painted.
+- **Everything around it:** `height=` in metres, `texel=` for sharper pixels near the eye, `tris=` as a limit, `lod=` for lighter files far away, `collision=true`, `light=baked` for worlds without lights, `split=true` for a node per group.
+- **`view kind=mesh`** shows the finished model from all sides, its triangles, and as a player sees it, with what it costs. No engine needed.
+- **`help 3d`** says what to mind when a player can walk around everything.
+
+<img src="examples/mesh/outdoors-threejs.png" width="640" alt="a wolf, a troll, a knight, a dragon, a cabinet and a mill in three.js">
 
 ## What's new in v0.44: groups, tweens, and three times the speed
 

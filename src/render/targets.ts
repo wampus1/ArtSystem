@@ -16,7 +16,10 @@ import { followJoints } from "../core/fxnode.js";
 import { groundSpeed } from "../core/motion.js";
 import { animNames, frames } from "./frames.js";
 import { baseMap, glowMap, normalMap } from "./maps.js";
+import { GlbOptions, writeGlb } from "../mesh/write.js";
 import { cutout } from "./cutout.js";
+import { rootWith } from "./project.js";
+export { rootWith } from "./project.js";
 import { encodeIndexed, encodeRGBA } from "./png.js";
 
 export const TARGETS = {
@@ -29,11 +32,12 @@ export const TARGETS = {
   tiled: "sheet and .tsx tileset with animated tiles",
   minecraft: "one vertical strip per animation with its .mcmeta",
   frames: "a folder of single PNG files per animation",
+  glb: "3D: a light mesh with a pixel texture, skeleton and clips for every sculpt (Godot, Unity, Unreal, three.js, Blender)",
   web: "sheet, CSS classes and a page that plays everything",
 } as const;
 export type Target = keyof typeof TARGETS;
 export const isTarget = (t: string): t is Target => Object.hasOwn(TARGETS, t);
-export interface BundleOptions { target?: string; dir: string; name: string; scale?: number; maps?: boolean; rig?: boolean; trim?: boolean; node?: string; /** the ways it faces in the game: 4, 8 or names of DIRS */ dirs?: string }
+export type BundleOptions = { target?: string; dir: string; name: string; scale?: number; maps?: boolean; rig?: boolean; trim?: boolean; node?: string; /** the ways it faces in the game: 4, 8 or names of DIRS */ dirs?: string } & Omit<GlbOptions, "maps">
 
 interface Clip { name: string; fps: number; mode: string; speed: number; first: number; count: number; play: number[] }
 interface Sheet { w: number; h: number; cols: number; W: number; H: number; pivot: [number, number]; clips: Clip[]; frames: Uint8Array[]; lut: Uint8Array; normal?: Uint8Array[]; base?: Uint8Array[]; glow?: Uint8Array[] }
@@ -80,12 +84,12 @@ const sheetOf = (q: Sheet, list: Uint8Array[], b: number, cols = q.cols, fill = 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Files that ship with the package, found from dist/ or from the sources. */
 export function shipped(file: string): string { for (const up of ["../../..", "../..", ".."]) { const p = resolve(HERE, up, "runtime", file); if (existsSync(p)) return p; } throw new ArtError(`runtime/${file} is missing from this installation`); }
-/** The nearest folder upward that holds `mark` (a project's root). */
-export function rootWith(dir: string, mark: string): string | null { for (let d = resolve(dir); ; d = dirname(d)) { if (existsSync(join(d, mark))) return d; if (dirname(d) === d) return null; } }
 
 export function bundle(doc: ArtDocument, o: BundleOptions): { files: string[]; text: string } {
   const target = (o.target ?? "json").toLowerCase(); if (!isTarget(target)) throw new ArtError(`there is no target "${target}"`, { suggestions: Object.keys(TARGETS), hint: Object.entries(TARGETS).map(([k, v]) => `${k}: ${v}`).join("\n") });
   if (!/^[\w.-]+$/.test(o.name) || /^\.+$/.test(o.name)) throw new ArtError(`"${o.name}" can't be a file name`, { hint: "letters, digits, _ and -" });
+  if (target === "glb") { if (o.rig || o.dirs || o.scale !== undefined) throw new ArtError("rig, dirs and scale are for flat pictures", { hint: "a .glb always has its skeleton and is seen from every side; height= or density= sets its size, texel= how fine the pixels are" }); return writeGlb(doc, o); }
+  for (const k of ["height", "density", "texel", "tris", "lod", "light", "split", "stepped", "collision"] as const) if (o[k] !== undefined) throw new ArtError(`${k} belongs to target=glb`, { hint: "help 3d" });
   const q = collect(doc, { ...o, maps: o.maps }), dir = o.dir, files: string[] = [], n = o.name, notes: string[] = [];
   mkdirSync(dir, { recursive: true });
   const put = (f: string, data: string | Buffer) => { const p = join(dir, f); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, data); files.push(p); }, xy = (k: number) => ({ x: (k % q.cols) * q.w, y: Math.floor(k / q.cols) * q.h, w: q.w, h: q.h });
