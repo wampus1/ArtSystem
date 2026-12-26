@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.37). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.38). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,21 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.38: say it, measure it, look, change one thing
+
+A language model says well what a picture should show, and sees badly that it does not. This version gives the first half to the model and the second to the engine.
+
+<img src="examples/review/review.png" width="900" alt="the review of a first draft and of the same figure three rounds later">
+
+- **`expect`**: say what has to be true before drawing (`expect hat wider than head by 1.2`, `expect hair darker than face by 0.15`, `expect lamp lightest`). It is measured on the pixels after every change, and the receipt names what is not so and the number that would do.
+- **`view kind=review`**: the worst faults (five at most) numbered on the picture, each with its place and a repair, beside the real size, the values and a mirrored copy. It remembers the last look: what was solved, what is new, what has stayed. New checks find pillow rings laid by hand, light from the wrong side, neighbors that melt together, flat areas and gray fog. Its limits were set on 328 color areas of drawn sprites.
+- **`measure what=layout`**: every part with size, share, place and distance to its neighbor, in pixels and words, for sizing and positioning without guessing.
+- **Lessons**: `help "lesson NAME"` (command line: `artsystem lesson NAME out.png`) shows right and wrong side by side for light, forms, texture, materials, overlap, sizes, placement, color, lines, values and folds. Only plain balls, tubes, boxes and sheets, so there is no subject and no style to copy.
+- **`help loop`** and the top of the server's instructions are a short way of working instead of a list of rules, with one worked round of thinking. The server also says so after three changes without a look, or an export nobody has looked at.
+- **Portraits**: clean hair outlines without teeth or chains of rings, visible `:leather` and `:weave`, and a tall hat no longer leaves the frame (`fit=false` keeps it as written).
+
+<img src="examples/review/lessons.png" width="720" alt="six lessons: light, texture, placement, overlap, values, folds">
 
 ## What's new in v0.37: portraits modeled by the engine
 

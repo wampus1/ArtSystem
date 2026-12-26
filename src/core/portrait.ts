@@ -2,7 +2,7 @@
 // planes of tone on a real skull, features set pixel by pixel, hair in overlapping locks, clothes in layers.
 // Units: the crown is at y=10, the eyes at 0, the chin at -10; x to the right of the picture, z toward the viewer.
 
-import { type Cells, dress, relight } from "./portraitsmall.js";
+import { type Cells, dress, relight, trimHair } from "./portraitsmall.js";
 import { ArtError, suggest } from "./errors.js";
 import type { CellInfo } from "./sculpt.js";
 import { drawHead } from "./portraitdrawn.js";
@@ -248,7 +248,7 @@ export function castPortrait(P0: Portrait, info: (l: string) => CellInfo): Portr
     if (set.length > (who[i] === skinId && [...rim.keys()].every((j) => hairy(j)) ? 2 + U * U * 3 : solids[who[i]].tone && set.every((j) => lock[j] < 0) ? 2 + U * U * (tiny ? 4 : 1.6) : 2 + U * 2.2) || !rim.size || ["ball", "panel", "limb", "lock"].includes(solids[who[i]].f.kind)) continue; const c = new Map<string, [number, number]>(); for (const j of rim.keys()) { const q = `${letter[j]}${who[j]}`; c.set(q, [(c.get(q)?.[0] ?? 0) + 1, j]); } const j = [...c.values()].sort((a, b) => b[0] - a[0])[0][1], st = new Map<number, number>(); for (const q of rim.keys()) if (who[q] === who[j] && letter[q] === letter[j]) st.set(step[q], (st.get(step[q]) ?? 0) + 1); const s1 = [...st].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0]; for (const q of set) { letter[q] = letter[j]; who[q] = who[j]; lock[q] = lock[j]; dep[q] = dep[j]; part[q] = part[j]; step[q] = s1; } } }
   if (inked && F) { const seen = new Uint8Array(N0); for (let i = 0; i < N0; i++) { const isFace = (a: number) => bare[((a / w) | 0) * SS * SW + (a % w) * SS] > 0; if (seen[i] || who[i] !== skinId || isFace(i) || i / w < cy + 3.5 * U) continue; const set = [i]; seen[i] = 1; for (let q = 0; q < set.length; q++) { const a = set[q]; for (const j of near4(a)) if (who[j] === skinId && !seen[j] && !isFace(j)) { seen[j] = 1; set.push(j); } } // a scrap of neck behind the jaw belongs to nobody
     if (set.length < U * U * 2.4 && set.some((a) => near4(a).some((j) => who[j] < 0))) for (const a of set) { who[a] = -1; letter[a] = "."; dep[a] = -1e6; lock[a] = -1; } } }
-  smooth(Math.round(3 + U * 1.6));
+  smooth(Math.round(3 + U * 1.6)); if (small && !P.forms.some((f) => f.kind === "hair" && num(f, "loose", 0) > 0.3)) trimHair(small);
   // where one thing passes in front of another the one behind goes dark, so forms part without a drawn line
   if (!inked) { const was = step.slice(); for (let i = 0; i < N0; i++) if (who[i] >= 0) for (const j of near4(i)) { if (who[j] < 0 || dep[j] - dep[i] < (lock[i] >= 0 && lock[j] >= 0 ? 1.1 : who[i] === who[j] ? 1.8 : 0.3)) continue; step[i] = Math.min(step[i], (lock[i] >= 0 && lock[j] >= 0) || (letter[i] === letter[j] && hairy(i) && hairy(j)) ? was[i] - 1 : who[i] === who[j] ? Math.min(was[i], -1) : -2); } }
   // the neck stands in the shadow of the jaw, or chin and neck melt into one; faces keep three quiet tones

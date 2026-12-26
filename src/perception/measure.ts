@@ -2,6 +2,7 @@
 // cannot reliably answer by looking: "what's at this pixel", "how far apart", "is it symmetric",
 // "which colors, how much", "do these read apart".
 
+import { layoutReport } from "./review.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { deltaE, lightness, toHex } from "../core/color.js";
@@ -12,7 +13,7 @@ import { motionReport, spaceReport } from "./space.js";
 import { measurePortrait } from "./portrait.js";
 import { measureCreature } from "./creature.js";
 
-export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast", "hotspots", "silhouette", "style", "creature", "portrait", "space", "motion"] as const;
+export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast", "hotspots", "silhouette", "style", "creature", "portrait", "space", "motion", "layout"] as const;
 export type MeasureKind = (typeof MEASURES)[number];
 
 export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string; b?: string; x?: number; y?: number; axis?: "vertical" | "horizontal" }): string {
@@ -38,6 +39,7 @@ export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string;
     case "style": return formatStyle(doc);
     case "creature": return measureCreature(doc, args.a);
     case "portrait": return measurePortrait(doc, args.a);
+    case "layout": return layoutReport(doc, args.a);
     case "space": return spaceReport(doc, args.a, args.b, args.x, args.y);
     case "motion": return motionReport(doc, args.a, args.b);
     case "hotspots": {

@@ -14,12 +14,14 @@ import { critique } from "./perception/critique.js";
 import { inspectRegion, regionFor } from "./perception/grid.js";
 import { view, VIEW_KINDS, ViewKind } from "./render/views.js";
 import { helpText } from "./script/help.js";
+import { lesson } from "./render/lessons.js";
 import { ArtError } from "./core/errors.js";
 import { TARGETS } from "./render/targets.js";
 
 async function main(argv: string[]) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === "help" || cmd === "--help") { console.log(cmd === "help" ? helpText(rest[0]) : USAGE); return 0; }
+  if (cmd === "lesson") { const l = lesson(rest[0] ?? ""); if (rest[1]) writeFileSync(rest[1], l.png); console.log(l.text); return 0; }
   if (cmd === "mcp") { await (await import("./mcp/server.js")).serve(); return undefined; } // lives as long as its input
   if (cmd === "init" || cmd === "build" || cmd === "export" || cmd === "lineup") {
     const pos: string[] = [], o: Record<string, string | boolean> = {}, flags = ["maps", "rig", "watch", "force", "json", "strict"], keys = ["target", "scale", "art", "out", "client", "only", "node", "dirs"];
@@ -83,7 +85,8 @@ const USAGE = `usage:
   artsystem run FILE.art|-... [--open P.art.json] [--save P.art.json] [--png OUT.png] [--scale N]
                 [--view KIND:OUT.png]... [--budget TOKENS] [--describe] [--lint] [--critique] [--inspect NODE]
                 [--anim NAME] [--frames N] [--gif OUT.gif]     --frames 4 = a quick look at 4 frames
-  artsystem help [verb|conventions|lint]
+  artsystem help [loop|lessons|verb|conventions|lint]
+  artsystem lesson NAME [out.png]      right and wrong side by side
 targets: ${Object.keys(TARGETS).join(", ")}
 view kinds: ${VIEW_KINDS.join(", ")}`;
 

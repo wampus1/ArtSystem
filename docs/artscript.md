@@ -105,6 +105,24 @@ Example:
 spec subject="knight, idle, facing right" palette_max=16 light=top_left parts=[helmet,sword,shield]
 ```
 
+### `expect`
+
+Say what has to be true in the finished picture; it is measured on the pixels after every change and the receipt names what is not so. Write three to six of these BEFORE you draw: the relations that make the subject what it is, where one looks first, what is lightest. PART is a node, NODE/LETTER of a map or portrait, NODE/PART of a sculpt, or face, eyes, hair, hat, clothes of a portrait; the last word is enough when it is clear. Relations: wider, narrower, taller, shorter, larger, smaller, lighter, darker, above, below, left_of, right_of, inside, touches, apart, centered_on, level_with, same_size, visible, lightest, darkest, strongest, share, width, height, lit; "not" turns one round. by= is a factor for wider, narrower, taller, shorter, larger, smaller, same_size; pixels for above, below, left_of, right_of, apart, centered_on, level_with; lightness (0 to 1) for lighter, darker, lightest, darkest. share is percent of the drawing. lit: its light side faces the lamp.
+
+```
+expect PART RELATION [than PART] [by N]    ·    expect PART share|width|height LO..HI    ·    expect drop N    ·    expect clear
+```
+
+Example:
+
+```
+expect hat wider than head by 1.2
+expect hair darker than face by 0.15
+expect eyes share 2..6
+expect lamp lightest
+expect sword not touches face
+```
+
 ### `note`
 
 Attach a note to a node (shown in describe; useful memory across turns).
@@ -405,6 +423,7 @@ end
 | `sink=` | with on=/embedded=: extra pixels to sink into the surface (default on: 1, embedded: 1) |
 | `offset=` | nudge (dx,dy) |
 | `size=` | WxH of the picture (default: the canvas) |
+| `fit=` | true (default): a small head moves down and shrinks a little when a tall hat or hair would be cut off at the top; false keeps it as written |
 | `style=` | modeled (default): a head built in space and lit; drawn: a flat cartoon head with very large eyes, only when that is asked for |
 | `ink=` | modeled only. 1 (default): drawn, with dark contours between forms and flat tones; 0: painted, soft tones and no lines |
 | `head=` | height of the head from crown to chin in pixels (default 0.86 of the height up to 60 px, 0.6 above; heads up to 52 px get the finish of small sprites) |

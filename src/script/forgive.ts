@@ -72,6 +72,7 @@ export function normalize(doc: ArtDocument, src: Command, parent: number, keysOf
     else if (VERB_ALIAS[c.verb]) { c.verb = VERB_ALIAS[c.verb]; say(); }
     else if (TOOL_VERBS[c.verb] !== undefined) throw new ArtError(`"${c.verb}" is not a script command`, { hint: TOOL_VERBS[c.verb] ? `it is a separate tool of this server: call it directly (${TOOL_VERBS[c.verb]}), not inside apply` : "there is no redo; apply the script again" });
   }
+  if (c.verb === "set" && c.kv.size && c.pos.length === 1 && !c.pos[0].startsWith("(") && !(c.kv.size === 1 && c.kv.has("in"))) { c.verb = "edit"; say(); } // set NAME size=...
   const def = keysOf(c.verb);
   if (!def) return { cmd: c, note: null, parent };
 

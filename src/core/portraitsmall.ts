@@ -33,6 +33,29 @@ export function relight(c: Cells): void {
   }
 }
 
+/** The outline of hair runs in long lines: a pixel or two that stick out of it, or are missing from it, are noise. */
+export function trimHair(c: Cells): void {
+  const { w, h, letter, who, dep, step, lock } = c, hair = (i: number) => who[i] >= 0 && isHair(c.kind(who[i]).kind) && c.kind(who[i]).kind !== "lock", set = (i: number, from: number) => { if (from < 0) { who[i] = -1; letter[i] = "."; dep[i] = -1e6; lock[i] = -1; } else { who[i] = who[from]; letter[i] = letter[from]; dep[i] = dep[from]; step[i] = step[from]; lock[i] = lock[from]; } };
+  for (let pass = 0; pass < 2; pass++) for (const s of [1, -1]) {
+    const edge = Array.from({ length: h }, (_, y) => { for (let k = 0; k < w; k++) { const x = s > 0 ? k : w - 1 - k; if (who[y * w + x] >= 0) return hair(y * w + x) ? k : -1; } return -1; });
+    for (let y = 2; y < h - 1; y++) for (const len of [1, 2, 3]) { const a = edge[y - 1], b = edge[y + len] ?? -1, run = edge.slice(y, y + len); if (a < 1 || b < 1 || run.some((v) => v < 0) || Math.abs(a - b) > 1) continue; const lo = Math.min(a, b), hi = Math.max(a, b), at = (yy: number, k: number) => yy * w + (s > 0 ? k : w - 1 - k);
+      if (run.every((v) => v < lo && lo - v < 4)) run.forEach((v, q) => { for (let k = v; k < lo; k++) if (hair(at(y + q, k))) set(at(y + q, k), -1); edge[y + q] = lo; });
+      else if (run.every((v) => v > hi && v - hi < 4)) run.forEach((v, q) => { for (let k = v - 1; k >= hi; k--) set(at(y + q, k), at(y + q, v)); edge[y + q] = hi; }); }
+  }
+}
+/** Two lines that run side by side close little rings between them: a chain, where a strand was meant. The rings go, one shaded stroke stays. */
+function unchain(c: Cells): void {
+  const { w, N, step, who } = c, seen = new Uint8Array(N), dark = (i: number) => step[i] <= -4, soft = new Set<number>();
+  const hair = (i: number) => who[i] >= 0 && isHair(c.kind(who[i]).kind);
+  for (let i = 0; i < N; i++) { if (seen[i] || !hair(i) || dark(i)) continue; const set = [i]; let open = false; seen[i] = 1; for (let q = 0; q < set.length; q++) for (const j of near(c, set[q])) { if (!hair(j)) { open = open || who[j] < 0; continue; } if (!dark(j) && !seen[j]) { seen[j] = 1; set.push(j); } }
+    if (set.length > 1.6 * c.U + 1) continue; for (const q of set) { step[q] = open ? step[q] : -1; for (const j of near(c, q)) if (hair(j) && dark(j) && !near(c, j).some((k) => who[k] < 0 || !hair(k))) soft.add(j); } }
+  for (const j of soft) step[j] = -2;
+  { const lit = step.slice(), seen2 = new Uint8Array(N), line = (i: number) => lit[i] <= -2; // the same on lit hair, where a line is only a shade darker
+    for (let i = 0; i < N; i++) { if (seen2[i] || !hair(i) || line(i)) continue; const set = [i]; let edge = false; seen2[i] = 1; for (let q = 0; q < set.length; q++) for (const j of near(c, set[q])) { if (!hair(j)) { edge = true; continue; } if (!line(j) && !seen2[j]) { seen2[j] = 1; set.push(j); } } if (edge || set.length > 1.6 * c.U + 1) continue; for (const q of set) { step[q] = -1; for (const j of near(c, q)) if (hair(j) && lit[j] === -2) step[j] = -1; } } }
+  // what is left of a line after that, or a line that turns back on itself every pixel
+  const done = new Uint8Array(N); for (let i = 0; i < N; i++) { if (done[i] || !hair(i) || !dark(i)) continue; const set = [i]; done[i] = 1; for (let q = 0; q < set.length; q++) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const j = set[q] + a * w + b; if (j >= 0 && j < N && !done[j] && hair(j) && dark(j)) { done[j] = 1; set.push(j); } } if (set.length < 1.8 * c.U && !set.some((q) => near(c, q).some((j) => !hair(j)))) for (const q of set) step[q] = -1; }
+}
+
 /** Shadows thrown, edges, folds and the marks of a material. Runs after the contours are drawn. */
 export function dress(c: Cells): void {
   const { w, h, N, step, who, letter, dep, U } = c, line = (i: number) => step[i] <= -4, was = step.slice(), K = (i: number) => c.kind(who[i]);
@@ -60,6 +83,7 @@ export function dress(c: Cells): void {
       if (wide < 3 * U) continue; const lit = (x - w / 2) * c.side > 0, at = (t: number) => near(c, i).some((j) => own(j) && inner[j] > 0 && inner[j] / (inner[j] + Math.max(0, outer[j])) < t) && f >= t;
       if ((v > (lit ? 0.3 : 0.2) && v < 0.86 && at(0.5)) || (wide > 4.5 * U && v > 0.52 && at(0.74))) dim(i, -1); }
   }
+  unchain(c);
   // what it is made of: a few marks where light turns to shade, never all over
   for (let i = 0; i < N; i++) {
     if (who[i] < 0 || step[i] <= -3) continue; const m = c.mat(letter[i]), s = m.surface; if (!s || m.fixed || s === "scales") continue; const x = i % w, y = (i / w) | 0, own = (j: number) => j >= 0 && j < N && who[j] === who[i] && letter[j] === letter[i] && step[j] > -3; if (![i - 1, i + 1, i - w, i + w].every(own)) continue;
@@ -67,8 +91,9 @@ export function dress(c: Cells): void {
     if (s === "straw") { if (y % 3 === 1 && (x + y * 2) % 7 < 4) step[i] = Math.max(-2, was[i] - 1); }
     else if (s === "knit" || s === "rib") { if (x % 3 === 0 && (y + ((x / 3) | 0)) % 4 !== 0) step[i] = Math.max(-2, was[i] - 1); }
     else if (s === "quilt") { if ((x + y) % 6 === 0 || (((x - y) % 6) + 6) % 6 === 0) step[i] = Math.max(-2, was[i] - 1); }
-    else if (s === "weave") { if (turn && (x + y) % 2 === 0) step[i] = Math.max(-2, Math.min(1, was[i] + (was[i] > -1 ? -1 : 1))); }
-    else if (s === "leather") { if (was[i] >= 0 && turn && hash(x >> 1, y, 3) > 0.72) step[i] = Math.min(1, was[i] + 1); }
+    else if (s === "weave") { const u = (((x - y) % 4) + 4) % 4, v = ((x + y) >> 2) % 3; if (u < 2 && (y & 1) === 0 && (turn ? v !== 0 : v === 1)) step[i] = Math.max(-2, was[i] - 1); } // thread over thread: short dashes in slanted rows
+    else if (s === "leather") { // stiff: it breaks into creases with a sharp light edge above, and is worn bright where it bends
+      const a = ((x + 2 * y) % 11 + 11) % 11, b = hash(((x + 2 * y) / 11) | 0, ((2 * x - y + 200) / 9) | 0, 5), m = ((2 * x - y + 200) % 9); if (b > 0.42 && a < 2 && m < 7 && was[i] > -2) step[i] = a === 0 ? Math.min(1, was[i] + 1) : Math.max(-2, was[i] - 1); else if (was[i] === 0 && turn && hash(x >> 1, y, 3) > 0.7) step[i] = 1; }
     else if (s === "rough" || s === "fur") { const q = hash((x - y) >> 1, (x + y) >> 2, 9); if (q > (turn ? 0.6 : 0.86)) step[i] = Math.max(-2, Math.min(1, was[i] + (was[i] > 0 || (was[i] === 0 && q > 0.8) ? -1 : 1))); }
   }
 }

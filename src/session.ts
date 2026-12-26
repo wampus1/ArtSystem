@@ -14,6 +14,7 @@ import { render } from "./core/render.js";
 import { parseScript, Command } from "./script/parse.js";
 import { runCommand, ExecCtx, REGISTRY } from "./script/commands.js";
 import { lint, Finding } from "./perception/lint.js";
+import { expectLines } from "./perception/expect.js";
 import { encodeIndexed } from "./render/png.js";
 
 export interface ApplyOptions { atomic?: boolean; dryRun?: boolean; label?: string; verbose?: boolean }
@@ -98,7 +99,7 @@ export class Session {
     if (!aborted) for (const m of silentEffects(work, orig === work ? before : orig)) lines.push(m);
     if (!aborted) {
       const after = countLint(lint(work, { waived: this.waivedSet(), base: orig }));
-      lines.push(lintDelta(lintBefore, after));
+      lines.push(lintDelta(lintBefore, after)); lines.push(...expectLines(work));
     }
     if (aborted) this.doc = before;
     return { ok: failures.length === 0, tx: commit ? this.tx : null, text: lines.join("\n"), failed: failures.length, advice: [...(ctx.advice ?? [])].flatMap(([n, l]) => l.map((t) => `${n}: ${t}`)).concat(ctx.warnings) };

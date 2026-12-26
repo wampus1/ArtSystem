@@ -19,8 +19,9 @@ import { decodeLegend } from "../core/sprite.js";
 import { sculptProps } from "../core/sculptnode.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
+import { review, reviewText } from "../perception/review.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -39,7 +40,7 @@ export interface ViewResult { png: Buffer; width: number; height: number; tokens
 const MAX_EDGE = 1568;
 export const estimateTokens = (w: number, h: number) => Math.ceil((w * h) / 750);
 
-class Img {
+export class Img {
   data: Uint8Array;
   constructor(public w: number, public h: number, bg: [number, number, number] = [255, 255, 255]) {
     this.data = new Uint8Array(w * h * 4);
@@ -128,7 +129,7 @@ function gridPanel(reg: Region, s: number, paint: Painter, opts: { grid: boolean
   return img;
 }
 
-function hstack(panels: Img[], captions: string[], gap = 12): Img {
+export function hstack(panels: Img[], captions: string[], gap = 12): Img {
   const capH = GLYPH_H * 2 + 6;
   const w = panels.reduce((a, p) => a + p.w, 0) + gap * (panels.length - 1);
   const h = Math.max(...panels.map((p) => p.h)) + capH;
@@ -285,6 +286,17 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       img = hstack(panels, ["1x", `${k}x`, "black", "3 values", "squint"]);
       note = `values: ${share.map((v, i) => `${Math.round((100 * v) / all.length)}% ${["dark", "middle", "light"][i]}`).join(", ")}. Ask, from left to right: does 1x say what it is? Does black alone say what it is and what it does (count its limbs, find its head)? Do the three values make large connected shapes, one of them leading, or crumbs? With half-closed eyes, where do you look first, and is that the face or the weapon? A no means: change the big forms, not the details${["idea", "shape", "focus", "values"].some((q) => doc.spec[q]) ? `. Your plan: ${["idea", "shape", "focus", "values"].filter((q) => doc.spec[q]).map((q) => `${q}: ${doc.spec[q]}`).join(" · ")}. Does the picture keep it?` : ""}`;
       break;
+    }
+    case "review": {
+      // one round of looking: numbers on the picture, the same numbers in the text, and the views that show what habit hides
+      const q = review(doc), f = q.figure; if (!f) throw new ArtError("nothing is drawn yet"); const m = 2, X0 = Math.max(0, f[0] - m), Y0 = Math.max(0, f[1] - m), X1 = Math.min(W - 1, f[2] + m), Y1 = Math.min(H - 1, f[3] + m), w = X1 - X0 + 1, h = Y1 - Y0 + 1;
+      if (w > 512 || h > 512) throw new ArtError(`kind=review is for pictures up to 512 px, this is ${w}x${h}`, { hint: "critique and view kind=overview for big scenes" }); const s = Math.max(1, Math.min(14, Math.floor(640 / Math.max(w, h)))), big = gridPanel({ x0: X0, y0: Y0, x1: X1, y1: Y1 }, s, paint, { grid: false, labels: true }), ox = big.w - 2 - w * s, oy = big.h - 2 - h * s, HOT: [number, number, number] = [235, 0, 90];
+      const taken: [number, number][] = []; q.points.forEach((p, i) => { if (!p.box) return; const bx = ox + (Math.max(X0, p.box[0]) - X0) * s, by = oy + (Math.max(Y0, p.box[1]) - Y0) * s, ex = ox + (Math.min(X1, p.box[2]) - X0 + 1) * s, ey = oy + (Math.min(Y1, p.box[3]) - Y0 + 1) * s, L = Math.max(6, Math.min(22, Math.round((ex - bx) / 4))); for (const [cx, cy, sx, sy] of [[bx, by, 1, 1], [ex, by, -1, 1], [bx, ey, 1, -1], [ex, ey, -1, -1]]) { big.rect(sx > 0 ? cx : cx - L, sy > 0 ? cy : cy - 2, L, 2, HOT); big.rect(sx > 0 ? cx : cx - 2, sy > 0 ? cy : cy - L, 2, L, HOT); } // corners only: a full frame would hide the edge it is about
+        let tx = Math.min(big.w - 20, Math.max(ox, bx + 3)), ty = Math.min(big.h - 20, Math.max(oy, by + 3)); while (taken.some(([a, b]) => Math.abs(a - tx) < 19 && Math.abs(b - ty) < 19)) { tx += 20; if (tx > big.w - 20) { tx = ox + 3; ty += 20; } } taken.push([tx, ty]); big.rect(tx, ty, 18, 18, [255, 255, 255]); big.rect(tx + 1, ty + 1, 16, 16, HOT); big.text(tx + 5, ty + 3, String(i + 1), 2, [255, 255, 255]); });
+      const k = Math.max(1, Math.min(4, Math.floor(200 / Math.max(w, h)))), pad = 4, cell = (z: number, bg: [number, number, number], g: (x: number, y: number) => [number, number, number] | null) => { const im = new Img(w * z + 2 * pad, h * z + 2 * pad, bg); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = g(X0 + x, Y0 + y); if (c) im.rect(pad + x * z, pad + y * z, z, z, c); } return im; }, MID: [number, number, number] = [118, 128, 122];
+      const small: [string, Img][] = [["1x", cell(1, MID, paint)], ["values", cell(k, [150, 160, 190], (x, y) => { const c = paint(x, y); if (!c) return null; const v = Math.round(255 * Math.min(1, lightness({ r: c[0], g: c[1], b: c[2] }))); return [v, v, v]; })], ["mirrored", cell(k, MID, (x, y) => paint(X1 - (x - X0), y))]]; const rw = Math.max(...small.map(([, q]) => q.w)), rh = small.reduce((a, [, q]) => a + q.h + 14, 0); img = new Img(big.w + 12 + rw, Math.max(big.h, rh), [255, 255, 255]); const blit = (im: Img, X: number, Y: number) => { for (let y = 0; y < im.h; y++) img.data.set(im.data.subarray(y * im.w * 4, (y + 1) * im.w * 4), ((Y + y) * img.w + X) * 4); };
+      blit(big, 0, 0); let Y = 0; for (const [t, im] of small) { img.text(big.w + 12, Y + 2, t, 1); blit(im, big.w + 12, Y + 10); Y += im.h + 14; }
+      note = `${s}px per art pixel, numbers as below; right: real size, values, and mirrored (what is crooked shows there).\n${reviewText(doc, q)}`; break;
     }
     case "anim": {
       // every frame in reading order, then all of them on top of each other: arcs, slipping feet and

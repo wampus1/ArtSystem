@@ -18,10 +18,17 @@ import { lint, formatFindings } from "../perception/lint.js";
 import { critique } from "../perception/critique.js";
 import { view, VIEW_KINDS } from "../render/views.js";
 import { helpText } from "../script/help.js";
+import { lesson, lessonNames } from "../render/lessons.js";
 import { bundle, TARGETS } from "../render/targets.js";
 import { build, builtBySave, init, lineup } from "../workflow.js";
 
 const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). It has no templates: subject, silhouette, proportions, palette and style are yours to decide from the brief.
+THE LOOP, for everything you draw (help loop has a worked round). You are good at saying what a thing should be, poor at seeing that it is not. So say it first and let the engine measure:
+   1. SAY    spec idea="..." focus=PART, then 3 to 6 lines of expect: expect hat wider than head by 1.2 · expect hair darker than face by 0.15 · expect lamp lightest. No drawing yet.
+   2. BLOCK  the big masses only, by relation (above=, on=, joints), never by guessed coordinates. measure what=layout gives every size and place in pixels and words.
+   3. LOOK   view kind=review (or apply ... view=review): the worst things, numbered on the picture, each with a place and a repair. The receipt says which expectations fail.
+   4. CHANGE ONE THING: number 1, then look again. If the same point stays through two looks, build that part another way. Three rounds are normal; one is a draft.
+   Unsure about light, form, texture, material, overlap, sizes, placement, color, folds, lines or values? help "lesson NAME" shows right and wrong side by side.
 BEFORE ANY CREATURE, CHARACTER, BOSS OR SET: read help design. In short:
    1. spec idea="one sentence: what makes it this one" shape="round|square|pointed + why" focus="where one looks first" values="what is dark, middle, light".
    2. Big shapes only: one leading mass, unequal sizes, a lean or hunch, head and weapon clear of the body. view kind=read: if the black shape does not say what it is, change the build, not the details.
@@ -62,14 +69,14 @@ BIGGER PICTURES: work semantically, not by coordinates:
    surface detail: \`marks NODE glyph=fur|feather|scale|spot|crack|stipple|stripe density= size= flow= zone=terminator\` scatters marks Poisson-style (never stamp a row of identical marks: critique flags it); \`tufts=true\` notches fur on the shadow side; \`color=\` for absolute marks (flowers on grass).
    small props: \`make NAME sheep size=WxH\` draws the read set for its size (blob + head + legs when tiny; fleece, eye, far legs at mid size; wool curls when big).
    Refine pixels: inspect_region → edit the grid text → apply \`grid ... end\` (or \`set (x,y)=key\`). \`patch NODE at=(x,y)\` rows with relative cells (\`-1 +1 _ .\`) shift what is under them, so a patch follows recolors and moves. inspect_region diff=true stars what changed since your last look. Edits stick to their node and are never overwritten by effects.
-6. Check with describe / lint / critique (text first). Use view for gestalt (actual, silhouette, value). Fix lint warnings or waive them with a reason; info findings are usually deliberate (AA, highlights, dither).
+6. Check with view kind=review after every change (the loop above); describe / lint / critique give the same as text. Other views for gestalt (actual, silhouette, value). Fix lint warnings or waive them with a reason; info findings are usually deliberate (AA, highlights, dither).
 7. Learn from references: \`import ref file=some.png\` loads existing art (upscaling undone, palette extracted into ramps); \`analyze node=mine against=ref\` compares craft statistics and says where yours departs.
 8. Big canvases (up to 4096²): view kind=overview, inspect_region format=blocks, measure what=hotspots to find where to look; then zoom into regions.
    GAME PROJECTS: setup once, then project_save into the art folder also builds the files of the engine; or export target=godot|unity|aseprite|pixi|... (help export). apply with view=KIND draws and shows in one call.
 9. checkpoint before risky changes; revert or undo freely.
 Call help (no topic) for the command list, help conventions for coordinate/color rules.`;
 
-const session = { s: new Session() };
+const session = { s: new Session(), /** changes since the last picture */ blind: 0 };
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }] as Content[], isError });
@@ -82,12 +89,15 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.37.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.38.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
-    description: "ArtScript reference. No topic: command list. Topics: a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'items' (hats, clothes, armor, bags, tools: hollow, sewn, trimmed), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).",
+    description: `ArtScript reference. No topic: command list. Topics: 'loop' (how to work: read it first), 'lesson NAME' (right and wrong side by side as a picture: ${lessonNames().join(", ")}), a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'items' (hats, clothes, armor, bags, tools: hollow, sewn, trimmed), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).`,
     inputSchema: { topic: z.string().optional() },
-  }, guard(({ topic }) => text(helpText(topic))));
+  }, guard(({ topic }) => {
+    const m = /^lessons?\b[\s:]*(.*)$/i.exec(topic?.trim() ?? ""); if (!m) return text(helpText(topic)); if (!m[1]) return text(helpText("lessons")); const l = lesson(m[1]);
+    return { content: [{ type: "image" as const, data: l.png.toString("base64"), mimeType: "image/png" }, { type: "text" as const, text: l.text }] as Content[], isError: false };
+  }));
 
   server.registerTool("project_new", {
     description: "Start a fresh, empty project (discards the current one unless saved). Optionally set the canvas size.",
@@ -109,7 +119,8 @@ export function createServer(): McpServer {
     inputSchema: { script: z.string(), atomic: z.boolean().optional(), dry_run: z.boolean().optional(), label: z.string().optional(), view: z.enum(VIEW_KINDS).optional(), node: z.string().optional(), anim: z.string().optional(), frames: z.number().int().min(1).max(64).optional(), budget: z.number().int().min(200).max(4000).optional() },
   }, guard(({ script, atomic, dry_run, label, view: kind, node, anim, frames, budget }) => {
     const r = session.s.apply(script, { atomic, dryRun: dry_run, label });
-    const out = text(r.text, r.failed > 0 && r.tx === null); if (!kind || out.isError || dry_run) return out;
+    if (r.tx !== null) session.blind++; const blind = !kind && session.blind >= 3; if (blind) r.text += `\n${session.blind} changes without looking: view kind=review shows what they did (or apply with view=review)`;
+    const out = text(r.text, r.failed > 0 && r.tx === null); if (!kind || out.isError || dry_run) return out; session.blind = 0;
     try { const d = session.s.doc, v = view(d, { kind, node, anim, frames, budget, region: node ? regionFor(d, { node }) : undefined, before: kind === "diff" ? session.s.diff().before : undefined }); out.content.push({ type: "image", data: v.png.toString("base64"), mimeType: "image/png" }, { type: "text", text: `${kind} ${v.width}x${v.height} · ${v.note}` }); }
     catch (e) { out.content.push({ type: "text", text: `no view: ${e instanceof ArtError ? e.format() : e}` }); } // the script is applied all the same
     return out;
@@ -131,7 +142,7 @@ export function createServer(): McpServer {
   }, guard((a) => text(inspectRegion(session.s.doc, regionFor(session.s.doc, a), a.format ?? "keyed", a.force, { block: a.block, diff: a.diff }))));
 
   server.registerTool("measure", {
-    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: nodes or palette colors; value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases), silhouette (a: size, fill, symmetry, lean, bumps, thin parts, top profile — in words), style (per-object tones/detail/value range vs the scene and the style profile, with outliers: the 2D-bridge-next-to-3D-tree check), creature (a: stance, outline, light range and surface structure next to 1104 creatures drawn by people, with advice; for creatures only).",
+    description: "Precise facts: pixel (x,y → color, owner, edited?), bbox (a), gap (a,b: touching/overlap/distance), symmetry (a optional, axis), colors (a optional: histogram with lightness), contrast (a,b: nodes or palette colors; value/hue contrast verdict), hotspots (canvas tiles ranked by open lint warnings, with the inspect call to look closer — use on big canvases), silhouette (a: size, fill, symmetry, lean, bumps, thin parts, top profile — in words), style (per-object tones/detail/value range vs the scene and the style profile, with outliers: the 2D-bridge-next-to-3D-tree check), layout (every part: size, share, place, next to what; START HERE when sizes or positions are in question; works on any art), creature (a: stance, outline, light range and surface structure next to 1104 creatures drawn by people, with advice; for creatures only).",
     inputSchema: {
       what: z.enum(MEASURES), a: z.string().optional(), b: z.string().optional(),
       x: z.number().int().optional(), y: z.number().int().optional(), axis: z.enum(["vertical", "horizontal"]).optional(),
@@ -170,14 +181,14 @@ export function createServer(): McpServer {
   }, guard(() => text(critique(session.s.doc, session.s.waivedSet()))));
 
   server.registerTool("view", {
-    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64, possible up to 96x96), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), read (judge a design: 1x, black shape, three values, squint; use it after every large change), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check), rig (bones over a rigged sprite and each part alone, hidden areas included), sculpt (a sculpted creature from six sides with its joints), anim (every frame of an animation plus all on top of each other; anim=NAME; frames=4 draws only four of them, much faster for large creatures). Prefer text tools for exact pixels; use views for gestalt.",
+    description: "Render an image built for model vision, within a token budget (default 1200). kinds: sprite (for small art: pixels, 1x-3x, dark/mid/light backgrounds, silhouette and values in one image; the default up to 64x64, possible up to 96x96), zoom (gridlines + coordinate labels), overview (whole canvas downsampled by block-mode, labels in canvas coordinates: the way to see big canvases), actual (1x/2x/4x as players see it), review (THE ONE FOR WORKING: the worst faults numbered on the picture, each with place and repair, what was solved since the last look, plus 1x, values and mirrored; up to 512 px), read (judge a design: 1x, black shape, three values, squint; use it after every large change), silhouette (shape readability), value (grayscale lightness), palette_map (each cell labeled with its key), parts (which node owns what), diff (before/after/changed vs a checkpoint or the previous transaction), tile (3x3 seam check), rig (bones over a rigged sprite and each part alone, hidden areas included), sculpt (a sculpted creature from six sides with its joints), anim (every frame of an animation plus all on top of each other; anim=NAME; frames=4 draws only four of them, much faster for large creatures). Prefer text tools for exact pixels; use views for gestalt.",
     inputSchema: {
       kind: z.enum(VIEW_KINDS).optional(), node: z.string().optional(), pad: z.number().int().min(0).max(8).optional(),
       x0: z.number().int().optional(), y0: z.number().int().optional(), x1: z.number().int().optional(), y1: z.number().int().optional(),
       budget: z.number().int().min(200).max(4000).optional(), against: z.string().optional(), grid: z.boolean().optional(), anim: z.string().optional(), frames: z.number().int().min(1).max(64).optional(),
     },
   }, guard((a) => {
-    const s = session.s;
+    const s = session.s; session.blind = 0;
     const region = a.node || a.x0 !== undefined ? regionFor(s.doc, a) : undefined;
     const kind = a.kind ?? (Math.max(region ? region.x1 - region.x0 : s.doc.canvas.w - 1, region ? region.y1 - region.y0 : s.doc.canvas.h - 1) < 64 ? "sprite" : "overview");
     const before = kind === "diff" ? s.diff(a.against).before : undefined;
@@ -209,7 +220,7 @@ export function createServer(): McpServer {
   server.registerTool("export", {
     description: `Write the artwork as an indexed PNG (exact palette, transparent background unless canvas bg is set). scale = integer nearest-neighbor upscale. node=NAME writes only that node (alone, cropped to its pixels). cells=16x16 cuts a sheet into one file per non-empty cell (PATH-0.png, PATH-1.png, ... row by row). anim=NAME writes an animation: PATH.gif plays, PATH.png is a sheet of all frames with a PATH.json that describes it. target= writes ALL animations and poses as the files an engine reads (PATH = folder/NAME): ${Object.entries(TARGETS).map(([k, v]) => `${k} (${v})`).join("; ")}. With target: maps=true adds a normal map and a glow map, rig=true a cut-out rig of every sculpt for motion computed by the game, dirs=4 (or 8, or down,left,...) every animation facing every way: walk_down, walk_left, walk_right, walk_up.`,
     inputSchema: { target: z.string().optional(), dirs: z.string().optional(), maps: z.boolean().optional(), rig: z.boolean().optional(), path: z.string(), scale: z.number().int().min(1).max(32).optional(), node: z.string().optional(), cells: z.string().optional(), anim: z.string().optional() },
-  }, guard((a) => a.target ? text(bundle(session.s.doc, { ...a, dir: dirname(a.path), name: basename(a.path).replace(/\.(png|json|gif|tres)$/i, "") }).text) : a.maps || a.rig || a.dirs ? text("maps, rig and dirs need target= (target=json fits any program)", true) : text(session.s.exportFiles(a.path, a))));
+  }, guard((a) => { const out = ((a) => a.target ? text(bundle(session.s.doc, { ...a, dir: dirname(a.path), name: basename(a.path).replace(/\.(png|json|gif|tres)$/i, "") }).text) : a.maps || a.rig || a.dirs ? text("maps, rig and dirs need target= (target=json fits any program)", true) : text(session.s.exportFiles(a.path, a)))(a); if (session.blind && !out.isError) { const t = out.content.find((c) => c.type === "text"); if (t && t.type === "text") t.text += "\nnobody has looked at the last change: view kind=review before you call this finished"; } return out; }));
 
   server.registerTool("setup", {
     description: "Prepare a game or app project once: recognizes its engine and writes artsystem.json (where sources live, where files go, which target) and the art folder. After that, project_save into the art folder also builds the engine's files.",

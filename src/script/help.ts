@@ -5,6 +5,7 @@ import { REGISTRY } from "./commands.js";
 import { suggest } from "../core/errors.js";
 import { RULES } from "../perception/lint.js";
 import { MATERIALS } from "../core/materials.js";
+import { lesson, LESSONS } from "../render/lessons.js";
 
 export const CONVENTIONS = `CONVENTIONS
 - One command per line: verb positional... key=value... Near misses with one possible meaning are accepted and the receipt says how the line was read.\n  (no spaces inside a value unless quoted or inside () or []).
@@ -26,7 +27,49 @@ export const CONVENTIONS = `CONVENTIONS
 - Grid rows: space-separated keys, one token per cell. "_" keeps the existing pixel. Rows may keep the "y:" labels and the
   column ruler that inspect_region prints, so its output can be edited and pasted back.`;
 
+export const LOOP = `THE LOOP: how to work so that the result gets better instead of just longer
+Why it is built like this. A model that draws knows what it MEANT, and sees that instead of what is there. It states relations well and
+guesses coordinates badly. It takes the average of everything it leaves open. After one pass it calls the work done. Every step below is
+there against one of these habits.
+
+1  SAY what must be true, before the first shape
+   spec idea="..." focus=PART values="..." light=top_left
+   expect ...      three to six lines. Good ones are about THIS subject:
+     what makes it this one     expect hat wider than head by 1.3 · expect arm_r larger than arm_l by 1.4
+     what is in front of what   expect shield touches torso · expect sword not touches face
+     where one looks            expect lamp lightest · expect core strongest · expect eyes share 1..4
+     what must stay apart       expect hair darker than face by 0.15 · expect cloak darker than vest by 0.1
+   Weak ones are true for everything ("expect head above feet"). If you cannot write three, the idea is not clear yet: think again.
+2  BLOCK in the masses. Place by relation (above=, on=, anchor=, inside=, joints), not by numbers in your head.
+   measure what=layout     every part with its size, share, place and distance to its neighbor. Read it like a map: is the largest thing
+                           the one that matters? is anything below 3 px?
+3  LOOK: view kind=review. Numbers on the picture = numbers in the list, worst first. Read the picture before the list and say in one
+   sentence what it shows, as a stranger would. The mirrored copy shows what is crooked, the gray one whether forms part without color.
+4  CHANGE ONE THING, the first on the list, and look again. Two changes at once and you do not know which one helped.
+   The review says what was solved, what is new, and what has stayed. What stays through two looks is not a matter of numbers:
+   take that part out and build it from another form.
+5  Large before small. Order of repair: expectations, outline, sizes, light, neighbors that melt, texture, single pixels. Polishing pixels on
+   a wrong outline is lost work.
+6  STOP when the review is empty AND you can name nothing weaker than the rest. Usually after three to five rounds.
+   For a set: finish one completely, note what you learned (note NAME "..."), then the next. Never forty from a loop.
+
+A ROUND, WORKED (the thinking, not the shapes)
+   Meant: "a lantern that has burned all night". expect flame lightest · expect flame strongest · expect frame darker than glass by 0.2
+   Receipt: expected, but not so (2 of 3 hold): flame lightest: lightness 0.71, everything else 0.66 on average → darken what lies around it.
+   Wrong reaction: make the flame white. It was light already; everything AROUND it is light too. The expectation is about a difference.
+   Right reaction: the glass goes two steps darker, the flame stays. Now 0.71 to 0.48. Look again.
+   Review 1: "glass gets lighter toward its middle on all sides (pillow shading)". The reason: tones set by hand along the outline. They go,
+   the engine lights the form, glass gets its finish. Solved; new: "frame and handle melt together over 11 px". The handle becomes thinner and
+   stands clear, because an outline that parts is better than a line between two darks. Review 2: nothing measurable.
+   Own eyes: "a lantern, but nothing says ALL NIGHT". Soot on the upper glass, a stump of candle: that is the detail worth the pixels.
+
+BEFORE YOU SHADE, answer three questions for every form; they decide nearly everything:
+   Which solid is it: ball, tube, box, cone, sheet?     help lesson forms
+   What is it made of, and what are its neighbors made of?     help lesson materials
+   What throws a shadow on it?     help lesson overlap`;
+
 export const PORTRAIT = `PORTRAITS (dialogs, character cards)
+How to work: help loop. Right and wrong side by side: help lesson folds, lesson texture, lesson materials.
 SIZE  Work SMALL: 48x48 with a head of about 42 px, or 32x32 to 56x56, and show it 3 or 4 times as large (export scale=). That is how portraits
 in games are made, and it is where this tool is strongest. Heads up to 52 px get their own finish: one shadow plane, three tones a material, outlines
 in the darkest tone of the thing itself, few bold locks, a few bold marks for the material. Every form gets a light plane and a shade by itself, brims and
@@ -127,10 +170,11 @@ MEASURE  measure what=portrait a=NAME compares it with 63 portraits drawn by peo
 and for each material, and names the material that is off. Usual cause: everything is textured. A picture needs one large plain thing beside the
 crafted one. The numbers do not see likeness or charm: look at it as well.
 
-STEPS  spec idea → face, eyes, brows, mouth → view kind=actual → hair → view kind=silhouette → clothes → the one special thing → measure what=portrait → view kind=moods.
+STEPS  spec idea and three expect lines (help loop) → face, eyes, brows, mouth → hair → clothes → the one special thing → view kind=review, two or three rounds → view kind=moods.
 Change one thing with add=true (a face, eyes, brows, mouth or torso replaces the old one; others replace those of the same letter and kind).`;
 
 export const SMALL = `SMALL ART (8x8 to 48x48: items, characters, monsters, tiles)
+How to work: help loop. Right and wrong side by side: help lesson sizes, lesson values, lesson lines.
 The subject, pose, proportions, palette and level of finish are YOUR decisions, taken from the brief. Nothing here is a house style.
 0. More than one item, or a creature: help design first (idea, outline, values, accent, families without recolors).
 1. canvas 16 · spec subject="..." (light=, tileable=true for a tile). Decide before drawing: what single feature makes the thing
@@ -312,6 +356,7 @@ function materialsText(): string {
 }
 
 export const DESIGN = `DESIGN: think before you draw (for every creature, character, boss, item worth looking at twice)
+Then help loop: write what must be true as expect lines, so that the engine holds you to it.
 Detail does not rescue a weak design. Most art that looks thrown together fails in the first two steps below, and then
 gets horns, cracks and glowing dots to make up for it. Painters work from large to small and test each stage; so do you.
 Nothing here is a style: which shapes, colors and mood is your decision, from the brief.
@@ -387,6 +432,7 @@ A FAMILY (several bosses, a set of monsters, variants)
    - A real recolor of one creature (rank, season) is fine when it is meant: spec variant_of=NAME.`;
 
 export const SCULPT = `SCULPT: creatures and characters built in space (24 to 256 px)
+How to work: help loop. Right and wrong side by side: help lesson forms, lesson materials, lesson overlap, lesson placement.
 First help design: the idea, the outline and the material decide how it is built. A new creature gets a new skeleton.
 Drawing a turned body with contours is what goes wrong most: the figure ends up in a strict side or front
 view, all feet on one line, limbs glued to the body, everything in middle tones. Placing it in space is
@@ -725,11 +771,13 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help design FIRST for anything that should look good; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
   if (["design", "idea", "concept", "boss", "bosses", "family", "variants", "silhouette", "critique-art", "pixelart", "pixel-art"].includes(topic)) return DESIGN;
+  if (["loop", "start", "process", "method", "how", "review", "critique-loop", "examples"].includes(topic)) return LOOP;
+  { const m = /^lessons?\b[\s:]*(.*)$/.exec(topic); if (m) return m[1] ? lesson(m[1]).text : `LESSONS: right and wrong side by side, on plain balls, boxes and sheets. help "lesson NAME" shows the picture (command line: artsystem lesson NAME out.png)\n${Object.entries(LESSONS).map(([k, l]) => `  ${k.padEnd(11)} ${l.title}`).join("\n")}`; }
   if (topic === "conventions") return CONVENTIONS;
   if (topic === "lint") return "LINT RULES\n" + Object.entries(RULES).map(([k, v]) => `  ${k.padEnd(22)} ${v}`).join("\n");
   if (["small", "sprites", "16x16", "characters", "monsters", "tiles"].includes(topic)) return SMALL;

@@ -1427,7 +1427,22 @@ Forty portraits made elsewhere with the same tool looked like one mannequin. Reb
 - **`personal`** fills open face settings from a hash of name and skin, stores and reports them.
 - `eyes open=` was documented but refused by the parser (read as an outline).
 
-## 71. Remaining gaps
+## 71. v0.38: a loop built around how a model works
+
+**Observation.** The same model makes better or worse pictures with the same tools, depending on how it works. Its habits: it states intent and relations well and guesses coordinates badly; it judges the picture it meant rather than the one it made; what it leaves open becomes average; after one pass it calls the work done. More rules in the help text do not cure this, they come at the wrong moment.
+
+**What research says.** Showing a model its own render and asking for improvement helps little by itself; a step that verifies and names faults does (Render-in-the-Loop, IntroSVG). Numbered marks on an image improve how well a model refers to places in it (Set-of-Mark).
+
+**Design.**
+1. *Expectations* (`perception/expect.ts`): relations written before drawing, stored with the picture, measured on visible pixels after every change. A failure carries the number that would satisfy it. A part that is not drawn yet is waited for, not reported as a fault.
+2. *Regions* (`perception/regions.ts`): one naming for nodes, letters of a map, parts of a sculpt, and face, eyes, hair, hat, clothes of a portrait, so all reports speak of the same things.
+3. *Review* (`perception/review.ts`, `view kind=review`): at most five points, ordered by what matters, numbered on picture and in text, each with a repair in commands. A memory of the last look says what was solved and what stayed. Shapes of one ramp laid on each other are judged as one form, which is how pillow shading by hand is found. Limits come from 328 color areas of drawn sprites: pillow above 0.55 without a lamp, light more than 0.36 to the wrong side, over 66% shade. A trim in separate strips is not judged for light.
+4. *Lessons* (`render/lessons.ts`): pairs of right and wrong, drawn by code from plain solids, as picture and as rows of tones. They teach a decision at the moment it comes up. No subject appears in them, for the reason given in section 1: a template would become every picture.
+5. *Instructions*: the loop comes first and is short; the rest is reached by topic.
+
+**Limits of this.** The review finds faults, not dullness; when nothing is measurable it says so and asks for the weakest part by eye. Whether another model works better with it has not been measured in a controlled comparison.
+
+## 72. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
@@ -1446,6 +1461,9 @@ Existing Aseprite MCP servers ([diivi/aseprite-mcp](https://github.com/diivi/ase
 
 ## Sources
 
+- [Render-in-the-Loop](https://arxiv.org/html/2604.20730): plain visual feedback is not enough for vector drawing by models
+- [IntroSVG](https://arxiv.org/html/2603.09312): generator and critic in one model
+- [Set-of-Mark prompting](https://arxiv.org/pdf/2310.11441): numbered marks on image regions
 - Rahmanzadehgervi et al., *Vision language models are blind*: https://arxiv.org/html/2407.06581v4
 - *Can VLMs see squares?* (text vs filled-cell grids): https://www.arxiv.org/pdf/2602.15950
 - *Counting to Four is still a Chore for VLMs*: https://arxiv.org/pdf/2604.10039

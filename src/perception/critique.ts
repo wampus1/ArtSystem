@@ -6,6 +6,7 @@ import { styleOutliers, speckles } from "./style.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { rgbToOklab, oklabToOklch } from "../core/color.js";
+import { checkExpect } from "./expect.js";
 import { lint, Finding } from "./lint.js";
 import { composition } from "./describe.js";
 import { detailFindings } from "./detail.js";
@@ -22,6 +23,7 @@ export function critique(doc: ArtDocument, waived?: Set<string>): string {
     if (m && (+m[1] !== doc.canvas.w || +m[2] !== doc.canvas.h)) todo.push({ pri: 1, text: `canvas is ${doc.canvas.w}x${doc.canvas.h} but spec size is ${spec.size}` });
     else ok.push(`size ${spec.size}`);
   }
+  { const ex = checkExpect(doc), no = ex.filter((e) => !e.ok); for (const e of no) todo.push({ pri: 1, text: `expected ${e.text}: ${e.is}` }); if (ex.length && !no.length) ok.push(`all ${ex.length} expectations hold`); }
   if (spec.parts?.length) {
     const missing = spec.parts.filter((p) => doc.tryFind(p) === null);
     const visible = new Set<number>();
