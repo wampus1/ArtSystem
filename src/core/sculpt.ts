@@ -12,6 +12,8 @@ import { around as evenly, Bundle, clumps, COVER_FORMS, coverDabs, Dab, leafDabs
 import { hash3, textured } from "./surface.js";
 import { brickAt, BUILDS, cushionDist, Drape, drapeDist, drapeFold, Hole, holeDist, HOLES, Mason, mason, masonDist } from "./structure.js";
 import { Role, toneSmall } from "./smallfolk.js";
+import { hiddenParts } from "./group.js";
+import { easeOf } from "./tween.js";
 import { overPanel, overTurned, seamGap, Panel, panel, panelDist, panelSpot, Spot, stitched, Turned, turned, turnedDist, turnedSpot } from "./made.js";
 import { ArtError } from "./errors.js";
 import { lightDir } from "./effects.js";
@@ -20,18 +22,17 @@ import type { Finish, Relief, Surface } from "./materials.js";
 
 export type V3 = [number, number, number];
 export interface SLine { text: string; line: number; /** what the author said, where text was worked out from it */ src?: string; /** a further line worked out from the one before it */ made?: true }
-export interface SJoint { /** a piece of furniture or a building: how far it is turned where it stands */ turned?: number; name: string; p: V3; parent?: string; /** left or right of a mirrored pair */ side: 0 | 1 | -1; /** arms of a ring: the way this one points, in degrees; swing then curls it in its own plane */ az?: number; axis?: string; /** an arm of a staggered ring that stands behind the others */ back?: boolean }
-export interface SPart { /** its lines are measured from this joint: a piece that is placed as a whole */ piece?: string; /** said as a relation: against=, on=, below= ... */ rule?: SLine; name: string; lines: SLine[] }
-export interface Sculpt { /** a room, a building, a landscape: lamps cast shadows, corners gather shade, tones keep one scale */ place?: boolean; /** light thrown back by the ground: 0 none, 1 usual */ bounce?: number; w: number; h: number; ox: number; oy: number; scale: number; yaw: number; pitch: number; right: boolean; joints: SJoint[]; parts: SPart[]; shadow?: string; /** nothing is drawn below the ground (y=0): what stands deeper is sunk into it */ sunk?: boolean; /** free pixels under the lowest point */ room?: number; levels?: Record<string, number[]>; /** letters for what lies near and deep inside a clear body: "inner letter + clear letter" */ tint?: Record<string, [string, string]>; /** letters a colored light turns others into, one table per color in `colors` */ lit?: Record<string, string>[]; colors?: string[]; /** letters of the ramps that key and fill light have tinted */ graded?: Record<string, string>; lights?: SLight[] }
+export interface SJoint { /** the group it belongs to, and its place there */ in?: string; loc?: V3; /** a piece of furniture or a building: how far it is turned where it stands */ turned?: number; name: string; p: V3; parent?: string; /** left or right of a mirrored pair */ side: 0 | 1 | -1; /** arms of a ring: the way this one points, in degrees; swing then curls it in its own plane */ az?: number; axis?: string; /** an arm of a staggered ring that stands behind the others */ back?: boolean }
+export interface SPart { /** its lines are measured from this joint: a piece that is placed as a whole */ piece?: string; /** said as a relation: against=, on=, below= ... */ rule?: SLine; /** holds others instead of lines */ group?: boolean; /** the group it lies in */ in?: string; /** its place in that group */ loc?: { v: V3; deg: number }; name: string; lines: SLine[] }
+export interface Sculpt { /** a working drawing: one look per pixel, no long shadows */ draft?: boolean; /** parts and groups that are there but not drawn */ hidden?: string[]; /** a room, a building, a landscape: lamps cast shadows, corners gather shade, tones keep one scale */ place?: boolean; /** light thrown back by the ground: 0 none, 1 usual */ bounce?: number; w: number; h: number; ox: number; oy: number; scale: number; yaw: number; pitch: number; right: boolean; joints: SJoint[]; parts: SPart[]; shadow?: string; /** nothing is drawn below the ground (y=0): what stands deeper is sunk into it */ sunk?: boolean; /** free pixels under the lowest point */ room?: number; levels?: Record<string, number[]>; /** letters for what lies near and deep inside a clear body: "inner letter + clear letter" */ tint?: Record<string, [string, string]>; /** letters a colored light turns others into, one table per color in `colors` */ lit?: Record<string, string>[]; colors?: string[]; /** letters of the ramps that key and fill light have tinted */ graded?: Record<string, string>; lights?: SLight[] }
 /** key: the main light, fill: what the shadows take on, rim: from behind along the edges, lamp: a point in the scene */
 export interface SLight { kind: "key" | "fill" | "rim" | "lamp" | "sun"; /** sun: how much of its way through the air shows */ beam?: number; color?: string; dir?: V3; at?: { joint?: string; v: V3 }; power: number; reach: number; /** a place said by name, or the opening it comes through and where it lands */ rule?: { line: number; at?: string; through?: string; to?: string } }
 /** Angles in degrees: swing (what hangs goes forward), out (away from the body), twist (to its left). */
 export interface SPose { rot: Record<string, V3>; move: Record<string, V3>; to: Record<string, V3>; yaw?: number; pitch?: number;
   /** worked out by motion rules: where a bone points (v = that bone in its own frame), how much the forms on a joint swell, lamps in space, a light of its own (picture space, length = strength) */
   dir?: Record<string, { d: V3; v: V3 }>; size?: Record<string, V3>; lamps?: { at: V3; power: number; reach: number; color?: number }[]; light?: V3 }
-export interface SKey { f: number; pose: SPose; ease?: Ease }
+export interface SKey { f: number; pose: SPose; ease?: string }
 export const EASES = ["smooth", "snap", "linear", "in", "out", "over"] as const;
-export type Ease = (typeof EASES)[number];
 export interface SWave { joints: string[]; amp: V3; move?: V3; lag: number; cycles: number; phase: number }
 export interface SAnim { frames: number; fps: number; mode: "loop" | "once" | "pingpong"; keys: SKey[]; waves: SWave[]; spin?: number; drives?: Drive[] }
 export const stillPose = (): SPose => ({ rot: {}, move: {}, to: {} });
@@ -551,10 +552,10 @@ function wheeled(o: Shape3): Shape3[] {
 /** Lines as shapes, mirrored ones twice. */
 const parsed = new Map<string, Shape3[]>();
 function shapes(s: Sculpt): Shape3[] {
-  const key = JSON.stringify([s.joints, s.parts, s.scale]), hit = parsed.get(key); if (hit) return hit;
-  const names = new Set(s.joints.map((j) => j.name)), out: Shape3[] = [];
+  const key = JSON.stringify([s.joints, s.parts, s.scale, s.hidden]), hit = parsed.get(key); if (hit) return hit;
+  const names = new Set(s.joints.map((j) => j.name)), out: Shape3[] = [], off = hiddenParts(s);
   s.parts.forEach((p, k) => p.lines.forEach((l) => {
-    if (!l.text) return; const line = fitted(pieced(parse(l, k), p.piece), s); if (line.kind === "hair" && line.leaf !== "beard" && hooded(s)) { line.len = Math.min(line.len, 2 / s.scale); line.pts = line.pts.map((q) => ({ ...q, v: [...q.v.slice(0, -1), q.v[q.v.length - 1] * 0.9] })); } if (line.kind === "head" || line.kind === "hair") line.body.scale = s.scale; for (const o of unstar(line, s).flatMap(again).flatMap((q) => (q.arch ? raised(q) : q.roof && !q.roof.done ? roofParts(q) : q.kind === "wheel" ? wheeled(q) : q.kind === "digits" ? digits(q) : q.kind === "foot" ? foot(q, s).map((o) => ({ ...o, tread: true })) : q.kind === "hand" ? hand(q, s) : q.kind === "muscle" ? muscle(q, s) : q.kind === "foliage" || q.kind === "cover" ? grown3(q) : q.kind === "paw" ? paw(q, s) : q.kind === "ear" ? ear(q) : q.kind === "groove" || q.kind === "ridge" ? [{ ...q, kind: "line" as Kind, quiet: true, crease: (q.kind === "groove" ? 1 : -1) * Math.min(q.deep, q.kind === "groove" ? 3 : 2), lip: q.kind === "groove" ? 1 : -1 }] : PEOPLE[q.kind] ? PEOPLE[q.kind]!({ ...q, of: q.kind }, s) : q.kind === "rock" ? [{ ...q, kind: "ball" as Kind, facet: "rock" as const, blend: q.blend ?? 0 }] : q.kind === "box" && (q.bevel || q.taper !== 1) ? [{ ...q, facet: "box" as const, blend: q.blend ?? 0 }] : q.kind === "crystal" ? crystals(q) : q.kind === "rubble" ? rubble(q) : q.kind === "strap" ? [{ ...q, kind: "shell" as Kind, leaf: "strap", axisSet: true, pts: q.pts.map((p) => ({ joint: p.joint, v: p.joint && !p.v.length ? [0, 0, 0, q.w] : [...p.v, q.w] })) }] : q.kind === "crack" ? crack(q, s) : q.kind === "branch" ? branch(q) : q.kind === "wing" ? wing(q, s) : [q])).flatMap(ringed)) {
+    if (!l.text || off.has(p.name)) return; const line = fitted(pieced(parse(l, k), p.piece), s); if (line.kind === "hair" && line.leaf !== "beard" && hooded(s)) { line.len = Math.min(line.len, 2 / s.scale); line.pts = line.pts.map((q) => ({ ...q, v: [...q.v.slice(0, -1), q.v[q.v.length - 1] * 0.9] })); } if (line.kind === "head" || line.kind === "hair") line.body.scale = s.scale; for (const o of unstar(line, s).flatMap(again).flatMap((q) => (q.arch ? raised(q) : q.roof && !q.roof.done ? roofParts(q) : q.kind === "wheel" ? wheeled(q) : q.kind === "digits" ? digits(q) : q.kind === "foot" ? foot(q, s).map((o) => ({ ...o, tread: true })) : q.kind === "hand" ? hand(q, s) : q.kind === "muscle" ? muscle(q, s) : q.kind === "foliage" || q.kind === "cover" ? grown3(q) : q.kind === "paw" ? paw(q, s) : q.kind === "ear" ? ear(q) : q.kind === "groove" || q.kind === "ridge" ? [{ ...q, kind: "line" as Kind, quiet: true, crease: (q.kind === "groove" ? 1 : -1) * Math.min(q.deep, q.kind === "groove" ? 3 : 2), lip: q.kind === "groove" ? 1 : -1 }] : PEOPLE[q.kind] ? PEOPLE[q.kind]!({ ...q, of: q.kind }, s) : q.kind === "rock" ? [{ ...q, kind: "ball" as Kind, facet: "rock" as const, blend: q.blend ?? 0 }] : q.kind === "box" && (q.bevel || q.taper !== 1) ? [{ ...q, facet: "box" as const, blend: q.blend ?? 0 }] : q.kind === "crystal" ? crystals(q) : q.kind === "rubble" ? rubble(q) : q.kind === "strap" ? [{ ...q, kind: "shell" as Kind, leaf: "strap", axisSet: true, pts: q.pts.map((p) => ({ joint: p.joint, v: p.joint && !p.v.length ? [0, 0, 0, q.w] : [...p.v, q.w] })) }] : q.kind === "crack" ? crack(q, s) : q.kind === "branch" ? branch(q) : q.kind === "wing" ? wing(q, s) : [q])).flatMap(ringed)) {
     const refs = [...o.pts.map((q) => q.joint), o.at].filter((v): v is string => !!v);
     for (const r of refs) if (!names.has(r) && !names.has(r + "_l")) throw new ArtError(`line ${o.line}: there is no joint "${r}"`, { hint: `joints: ${s.joints.map((j) => j.name).join(", ")}` });
     const two = o.mirror || refs.some((r) => !names.has(r));
@@ -630,8 +631,24 @@ export function clearLetters(s: Sculpt): { clear: string[]; solid: string[] } { 
 
 // --- geometry in view space: X right, Y up, D toward the viewer ----------------------------------
 
-interface Prim { mason?: Mason; drape?: Drape; puff?: boolean; /** rows of shingles that lie on each other */ saw?: { row: number; seed: number }; /** the hollow under a roof */ inner?: { n: V3; d: number }[][]; /** faces that slope: tiles run along the eaves */ slope?: boolean; /** wanders by a, in a frame of its own */ rag?: { a: number; seed: number }; turn?: Turned; pan?: Panel; /** flat faces in its own axes: outward normal and distance from the middle */ cuts?: { n: V3; d: number }[]; /** cloth: the edges of the whole piece that this bit touches */ hem?: [V3, V3][]; edge?: V3[]; /** a box that is round across its third axis: wheels, gears, plates, barrels */ cyl?: boolean; /** the joint that carries it, and how much it is swollen */ own?: string; gz?: number; t: 0 | 1 | 2 | 3; a: V3; b: V3; ra: number; rb: number; ab: V3; l2: number; L: number; u0: number; ax: M3; r: V3; round: number; c?: V3; n?: V3; /** hair and plates: the skin under them, and a tone of their own */ N?: V3; hue?: number; ref: V3; bc: V3; br: number }
-interface Solid { /** armor: the body under it; thick = how far it stands off */ hosts?: Solid[]; th?: number; axis?: V3; /** a plate that keeps its form: the joint that carries it, and that one with all above it */ rigid?: string; under?: string[]; s: Shape3; prims: Prim[]; k: number; id: number; thin: boolean; /** nothing of it lies beyond these */ planes?: { p: V3; n: V3 }[]; /** folds that run down a skirt or robe and open toward its hem */ flute?: { a: V3; ax: V3; e1: V3; e2: V3; L: number; n: number; deep: number; seed: number }; rad: number; box: [number, number, number, number]; c: V3; R: number }
+interface Prim { mason?: Mason; drape?: Drape; puff?: boolean; /** rows of shingles that lie on each other */ saw?: { row: number; seed: number }; /** the hollow under a roof */ inner?: { n: V3; d: number }[][]; /** faces that slope: tiles run along the eaves */ slope?: boolean; /** wanders by a, in a frame of its own */ rag?: { a: number; seed: number }; turn?: Turned; pan?: Panel; /** flat faces in its own axes: outward normal and distance from the middle */ cuts?: { n: V3; d: number }[]; /** cloth: the edges of the whole piece that this bit touches */ hem?: [V3, V3][]; edge?: V3[]; /** a box that is round across its third axis: wheels, gears, plates, barrels */ cyl?: boolean; /** the joint that carries it, and how much it is swollen */ own?: string; gz?: number; t: 0 | 1 | 2 | 3; a: V3; b: V3; ra: number; rb: number; ab: V3; l2: number; L: number; u0: number; ax: M3; r: V3; round: number; c?: V3; n?: V3; /** hair and plates: the skin under them, and a tone of their own */ N?: V3; hue?: number; ref: V3; bc: V3; br: number;
+  /** laid out flat by `tuned` for the inner loop: what kind of form it is, middle of its ball, its axes */
+  code?: number; bx?: number; by?: number; bz?: number; px?: number; py?: number; pz?: number; F?: Float64Array; /** the faces of `cuts` and of `inner`, four numbers each */ G?: Float64Array; I?: Float64Array[]; /** the frame its wandering edge is measured in: along, and two across */ W?: [V3, V3, V3]; /** in a scene: costly forms are asked only near their box, which they pass by this much at most */ slab?: number }
+interface Solid { /** armor: the body under it; thick = how far it stands off */ hosts?: Solid[]; th?: number; axis?: V3; /** a plate that keeps its form: the joint that carries it, and that one with all above it */ rigid?: string; under?: string[]; s: Shape3; prims: Prim[]; k: number; id: number; thin: boolean; /** nothing of it lies beyond these */ planes?: { p: V3; n: V3 }[]; /** folds that run down a skirt or robe and open toward its hem */ flute?: { a: V3; ax: V3; e1: V3; e2: V3; L: number; n: number; deep: number; seed: number }; rad: number; box: [number, number, number, number]; c: V3; R: number; /** for the inner loop: its letter as a group, does it cut, is it only paint, does it always blend */ low?: string; cuts?: boolean; paint?: boolean; ghost?: boolean; free?: boolean; sep?: string }
+
+const faces = (l: { n: V3; d: number }[]) => Float64Array.from(l.flatMap((k) => [...k.n, k.d]));
+/** How far outside the faces a point lies at most. */
+function beyond(G: Float64Array, u: number, v: number, w: number): number { let d = -1e9; for (let i = 0; i < G.length; i += 4) { const t = u * G[i] + v * G[i + 1] + w * G[i + 2] - G[i + 3]; if (t > d) d = t; } return d; }
+/** The same fields in the same order for every form, and its numbers side by side: the inner loop asks millions of times. */
+function tuned(q: Prim): Prim {
+  const plain = q.turn ? 4 : q.pan ? 5 : q.mason ? 6 : q.drape ? 7 : q.puff ? 8 : q.saw || q.inner ? 9 : q.cuts ? 10 : q.cyl ? 11 : q.t === 1 ? 1 : 2, code = q.rag ? 12 : q.t === 0 ? 0 : q.t === 3 ? 3 : plain;
+  return { mason: q.mason, drape: q.drape, puff: q.puff, saw: q.saw, inner: q.inner, slope: q.slope, rag: q.rag, turn: q.turn, pan: q.pan, cuts: q.cuts, hem: q.hem, edge: undefined, cyl: q.cyl, own: q.own, gz: q.gz, slab: undefined, t: q.t, a: q.a, b: q.b, ra: q.ra, rb: q.rb, ab: q.ab, l2: q.l2, L: q.L, u0: q.u0, ax: q.ax, r: q.r, round: q.round, c: q.c, n: q.n, N: q.N, hue: q.hue, ref: q.ref, bc: q.bc, br: q.br,
+    code, bx: q.bc[0], by: q.bc[1], bz: q.bc[2], px: q.a[0], py: q.a[1], pz: q.a[2], F: q.t === 0 ? Float64Array.of(q.ab[0], q.ab[1], q.ab[2], q.l2, q.ra, q.rb - q.ra) : Float64Array.of(q.ax[0][0], q.ax[0][1], q.ax[0][2], q.ax[1][0], q.ax[1][1], q.ax[1][2], q.ax[2][0], q.ax[2][1], q.ax[2][2], q.r[0], q.r[1], q.r[2], q.round),
+    G: q.cuts ? faces(q.cuts) : undefined, I: q.inner?.map(faces), W: q.rag && q.t === 0 ? (() => { const ax = unit(q.ab), e1 = unit(sub(q.ref, mul(ax, dot(q.ref, ax)))); return [ax, e1, cross(ax, e1)] as [V3, V3, V3]; })() : undefined };
+}
+const settle = (o: Solid): Solid => { o.low = o.s.letter.toLowerCase(); o.cuts = !!o.s.cut; o.paint = !!o.s.paint; o.ghost = !!o.s.ghost; o.free = o.s.blend !== undefined; o.sep = o.s.sep; return o; };
+/** A solid with only some of its pieces. */
+const some = (o: Solid, prims: Prim[], c: V3, R: number): Solid => ({ hosts: o.hosts, th: o.th, axis: o.axis, rigid: o.rigid, under: o.under, s: o.s, prims, k: o.k, id: o.id, thin: o.thin, planes: o.planes, flute: o.flute, rad: o.rad, box: o.box, c, R, low: o.low, cuts: o.cuts, paint: o.paint, ghost: o.ghost, free: o.free, sep: o.sep });
 
 function spline(p: { v: V3; r: number }[], per: number): { v: V3; r: number }[] {
   if (p.length < 3) return p; const out: { v: V3; r: number }[] = [];
@@ -710,7 +727,7 @@ function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo, rest?: Bui
   // how a joint carries what is fixed to it, in the space of the picture
   const settled = (j: string, r: M3): M3 => { let q = s.joints.find((t) => t.name === j), t = 0; while (q) { t += q.turned ?? 0; q = q.parent ? s.joints.find((k) => k.name === q!.parent) : undefined; } return t ? mm(r, about("y", -t)) : r; };
   const go = (j: string) => { const J = s.joints.find((q) => q.name === j)!, a = sk.at.get(j)!, E = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]).map(cam), from = V(J.p), to = V(a.p), A3 = settled(j, a.r), d = (v: V3): V3 => cam(ap(A3, [dot(E[0], v), dot(E[1], v), dot(E[2], v)])), c = (A3[0][0] + A3[1][1] + A3[2][2] - 1) / 2; return { d, p: (v: V3) => add(to, d(sub(v, from))), bend: Math.acos(Math.max(-1, Math.min(1, c))) / RAD }; };
-  const carried = (q: Prim, g: ReturnType<typeof go>): Prim => ({ ...q, a: g.p(q.a), b: g.p(q.b), ...(q.c ? { c: g.p(q.c) } : {}), ...(q.n ? { n: g.d(q.n) } : {}), ab: g.d(q.ab), ax: [g.d(q.ax[0]), g.d(q.ax[1]), g.d(q.ax[2])], ref: g.d(q.ref), bc: g.p(q.bc), edge: undefined });
+  const carried = (q: Prim, g: ReturnType<typeof go>): Prim => tuned({ ...q, a: g.p(q.a), b: g.p(q.b), ...(q.c ? { c: g.p(q.c) } : {}), ...(q.n ? { n: g.d(q.n) } : {}), ab: g.d(q.ab), ax: [g.d(q.ax[0]), g.d(q.ax[1]), g.d(q.ax[2])], ref: g.d(q.ref), bc: g.p(q.bc), edge: undefined });
   for (const o of shapes(s)) if (o.kind === "shell" && !o.soft && new Set(o.pts.map((p) => who(o, p))).size === 1) clad.add(who(o, o.pts[0])); // breath stays under a stiff plate
   const all = shapes(s).filter((o) => !bare || (o.kind !== "coat" && o.kind !== "roots" && !(o.grow && o.paint))), rots = new Map<Solid, M3>(); let core: Solid[] = [];
   [...all.filter((o) => o.kind !== "coat" && o.kind !== "shell"), ...all.filter((o) => o.kind === "shell"), ...all.filter((o) => o.kind === "coat")].forEach((o) => {
@@ -855,12 +872,12 @@ function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo, rest?: Bui
     const box: [number, number, number, number] = [1e9, 1e9, -1e9, -1e9];
     for (const q of prims) for (const [c, rx, ry] of q.t === 0 ? [[q.a, q.ra, q.ra], [q.b, q.rb, q.rb]] as [V3, number, number][] : q.t === 1 ? [[q.a, Math.hypot(q.ax[0][0] * q.r[0], q.ax[1][0] * q.r[1], q.ax[2][0] * q.r[2]), Math.hypot(q.ax[0][1] * q.r[0], q.ax[1][1] * q.r[1], q.ax[2][1] * q.r[2])]] as [V3, number, number][] : q.t === 2 ? [[q.a, Math.abs(q.ax[0][0] * q.r[0]) + Math.abs(q.ax[1][0] * q.r[1]) + Math.abs(q.ax[2][0] * q.r[2]), Math.abs(q.ax[0][1] * q.r[0]) + Math.abs(q.ax[1][1] * q.r[1]) + Math.abs(q.ax[2][1] * q.r[2])]] as [V3, number, number][] : [q.a, q.b, q.c!].map((v) => [v, 0.6, 0.6]) as [V3, number, number][]) { box[0] = Math.min(box[0], c[0] - rx); box[1] = Math.min(box[1], c[1] - ry); box[2] = Math.max(box[2], c[0] + rx); box[3] = Math.max(box[3], c[1] + ry); }
     const r = Math.max(...prims.map((q) => (q.turn ? (q.turn.th ? q.turn.th * 2 : 4) : q.pan ? q.pan.th * 2 + q.pan.puff : q.t === 0 ? Math.max(q.ra, q.rb) : q.t === 3 ? 0.5 : Math.min(...q.r))));
-    solids.push({ s: o, prims, k: o.kind === "coat" || o.kind === "fan" || o.kind === "blade" || o.kind === "cloth" ? 0 : o.blend !== undefined ? o.blend * S : Math.min(1.8 * Math.max(1, S), r * 0.7), id: solids.length, thin: r < (o.made ? 2.6 : 1.15) && o.kind !== "coat" && o.kind !== "fan", rad: o.made ? Math.max(...prims[0].r) / 2 : r, box, ...(o.kind === "limb" && o.folds ? (() => { const a = prims[0].a, b = prims[prims.length - 1].b, ax = unit(sub(b, a)), e1 = unit(Math.abs(ax[2]) < 0.9 ? cross(ax, [0, 0, 1]) : cross(ax, [1, 0, 0])); return { flute: { a, ax, e1, e2: cross(ax, e1), L: Math.max(1, len(sub(b, a))), n: 2 * Math.max(1, Math.round(o.folds / 2)), deep: o.deep * Math.min(3.4 * S, 0.24 * r), seed: o.line } }; })() : {}), ...(o.slab ? { planes: o.slab.flatMap((t, i) => { if (Math.abs(t) > 1e5) return []; const v = o.pts[0].v, q = place(o, { joint: o.pts[0].joint, v: [v[0], t, v[2], 1] }); return [{ p: V(q.v), n: mul(D(ap(q.r, [0, 1, 0])), i ? 1 : -1) }]; }) } : {}), ...ball(prims) });
+    solids.push(settle({ s: o, prims: prims.map(tuned), k: o.kind === "coat" || o.kind === "fan" || o.kind === "blade" || o.kind === "cloth" ? 0 : o.blend !== undefined ? o.blend * S : Math.min(1.8 * Math.max(1, S), r * 0.7), id: solids.length, thin: r < (o.made ? 2.6 : 1.15) && o.kind !== "coat" && o.kind !== "fan", rad: o.made ? Math.max(...prims[0].r) / 2 : r, box, ...(o.kind === "limb" && o.folds ? (() => { const a = prims[0].a, b = prims[prims.length - 1].b, ax = unit(sub(b, a)), e1 = unit(Math.abs(ax[2]) < 0.9 ? cross(ax, [0, 0, 1]) : cross(ax, [1, 0, 0])); return { flute: { a, ax, e1, e2: cross(ax, e1), L: Math.max(1, len(sub(b, a))), n: 2 * Math.max(1, Math.round(o.folds / 2)), deep: o.deep * Math.min(3.4 * S, 0.24 * r), seed: o.line } }; })() : {}), ...(o.slab ? { planes: o.slab.flatMap((t, i) => { if (Math.abs(t) > 1e5) return []; const v = o.pts[0].v, q = place(o, { joint: o.pts[0].joint, v: [v[0], t, v[2], 1] }); return [{ p: V(q.v), n: mul(D(ap(q.r, [0, 1, 0])), i ? 1 : -1) }]; }) } : {}), ...ball(prims) }));
     if (o.grow && (o.kind === "ball")) { const g = o.paint ? (o.grow === "grass" ? (o.len === 4 ? 5 : o.len * S) : 1) : 2, me = solids[solids.length - 1]; me.box = [me.box[0] - 2, me.box[1] - 2, me.box[2] + 2, me.box[3] + g]; if (o.grow === "drop") me.box[1] -= (o.len === 4 ? 5 : o.len * S); }
     if (o.open && prims.length) { const q = prims[prims.length - 1], me = solids[solids.length - 1], e = frame(o.pts[o.pts.length - 1].joint ?? o.at), a = unit(q.ab), J = o.pts[o.pts.length - 1].joint ?? o.at ?? root.name, down = D(unit(ap(e.r, [0, -1, 0]))), n = unit(J !== (o.pts[0].joint ?? o.at ?? root.name) && dot(a, down) > 0.6 ? down : a); me.planes = [...(me.planes ?? []), { p: q.b, n }]; } // a hem with a joint of its own lies level with that joint
     if (o.kind === "shell") {
       const me = solids[solids.length - 1], q = place(o, o.pts[0]); me.k = 0; me.thin = false; me.th = (o.thick === 0.45 ? 1.2 : o.thick) * S; me.axis = D(unit(ap(q.r, o.dirSet ? o.dir : [0, -1, 0])));
-      me.hosts = solids.filter((h) => h !== me && !h.hosts && !h.s.paint && (h.s.cut || !o.on || o.on.includes(h.s.letter)) && h.s.kind !== "spikes" && h.s.kind !== "sheet" && h.s.kind !== "fan" && len(sub(h.c, me.c)) < h.R + me.R).map((h) => (h.s.cut ? h : { ...h, k: Math.max(h.k, 4 * S), s: { ...h.s, blend: 1 } })); // metal spans the small bumps instead of copying them
+      me.hosts = solids.filter((h) => h !== me && !h.hosts && !h.s.paint && (h.s.cut || !o.on || o.on.includes(h.s.letter)) && h.s.kind !== "spikes" && h.s.kind !== "sheet" && h.s.kind !== "fan" && len(sub(h.c, me.c)) < h.R + me.R).map((h) => (h.s.cut ? h : settle({ ...h, k: Math.max(h.k, 4 * S), s: { ...h.s, blend: 1 } }))); // metal spans the small bumps instead of copying them
       const J = who(o, o.pts[0]), was = rest?.solids[me.id];
       if (!o.soft && o.pts.every((p) => who(o, p) === J)) { // a plate: beaten into its form once, then carried by its joint
         me.rigid = J; const up = [J]; for (let k = J; (k = s.joints.find((q) => q.name === k)?.parent ?? ""); ) up.push(k); me.under = up;
@@ -872,6 +889,8 @@ function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo, rest?: Bui
     if (o.kind !== "coat") rots.set(solids[solids.length - 1], frame(o.pts[0].joint ?? o.at).r);
   });
   if (s.sunk) { const n = D([0, -1, 0]), y = V([0, 0, 0])[1]; for (const o of solids) { o.planes = [...(o.planes ?? []), { p: [0, 0, 0], n }]; const p = (s.pitch + (pose.pitch ?? 0)) * RAD; o.box[1] = Math.max(o.box[1], Math.min(o.box[3], y - Math.max(0, o.c[2] / Math.max(0.2, Math.cos(p)) + o.R) * Math.sin(p))); } }
+  for (const o of solids) { o.hosts = o.hosts?.map((h) => some(h, h.prims, h.c, h.R)); }
+  if (s.place) for (const o of solids) for (const q of o.prims) if (q.code === 6 || q.code === 7 || q.code === 9 || q.code === 10) q.slab = q.code === 7 ? 0.9 * q.r[2] + 1 : 2.5;
   return { fits, sk, cam, solids, decals, go, wears };
 }
 
@@ -887,13 +906,14 @@ function dist(q: Prim, x: number, y: number, z: number): number {
   // a disc keeps its flat top: only its rim wanders, in long uneven bays
   if (q.cyl && q.rag) { const w: V3 = [x - q.a[0], y - q.a[1], z - q.a[2]], i = dot(w, q.ax[0]), j = dot(w, q.ax[1]), l = Math.hypot(i, j) || 1, R = q.r[0], n = (q.rag.a * (rag3((i / l) * R, (j / l) * R, 7, 5 + 2.4 * q.rag.a, q.rag.seed) + 0.45 * rag3((i / l) * R, (j / l) * R, 3, 3.2 + q.rag.a, q.rag.seed + 3))) / l, m = add(mul(q.ax[0], i * n), mul(q.ax[1], j * n)); return 0.75 * plain(q, x + m[0], y + m[1], z + m[2]); }
   const d = plain(q, x, y, z); if (!q.rag) return d; const far = q.rag.a * 1.2; if (d > far + 0.6) return d - far; if (d < -far - 0.6) return d + far;
-  const w: V3 = [x - q.a[0], y - q.a[1], z - q.a[2]]; let u: V3;
-  if (q.t === 0) { const h = Math.max(0, Math.min(1, dot(w, q.ab) / q.l2)), n = sub(w, mul(q.ab, h)), ax = unit(q.ab), e1 = unit(sub(q.ref, mul(ax, dot(q.ref, ax)))); u = [q.u0 + (q.L > 0.01 ? dot(w, ax) : 0), dot(n, e1), dot(n, cross(ax, e1))]; } else if (q.t === 3) u = w; else u = [dot(w, q.ax[0]), dot(w, q.ax[1]), dot(w, q.ax[2])];
-  return 0.8 * (d + q.rag.a * rag3(u[0], u[1], u[2], 3.8 + 0.7 * q.rag.a, q.rag.seed));
+  const X = x - q.px!, Y = y - q.py!, Z = z - q.pz!; let a = X, b = Y, c = Z;
+  if (q.W) { const [ax, e1, e2] = q.W, ab = q.ab, h = Math.max(0, Math.min(1, (X * ab[0] + Y * ab[1] + Z * ab[2]) / q.l2)), i = X - ab[0] * h, j = Y - ab[1] * h, k = Z - ab[2] * h; a = q.u0 + (q.L > 0.01 ? X * ax[0] + Y * ax[1] + Z * ax[2] : 0); b = i * e1[0] + j * e1[1] + k * e1[2]; c = i * e2[0] + j * e2[1] + k * e2[2]; }
+  else if (q.t !== 3) { const F = q.F!; a = X * F[0] + Y * F[1] + Z * F[2]; b = X * F[3] + Y * F[4] + Z * F[5]; c = X * F[6] + Y * F[7] + Z * F[8]; }
+  return 0.8 * (d + q.rag.a * rag3(a, b, c, 3.8 + 0.7 * q.rag.a, q.rag.seed));
 }
 function plain(q: Prim, x: number, y: number, z: number): number {
-  const px = x - q.a[0], py = y - q.a[1], pz = z - q.a[2];
-  if (q.t === 0) { const h = Math.max(0, Math.min(1, (px * q.ab[0] + py * q.ab[1] + pz * q.ab[2]) / q.l2)), a = px - q.ab[0] * h, b = py - q.ab[1] * h, c = pz - q.ab[2] * h; return Math.sqrt(a * a + b * b + c * c) - (q.ra + (q.rb - q.ra) * h); }
+  const px = x - q.px!, py = y - q.py!, pz = z - q.pz!, F = q.F!;
+  if (q.t === 0) { const e = F[0], f = F[1], g = F[2]; let h = (px * e + py * f + pz * g) / F[3]; h = h < 0 ? 0 : h > 1 ? 1 : h; const a = px - e * h, b = py - f * h, c = pz - g * h; return Math.sqrt(a * a + b * b + c * c) - (F[4] + F[5] * h); }
   if (q.t === 3) {
     const n = q.n!, h = px * n[0] + py * n[1] + pz * n[2], X = x - h * n[0], Y = y - h * n[1], Z = z - h * n[2], E = (q.edge ??= [q.a, q.b, q.b, q.c!, q.c!, q.a]); let inside = true, e = 1e18;
     for (let i = 0; i < 6; i += 2) {
@@ -903,11 +923,17 @@ function plain(q: Prim, x: number, y: number, z: number): number {
     }
     return (inside ? Math.abs(h) : Math.sqrt(h * h + e)) - q.ra;
   }
-  const u = px * q.ax[0][0] + py * q.ax[0][1] + pz * q.ax[0][2], v = px * q.ax[1][0] + py * q.ax[1][1] + pz * q.ax[1][2], w = px * q.ax[2][0] + py * q.ax[2][1] + pz * q.ax[2][2], [ra, rb, rc] = q.r;
+  const u = px * F[0] + py * F[1] + pz * F[2], v = px * F[3] + py * F[4] + pz * F[5], w = px * F[6] + py * F[7] + pz * F[8], ra = F[9], rb = F[10], rc = F[11];
+  if (q.code === 2) { const o = q.round, a = Math.abs(u) - ra + o, b = Math.abs(v) - rb + o, c = Math.abs(w) - rc + o, A = a > 0 ? a : 0, B = b > 0 ? b : 0, C = c > 0 ? c : 0, m = a > b ? (a > c ? a : c) : b > c ? b : c; return Math.sqrt(A * A + B * B + C * C) + (m < 0 ? m : 0) - o; }
+  if (q.code === 1) { const a = u / ra, b = v / rb, c = w / rc, k0 = Math.sqrt(a * a + b * b + c * c), d = u / (ra * ra), e = v / (rb * rb), f = w / (rc * rc), k1 = Math.sqrt(d * d + e * e + f * f); return k1 < 1e-9 ? -Math.min(ra, rb, rc) : (k0 * (k0 - 1)) / k1; }
   if (q.turn) return turnedDist(q.turn, u, v, w); if (q.pan) return panelDist(q.pan, u, v, w);
   if (q.mason) return 0.9 * masonDist(q.mason, u, v, w); if (q.drape) return drapeDist(q.drape, u, v, w); if (q.puff) return cushionDist(q.r, u, v, w);
-  if (q.saw || q.inner) { let d = -1e9, i = 0; q.cuts!.forEach((k, j) => { const t = u * k.n[0] + v * k.n[1] + w * k.n[2] - k.d; if (t > d) { d = t; i = j; } }); const n = q.cuts![i].n; if (q.saw && n[1] > 0.05 && n[1] < 0.99) { const t = -v / Math.max(0.2, Math.hypot(n[0], n[2])) / q.saw.row, f = t - Math.floor(t), side = Math.abs(n[0]) > Math.abs(n[2]) ? w : u; d = (d - Math.min(1.5, q.saw.row * 0.3) * f - 0.2 * hash3(Math.floor(side / (q.saw.row * 1.2) + (Math.floor(t) & 1) / 2), Math.floor(t), q.saw.seed)) * 0.8; } if (q.inner) { let e = 1e9; for (const l of q.inner) { let m = -1e9; for (const k of l) m = Math.max(m, u * k.n[0] + v * k.n[1] + w * k.n[2] - k.d); e = Math.min(e, m); } d = Math.max(d, -e); } return d; }
-  if (q.cuts) { let d = -1e9; for (const k of q.cuts) { const t = u * k.n[0] + v * k.n[1] + w * k.n[2] - k.d; if (t > d) d = t; } return d; }
+  if (q.saw || q.inner) {
+    const G = q.G!; let d = -1e9, i = 0; for (let k = 0; k < G.length; k += 4) { const t = u * G[k] + v * G[k + 1] + w * G[k + 2] - G[k + 3]; if (t > d) { d = t; i = k; } }
+    if (q.saw && G[i + 1] > 0.05 && G[i + 1] < 0.99) { const n0 = G[i], n2 = G[i + 2], row = q.saw.row, t = -v / Math.max(0.2, Math.hypot(n0, n2)) / row, f = t - Math.floor(t), side = Math.abs(n0) > Math.abs(n2) ? w : u; d = (d - Math.min(1.5, row * 0.3) * f - 0.2 * hash3(Math.floor(side / (row * 1.2) + (Math.floor(t) & 1) / 2), Math.floor(t), q.saw.seed)) * 0.8; }
+    if (q.I) { let e = 1e9; for (let k = 0; k < q.I.length; k++) { const m = beyond(q.I[k], u, v, w); if (m < e) e = m; } if (-e > d) d = -e; } return d;
+  }
+  if (q.G) return beyond(q.G, u, v, w);
   if (q.cyl) { const a = Math.hypot(u, v) - ra + q.round, c = Math.abs(w) - rc + q.round; return Math.hypot(Math.max(a, 0), Math.max(c, 0)) + Math.min(0, Math.max(a, c)) - q.round; }
   if (q.t === 1) { const k0 = Math.sqrt((u / ra) ** 2 + (v / rb) ** 2 + (w / rc) ** 2), k1 = Math.sqrt((u / (ra * ra)) ** 2 + (v / (rb * rb)) ** 2 + (w / (rc * rc)) ** 2); return k1 < 1e-9 ? -Math.min(ra, rb, rc) : (k0 * (k0 - 1)) / k1; }
   const a = Math.abs(u) - ra + q.round, b = Math.abs(v) - rb + q.round, c = Math.abs(w) - rc + q.round; const A = a > 0 ? a : 0, B = b > 0 ? b : 0, C = c > 0 ? c : 0; return Math.sqrt(A * A + B * B + C * C) + Math.min(0, Math.max(a, b, c)) - q.round;
@@ -921,7 +947,14 @@ const sdSolid = (o: Solid, x: number, y: number, z: number, cap: number): number
   const a = sdPrims(o, x, y, z, cap); if (!o.hosts || a > 6) return a;
   return Math.max(a, field(o.hosts, x, y, z) - o.th!);
 };
-const few = (l: Prim[], d: number, x: number, y: number, z: number, cap: number): number => { for (const q of l) { const bx = x - q.bc[0], by = y - q.bc[1], bz = z - q.bc[2], m = Math.min(d, cap) + q.br; if (m > 0 && bx * bx + by * by + bz * bz > m * m) { d = Math.min(d, Math.max(cap, Math.sqrt(bx * bx + by * by + bz * bz) - q.br)); continue; } d = Math.min(d, dist(q, x, y, z)); } return d; };
+/** How far a point is from the box around a form, at least: a wall is long and thin, its ball says nothing about it. */
+function apart(q: Prim, x: number, y: number, z: number): number {
+  const F = q.F!, X = x - q.px!, Y = y - q.py!, Z = z - q.pz!, a = Math.abs(X * F[0] + Y * F[1] + Z * F[2]) - F[9], b = Math.abs(X * F[3] + Y * F[4] + Z * F[5]) - F[10], c = Math.abs(X * F[6] + Y * F[7] + Z * F[8]) - F[11]; return (a > b ? (a > c ? a : c) : b > c ? b : c) - q.slab!;
+}
+const few = (l: Prim[], d: number, x: number, y: number, z: number, cap: number): number => {
+  for (let i = 0; i < l.length; i++) { const q = l[i], bx = x - q.bx!, by = y - q.by!, bz = z - q.bz!, m = (d < cap ? d : cap) + q.br, e = bx * bx + by * by + bz * bz; if (m > 0 && e > m * m) { if (cap < d) d = Math.min(d, Math.max(cap, Math.sqrt(e) - q.br)); continue; } if (q.slab && apart(q, x, y, z) > (d < cap ? d : cap)) { if (cap < d) d = cap; continue; } const f = q.code === 12 ? dist(q, x, y, z) : plain(q, x, y, z); if (f < d) d = f; }
+  return d;
+};
 /** Cloth and coats have hundreds of pieces: neighbors are asked together first. */
 const bunched = new WeakMap<Prim[], { prims: Prim[]; c: V3; R: number; near: number }[]>();
 function bunches(l: Prim[]) { let g = bunched.get(l); if (!g) { g = []; for (let i = 0; i < l.length; i += 12) { const prims = l.slice(i, i + 12); g.push({ prims, ...ball(prims), near: 0 }); } bunched.set(l, g); } return g; }
@@ -936,14 +969,14 @@ const sdPrims = (o: Solid, x: number, y: number, z: number, cap: number): number
 let hitId = -1; // which solid the last field() call was nearest to
 function field(list: Solid[], x: number, y: number, z: number): number {
   let d = 1e9, id = -1, best = 1e9, grp = "", sep: string | undefined, ghosts = false;
-  for (const o of list) {
-    if (o.s.paint) continue;
-    const m = (o.s.cut ? -d : d + o.k) + o.R, X = x - o.c[0], Y = y - o.c[1], Z = z - o.c[2]; if (m < 0 || X * X + Y * Y + Z * Z > m * m) { if (o.s.cut || d < 1e8) continue; }
-    if (o.s.cut) { const c = -sdSolid(o, x, y, z, 1e9); if (c > d) { d = c; if (o.s.letter !== ".") id = o.id; } continue; }
-    const q = sdSolid(o, x, y, z, d + o.k), k = grp && grp !== o.s.letter.toLowerCase() && o.s.blend === undefined || (id >= 0 && sep !== o.s.sep && ((sep && o.s.sep) || (sep ?? o.s.sep)![0] === "a")) || (id >= 0 && ghosts !== !!o.s.ghost) ? 0 : o.k;
-    if (q < best) { best = q; id = o.id; sep = o.s.sep; ghosts = !!o.s.ghost; }
-    if (k > 0 && Math.abs(d - q) < k) { const h = (k - Math.abs(d - q)) / k; d = Math.min(d, q) - (h * h * k) / 4; } else d = Math.min(d, q);
-    if (q <= best) grp = o.s.letter.toLowerCase();
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i]; if (o.paint) continue;
+    const m = (o.cuts ? -d : d + o.k) + o.R, c = o.c, X = x - c[0], Y = y - c[1], Z = z - c[2]; if (m < 0 || X * X + Y * Y + Z * Z > m * m) { if (o.cuts || d < 1e8) continue; }
+    if (o.cuts) { const c = -sdSolid(o, x, y, z, 1e9); if (c > d) { d = c; if (o.s.letter !== ".") id = o.id; } continue; }
+    const q = sdSolid(o, x, y, z, d + o.k), k = grp && grp !== o.low && !o.free || (id >= 0 && sep !== o.sep && ((sep && o.sep) || (sep ?? o.sep)![0] === "a")) || (id >= 0 && ghosts !== o.ghost) ? 0 : o.k;
+    if (q < best) { best = q; id = o.id; sep = o.sep; ghosts = o.ghost!; }
+    const e = Math.abs(d - q); if (k > 0 && e < k) { const h = (k - e) / k; d = Math.min(d, q) - (h * h * k) / 4; } else if (q < d) d = q;
+    if (q <= best) grp = o.low!;
   }
   hitId = id; return d;
 }
@@ -1056,32 +1089,71 @@ export function renderSculpt(s: Sculpt, pose: SPose, light: string, info: (l: st
 type Ask = (x: number, y: number, z: number) => number;
 /** Long looks through a scene of many pieces: every cell of space knows which of them are near. Beyond 23 px the answer is only "far". */
 function roomy(l: Solid[]): Ask {
-  const C = 14, far = 23, cells = new Map<number, Solid[]>(), half = C * 0.87 + far;
-  return (x, y, z) => { const i = Math.floor(x / C), j = Math.floor(y / C), k = Math.floor(z / C), key = ((i + 512) * 1024 + j + 512) * 1024 + k + 512; let g = cells.get(key); if (!g) { const c: V3 = [(i + 0.5) * C, (j + 0.5) * C, (k + 0.5) * C]; cells.set(key, (g = l.filter((o) => len(sub(c, o.c)) < o.R + half && !o.s.paint && (o.R < 20 || sdPrims(o, ...c, 1e9) < half + 2)))); } return g.length ? Math.min(far, field(g, x, y, z)) : far; };
+  const C = 14, far = 23, cells = new Map<number, Solid[]>(), wide = new Map<number, Solid[]>();
+  // which of them, and which of their pieces, can be nearer than `far` anywhere in a cell of size S around c
+  const near = (l: Solid[], c: V3, S: number) => { const half = S * 0.87 + far; return l.flatMap((o) => { if (!(len(sub(c, o.c)) < o.R + half && !o.s.paint && (o.R < 20 || sdPrims(o, ...c, half + 3) < half + 2))) return []; if (o.cuts || o.hosts || o.prims.length < 2) return [o]; const P = o.prims.filter((q) => { const x = c[0] - q.bx!, y = c[1] - q.by!, z = c[2] - q.bz!, r = half + 2 + o.k + q.br; return x * x + y * y + z * z < r * r; }); return !P.length ? [] : P.length < o.prims.length ? [some(o, P, o.c, o.R)] : [o]; }); };
+  let last = -1, held: Solid[] = [];
+  return (x, y, z) => { const i = Math.floor(x / C), j = Math.floor(y / C), k = Math.floor(z / C), key = ((i + 512) * 1024 + j + 512) * 1024 + k + 512;
+    if (key !== last) { let g = cells.get(key); if (!g) { const I = i >> 2, J = j >> 2, K = k >> 2, W = C * 4, wk = ((I + 512) * 1024 + J + 512) * 1024 + K + 512; let a = wide.get(wk); if (!a) wide.set(wk, (a = near(l, [(I + 0.5) * W, (J + 0.5) * W, (K + 0.5) * W], W))); cells.set(key, (g = near(a, [(i + 0.5) * C, (j + 0.5) * C, (k + 0.5) * C], C))); } last = key; held = g; }
+    return held.length ? Math.min(far, field(held, x, y, z)) : far; };
 }
+/** The way of one look into the picture until it meets something. The depth, or NaN. */
+function look(l: Solid[], X: number, Y: number, z: number, far: number, steps: number): number { for (let i = 0; i < steps && z > far; i++) { const d = field(l, X, Y, z); if (d < 0.07) return z; z -= Math.max(0.06, d * 0.95); } return NaN; }
+/** The same in a scene: walls and floors are long and lie aslant, so the slope of the last step tells how far the next one may go. */
+function glance(l: Solid[], X: number, Y: number, z: number, far: number): number {
+  let was = 0, step = 0, brave = false;
+  for (let i = 0; i < 200 && (z > far || brave); i++) { const d = z > far ? field(l, X, Y, z) : -1;
+    if (brave && (d < -0.12 || d > 0.4 * was)) { z += step; step = Math.max(0.06, was * 0.95); z -= step; brave = false; continue; } // too far, or past a thin thing: back, and carefully
+    if (d < 0.07) return z;
+    const s = step ? (was - d) / step : 0; was = d; brave = s > 0.3 && d < 4; step = Math.max(0.06, brave ? Math.min((d - 0.03) / s, d * 2.2) : d * 0.95); z -= step; }
+  return NaN;
+}
+/** Where a line of sight enters and leaves the box of a form, with `m` to spare: [near, far], or null when it passes by. */
+const span: [number, number] = [0, 0];
+function crossed(q: Prim, X: number, Y: number, m: number): boolean {
+  const F = q.F!, x = X - q.px!, y = Y - q.py!; let lo = -1e9, hi = 1e9;
+  for (let k = 0; k < 3; k++) { const c = F[k * 3], e = F[k * 3 + 1], g = F[k * 3 + 2], a = x * c + y * e, r = F[9 + k] * (q.drape && k === 2 ? 1.8 : 1) + m; if (Math.abs(g) < 1e-6) { if (Math.abs(a) > r) return false; continue; } let p = (-r - a) / g, n = (r - a) / g; if (p > n) { const t = p; p = n; n = t; } if (p > lo) lo = p; if (n < hi) hi = n; if (lo > hi) return false; }
+  span[0] = hi + q.pz!; span[1] = lo + q.pz!; return true;
+}
+const BOXED = new Set([1, 2, 6, 7, 8, 11]);
+/** How open the way toward a light is: 1 = nothing near it, 0 = shut. */
+function way(ask: Ask, x: number, y: number, z: number, a: number, b: number, c: number, from: number, to: number, soft: number, least: number, shut: number, open: number): number { for (let t = from; t < to;) { const f = ask(x + a * t, y + b * t, z + c * t); open = Math.min(open, Math.max(0, (soft * f) / t)); if (open < shut) break; t += Math.max(least, f); } return open; }
 interface Raw { letter: string[]; val: Float32Array; depth: Float32Array; who: Int16Array }
 /** `inside`: the same picture without its clear bodies, for what shines through them. */
 export const casts = { n: 0 };
-function cast(s: Sculpt, pose: SPose, light: string, info: (l: string) => CellInfo, inside = false, only?: string, part?: number): Rendered3 | Raw {
-  casts.n++; const SS = s.place ? 2 : 3, mini = tiny(s), { w, h } = s, N = w * h, rest = moves(pose) ? atRest(s, pose, info) : undefined, { sk, cam, solids, decals, go, wears, fits } = build(s, pose, info, rest), L0 = lightDir(light), key = pose.light ?? s.lights?.find((q) => q.kind === "key" && q.dir)?.dir, power = pose.light ? len(pose.light) : 1, L = key ? unit(key) : mini ? unit([L0[0] * 0.5, -L0[1] * 0.75, 0.75]) : unit([L0[0] * 0.72, -L0[1] * 0.72, 0.55]), [lx, ly] = key ? [L[0], -L[1]] : L0, tintOf = (c?: string) => (c ? (s.colors ?? []).indexOf(c) : -1);
+/** One picture cast by several threads: memory they all see, and which rows are taken (1) and finished (2). */
+export interface Share { rows: Int32Array; letter: Uint32Array; val: Float32Array; depth: Float32Array; who: Int16Array; extra: Float32Array; hue: Int8Array; grained: Uint8Array; seams: Uint8Array; face: Float32Array; nx: Float32Array; ny: Float32Array; warm: Float32Array; su: Float32Array; sv: Float32Array; sz: Float32Array }
+export interface BandJob { s: Sculpt; pose: SPose; light: string; info: [string, CellInfo][]; inside: boolean; only?: string; part?: number; share: Share }
+/** Set by the pool: asks other threads to take rows of this picture. False = nobody there. */
+export const helpers: { call?: (job: BandJob) => boolean } = {};
+/** Asks about letters, and knows all there are. */
+export type Known = ((l: string) => CellInfo) & { letters?: string[] };
+const BAND = 4;
+function shared(w: number, h: number): Share { const N = w * h, B = (n: number) => new SharedArrayBuffer(n), f = () => new Float32Array(B(N * 4)); return { rows: new Int32Array(B(Math.ceil(h / BAND) * 4)), letter: new Uint32Array(B(N * 4)), val: f(), depth: f().fill(-1e9), who: new Int16Array(B(N * 2)).fill(-1), extra: f(), hue: new Int8Array(B(N)).fill(-1), grained: new Uint8Array(B(N)), seams: new Uint8Array(B(N)), face: f(), nx: f(), ny: f(), warm: f(), su: f(), sv: f(), sz: f() }; }
+export function castBands(j: BandJob): void { if (!j.share.rows.includes(0)) return; const info = new Map(j.info); cast(j.s, j.pose, j.light, (c) => info.get(c)!, j.inside, j.only, j.part, j.share); }
+function cast(s: Sculpt, pose: SPose, light: string, info: (l: string) => CellInfo, inside = false, only?: string, part?: number, share?: Share): Rendered3 | Raw {
+  if (!share) casts.n++; const SS = s.draft ? 1 : s.place ? 2 : 3, mini = tiny(s), { w, h } = s, N = w * h, rest = moves(pose) ? atRest(s, pose, info) : undefined, { sk, cam, solids, decals, go, wears, fits } = build(s, pose, info, rest), L0 = lightDir(light), key = pose.light ?? s.lights?.find((q) => q.kind === "key" && q.dir)?.dir, power = pose.light ? len(pose.light) : 1, L = key ? unit(key) : mini ? unit([L0[0] * 0.5, -L0[1] * 0.75, 0.75]) : unit([L0[0] * 0.72, -L0[1] * 0.72, 0.55]), [lx, ly] = key ? [L[0], -L[1]] : L0, tintOf = (c?: string) => (c ? (s.colors ?? []).indexOf(c) : -1);
   const fixed = (s.lights ?? []).filter((q) => q.kind === "lamp").map((q) => { const a = q.at!.joint ? sk.at.get(q.at!.joint)! : null; return { at: a ? add(a.p, ap(a.r, q.at!.v)) : q.at!.v, power: q.power, reach: q.reach, color: tintOf(q.color) }; });
   const lamps = [...fixed, ...(pose.lamps ?? [])].map((q) => ({ ...q, color: q.color ?? -1, at: mul(cam(q.at), s.scale), reach: q.reach * s.scale, shade: undefined as Ask | undefined })), rims = (s.lights ?? []).filter((q) => q.kind === "rim").map((q) => ({ d: unit(q.dir!), power: q.power, color: tintOf(q.color) }));
   const bounce = 0.55 * (s.bounce ?? 1), suns = (s.lights ?? []).filter((q) => q.kind === "sun").map((q) => ({ d: unit(cam(q.dir!)), power: q.power, beam: q.beam ?? 0, color: tintOf(q.color) }));
-  const extra = new Float32Array(N), hue = new Int8Array(N).fill(-1);
-  const paints = solids.filter((o) => o.s.paint), hollow = !inside && part === undefined && solids.some((o) => o.s.clear), body = solids.filter((o) => (part === undefined || o.s.part === part || o.s.cut) && !o.s.paint && !(inside && o.s.clear)).flatMap((o) => { if (!only || o.s.cut) return [o]; const prims = o.prims.filter((q) => q.own === only); return prims.length ? [{ ...o, prims }] : []; }), core = body.filter((o) => o.s.kind !== "coat"), T = 4, tiles = new Map<number, { close: Solid[]; wide: Solid[]; near: number; far: number }>();
+  const M = share ?? shared(w, h), { extra, hue } = M;
+  const paints = solids.filter((o) => o.s.paint), hollow = !inside && part === undefined && solids.some((o) => o.s.clear), body = solids.filter((o) => (part === undefined || o.s.part === part || o.s.cut) && !o.s.paint && !(inside && o.s.clear)).flatMap((o) => { if (!only || o.s.cut) return [o]; const prims = o.prims.filter((q) => q.own === only); return prims.length ? [some(o, prims, o.c, o.R)] : []; }), core = body.filter((o) => o.s.kind !== "coat"), T = 4, tiles = new Map<number, { close: Solid[]; wide: Solid[]; near: number; far: number }>();
   // in a side view the far limbs step back into shadow, or four legs read as two thick ones
   const rear = new Set(s.joints.filter((j) => j.back).map((j) => j.name)), mid = mul(cam(sk.at.get(s.joints[0].name)!.p), s.scale)[2], dimmed = new Set(Math.abs(Math.sin((s.yaw + (pose.yaw ?? 0)) * RAD)) < 0.5 ? solids.filter((o) => (o.s.side || o.s.pts.some((p) => rear.has(p.joint ?? ""))) && o.c[2] < mid - 2.5 * s.scale).map((o) => o.id) : []);
   const tile = (cx: number, cy: number) => {
     const k = Math.floor(cy / T) * 1000 + Math.floor(cx / T); let t = tiles.get(k); if (t) return t;
     const x0 = Math.floor(cx / T) * T - s.ox, x1 = x0 + T, y1 = s.oy - Math.floor(cy / T) * T, y0 = y1 - T, pick = (m: number) => body.flatMap((o) => {
       if (o.box[0] - m > x1 || o.box[2] + m < x0 || o.box[1] - m > y1 || o.box[3] + m < y0) return [];
-      const prims = o.prims.filter((q) => q.bc[0] - q.br - m <= x1 && q.bc[0] + q.br + m >= x0 && q.bc[1] - q.br - m <= y1 && q.bc[1] + q.br + m >= y0); return prims.length ? [prims.length < o.prims.length ? { ...o, prims } : o] : [];
+      const prims = o.prims.filter((q) => q.bc[0] - q.br - m <= x1 && q.bc[0] + q.br + m >= x0 && q.bc[1] - q.br - m <= y1 && q.bc[1] + q.br + m >= y0); return prims.length ? [prims.length < o.prims.length ? some(o, prims, o.c, o.R) : o] : [];
     });
-    const close = pick(3); t = { close, wide: pick(7), near: Math.max(-1e9, ...close.flatMap((o) => o.prims.map((q) => q.bc[2] + q.br))) + 0.5, far: Math.min(1e9, ...close.flatMap((o) => o.prims.map((q) => q.bc[2] - q.br))) - 0.5 }; tiles.set(k, t); return t;
+    const close = pick(3); t = { close, wide: pick(7), near: Math.max(-1e9, ...close.flatMap((o) => o.prims.map((q) => q.bc[2] + q.br))) + 0.5, far: Math.min(1e9, ...close.flatMap((o) => o.prims.map((q) => q.bc[2] - q.br))) - 0.5 }; tiles.set(k, t);
+    // one look for the whole tile, as wide as the tile: all its rays start where that one comes near something
+    if (s.place && close.length) { let z = t.near; for (let i = 0; i < 60 && z > t.far; i++) { const d = field(close, x0 + T / 2, y0 + T / 2, z) - 3; if (d < 0.4) break; z -= d * 0.95; } t.near = z; if (z <= t.far) t.close = []; }
+    return t;
   };
   const around = (l: Solid[], X: number, Y: number) => {
     let near = -1e9, far = 1e9; const close: Solid[] = [];
-    for (const o of l) { let prims: Prim[] | null = null; const P = o.prims; for (let i = 0; i < P.length; i++) { const q = P[i], ok = aside(q, X, Y) < 3.8; if (ok) { near = Math.max(near, q.bc[2] + q.br); far = Math.min(far, q.bc[2] - q.br); if (prims) prims.push(q); } else if (!prims) prims = P.slice(0, i); } if (!prims) close.push(o); else if (prims.length) close.push({ ...o, prims, ...(prims.length < P.length ? ball(prims) : {}) }); }
+    for (const o of l) { let prims: Prim[] | null = null; const P = o.prims; for (let i = 0; i < P.length; i++) { const q = P[i], boxed = s.place && BOXED.has(q.code!), ok = aside(q, X, Y) < 3.8 && (!boxed || crossed(q, X, Y, q.mason ? 5.5 : 4)); if (ok) { near = Math.max(near, boxed ? Math.min(span[0], q.bc[2] + q.br) : q.bc[2] + q.br); far = Math.min(far, boxed ? Math.max(span[1], q.bc[2] - q.br) : q.bc[2] - q.br); if (prims) prims.push(q); } else if (!prims) prims = P.slice(0, i); } if (!prims) close.push(o); else if (prims.length) { const b = ball(prims); close.push(some(o, prims, b.c, b.R)); } }
     return { close, near: near + 0.5, far: far - 0.5 };
   };
   // what stands between a lamp and a place: not the lamp itself, nor anything that shines
@@ -1091,16 +1163,15 @@ function cast(s: Sculpt, pose: SPose, light: string, info: (l: string) => CellIn
   const sunlit = (d: V3, x: number, y: number, z: number, air = false): number => { let open = hall ? 0 : 1, far = 34 + w * 1.4;
     for (const q of gates) { const m = q.mason!, P: V3 = [x - q.a[0], y - q.a[1], z - q.a[2]], [A, B, C] = m.to.map((k) => q.ax[k]), dc = dot(d, C); if (Math.abs(dc) < 0.05) continue; const pc = dot(P, C), t = -pc / dc; if (t <= 0) continue; const a = dot(P, A), b = dot(P, B) + m.r[1], da = dot(d, A), db = dot(d, B), half = m.r[2] / Math.abs(dc);
       for (const h of m.holes) { const e = Math.max(...[t - half, t + half].map((T) => (T > 0 ? holeDist(h, a + da * T, b + db * T) : -9))), g = Math.max(0, Math.min(1, 0.5 - e / 2)); if (g > open) { const pane = m.panes && !air ? Math.min(...[0, 1].map((k) => { const N = m.panes![k], size = k ? h.h : 2 * h.w, v = (k ? b + db * t - h.b : a + da * t - h.a + h.w) / size; let e = 9; for (let i = 1; i < N; i++) e = Math.min(e, Math.abs(v - i / N) * size); return Math.max(0.15, Math.min(1, (e - 0.55 * s.scale) / 0.8)); })) : 1; open = g * pane; far = Math.max(0, t - half - 1); } } }
-    if (open < 0.05) return 0; for (let t = 1.2; t < far;) { const f = lets(x + d[0] * t, y + d[1] * t, z + d[2] * t); open = Math.min(open, Math.max(0, (9 * f) / t)); if (open < 0.05) return 0; t += Math.max(0.8, f); } return open; };
+    if (open < 0.05) return 0; open = way(lets, x, y, z, d[0], d[1], d[2], 1.2, far, 9, 0.8, 0.05, open); return open < 0.05 ? 0 : open; };
   const plates = rest ? solids.filter((o) => o.rigid) : [];
-  const letter = new Array<string>(N).fill("."), val = new Float32Array(N), depth = new Float32Array(N).fill(-1e9), who = new Int16Array(N).fill(-1), grained = new Uint8Array(N), seams = new Uint8Array(N), face = new Float32Array(N), nx = new Float32Array(N), ny = new Float32Array(N), warm = new Float32Array(N), su = new Float32Array(N), sv = new Float32Array(N), /** how thick the textured form is, 0 = no texture */ sz = new Float32Array(N);
-  for (let cy = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++) {
-    const T4 = tile(cx, cy); if (!T4.close.length) continue; const { close, near, far } = around(T4.close, cx + 0.5 - s.ox, s.oy - cy - 0.5), wide = T4.wide, seen = new Map<number, [number, number]>(); if (!close.length) continue;
+  const { val, depth, who, grained, seams, face, nx, ny, warm, su, sv, /** how thick the textured form is, 0 = no texture */ sz } = M;
+  const row = (cy: number) => { for (let cx = 0; cx < w; cx++) {
+    const T4 = tile(cx, cy); if (!T4.close.length) continue; const { close, near, far } = around(T4.close, cx + 0.5 - s.ox, s.oy - cy - 0.5), top = s.place ? Math.min(near, T4.near) : near, wide = T4.wide, seen = new Map<number, number[]>(); if (!close.length) continue;
     const I0 = cy * w + cx, got = new Map<string, { n: number; m: number; v: number; d: number; id: number; w: number; g: boolean; f: number; x: number; y: number; l: number; add: number; hue: number[] }>(); let cover = 0;
     for (let sy = 0; sy < SS; sy++) for (let sx = 0; sx < SS; sx++) {
-      const X = cx + (sx + 0.5) / SS - s.ox, Y = s.oy - cy - (sy + 0.5) / SS; let z = near, d = 0, ok = false;
-      for (let i = 0; i < (s.place ? 200 : 70) && z > far; i++) { d = field(close, X, Y, z); if (d < 0.07) { ok = true; break; } z -= Math.max(0.06, d * 0.95); }
-      if (!ok || hitId < 0) continue;
+      const X = cx + (sx + 0.5) / SS - s.ox, Y = s.oy - cy - (sy + 0.5) / SS; const z = s.place ? glance(close, X, Y, top, far) : look(close, X, Y, near, far, 70);
+      if (z !== z || hitId < 0) continue;
       let o = solids[hitId]; const p: V3 = [X, Y, z]; let e = 0.22; cover++;
       // flesh that moves under a stiff plate presses against it: it never comes through
       for (const m of plates) if (m !== o && !o.hosts && !o.s.cut && o.s.kind !== "coat" && m.hosts!.some((q) => q.id === o.id) && sdPrims(m, ...p, 1e9) < -0.2) { let q = o.prims[0], bd = 1e9; for (const k of o.prims) { const f = dist(k, ...p); if (f < bd) { bd = f; q = k; } } if (m.under!.includes(q.own!) && field(m.hosts!, ...p) - m.th! < 3 * Math.max(1, s.scale)) { o = m; break; } }
@@ -1147,8 +1218,8 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
         if (!known) {
           let ao = 0, lit = 1; for (const [q, k] of [[1.2, 0.45], [2.6, 0.3], [4.6, 0.2]]) ao += (k * Math.max(0, q - field(wide, X + smooth[0] * q, Y + smooth[1] * q, z + smooth[2] * q))) / q;
           if (s.place) { let deep = 0; for (const [q, k] of [[8, 0.2], [14, 0.18], [22, 0.14]]) deep += (k * Math.max(0, q - far3(X + smooth[0] * q, Y + smooth[1] * q, z + smooth[2] * q))) / q; ao = ao * 0.8 + deep; }
-          if (nl > 0) for (let q = 1.4; q < (s.place ? 34 + w : 34);) { const f = reach(X + smooth[0] * 0.9 + L[0] * q, Y + smooth[1] * 0.9 + L[1] * q, z + smooth[2] * 0.9 + L[2] * q); lit = Math.min(lit, Math.max(0, (6 * f) / q)); if (lit < 0.05) break; q += Math.max(0.8, f); }
-          known = [Math.max(0, 1 - 1.25 * ao), lit]; if (nl > 0) seen.set(o.id, known);
+          if (nl > 0 && !s.draft) lit = way(reach, X + smooth[0] * 0.9, Y + smooth[1] * 0.9, z + smooth[2] * 0.9, L[0], L[1], L[2], 1.4, s.place ? 34 + w : 34, 6, 0.8, 0.05, lit);
+          known = [Math.max(0, 1 - 1.25 * ao), lit]; if (nl > 0 || s.place) seen.set(o.id, known);
         }
         const ao = known[0], lit = mini ? 0.5 + 0.5 * known[1] : known[1];
         const key = Math.max(0, nl, o.prims[0].t === 3 ? 0.35 - 0.45 * nl : 0), wrap = Math.max(0, (nl + 0.45) / 1.45), back = Math.max(0, -n[0] * L[0] * 0.8 - n[1] * L[1] * 0.3) * (1 - n[2]) * 0.12 + (mini || o.s.kind === "coat" || o.s.kind === "cloth" || o.s.kind === "fan" ? 0 : bounce * Math.max(0, -nl - 0.1) * Math.max(0, 0.75 - n[2]) * Math.min(1, o.rad / 6)); // light thrown back by the ground lifts the far edge: the darkest band lies before it
@@ -1167,11 +1238,11 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
         // the far limb of a pair lies in shade; a far wing or cloak is a large area and has to step back further
         if (dimmed.has(o.id)) v *= o.s.kind === "fan" || o.s.kind === "sheet" ? 0.44 : 0.58;
         if (power !== 1) v = 0.03 + (v - 0.03) * (0.35 + 0.65 * power);
-        for (const q of lamps) { const w = sub(q.at, p), d = len(w); let fall = Math.max(0, 1 - d / q.reach); if (!fall) continue; if (s.place && (q.shade ??= casters(q.at))) { const dir = mul(w, 1 / (d || 1)); if (dot(n, dir) <= 0) { if (ao < 0.2) continue; } else { let open = 1; for (let t = 1.6; t < d - 1;) { const f = q.shade(X + n[0] * 0.9 + dir[0] * t, Y + n[1] * 0.9 + dir[1] * t, z + n[2] * 0.9 + dir[2] * t); open = Math.min(open, Math.max(0, (7 * f) / t)); if (open < 0.04) break; t += Math.max(0.9, f); } if (open < 0.04) { more += 0.03 * q.power * fall; continue; } fall *= 0.25 + 0.75 * open; } } const g = q.power * fall * (2 - fall) * (0.12 + 0.88 * (o.s.veil ? Math.abs(dot(n, w)) / (d || 1) * 0.8 : Math.max(0, dot(n, w) / (d || 1)))) * (0.4 + 0.6 * ao); more += 0.44 * (1 - Math.exp(-1.7 * g)); if (q.color >= 0) near_lamp[q.color] = (near_lamp[q.color] ?? 0) + g; }
+        let nth = 1; for (const q of lamps) { nth++; const w = sub(q.at, p), d = len(w); let fall = Math.max(0, 1 - d / q.reach); if (!fall) continue; if (s.place && (q.shade ??= casters(q.at))) { const dir = mul(w, 1 / (d || 1)); if (dot(n, dir) <= 0) { if (ao < 0.2) continue; } else { const open = (known[nth] ??= way(q.shade, X + n[0] * 0.9, Y + n[1] * 0.9, z + n[2] * 0.9, dir[0], dir[1], dir[2], 1.6, d - 1, 7, 0.9, 0.04, 1)); if (open < 0.04) { more += 0.03 * q.power * fall; continue; } fall *= 0.25 + 0.75 * open; } } const g = q.power * fall * (2 - fall) * (0.12 + 0.88 * (o.s.veil ? Math.abs(dot(n, w)) / (d || 1) * 0.8 : Math.max(0, dot(n, w) / (d || 1)))) * (0.4 + 0.6 * ao); more += 0.44 * (1 - Math.exp(-1.7 * g)); if (q.color >= 0) near_lamp[q.color] = (near_lamp[q.color] ?? 0) + g; }
         // light from behind catches the edges that turn away, unless something stands there
         for (const q of rims) { let g = q.power * Math.max(0, dot(n, q.d)) * Math.max(0, Math.min(1, 1.25 - n[2] * 1.35)); if (g > 0.05 && (o.prims[0].t === 3 || o.prims[0].ref === undefined)) { const w = 2.4 * Math.max(1, s.scale), l = Math.hypot(q.d[0], q.d[1]) || 1; if ([0, 3, 6, 10].some((k) => field(core, X + (q.d[0] / l) * w, Y + (q.d[1] / l) * w, z - k * Math.max(1, s.scale)) < 0.9)) g *= 0.25; } // on cloth only its edge catches it
           if (g < 0.05 || field(core, X + q.d[0] * 3 + n[0], Y + q.d[1] * 3 + n[1], z + q.d[2] * 3 + n[2]) < 0.8) continue; more += 0.8 * g; if (q.color >= 0) near_lamp[q.color] = (near_lamp[q.color] ?? 0) + g; }
-        for (const q of suns) { const a = dot(n, q.d); if (a < 0.04) continue; const g = q.power * (0.45 + 0.55 * a) * sunlit(q.d, X + n[0], Y + n[1], z + n[2]); if (g < 0.03) continue; more += 0.62 * g; if (q.color >= 0) near_lamp[q.color] = (near_lamp[q.color] ?? 0) + g; }
+        for (const q of suns) { nth++; const a = dot(n, q.d); if (a < 0.04) continue; const g = q.power * (0.45 + 0.55 * a) * (s.place ? (known[nth] ??= sunlit(q.d, X + n[0], Y + n[1], z + n[2])) : sunlit(q.d, X + n[0], Y + n[1], z + n[2])); if (g < 0.03) continue; more += 0.62 * g; if (q.color >= 0) near_lamp[q.color] = (near_lamp[q.color] ?? 0) + g; }
         if (hall && C.finish !== "glow") v *= 0.88; // where the sun comes in by a window, the rest of the room is dim
         v += more + block;
         if (o.s.ribs) { const q = nearest(o, p); if (q.t === 1 || q.turn || q.cyl) { const w = sub(p, q.a), x = dot(w, q.ax[0]), y = dot(w, q.ax[q.cyl ? 1 : 2]), rr = Math.hypot(x, y), a = (Math.atan2(y, x) / (2 * Math.PI)) * o.s.ribs, f = Math.abs(a - Math.round(a)), arc = ((f * 2 * Math.PI) / o.s.ribs) * rr, near = Math.min(1, rr / Math.max(1, 0.3 * o.rad)); v += near < 0.5 ? 0 : arc < 0.75 * Math.max(1, s.scale) ? (o.s.veil ? 0.17 : -0.2) : o.s.veil ? 0 : 0.07 * (f - 0.25) * 4 * near; } }
@@ -1185,8 +1256,14 @@ const f1 = field(close, X + e, Y - e, z - e), f2 = field(close, X - e, Y - e, z 
     }
     if (cover < SS * SS * 0.4) { if (![...got.values()].some((g) => solids[g.id].thin && g.n >= 3)) continue; }
     let b = "", bw = 0; for (const [c, g] of got) if (g.w > bw) { bw = g.w; b = c; }
-    if (!b) continue; const i = cy * w + cx, g = got.get(b)!; letter[i] = b; val[i] = g.m ? g.v / g.m : 0.45; depth[i] = g.d / g.n; face[i] = g.f / g.n; nx[i] = g.x / g.n; ny[i] = g.y / g.n; warm[i] = g.m ? g.l / g.m : 0; extra[i] = g.m ? g.add / g.m : 0; hue[i] = g.hue.reduce((b, t, k) => (t > (g.hue[b] ?? 0) ? k : b), g.hue.findIndex((t) => t > 0)); who[i] = g.id; grained[i] = g.g ? 1 : 0;
-  }
+    if (!b) continue; const i = cy * w + cx, g = got.get(b)!; M.letter[i] = b.codePointAt(0)!; val[i] = g.m ? g.v / g.m : 0.45; depth[i] = g.d / g.n; face[i] = g.f / g.n; nx[i] = g.x / g.n; ny[i] = g.y / g.n; warm[i] = g.m ? g.l / g.m : 0; extra[i] = g.m ? g.add / g.m : 0; hue[i] = g.hue.reduce((b, t, k) => (t > (g.hue[b] ?? 0) ? k : b), g.hue.findIndex((t) => t > 0)); who[i] = g.id; grained[i] = g.g ? 1 : 0;
+  } };
+  // rows are taken in bands by whoever is free; a picture that turns out to be slow gets help from other threads
+  const R = M.rows, bands = R.length, band = (b: number) => { for (let y = b * BAND; y < Math.min(h, (b + 1) * BAND); y++) row(y); Atomics.store(R, b, 2); Atomics.notify(R, b); }, t0 = performance.now(); let asked = !!share || !helpers.call || !(info as Known).letters;
+  for (let b = 0; b < bands; b++) { if (Atomics.compareExchange(R, b, 0, 1) !== 0) continue; band(b); if (!asked) { const t = performance.now() - t0; if (t > 25) { asked = true; helpers.call!({ s, pose, light, info: (info as Known).letters!.map((c) => [c, info(c)]), inside, only, part, share: M }); } } }
+  if (share) return { letter: [], val, depth, who };
+  for (let b = 0; b < bands; b++) for (let k = 0; Atomics.load(R, b) !== 2; k++) { if (k > 3) { band(b); break; } Atomics.wait(R, b, 1, 3000); }
+  const letter = Array.from(M.letter, (c) => (c ? String.fromCodePoint(c) : "."));
   if (inside || part !== undefined) return { letter, val, depth, who };
   if (hollow) { // jelly, glass, ghosts: what is inside shows where one looks straight in; the rim and the glints stay
     const q = cast(s, pose, light, info, true) as Raw;
@@ -1388,7 +1465,6 @@ export function unproject(s: Sculpt, pose: SPose, p: V3): V3 { const E = ([[1, 0
 // --- motion ------------------------------------------------------------------------------------
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const EASE: Record<string, (t: number) => number> = { snap: () => 0, linear: (t) => t, in: (t) => t ** 2.4, out: (t) => 1 - (1 - t) ** 2.4, over: (t) => 1 + 2.6 * (t - 1) ** 3 + 1.6 * (t - 1) ** 2 };
 /** Between two smooth keys: at rest where a movement turns back, but in full flow through a key that only lies on its way. */
 function flow(s: Sculpt, K: { f: number; pose: SPose; ease?: string }[], f: number): SPose {
   const [P, A, B, N] = K, h = B.f - A.f, t = (f - A.f) / h, out = stillPose(), at = (p: SPose, j: string): V3 => p.to[j] ?? solveJoints(s, p).at.get(j)!.p, smooth = (k: { ease?: string }) => !k.ease || k.ease === "smooth";
@@ -1399,7 +1475,7 @@ function flow(s: Sculpt, K: { f: number; pose: SPose; ease?: string }[], f: numb
   const pre = P && P.f < A.f && smooth(P) ? P : null, post = N && N.f > B.f && smooth(B) ? N : null, val = (get: (p: SPose) => number) => { const a = get(A.pose), b = get(B.pose); return go(a, b, pre ? (a - get(pre.pose)) / (A.f - pre.f) : null, post ? (get(post.pose) - b) / (post.f - B.f) : null); };
   const v3 = (get: (p: SPose) => V3 | undefined): V3 => [0, 1, 2].map((k) => val((p) => get(p)?.[k] ?? 0)) as V3, names = (k: "rot" | "move" | "to") => new Set([...Object.keys(A.pose[k]), ...Object.keys(B.pose[k])]);
   for (const j of names("rot")) out.rot[j] = v3((p) => p.rot[j]); for (const j of names("move")) out.move[j] = v3((p) => p.move[j]); for (const j of names("to")) { const memo = new Map<SPose, V3>(); out.to[j] = v3((p) => { let q = memo.get(p); if (!q) memo.set(p, (q = at(p, j))); return q; }); }
-  out.yaw = val((p) => p.yaw ?? 0); out.pitch = val((p) => p.pitch ?? 0); return out;
+  out.yaw = val((p) => p.yaw ?? 0); out.pitch = val((p) => p.pitch ?? 0); if (A.pose.size || B.pose.size) out.size = Object.fromEntries([...new Set([...Object.keys(A.pose.size ?? {}), ...Object.keys(B.pose.size ?? {})])].map((j) => [j, [0, 1, 2].map((k) => val((p) => p.size?.[j]?.[k] ?? 1)) as V3])); return out;
 }
 function mix(s: Sculpt, a: SPose, b: SPose, t: number): SPose {
   const out = stillPose(), v = (x: V3 | undefined, y: V3 | undefined): V3 => [0, 1, 2].map((k) => lerp(x?.[k] ?? 0, y?.[k] ?? 0, t)) as V3;
@@ -1407,6 +1483,7 @@ function mix(s: Sculpt, a: SPose, b: SPose, t: number): SPose {
   for (const j of new Set([...Object.keys(a.move), ...Object.keys(b.move)])) out.move[j] = v(a.move[j], b.move[j]);
   const at = (p: SPose, j: string): V3 => p.to[j] ?? solveJoints(s, p).at.get(j)!.p;
   for (const j of new Set([...Object.keys(a.to), ...Object.keys(b.to)])) out.to[j] = v(at(a, j), at(b, j));
+  if (a.size || b.size) out.size = Object.fromEntries([...new Set([...Object.keys(a.size ?? {}), ...Object.keys(b.size ?? {})])].map((j) => [j, [0, 1, 2].map((k) => lerp(a.size?.[j]?.[k] ?? 1, b.size?.[j]?.[k] ?? 1, t)) as V3]));
   out.yaw = lerp(a.yaw ?? 0, b.yaw ?? 0, t); out.pitch = lerp(a.pitch ?? 0, b.pitch ?? 0, t); return out;
 }
 /** Joints a pose pushes under the ground the rest pose stands on. */
@@ -1421,7 +1498,7 @@ function keyed(s: Sculpt, a: SAnim, f: number, late = true): SPose {
     let i = K.length - 1; while (i > 0 && K[i].f > f) i--;
     const A = K[i].f <= f ? K[i] : loop ? K[K.length - 1] : K[0], after = K.find((k) => k.f > f), B = after ?? (loop ? K[0] : A), fa = A.f <= f ? A.f : A.f - a.frames, fb = after ? B.f : loop ? B.f + a.frames : fa;
     const t = fb > fa ? (f - fa) / (fb - fa) : 0; if (A === B) p = structuredClone(A.pose);
-    else if (A.ease && A.ease !== "smooth") p = mix(s, A.pose, B.pose, EASE[A.ease](t));
+    else if (A.ease && A.ease !== "smooth") p = mix(s, A.pose, B.pose, A.ease === "snap" ? 0 : easeOf(A.ease)(t));
     else { const turn = (i: number) => ({ ...K[((i % K.length) + K.length) % K.length], f: K[((i % K.length) + K.length) % K.length].f + Math.floor(i / K.length) * a.frames }), ia = K.indexOf(A), base = fa - A.f, get = (i: number) => (loop ? { ...turn(i), f: turn(i).f + base } : K[i]); p = flow(s, [get(ia - 1), get(ia), get(ia + 1), get(ia + 2)], f); }
   }
   if (late) for (const d of a.drives ?? []) if (d.k === "delay") d.joints.forEach((j, i) => { // each one does what the body does, a little later

@@ -15,6 +15,7 @@
 // One bone: the part follows it rigidly. Several: every point is shared by the nearest bones, so a
 // limb bends at its joints. Small features (eyes, buckles) move by whole pixels and keep their shape.
 
+import { easeOf, Tween, tweened } from "./tween.js";
 import { ArtError } from "./errors.js";
 import { drawMap, MapLine } from "./mapdraw.js";
 
@@ -315,9 +316,9 @@ export function checkRig(rig: Rig): string[] {
 
 // ------------------------------------------------------------------ animation
 
-export interface AnimKey { f: number; pose: Pose; ease?: "snap" | "linear" }
+export interface AnimKey { f: number; pose: Pose; ease?: string }
 export interface Wave { bones: string[]; amp: number; move?: [number, number]; lag: number; cycles: number; phase: number }
-export interface Anim { frames: number; fps: number; mode: "loop" | "once" | "pingpong"; keys: AnimKey[]; waves: Wave[]; lags: { bones: string[]; by: number }[] }
+export interface Anim { frames: number; fps: number; mode: "loop" | "once" | "pingpong"; keys: AnimKey[]; waves: Wave[]; lags: { bones: string[]; by: number }[]; tweens?: Tween[] }
 
 /** Frames as played: a pingpong runs back without repeating its ends. */
 export const playOrder = (a: Anim): number[] => { const f = Array.from({ length: a.frames }, (_, i) => i); return a.mode === "pingpong" ? [...f, ...f.slice(1, -1).reverse()] : f; };
@@ -330,7 +331,7 @@ function curve(k: { f: number; v: number; ease?: string }[], t: number, period: 
   if (!period) { if (t <= k[0].f) return k[0].v; if (t >= k[n - 1].f) return k[n - 1].v; }
   let i = period ? -1 : 0; while (at(i + 1).f <= t) i++;
   const a = at(i), b = at(i + 1), d = b.f - a.f || 1, u = (t - a.f) / d;
-  if (a.ease === "snap") return a.v; if (a.ease === "linear") return a.v + (b.v - a.v) * u;
+  if (a.ease === "snap") return a.v; if (a.ease && a.ease !== "smooth") return a.v + (b.v - a.v) * easeOf(a.ease)(u);
   const slope = (p: { f: number; v: number }, q: { f: number; v: number }) => (q.f === p.f ? 0 : (q.v - p.v) / (q.f - p.f));
   const tan = (j: number) => { const l = slope(at(j - 1), at(j)), r = slope(at(j), at(j + 1)); return l * r <= 0 ? 0 : (2 * l * r) / (l + r); };
   const u2 = u * u, u3 = u2 * u;
@@ -360,6 +361,7 @@ export function poseAt(rig: Rig, a: Anim, f: number): Pose {
     if (w.amp) out.rot[b] = (out.rot[b] ?? 0) + w.amp * s;
     if (w.move) { const m = out.move[b] ?? [0, 0]; out.move[b] = [m[0] + w.move[0] * s, m[1] + w.move[1] * s]; }
   });
+  if (a.tweens) for (const [b, q] of tweened(a.tweens, f)) { if (b.startsWith("@")) continue; if (q.turn) out.rot[b] = (out.rot[b] ?? 0) + q.turn[0]; if (q.move) { const m = out.move[b] ?? [0, 0]; out.move[b] = [m[0] + q.move[0], m[1] + q.move[1]]; } if (q.size) out.len[b] = (out.len[b] ?? 1) * q.size[0]; }
   return out;
 }
 

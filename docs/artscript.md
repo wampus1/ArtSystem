@@ -338,7 +338,8 @@ end
 Creatures and characters of 24 to 256 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.
 
 ```
-sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [place=true] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
+sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [place=true] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [hide=[NAMES]] [from=SCULPT group=NAME] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
+  group NAME [in=GROUP] [at=(x,y,z) turn=DEG | on= against= ...] [like=GROUP]   (help groups) · drop NAME
   joint NAME (x,y,z) [parent=JOINT] [mirror]   or   joint NAME parent=JOINT [down=N] [forward=N] [out=N] ... [between=A,B at=0..1]
   chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]
   light key|fill|rim|lamp|sun color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N] [beam=0..1] [through=WINDOW to=NAME.top]
@@ -377,6 +378,9 @@ end
 | `light=` | light direction (default: spec light, else top_left) |
 | `add=` | true: replace only the parts and joints given here |
 | `outline=` | as for sprite (default dark) |
+| `hide=` | [NAMES] parts and groups that are kept but not drawn: an open chest without its lid, a figure without its helmet; none shows all |
+| `from=` | another sculpt to take a group out of, with group= |
+| `group=` | the group (or part) that from= takes: it becomes a sculpt of its own, with its materials |
 | `note=` | free-text note |
 | `layer=` | scene layer |
 | `behind=` | draw behind this node |
@@ -863,13 +867,14 @@ pose beast crouch
 
 ### `anim`
 
-Animate a rigged sprite or a sculpt (help sculpt: also swap, spin, waves with amp=(swing,out,twist)): poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.
+Animate a rigged sprite or a sculpt (help sculpt: also swap, spin, waves with amp=(swing,out,twist)): poses at key frames, the engine draws the frames between them (every one drawn and lit fresh, light and feet stay put). A key names a pose, or `rest`, plus changes. A key may also be a moment of another animation (walk@3). ease=snap holds the key until the next one, linear moves evenly; the default slows down at the extremes. swap=[a:b] exchanges two bones, so the second half of a cycle is the first with the limbs traded. wave swings a chain of bones (tail, hair, cloak, breath with move=), each a bit later than the one before; lag makes bones arrive late. View kind=anim shows the frames, export anim=NAME writes a GIF or a sheet. `anim SPRITE NAME` followed by `end` alone deletes it.
 
 ```
 anim SPRITE NAME frames=N [fps=10] [mode=loop|once|pingpong]
-  FRAME POSE [BONE=ANGLE ...] [ease=in|out|over|linear|snap] [hold=N] [swap=[a:b,...]]
+  FRAME POSE [BONE=ANGLE ...] [ease=NAME] [hold=N] [swap=[a:b,...]]
   wave [bones] amp=DEG [move=(dx,dy)] [lag=0.1] [cycles=1] [phase=0]
   lag [bones] by=FRAMES
+  tween [NAMES] turn=|move=|size= [from] [start=F|after|with] [for=N] [ease=NAME] [stagger=N] [repeat=N] [yoyo]   (help motion)
   step|spring|delay|noise|pulse|flex|turn|drive|aim|hold|slide [joints] ...   (sculpts, help motion)
   lamp|light ...
 end

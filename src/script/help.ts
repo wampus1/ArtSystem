@@ -253,9 +253,14 @@ prints them, and finds them again when the wall or the window moves.
              windows and doors; on=ROOF.front follows the slopes of its gable
   LETTER fence on=GROUND from=DEG to=DEG inset=N every=N h=N rails=N    along its rim (0 = front, 90 = left, 180 = back), or through points
              (x,z) (x,z) ...; every post stands on the ground, none in a wall
+  ON A ROOF  part NAME on=ROOF.left spot=(ALONG,UP): a side that slopes (UP from the eave, 0, to the ridge, 100%). Its front edge stands on
+             the slope and the rest goes in: a dormer, a chimney; the answer says how deep it must be to run into the roof.
+             LETTER window on=ROOF.left spot=(ALONG,UP) (SIZES) lies in the slope
   LETTER stairs on=DOOR            as high as the sill stands over the ground
 FURNITURE IS A PIECE: part NAME at=(x,y,z) turn=DEGREES   its lines are measured from its own foot, so model it once around zero, then
   stand it anywhere. part NAME2 at= turn= like=NAME stands the same one somewhere else. Four legs: row=2 by=
+THINGS MADE OF THINGS (help groups): group DESK against=WALL, then its parts, then group LAMP in=DESK on=TOP with its parts. Move the desk
+  and the lamp goes along; pose or tween it, copy it, hide it, take it out as a picture of its own.
 LIGHT: light sun color= through=WINDOW to=NAME.top beam=0..1 comes in by that opening and lands there, with the shadow of its bars;
   from=(x,y,z) gives the direction yourself. light lamp at=(NAME.top,dx,dy,dz) stays with its lamp.
   One lamp more, warm against a cool sun or the other way round. Put the thing the picture is about where the light lands.
@@ -810,6 +815,33 @@ ANIMATING   anim NAME ANIMATION frames=N fps=8-12 [mode=loop|once|pingpong]
 CHANGING IT   sprite NAME add=true / part LIMB / its new lines / end   redraws that part only; poses and
 animations stay. edit NAME c=MATERIAL and copy ... recolor= work as on any sprite, motion included.`;
 
+const GROUPS = `GROUPS: things made of things (lines of a sculpt block, help sculpt)
+A room holds furniture, the furniture holds things, the things have lids and handles. A person wears an armor, the armor is a
+helmet, a breastplate, two gauntlets. Say so, and every one of them stays a thing of its own: it can be moved, turned, posed,
+copied, hidden, replaced or made into a picture alone, together with all that belongs to it.
+
+  group NAME                    the parts and joints that follow belong to it, until the next group line or \`group none\`
+  group NAME in=GROUP           a group in a group, as deep as you like; part NAME in=GROUP says it for one part
+  group NAME at=(x,y,z) turn=DEG  or a relation (help places): on=, against=, below=, beside=, before= ...
+      a group with a place is modeled around its own zero, at its foot, facing x, as a piece is. Everything in it is measured from
+      there: at=(x,y,z) of what lies in it, joints too. A group without a place only ties parts together: the armor on a body,
+      whose parts hang on the joints of that body
+  group NAME2 at= like=NAME     a second one with everything in it. Its parts are called NAME2_PART, or say NAME2.PART
+  drop NAME                     takes a part or a group out, with all it holds
+
+NAMES ARE PATHS where one word is not enough: DESK.LAMP, on=DESK.TOP, (DESK.LAMP.top,dx,dy,dz). A relation to a group means all of it.
+LATER, each with sculpt X add=true ... end:
+  group DESK turn=DEG           the same desk turned, its things go along; with at= or a relation it goes elsewhere
+  group DESK / part NAME / ...  opens it again: one more part, or a new form of an old one
+  sculpt X hide=[NAME,...]      kept but not drawn; hide=none shows all
+  sculpt NEW from=X group=NAME size=WxH    that group as a sculpt of its own, with its materials: an icon, a pickup, a loot drop
+IN MOTION a placed group is a joint of its name: pose X p DESK=DEG, tween [LID] turn=, spring, aim. A hinge is where its zero is: put
+  the zero of a lid at its back edge, of a door at its side. Signs: swing + lifts what lies in front (+x); twist + takes the front
+  toward the left (+z), so a door whose hinge is at its left opens outward with +, one with the hinge at its right with -.
+HOW TO CUT IT UP  one group for what one would pick up, open, wear or knock over as one thing; one part for what is made of one
+  piece. Ask of each thing: does it move by itself? Is there a second one? Could someone take it? Then it is a group.
+SEE IT  describe node=X shows the tree with places; view kind=plan and measure what=place take a group as one thing.`;
+
 const MOTION = `MOTION: how to time it, and rules that work it out (for the anim block of a sculpt; help sculpt first)
 
 LIKE AN ANIMATOR
@@ -829,6 +861,26 @@ LIKE AN ANIMATOR
   8. Plant feet with JOINT.to=(x,y,z) in every key, or they slide.
   The answer to anim lists what an animator would object to. measure what=motion a=NAME b=ANIM shows the timing chart: how
   many pixels each joint travels per frame. Then view kind=anim, and look at every frame.
+
+TWEENS: one thing on its own clock (sculpts, drawn rigs, and any picture)
+  tween [NAMES] turn=|move=|size=VALUE [start=F] [for=N] [ease=NAME] [stagger=N] [repeat=N|loop] [yoyo] [gap=N] [from]
+Keys pose the whole body at once; a tween moves a joint or a group from its place to VALUE beside them, and several add up.
+  VALUE    turn=DEG or (swing,out,twist), move=(x,y,z), size=FACTOR or (x,y,z) (squash: lower and wider). A list [(..),(..),(..)] is a
+           path it flows through, the first is where it begins: an arc needs three
+  start    a frame, seconds (0.4s), after (when the tween above ends), with (together with it), after+2, with-1
+  for      how long; without it to the end. It keeps what it has reached
+  from     turned around: it begins at VALUE and arrives in its place (things that fall, slide or grow into the picture)
+  yoyo     and back again; repeat=N times, gap=N frames of rest between. A loop has to end where it began: yoyo, or whole turns
+  stagger  each name of the list starts N frames after the one before (a row of lamps, plates, doors); negative = from the last
+  ease     quad, cubic, quart, expo, circ, sine with _in (gathers speed), _out (arrives softly), _in_out; back goes past and returns,
+           elastic swings out, bounce falls and rebounds (back:N, elastic:N, bounce:N for more), steps:N ticks like a clock,
+           (x1,y1,x2,y2) is a bezier curve. Key frames take the same names: FRAME POSE ease=NAME
+  Which one: what is thrown _out, what falls _in and then bounce, what is pushed by a body back, machines sine or linear, a clock steps
+  tween camera yaw=DEG pitch=DEG   turns the view · tween lamp power=N reach=N   dims the lamp of this animation
+  tween whole move=(dx,dy)  the picture itself over the canvas, in pixels: the only one for shapes, tiles, effects and other
+                            things without joints (anim NODE NAME frames=N ... end works on them too)
+FROM ONE ANIMATION INTO ANOTHER: a key may be a moment of another one. FRAME walk@3 is the pose of walk at its frame 3, so
+  a short anim from walk@N to idle@0 is the transition between them. What springs did is left out.
 
 RULES
 A rule stands beside the key frames (FRAME POSE ...) and is worked out for every frame. All of them close
@@ -893,7 +945,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help places: buildings, vehicles, rooms, dioramas, sets of icons; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help places: buildings, vehicles, rooms, dioramas, sets of icons; help groups: things made of things, armor on a body, drawers in a desk; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: timing, tweens and easing, planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -905,17 +957,18 @@ export function helpText(topic?: string): string {
   if (["small", "sprites", "16x16", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["items", "item", "clothes", "clothing", "hat", "hats", "helmet", "helmets", "armor", "armour", "outfit", "equipment", "gear", "props", "tools", "lathe", "panel", "strap"].includes(topic)) return ITEMS;
+  if (["group", "groups", "grouping", "subgroup", "subgroups", "hierarchy", "nesting"].includes(topic)) return GROUPS;
   if (["build", "building", "buildings", "house", "houses", "vehicle", "vehicles", "machines", "room", "rooms", "interior", "place", "places", "diorama", "isometric", "street", "window", "windows", "roof", "set", "sets", "icons", "veil", "glass"].includes(topic)) return PLACES;
   if (["npc", "npcs", "player", "players", "villager", "villagers", "topdown", "top-down", "directions", "dirs", "spritesheet"].includes(topic)) return NPC;
   if (["portrait", "portraits", "face", "faces", "avatar", "avatars", "dialog", "dialogue", "bust", "mood", "moods", "expression", "expressions"].includes(topic)) return `${PORTRAIT}\n\n${verbText("portrait")}`;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
   if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
-  if (["motion", "timing", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
+  if (["motion", "timing", "tween", "tweens", "tweening", "ease", "easing", "transition", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
   if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "rig", "motion", "export", "materials", "design"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "rig", "motion", "export", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

@@ -34,7 +34,8 @@ export function holeDist(q: Hole, a: number, b: number): number {
 /** Where along the edge of an opening: up one side, over, down the other. */
 const around = (q: Hole, a: number, b: number) => { const y = b - q.b, mid = q.form === "square" ? q.h : q.form === "round" ? q.h / 2 : Math.max(0, q.h - q.w); return y < mid && q.form !== "round" ? (a > q.a ? 1000 : 0) + y : 400 + Math.atan2(y - mid, a - q.a) * (q.form === "square" ? 0 : q.w) + (q.form === "square" ? a : 0); };
 export function masonDist(m: Mason, u: number, v: number, w: number): number {
-  const p = [u, v, w]; let a = p[m.to[0]], b = p[m.to[1]], c = p[m.to[2]], [A, B, C] = m.r, cells = m.cells, end = false; if (m.ends && Math.abs(a) - A > Math.abs(c) - C) { [a, c, A, C, cells, end] = [c, a, C, A, m.ends, true]; }
+  const to = m.to, B = m.r[1], b = to[1] === 0 ? u : to[1] === 1 ? v : w; let a = to[0] === 0 ? u : to[0] === 1 ? v : w, c = to[2] === 0 ? u : to[2] === 1 ? v : w, A = m.r[0], C = m.r[2], cells = m.cells, end = false;
+  if (m.ends && Math.abs(a) - A > Math.abs(c) - C) { const t = a, T = A; a = c; c = t; A = C; C = T; cells = m.ends; end = true; }
   const out = Math.max(Math.abs(a) - A, Math.abs(b) - B, Math.abs(c) - C); if (out > 6) return box3(a, b, c, A, B, C) - 1.2;
   let d: number;
   if (m.build === "plain") d = box3(a, b, c, A, B, C);

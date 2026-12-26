@@ -3,7 +3,7 @@
 import { castAll } from "./castpool.js";
 import { ArtDocument } from "./document.js";
 import { decodeLegend } from "./sprite.js";
-import { CellInfo, readSculpt, Rendered3, renderSculpt, Sculpt, veilLetters, SPose, stillPose } from "./sculpt.js";
+import { CellInfo, Known, readSculpt, Rendered3, renderSculpt, Sculpt, veilLetters, SPose, stillPose } from "./sculpt.js";
 
 export const posedAs = (props: Record<string, string>): SPose => (props.spose ? JSON.parse(props.spose) : stillPose());
 
@@ -12,12 +12,13 @@ const keep = (key: string, r: Rendered3) => { memo.set(key, r); if (memo.size > 
 /** What a picture depends on, and what each letter is. */
 function setting(doc: ArtDocument, props: Record<string, string>) {
   const lg = decodeLegend(props.legend), pal = doc.palette, seen = new Map<string, CellInfo>();
-  const info = (c: string): CellInfo => {
+  const info: Known = (c: string): CellInfo => {
     let i = seen.get(c); if (i) return i;
     const e = lg.get(c)!, en = pal.entry(pal.resolve(e.color))!, flat = e.fixed || en.step < 0;
     i = { n: flat ? 1 : pal.ramps.get(en.group)!.indices.length, base: Math.max(0, en.step), finish: e.finish, fixed: flat, surface: e.surface, relief: e.relief, group: en.group ?? e.color, ...(e.shine !== undefined ? { shine: e.shine } : {}) };
     seen.set(c, i); return i;
   };
+  info.letters = [...lg.keys()];
   const tones = [...lg.keys()].map((c) => { const q = info(c); return [q.n, q.base]; });
   return { info, letters: [...lg.keys()], keyOf: (model: Sculpt, pose: SPose, only?: string) => JSON.stringify([model, pose, only, props.legend, props.light, tones]) };
 }

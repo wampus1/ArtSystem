@@ -2,15 +2,17 @@
 // are in commands.ts.
 
 import { ArtError, suggest } from "../core/errors.js";
-import { about, chainsOf, Ease, EASES, isSculptLine, Sculpt, SAnim, SJoint, SLight, SPart, SPose, SWave, stillPose, V3 } from "../core/sculpt.js";
+import { about, chainsOf, isSculptLine, sculptAt, Sculpt, SAnim, SJoint, SLight, SPart, SPose, SWave, stillPose, V3 } from "../core/sculpt.js";
 import { PLACED } from "../core/relate.js";
+import { carrier, copyGroup, dropped, inside, ordered, resolve } from "../core/group.js";
+import { easeOf, frameRef, LAMP, parseTween, Tween } from "../core/tween.js";
 import { RELATIVE, relativeJoint } from "../core/anchor.js";
 import { At, Drive, groundSpeed } from "../core/motion.js";
 import { lightDir } from "../core/effects.js";
 import { splitList } from "../core/layout.js";
 import { Command, toCommand, tokenize } from "./parse.js";
 
-const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · part NAME at=(x,y,z) turn= like= or against= on= below= beside= before= (a piece; help places) · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · light key|fill|rim|lamp color= · LETTER limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|cloth|hand|foot|torso|arm|leg|head|hair|muscle|groove|ridge|foliage|cover|roots|paw|ear|window|door|vent|wheel|dial|tiles|roof|wall|stairs|column|curtain|cushion|beams|fence|rock|crystal|rubble|crack|dot|line (points)";
+const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · part NAME at=(x,y,z) turn= like= or against= on= below= beside= before= (a piece; help places) · group NAME [in=GROUP] [at=.. or a relation] [like=GROUP] and part NAME in=GROUP (help groups) · drop NAME · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · light key|fill|rim|lamp color= · LETTER limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|cloth|hand|foot|torso|arm|leg|head|hair|muscle|groove|ridge|foliage|cover|roots|paw|ear|window|door|vent|wheel|dial|tiles|roof|wall|stairs|column|curtain|cushion|beams|fence|rock|crystal|rubble|crack|dot|line (points)";
 function vec(v: string, what: string, one = false): V3 {
   const q = v.replace(/[()]/g, "").split(",").map((t) => (t.trim() ? Number(t) : NaN));
   if (q.some(Number.isNaN) || (q.length !== 3 && !(one && q.length === 1))) throw new ArtError(`${what} must be ${one ? "one number or " : ""}(a,b,c), got "${v}"`);
@@ -20,15 +22,18 @@ function vec(v: string, what: string, one = false): V3 {
 /** Joints and parts of a block; with `old`, parts and joints of the same name are replaced, the rest stays. */
 export function parseModel(rows: { text: string; line: number }[], old?: Sculpt | null): { joints: SJoint[]; parts: SPart[]; lights?: SLight[] } {
   let lights: SLight[] = old?.lights ? [...old.lights] : []; const lit = new Set<string>();
-  const joints: SJoint[] = old ? old.joints.map((j) => ({ ...j })) : [], parts: SPart[] = old ? old.parts.map((p) => ({ ...p })) : [];
-  let cur: SPart | null = null; const fresh = new Set<string>();
+  const joints: SJoint[] = old ? old.joints.map((j) => ({ ...j, ...(j.loc ? { p: [...j.loc] as V3 } : {}) })) : [], parts: SPart[] = old ? old.parts.map((p) => ({ ...p })) : [];
+  let cur: SPart | null = null, open: string | undefined, block = false; const now = new Map<string, string | undefined>(); const fresh = new Set<string>();
   const put = (j: SJoint, line: number) => { const i = joints.findIndex((k) => k.name === j.name); if (i < 0) joints.push(j); else if (fresh.has(j.name)) throw new ArtError(`line ${line}: joint ${j.name} is given twice`); else joints[i] = j; fresh.add(j.name); };
+  /** The placed group that joints of the open group are measured from. */
+  const base = () => { const i = open ? parts.findIndex((p) => p.name === open) : -1; if (i < 0) return undefined; const c = parts[i].piece === open ? i : carrier(parts, i); return c < 0 ? undefined : parts[c].name; };
+  const home = (p: V3, s: number): Partial<SJoint> => (open && joints.length ? { in: open, loc: [p[0], p[1], s < 0 ? -p[2] : p[2]] } : {});
   for (const r of [...rows.filter((q) => !/^\s*light\b/i.test(q.text)), ...rows.filter((q) => /^\s*light\b/i.test(q.text))]) { // lights last: they may hang on any joint
     const word = r.text.split(/\s/)[0].toLowerCase();
     if (word === "joint") {
       const c = toCommand(tokenize(r.text), r.line, r.text), name = (c.pos[0] ?? "").toLowerCase();
       if (!/^[a-z_][a-z0-9_]*$/.test(name) || (!c.pos[1]?.startsWith("(") && !RELATIVE.some((k) => c.kv.has(k)))) throw new ArtError(`line ${r.line}: a joint is: joint NAME (x,y,z) [parent=JOINT] [mirror], or joint NAME parent=JOINT down=N forward=N out=N, or joint NAME parent=JOINT between=A,B at=0.5`);
-      const par = c.kv.get("parent")?.toLowerCase(), has = (n: string) => joints.some((j) => j.name === n), spot = (n: string) => (joints.find((j) => j.name === n) ?? joints.find((j) => j.name === `${n}_l`))?.p ?? null, said = !c.pos[1]?.startsWith("(");
+      const par = c.kv.get("parent")?.toLowerCase() ?? (joints[0]?.name === name ? undefined : base()), has = (n: string) => joints.some((j) => j.name === n), spot = (n: string): V3 | null => n === base() ? [0, 0, 0] : (joints.find((j) => j.name === n) ?? joints.find((j) => j.name === `${n}_l`))?.p ?? null, said = !c.pos[1]?.startsWith("(");
       for (const w of c.pos.slice(said ? 1 : 2)) if (w !== "mirror") throw new ArtError(`line ${r.line}: unknown word "${w}"`, { hint: "the only flag is mirror" });
       for (const k of c.kv.keys()) if (k !== "parent" && !RELATIVE.includes(k)) throw new ArtError(`line ${r.line}: joint has no "${k}="`);
       if (par && !has(par) && !has(par + "_l")) throw new ArtError(`line ${r.line}: there is no joint "${par}" yet`, { hint: "parents come first", suggestions: suggest(par, joints.map((j) => j.name)) });
@@ -38,14 +43,14 @@ export function parseModel(rows: { text: string; line: number }[], old?: Sculpt 
       const pair = !!par && !has(par);
       if (c.pos.includes("mirror") || pair) {
         if (!joints.length) throw new ArtError(`line ${r.line}: the first joint carries everything and can't be mirrored`);
-        for (const s of [1, -1] as const) put({ name: name + (s > 0 ? "_l" : "_r"), p: [p[0], p[1], s * p[2]], parent: pair ? par + (s > 0 ? "_l" : "_r") : par, side: s }, r.line);
-      } else put({ name, p, ...(par ? { parent: par } : {}), side: 0 }, r.line);
+        for (const s of [1, -1] as const) put({ name: name + (s > 0 ? "_l" : "_r"), p: [p[0], p[1], s * p[2]], parent: pair ? par + (s > 0 ? "_l" : "_r") : par, side: s, ...home(p, s) }, r.line);
+      } else put({ name, p, ...(par ? { parent: par } : {}), side: 0, ...home(p, 0) }, r.line);
     } else if (word === "chain") {
       const c = toCommand(tokenize(r.text), r.line, r.text), name = (c.pos[0] ?? "").toLowerCase(), pts = c.pos.slice(1).filter((w) => w !== "mirror"), at = `line ${r.line}: `;
       if (!/^[a-z][a-z_]*$/.test(name) || pts.length < 2) throw new ArtError(`${at}a chain is: chain NAME (x,y,z) (x,y,z) ... n=6 parent=JOINT [mirror] [ring=N]`, { hint: "NAME in letters only: its joints are NAME1, NAME2 ... from the root to the tip" });
       for (const k of c.kv.keys()) if (!["n", "parent", "ring", "arc", "vary", "axis", "stagger"].includes(k)) throw new ArtError(`${at}chain has no "${k}="`, { hint: "n, parent, ring, arc, vary, axis, stagger" });
       const num = (k: string, d: number, lo: number, hi: number) => { const q = Number(c.kv.get(k) ?? d); if (!(q >= lo && q <= hi)) throw new ArtError(`${at}${k} must be a number from ${lo} to ${hi}`); return q; };
-      const n = Math.round(num("n", Math.max(4, pts.length), 2, 16)), ring = Math.round(num("ring", 1, 1, 16)), arc = num("arc", 360, 1, 360), vary = num("vary", 0, 0, 1), stagger = num("stagger", 0, 0, 40), par = c.kv.get("parent")?.toLowerCase() ?? joints[0]?.name, up = joints.find((j) => j.name === par), mirror = c.pos.includes("mirror");
+      const n = Math.round(num("n", Math.max(4, pts.length), 2, 16)), ring = Math.round(num("ring", 1, 1, 16)), arc = num("arc", 360, 1, 360), vary = num("vary", 0, 0, 1), stagger = num("stagger", 0, 0, 40), par = c.kv.get("parent")?.toLowerCase() ?? base() ?? joints[0]?.name, up0 = joints.find((j) => j.name === par), up = up0 && par === base() ? { ...up0, p: [0, 0, 0] as V3 } : up0, mirror = c.pos.includes("mirror");
       if (!up) throw new ArtError(par ? `${at}there is no joint "${par}" yet` : `${at}a chain needs a joint before it that carries it`, { suggestions: suggest(par ?? "", joints.map((j) => j.name)) });
       if (ring > 1 && mirror) throw new ArtError(`${at}ring already goes all around; leave out mirror`);
       const axis = c.kv.get("axis") ?? "y"; if (!/^[xyz]$/.test(axis)) throw new ArtError(`${at}axis is x, y or z`);
@@ -57,8 +62,8 @@ export function parseModel(rows: { text: string; line: number }[], old?: Sculpt 
 const d = [0, 1, 2].map((k) => q[k] - up.p[k]), d0 = [0, 1, 2].map((k) => path[0][k] - up.p[k]), v = d.map((u, k) => d0[k] + (u - d0[k]) * long * (k === 1 && axis === "y" ? 1 + lift : 1));
           const off = ring > 1 ? stagger * (a % 2 ? -1 : 0.6) * Math.min(1, i / 2) : 0, ax = "xyz".indexOf(axis); // every second arm goes behind and ends shorter, so that no two tips meet
           const p: V3 = ring > 1 ? ([0, 1, 2].map((k) => up.p[k] + M[0][k] * v[0] + M[1][k] * v[1] + M[2][k] * v[2] + (k === ax ? off : 0)) as V3) : q, nm = `${name}${tag}${i + 1}`, before = i ? `${name}${tag}${i}` : up.name;
-          if (mirror) for (const s of [1, -1] as const) put({ name: nm + (s > 0 ? "_l" : "_r"), p: [p[0], p[1], s * p[2]], parent: i ? before + (s > 0 ? "_l" : "_r") : before, side: s }, r.line);
-          else put({ name: nm, p, parent: before, side: 0, ...(ring > 1 && deg ? { az: deg, ...(axis !== "y" ? { axis } : {}) } : {}), ...(stagger && ring > 1 && a % 2 ? { back: true } : {}) }, r.line);
+          if (mirror) for (const s of [1, -1] as const) put({ name: nm + (s > 0 ? "_l" : "_r"), p: [p[0], p[1], s * p[2]], parent: i ? before + (s > 0 ? "_l" : "_r") : before, side: s, ...home(p, s) }, r.line);
+          else put({ name: nm, p, parent: before, side: 0, ...home(p, 0), ...(ring > 1 && deg ? { az: deg, ...(axis !== "y" ? { axis } : {}) } : {}), ...(stagger && ring > 1 && a % 2 ? { back: true } : {}) }, r.line);
         });
       }
     } else if (word === "light") {
@@ -71,27 +76,38 @@ const d = [0, 1, 2].map((k) => q[k] - up.p[k]), d0 = [0, 1, 2].map((k) => path[0
       const dir: V3 | undefined = from ? (from.startsWith("(") ? vec(from, "from") : (([x, y]) => (kind === "rim" ? [x * 0.95, -y * 0.95, -0.3] : [x * 0.72, -y * 0.72, 0.55]) as V3)(lightDir(from))) : kind === "rim" ? [0.75, 0.6, -0.3] : kind === "sun" ? [-0.6, 0.7, 0.3] : undefined;
       let at: SLight["at"], rule: SLight["rule"]; const thr = c.kv.get("through"), to = c.kv.get("to"); if (thr || to) { if (kind !== "sun" || !thr || !to || from) throw new ArtError(`line ${r.line}: light sun color= through=WINDOW to=NAME.top: it comes in by that opening and lands there (in place of from=)`); rule = { line: r.line, through: thr, to }; } if (kind === "lamp") { const v = c.kv.get("at"); if (!v) throw new ArtError(`line ${r.line}: a lamp needs at=`, { hint: say }); const q = v.replace(/[()]/g, "").split(",").map((t) => t.trim()); if (/^[a-z_]\w*\./i.test(q[0])) { at = { v: [0, 0, 0] }; rule = { line: r.line, at: q.join(",") }; } else if (/^[a-z_]/i.test(q[0])) { const j = q[0].toLowerCase(); if (!joints.some((k) => k.name === j)) throw new ArtError(`line ${r.line}: there is no joint "${j}"`, { suggestions: suggest(j, joints.map((k) => k.name)) }); at = { joint: j, v: q.length > 1 ? vec(q.slice(1).join(","), "at") : [0, 0, 0] }; } else at = { v: vec(v, "at") }; }
       lights.push({ kind: kind as SLight["kind"], ...(color ? { color } : {}), ...(dir ? { dir } : {}), ...(at ? { at } : {}), power: num("power", 1, 3), reach: num("reach", 40, 400), ...(kind === "sun" ? { beam: num("beam", 0, 1) } : {}), ...(rule ? { rule } : {}) });
-    } else if (word === "part") {
-      const pc = /\b(at|turn|like|on|against|below|align|beside|before|along|gap|spot)=/.test(r.text) ? toCommand(tokenize(r.text), r.line, r.text) : null, name = r.text.trim().split(/\s+/)[1]?.toLowerCase(); if (!name) throw new ArtError(`line ${r.line}: part needs a name`);
-      cur = { name, lines: [] };
-      if (pc) { // a piece: modeled around its own foot, then stood somewhere and turned
-        for (const k of pc.kv.keys()) if (!["at", "turn", "like", ...PLACED].includes(k)) throw new ArtError(`line ${r.line}: part has no "${k}="`, { hint: "part NAME at=(x,y,z) [turn=DEGREES] [like=OTHER_PART], or said by what it stands at: on=, against=WALL[,WALL], below=WINDOW, beside=, before=, along=, spot=, gap= (help places)" });
+    } else if (word === "drop") {
+      for (const n of r.text.trim().split(/[\s,]+/).slice(1)) { const q = resolve(parts, n), left = dropped(parts, joints, q.name); parts.splice(0, parts.length, ...left.parts); joints.splice(0, joints.length, ...left.joints); if (open && !parts.some((p) => p.name === open)) open = undefined; } cur = null;
+    } else if (word === "group" && /^\s*group\s+(none|end)\s*$/i.test(r.text)) { open = undefined; cur = null;
+    } else if (word === "part" || word === "group") {
+      const G = word === "group"; if (G) block = true;
+      const pc = /\b(in|at|turn|like|on|against|below|align|beside|before|along|gap|spot)=/.test(r.text) ? toCommand(tokenize(r.text), r.line, r.text) : null, name = r.text.trim().split(/\s+/)[1]?.toLowerCase(); if (!name) throw new ArtError(`line ${r.line}: ${word} needs a name`);
+      const before = parts.find((p) => p.name === name), said0 = pc?.kv.get("in")?.toLowerCase(), home0 = said0 === "none" ? undefined : said0 ? resolve(parts, said0).name : G ? before?.in : open ?? before?.in;
+      if (before && !!before.group !== G) throw new ArtError(`line ${r.line}: ${name} is already a ${before.group ? "group" : "part"}`, { hint: "every part and group has a name of its own" });
+      if (now.has(name) && now.get(name) !== home0) throw new ArtError(`line ${r.line}: ${name} was just written${now.get(name) ? ` in ${now.get(name)}` : ""}: two parts can't have one name`, { hint: `call this one ${home0 ? `${home0}_` : ""}${name}` }); now.set(name, home0);
+      if (G) { open = name; cur = null; const g: SPart = { ...(before ?? { name, lines: [] }), group: true, ...(home0 ? { in: home0 } : {}) }; if (!home0) delete g.in; if (before) parts[parts.indexOf(before)] = g; else parts.push(g); if (!pc || [...pc.kv.keys()].every((k) => k === "in")) continue; }
+      cur = G ? parts.find((p) => p.name === name)! : { name, lines: [], ...(home0 ? { in: home0 } : {}) };
+      if (pc && [...pc.kv.keys()].some((k) => k !== "in")) { // a piece: modeled around its own foot, then stood somewhere and turned
+        for (const k of pc.kv.keys()) if (!["in", "at", "turn", "like", ...PLACED].includes(k)) throw new ArtError(`line ${r.line}: ${word} has no "${k}="`, { hint: "part NAME at=(x,y,z) [turn=DEGREES] [like=OTHER_PART], or said by what it stands at: on=, against=WALL[,WALL], below=WINDOW, beside=, before=, along=, spot=, gap= (help places)" });
         const said = PLACED.some((k) => pc.kv.has(k)); if (said && ![...PLACED.slice(0, 6), "at"].some((k) => pc.kv.has(k))) throw new ArtError(`line ${r.line}: ${[...pc.kv.keys()].join(", ")} need something to refer to: on=, against=, below=, beside= or before=`);
-        const at = pc.kv.get("at"), like = pc.kv.get("like")?.toLowerCase(), deg = Number(pc.kv.get("turn") ?? 0); if (!at && !said) throw new ArtError(`line ${r.line}: a placed part needs at=(x,y,z), where its own (0,0,0) stands`); if (!Number.isFinite(deg)) throw new ArtError(`line ${r.line}: turn is in degrees`);
+        const at = pc.kv.get("at"), like = pc.kv.get("like")?.toLowerCase(), deg = Number(pc.kv.get("turn") ?? 0); if (!at && !said && !before?.loc) throw new ArtError(`line ${r.line}: a placed ${word} needs at=(x,y,z), where its own (0,0,0) stands`); if (!Number.isFinite(deg)) throw new ArtError(`line ${r.line}: turn is in degrees`);
         if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new ArtError(`line ${r.line}: "${name}" can't be the name of a placed part`); if (!joints.length) put({ name: "root", p: [0, 0, 0], side: 0 }, r.line);
         const oldPiece = parts.find((p) => p.name === name)?.piece; if (joints.some((j) => j.name === name) && oldPiece !== name) throw new ArtError(`line ${r.line}: there is already a joint "${name}"`);
-        put({ name, p: said ? [0, 0, 0] : vec(at!, `line ${r.line}: at`), parent: joints[0].name === name ? undefined : joints[0].name, side: 0, ...(deg ? { turned: deg } : {}) }, r.line); cur.piece = name; if (said) cur.rule = { text: r.text, line: r.line };
-        if (like) { const o = parts.find((p) => p.name === like); if (!o) throw new ArtError(`line ${r.line}: there is no part "${like}" before this one`, { suggestions: suggest(like, parts.map((p) => p.name)) }); cur.lines = o.lines.map((q) => ({ ...q })); }
+        const spot: V3 = said ? [0, 0, 0] : at ? vec(at, `line ${r.line}: at`) : before!.loc!.v; put({ name, p: spot, parent: joints[0].name === name ? undefined : joints[0].name, side: 0, ...(deg ? { turned: deg } : {}) }, r.line); cur.piece = name; if (said) { cur.rule = { text: r.text.trim().replace(/\s+(in|like)=\S+/gi, ""), line: r.line }; delete cur.loc; } else { cur.loc = { v: spot, deg }; delete cur.rule; }
+        if (like && G) { const o = resolve(parts, like); if (!o.group) throw new ArtError(`line ${r.line}: ${like} is a part; a group copies a group`); if (o.name === name || inside(parts, o.name).some((i) => parts[i].name === name)) throw new ArtError(`line ${r.line}: ${name} lies inside ${like}`); for (const i of inside(parts, name).reverse()) { const left = dropped(parts, joints, parts[i].name); parts.splice(0, parts.length, ...left.parts); joints.splice(0, joints.length, ...left.joints); } const two = copyGroup(parts, joints, o.name, name, r.line); parts.push(...two.parts); joints.push(...two.joints); }
+        else if (like) { const o = parts.find((p) => p.name === like); if (!o) throw new ArtError(`line ${r.line}: there is no part "${like}" before this one`, { suggestions: suggest(like, parts.map((p) => p.name)) }); cur.lines = o.lines.map((q) => ({ ...q })); }
       }
+      if (G) { cur = null; continue; }
       const i = parts.findIndex((p) => p.name === name); if (i < 0) parts.push(cur); else parts[i] = cur;
     } else {
       if (!isSculptLine(r.text)) throw new ArtError(`line ${r.line}: "${r.text.slice(0, 48)}" is not a sculpt line`, { hint: LINE });
-      if (!cur) { cur = { name: "body", lines: [] }; const i = parts.findIndex((p) => p.name === "body"); if (i < 0) parts.push(cur); else parts[i] = cur; }
+      if (!cur) { if (open && block) throw new ArtError(`line ${r.line}: a group holds parts, not lines: write \`part NAME\` before this line`); cur = { name: "body", lines: [] }; const i = parts.findIndex((p) => p.name === "body"); if (i < 0) parts.push(cur); else parts[i] = cur; }
       cur.lines.push({ text: r.text, line: r.line });
     }
   }
   if (!joints.length) joints.push({ name: "root", p: [0, 0, 0], side: 0 });
-  return { joints, parts: parts.filter((p) => p.lines.length), ...(lights.length ? { lights } : {}) };
+  const kept = parts.filter((p) => p.lines.length || (p.group && inside(parts, p.name).some((i) => parts[i].lines.length))), whole = ordered(kept, joints);
+  return { joints: whole.joints, parts: whole.parts, ...(lights.length ? { lights } : {}) };
 }
 
 /** n points at even distances on a smooth curve through the given ones. */
@@ -138,14 +154,19 @@ export function swapSides(s: Sculpt, p: SPose): SPose {
   o.rot = go(p.rot, (v, pair) => (pair ? v : [v[0], -v[1], -v[2]])); o.move = go(p.move, (v) => [v[0], v[1], -v[2]]); o.to = go(p.to, (v) => [v[0], v[1], -v[2]]); return o;
 }
 
-export function parseSAnim(c: Command, s: Sculpt, poses: Record<string, SPose>, old?: SAnim): SAnim {
+/** The pose an animation passes through at a frame: "walk@3". What only springs and lamps did is left out. */
+export function passing(s: Sculpt, all: Record<string, SAnim>, name: string, line: number): SPose | null {
+  const r = frameRef(name); if (!r) return null; const a = all[r[0]]; if (!a) throw new ArtError(`line ${line}: there is no animation "${r[0]}"`, { suggestions: Object.keys(all) }); if (r[1] >= a.frames) throw new ArtError(`line ${line}: ${r[0]} has frames 0 to ${a.frames - 1}`); const p = structuredClone(sculptAt(s, a, r[1])); delete p.dir; delete p.lamps; delete p.light; return p;
+}
+export function parseSAnim(c: Command, s: Sculpt, poses: Record<string, SPose>, old?: SAnim, all: Record<string, SAnim> = {}): SAnim {
   const num = (v: string | undefined, d: number, what: string, lo: number, hi: number) => { const q = v === undefined ? d : Number(v); if (!(q >= lo && q <= hi)) throw new ArtError(`${what} must be a number from ${lo} to ${hi}, got "${v}"`); return q; };
   const mode = (c.kv.get("mode") ?? old?.mode ?? "loop") as SAnim["mode"];
   if (!["loop", "once", "pingpong"].includes(mode)) throw new ArtError(`mode must be loop, once or pingpong, not "${mode}"`);
   const a: SAnim = { frames: Math.round(num(c.kv.get("frames"), old?.frames ?? 8, "frames", 2, 64)), fps: num(c.kv.get("fps"), old?.fps ?? 10, "fps", 1, 50), mode, keys: [], waves: [] };
-  const rules: Drive[] = [], held: [number, number][] = [];
+  const rules: Drive[] = [], tweens: Tween[] = [], held: [number, number][] = [];
   for (const r of c.rows ?? []) {
     const w = toCommand(tokenize(r.text), r.line, r.text);
+    if (w.verb === "tween") { const l = parseTween(w, r.line, a.frames, a.fps, tweens, (q) => jointsNamed(s, q).map((j) => j.name), false); tweens.push(...l); rules.push(...l); continue; }
     if (RULES[w.verb]) { rules.push(...parseRule(w, r.line, s, mode, a.frames)); continue; }
     if (w.verb === "spin") { a.spin = num(w.pos[0], 360, "spin", -3600, 3600); continue; }
     if (w.verb === "lag") throw new ArtError(`line ${r.line}: a sculpt has no lag line`, { hint: "wave [joints] ... lag=0.1 swings each joint a bit later than the one before" });
@@ -161,15 +182,16 @@ export function parseSAnim(c: Command, s: Sculpt, poses: Record<string, SPose>, 
     const f = Number(w.verb);
     if (!Number.isInteger(f) || f < 0 || f >= a.frames) throw new ArtError(`line ${r.line}: a key starts with its frame, 0 to ${a.frames - 1}; got "${w.verb}"`, { hint: `FRAME POSE [swap] [JOINT=... ...], wave [joints] ..., spin 360, or a motion rule: ${Object.keys(RULES).join(", ")} (help motion)` });
     if (a.keys.some((k) => k.f === f)) throw new ArtError(`line ${r.line}: frame ${f} has two keys`);
-    const ease = w.kv.get("ease"); w.kv.delete("ease"); if (ease && !(EASES as readonly string[]).includes(ease)) throw new ArtError(`line ${r.line}: ease must be ${EASES.join(", ")}`);
+    const ease = w.kv.get("ease"); w.kv.delete("ease"); if (ease) easeOf(ease);
     const hold = w.kv.has("hold") ? num(w.kv.get("hold"), 0, `line ${r.line}: hold`, 1, a.frames - 1 - f) : 0; w.kv.delete("hold");
     const swap = w.pos.includes("swap"); w.pos = w.pos.filter((q) => q !== "swap");
-    const name = w.pos[0] && !w.pos[0].includes("=") ? w.pos.shift()!.toLowerCase() : "rest"; let p = name === "rest" ? stillPose() : poses[name];
+    const name = w.pos[0] && !w.pos[0].includes("=") ? w.pos.shift()!.toLowerCase() : "rest"; let p = name === "rest" ? stillPose() : passing(s, all, name, r.line) ?? poses[name];
     if (!p) throw new ArtError(`line ${r.line}: there is no pose "${name}"`, { suggestions: Object.keys(poses), hint: `poses: rest, ${Object.keys(poses).join(", ") || "(none yet)"}` });
     if (swap) p = swapSides(s, p);
-    a.keys.push({ f, pose: parseSPose(w, w.pos, s, poses, p) ?? p, ...(ease && ease !== "smooth" ? { ease: ease as Ease } : {}) });
+    a.keys.push({ f, pose: parseSPose(w, w.pos, s, poses, p) ?? p, ...(ease && ease !== "smooth" ? { ease } : {}) });
     if (hold) { const k = a.keys[a.keys.length - 1], end = f + Math.round(hold); if (a.keys.some((q) => q !== k && q.f > f && q.f <= end)) throw new ArtError(`line ${r.line}: hold=${hold} runs into the next key`); a.keys.push({ f: end, pose: k.pose, ...(k.ease ? { ease: k.ease } : {}) }); k.ease = "linear"; held.push([f, end]); }
   }
+  if (tweens.some((d) => d.joints[0] === LAMP) && !rules.some((d) => d.k === "lamp")) throw new ArtError("tween lamp changes the lamp of this animation: give it a line `lamp at=JOINT reach=N` too");
   a.keys.sort((x, y) => x.f - y.f); for (const [p, q] of held) if (a.keys.some((k) => k.f > p && k.f < q)) throw new ArtError(`the key at frame ${p} is held until ${q}, but another key lies between`); if (rules.length) a.drives = rules; return a;
 }
 

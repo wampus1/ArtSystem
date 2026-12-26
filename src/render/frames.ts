@@ -9,6 +9,8 @@ import { Anim, playOrder, poseAt, posed, readRig } from "../core/rig.js";
 import { readSculpt, SAnim, sculptAt } from "../core/sculpt.js";
 import { prepare, sculptProps } from "../core/sculptnode.js";
 import { breathe, followJoints, fxNodes, setFx } from "../core/fxnode.js";
+import { Tween, tweened, WHOLE } from "../core/tween.js";
+import { evalPoint } from "../core/expr.js";
 import { readFx } from "../core/fx.js";
 import { encodeIndexed } from "./png.js";
 import { encodeGIF } from "./gif.js";
@@ -19,7 +21,7 @@ const anims = (n: ArtNode): Record<string, Anim> => (n.props.anims ? JSON.parse(
 
 /** Names of all animations in the picture; effects alone loop as "loop". */
 export function animNames(doc: ArtDocument, node?: string): string[] {
-  const only = node ? doc.find(node) : null, l = [...doc.nodes.values()].filter((n) => !n.hidden && (only === null || n.id === only)), own = [...new Set(l.filter((n) => n.props.rig || n.props.sculpt).flatMap((n) => Object.keys(anims(n))))];
+  const only = node ? doc.find(node) : null, l = [...doc.nodes.values()].filter((n) => !n.hidden && (only === null || n.id === only)), own = [...new Set(l.filter((n) => !n.props.fx).flatMap((n) => Object.keys(anims(n))))];
   return own.length ? own : l.some((n) => n.props.fx) ? ["loop"] : [];
 }
 /** All sprites that have an animation of this name move together (a rider and a horse); effects burn along. */
@@ -27,7 +29,7 @@ export function frames(doc: ArtDocument, name?: string, node?: string, some?: nu
   const all = animNames(doc, node); if (!all.length) throw new ArtError("there is no animation yet", { hint: "anim SPRITE NAME frames=8 ... end (help motion), or fx NAME fire ... (help fx)" });
   if (!name && all.length > 1) throw new ArtError(`which animation? ${all.join(", ")}`, { hint: "give anim=NAME" });
   const want = (name ?? all[0]).toLowerCase(); if (!all.includes(want)) throw new ArtError(`there is no animation "${want}"`, { suggestions: all });
-  const only = node ? doc.find(node) : null, who = [...doc.nodes.values()].filter((n) => !n.hidden && !n.props.fx && (n.props.rig || n.props.sculpt) && (only === null || n.id === only) && anims(n)[want]), fx = fxNodes(doc);
+  const only = node ? doc.find(node) : null, who = [...doc.nodes.values()].filter((n) => !n.hidden && !n.props.fx && (only === null || n.id === only) && anims(n)[want]), fx = fxNodes(doc);
   const lead = [...who, ...(who.length ? [] : fx)].map((n) => anims(n)[who.length ? want : "loop"]).sort((a, b) => b.frames - a.frames)[0];
   const own = (a: Anim, f: number) => { const order = playOrder(a); return a === lead || a.frames === lead.frames ? f : a.mode === "once" ? Math.min(f, a.frames - 1) : order[f % order.length]; };
   const index = some && some < lead.frames ? Array.from({ length: Math.max(1, Math.floor(some)) }, (_, k) => Math.floor((k * lead.frames) / Math.max(1, Math.floor(some)))) : Array.from({ length: lead.frames }, (_, f) => f);
@@ -37,7 +39,9 @@ export function frames(doc: ArtDocument, name?: string, node?: string, some?: nu
     for (const n of who) {
       const a = anims(n)[want], m = d.nodes.get(n.id)!, at = own(a, f);
       if (m.props.sculpt) { const s = readSculpt(m.props)!; m.props = sculptProps(d, m.props, sculptAt(s, a as unknown as SAnim, at), s).props; }
-      else m.props = posed(m.props, poseAt(readRig(m.props)!, a, at));
+      else if (m.props.rig) m.props = posed(m.props, poseAt(readRig(m.props)!, a, at));
+      const go = tweened([...(a.tweens ?? []), ...((a as unknown as SAnim).drives ?? [])].filter((q): q is Tween => "k" in q && q.k === "tween" && q.joints[0] === WHOLE), at).get(WHOLE)?.move;
+      if (go) { const was = m.props.offset ? evalPoint(m.props.offset, () => 0) : [0, 0]; m.props = { ...m.props, offset: `(${Math.round(was[0] + go[0])},${Math.round(was[1] + go[1])})` }; }
     }
     for (const n of fx) {
       const a = anims(n).loop, q = readFx(n.props)!; let t: number | null, young = 0, old = 1;

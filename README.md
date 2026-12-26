@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.43). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.44). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,18 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.44: groups, tweens, and three times the speed
+
+- **Groups**: `group desk against=WALL`, then its parts, then `group lamp in=desk on=top`. Groups nest as deep as you like. What lies in one is measured from there and goes with it when it is moved, turned, posed or animated. A group without a place ties parts together, such as the armor on a body, piece by piece.
+- **Work with a group as one thing**: copy it (`like=`), hide it (`hide=`), remove it (`drop`), name it by path (`desk.lamp`), or take it out as a sculpt of its own (`sculpt icon from=room group=desk.lamp`). `help groups` explains it.
+- **Tweens**: `tween [lid] turn=70 for=8 ease=back_out` moves one thing on its own clock, on top of the key poses. Ten curve families (quad to bounce and elastic), steps and bezier curves, paths, `stagger=`, `yoyo`, `repeat=`, `start=after`. They work on sculpts, drawn rigs, the camera, the lamp, and any picture without joints.
+- **From one animation into another**: a key may be a moment of another animation (`0 walk@3`), so a transition is two lines. A loop that does not meet its beginning is reported.
+- **On a sloped roof**: `part dormer on=roof.left spot=(ALONG,UP)` stands in the slope, and the answer says how deep it must be. Windows can lie in the slope.
+- **Fences keep their rhythm** where they turn toward the viewer, and things set by plain numbers get the relation that says the same.
+- **Speed**, measured on the same 4-core machine against v0.43: a furnished room 5.1 s to 1.9 s, its plan 4.3 s to 0.5 s, its six-sided view 19.7 s to 1.5 s, creatures about 1.7 times faster, their animations 1.6 to 2.3 times. Creature pixels are identical.
+
+<img src="examples/places/cabinet-open.gif" width="400" alt="a cabinet opens: doors swing past their stop, drawers slide out one after the other, the flasks hop"> <img src="examples/places/cabinet-groups.png" width="560" alt="the same cabinet, with four of its groups taken out as pictures of their own">
 
 ## What's new in v0.43: things know where they belong
 

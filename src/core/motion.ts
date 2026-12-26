@@ -3,11 +3,13 @@
 // this tail follows late), and the angles follow. Loops always close: noise is made of whole waves,
 // springs run through the loop several times before their motion is taken.
 
+import { CAMERA, LAMP, Tween, tweened } from "./tween.js";
 import { about, clothJoints, Sculpt, SAnim, SJoint, solveJoints, SPose, V3 } from "./sculpt.js";
 
 /** A point: on a joint (with an offset in its frame) or in space. */
 export interface At { joint?: string; v: V3 }
 export type Drive =
+  | Tween
   | { k: "step"; joints: string[]; stride: number; lift: number; duty: number; phase: number; lag: number; cycles: number; dir: V3 }
   | { k: "spring"; joints: string[]; stiff: number; damp: number; gravity: V3; pin?: string; floor?: number }
   | { k: "noise"; joints: string[]; amp: V3; move?: V3; speed: number; seed: number }
@@ -39,7 +41,7 @@ export function loopNoise(t: number, speed: number, seed: number): number {
 export function groundSpeed(a: SAnim): number {
   const q = (a.drives ?? []).find((d) => d.k === "step"); return q && q.k === "step" ? +((q.stride * q.cycles * a.fps) / (q.duty * a.frames)).toFixed(1) : 0;
 }
-export const jointsOf = (d: Drive): string[] => [...d.joints, ...("at" in d && d.at.joint ? [d.at.joint] : []), ...(d.k === "spring" && d.pin ? [d.pin] : []), ...(d.k === "drive" ? [d.from] : []), ...(d.k === "slide" ? [d.rod] : [])];
+export const jointsOf = (d: Drive): string[] => [...d.joints.filter((j) => !j.startsWith("@")), ...("at" in d && d.k !== "tween" && d.at.joint ? [d.at.joint] : []), ...(d.k === "spring" && d.pin ? [d.pin] : []), ...(d.k === "drive" ? [d.from] : []), ...(d.k === "slide" ? [d.rod] : [])];
 
 const AXIS: Record<string, V3> = { z: [1, 0, 0], x: [0, 1, 0], y: [0, 0, 1] }; // swing, out, twist
 const childOf = (s: Sculpt, j: string): SJoint | undefined => s.joints.find((q) => q.parent === j);
@@ -47,7 +49,8 @@ const childOf = (s: Sculpt, j: string): SJoint | undefined => s.joints.find((q) 
 function drives(s: Sculpt, a: SAnim, f: number, base: SPose): SPose {
   let p = base; const t = f / a.frames, J = (n: string) => s.joints.find((q) => q.name === n)!;
   const where = (q: At): V3 => { if (!q.joint) return q.v; const w = solveJoints(s, p).at.get(q.joint)!; return add(w.p, ap(w.r, q.v)); };
-  const rot = (j: string, v: V3) => { p.rot[j] = add(p.rot[j] ?? [0, 0, 0], v); };
+  const rot = (j: string, v: V3) => { p.rot[j] = add(p.rot[j] ?? [0, 0, 0], v); }, tw = (a.drives ?? []).filter((d) => d.k === "tween");
+  if (tw.length) for (const [j, q] of tweened(tw, f)) { if (j === CAMERA) { p.yaw = (p.yaw ?? 0) + (q.yaw?.[0] ?? 0); p.pitch = (p.pitch ?? 0) + (q.pitch?.[0] ?? 0); continue; } if (j.startsWith("@")) continue; if (q.turn) rot(j, q.turn); if (q.move) p.move[j] = add(p.move[j] ?? [0, 0, 0], q.move); if (q.size) { const z = p.size?.[j] ?? [1, 1, 1]; (p.size ??= {})[j] = [0, 1, 2].map((k) => z[k] * q.size![k]) as V3; } }
   for (const d of a.drives ?? []) {
     if (d.k === "step") d.joints.forEach((j, i) => {
       // standing: straight back with the ground; swinging: forward in an arc, slow at both ends
@@ -80,7 +83,8 @@ function drives(s: Sculpt, a: SAnim, f: number, base: SPose): SPose {
 /** Lamps go last: they hang on joints that springs may have moved. */
 function lamps(s: Sculpt, a: SAnim, f: number, p: SPose): SPose {
   const l = (a.drives ?? []).filter((d) => d.k === "lamp"); if (!l.length) return p; const at = solveJoints(s, p).at;
-  p.lamps = l.map((d) => { const w = d.at.joint ? at.get(d.at.joint)! : null, n = 0.5 + 0.5 * loopNoise(f / a.frames, Math.max(2, Math.round(a.frames / 4)), d.seed); return { at: w ? add(w.p, ap(w.r, d.at.v)) : d.at.v, power: +(d.power * (1 - d.flicker * n)).toFixed(3), reach: +(d.reach * (1 - 0.35 * d.flicker * n)).toFixed(2), ...(d.color ? { color: Math.max(0, (s.colors ?? []).indexOf(d.color)) } : {}) }; });
+  const dim = tweened((a.drives ?? []).filter((d) => d.k === "tween" && d.joints[0] === LAMP) as Tween[], f).get(LAMP), P = dim?.power?.[0] ?? 1, R = dim?.reach?.[0] ?? 1;
+  p.lamps = l.map((d) => { const w = d.at.joint ? at.get(d.at.joint)! : null, n = 0.5 + 0.5 * loopNoise(f / a.frames, Math.max(2, Math.round(a.frames / 4)), d.seed); return { at: w ? add(w.p, ap(w.r, d.at.v)) : d.at.v, power: +(P * d.power * (1 - d.flicker * n)).toFixed(3), reach: +(R * d.reach * (1 - 0.35 * d.flicker * n)).toFixed(2), ...(d.color ? { color: Math.max(0, (s.colors ?? []).indexOf(d.color)) } : {}) }; });
   return p;
 }
 

@@ -1509,7 +1509,30 @@ The v0.42 scenes had three visible faults: curtains 29 units beside their window
 - `view kind=plan` renders true orthographic views of the floor and of each wall, with only what stands near that wall.
 - Window light painted everything in one blue, because most materials borrowed the lit ramp of an unrelated one. Now a material borrows only from one of similar hue and otherwise keeps its own colors, brighter.
 
-## 77. Remaining gaps
+## 77. v0.44: groups, tweens, speed
+
+**Groups** (`core/group.ts`). A group is a part without lines that others name with `in=`. With a place it owns a joint, and its members are measured from there. Joints hang on each other unturned, so a member's place is stored relative to the group and turning adds up in the skeleton. That is why relations, poses, springs, tweens and engine export needed no special case.
+
+- What was said (`loc`, `rule`) stays beside the solved joint. Moving a group is restating its line, and everything inside is solved again.
+- The size of a group comes from solving its members as if it stood at zero. A member that is being placed is left out of that size, so a vase can stand on the shelf it belongs to.
+- Copies get names of their own (`desk2_lamp`), and paths (`desk2.lamp`) find them.
+- Checks treat a placed group as one thing. A table top "floating" between its legs was a false alarm of the first version.
+
+**Tweens** (`core/tween.ts`). They are one more motion rule, added to the pose after the keys and waves and before the springs, so a tail follows a tweened body. Turns and moves add up, sizes multiply. In a loop the sum of all tweens at the last frame has to equal the first, or be a whole turn.
+
+**Slopes.** The height of the roof is read from the distance field, so flared eaves work. The front edge stands on the skin and the body goes in toward the ridge.
+
+**Speed.** Most of the time went into evaluating distances.
+
+- Forms are kept as flat number arrays, and each picture tile keeps only the forms that can matter there.
+- Places march by slope instead of plain steps, with a step back where a thin beam would be missed. About 1 to 2.5% of their pixels changed, with no visible difference.
+- Creatures keep the plain march, and their pixels are identical to v0.43.
+- Bands of a picture are shared between threads that stay alive. One thread and four give the same picture.
+- Plan and six-sided views are working drawings: one sample per pixel, no long shadows.
+
+**Open.** With two real cores behind four virtual ones, threads gain little here. A group copied from another sculpt has to be written again. Nothing checks yet whether a moving door passes through its cabinet.
+
+## 78. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

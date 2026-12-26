@@ -101,7 +101,7 @@ export function parseScript(text: string): ParseResult {
     }
     if (cmd.verb === "sculpt") { // without a block it only changes the view of a model that exists
       const next = lines.slice(i + 1).map((q) => stripComment(q).trim()).find(Boolean) ?? "";
-      if (/^(joint|chain|part|light)\s|^end$|^\S\s+(cloth|hand|foot|torso|arm|leg|head|hair|rock|crystal|rubble|crack|limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|dot|line)\b/i.test(next)) { cmd.rows = []; grid = cmd; continue; }
+      if (/^(joint|chain|part|light|group|drop)\s|^end$|^\S\s+(cloth|hand|foot|torso|arm|leg|head|hair|rock|crystal|rubble|crack|limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|dot|line)\b/i.test(next)) { cmd.rows = []; grid = cmd; continue; }
     }
     if (cmd.verb === "group" && !cmd.kv.has("children")) { cmd.children = []; stack.push(cmd); continue; }
     push(cmd);

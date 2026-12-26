@@ -2,7 +2,7 @@
 // counts, plus composition statistics computed from the composited canvas.
 
 import { Anim, readRig } from "../core/rig.js";
-import { readSculpt } from "../core/sculpt.js";
+import { readSculpt, solveJoints, stillPose } from "../core/sculpt.js";
 import { ArtDocument, ArtNode, ROOT, Placement } from "../core/document.js";
 import { render, Rendered, opaqueCount, visibleCounts } from "../core/render.js";
 
@@ -82,9 +82,9 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
     const sc = readSculpt(n.props);
     if (sc) {
       const f = (p: number[]) => `(${p.map((v) => +v.toFixed(1)).join(",")})`;
-      lines.push(`sculpt ${sc.w}x${sc.h}, yaw ${sc.yaw}, pitch ${sc.pitch}, face ${sc.right ? "right" : "left"}, scale ${sc.scale}`, "joints: " + sc.joints.map((j) => `${j.name} ${f(j.p)}${j.parent ? ` parent=${j.parent}` : ""}`).join(" · "));
+      lines.push(`sculpt ${sc.w}x${sc.h}, yaw ${sc.yaw}, pitch ${sc.pitch}, face ${sc.right ? "right" : "left"}, scale ${sc.scale}`, "joints: " + sc.joints.map((j) => `${j.name} ${f(j.loc ?? j.p)}${j.in ? ` in ${j.in}` : ""}${j.parent ? ` parent=${j.parent}` : ""}`).join(" · "));
       lines.push(`poses: ${["rest", ...Object.keys(JSON.parse(n.props.poses ?? "{}"))].join(", ")} · animations: ${Object.keys(JSON.parse(n.props.anims ?? "{}")).join(", ") || "none"}`, `parts (change one with: sculpt ${n.name} add=true / part NAME / its lines / end):`);
-      for (const p of sc.parts) { const j = p.piece ? sc.joints.find((q) => q.name === p.piece) : undefined, at = j ? ` at=${f(j.p)}${j.turned ? ` turn=${j.turned}` : ""}` : ""; lines.push(p.rule ? `  ${p.rule.text}    (now${at})` : `  part ${p.name}${at}`, ...p.lines.filter((l) => !l.made).map((l) => "    " + (l.src ?? l.text))); }
+      const real = solveJoints(sc, stillPose()).at, off = new Set(sc.hidden ?? []), tell = (home: string | undefined, pad: string) => { for (const p of sc.parts) { if (p.in !== home) continue; const j = p.piece === p.name ? sc.joints.find((q) => q.name === p.piece) : undefined, put = p.loc && p.in ? { p: p.loc.v, d: p.loc.deg } : j ? { p: j.p, d: j.turned ?? 0 } : undefined, w = j && p.rule ? ` at=${f(real.get(j.name)!.p)}` : "", at = put ? ` at=${f(put.p)}${put.d ? ` turn=${put.d}` : ""}` : "", word = p.group ? "group" : "part"; lines.push(`${pad}${p.rule ? `${!p.in ? p.rule.text : p.rule.text.replace(/^(\s*\w+\s+\S+)/, `$1 in=${p.in}`)}    (now${w})` : `${word} ${p.name}${p.in ? ` in=${p.in}` : ""}${at}`}${off.has(p.name) ? "    (hidden)" : ""}`, ...p.lines.filter((l) => !l.made).map((l) => pad + "  " + (l.src ?? l.text))); if (p.group) tell(p.name, pad + "  "); } }; tell(undefined, "  ");
     } else if (rig) {
       lines.push("bones: " + rig.bones.map((b) => `${b.name} (${b.x0},${b.y0}) (${b.x1},${b.y1})${b.parent ? ` parent=${b.parent}` : ""}`).join(" · "));
       lines.push(`poses: ${["rest", ...Object.keys(JSON.parse(n.props.poses ?? "{}"))].join(", ")} · animations: ${Object.entries<Anim>(JSON.parse(n.props.anims ?? "{}")).map(([k, a]) => `${k} (${a.frames} frames, ${a.fps} fps, ${a.mode})`).join(", ") || "none"}`);

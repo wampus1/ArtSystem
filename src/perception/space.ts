@@ -2,6 +2,7 @@
 // numbers it wrote but not what became of them once posed, turned and covered. These reports connect
 // the two: every pixel leads back to a place on a joint, every joint to its pixel.
 
+import { openEnds, Tween } from "../core/tween.js";
 import { ArtDocument, ArtNode } from "../core/document.js";
 import { ArtError } from "../core/errors.js";
 import { render } from "../core/render.js";
@@ -71,7 +72,8 @@ function tracks(m: Sculpt, a: SAnim): Track[] {
   return m.joints.map((j) => { const p = F.map((f) => f.get(j.name)!), n = a.mode === "loop" ? p.length : p.length - 1, v = Array.from({ length: n }, (_, f) => Math.hypot(p[(f + 1) % p.length][0] - p[f][0], p[(f + 1) % p.length][1] - p[f][1])); return { j: j.name, p, v, all: v.reduce((x, y) => x + y, 0) }; });
 }
 /** What an animator would say at first sight. */
-export function reviewMotion(m: Sculpt, a: SAnim): string[] {
+export function reviewMotion(m: Sculpt, a: SAnim): string[] { return [...openEnds(a.mode === "loop" ? (a.drives ?? []).filter((d): d is Tween => d.k === "tween") : [], a.frames), ...review(m, a)]; }
+function review(m: Sculpt, a: SAnim): string[] {
   const T = tracks(m, a), out: string[] = [], xs = m.joints.map((j) => project(m, stillPose(), j.p)), size = Math.max(Math.max(...xs.map((p) => p[0])) - Math.min(...xs.map((p) => p[0])), Math.max(...xs.map((p) => p[1])) - Math.min(...xs.map((p) => p[1])), 12);
   const D = a.drives ?? [], ruled = new Set(D.flatMap((d) => (["turn", "drive", "slide", "noise", "step"].includes(d.k) ? d.joints : []))), below = (n: string): boolean => { for (let j = m.joints.find((q) => q.name === n); j; j = m.joints.find((q) => q.name === j!.parent)) if (ruled.has(j.name)) return true; return false; };
   const swung = new Set(D.flatMap((d) => (d.k === "spring" ? d.joints.flatMap((j) => [j, ...m.joints.filter((q) => q.parent === j).map((q) => q.name)]) : []))), fast = T.filter((t) => !swung.has(t.j)).sort((x, y) => Math.max(...y.v) - Math.max(...x.v))[0], peak = fast ? Math.max(...fast.v) : 0; if (!fast || !(peak > 0)) return ["nothing moves"]; if (Math.max(...T.map((t) => t.all)) < 3 && !D.some((d) => d.k === "pulse" || d.k === "light" || d.k === "lamp")) return [`hardly anything moves (${fast.j} travels ${r1(fast.all)} px in all): the eye needs 2 px or more`];
