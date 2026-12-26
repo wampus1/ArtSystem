@@ -1605,7 +1605,22 @@ Checked with: the glTF validator (no errors or warnings), Godot 4.3 (import, loo
 
 **Measured** (software rendering, five creatures, 960 x 540). three.js: 51 to 56 ms per frame before, 56 now; as 3D pixels 81 to 91 before, 84 to 90 now. Godot: 55 to 61 before, 58 now; as 3D pixels 222 to 240 before, 216 to 225 now. All within the noise. Building a model takes as long as in v0.48. Files: +65 %.
 
-## 83. Remaining gaps
+## 83. v0.50: what got lost
+
+Another AI's crab, eagle, dragon and person looked good as sprites and poor as models. Rebuilt with sculpts of our own, the losses had causes:
+
+- `welded()` turns a triangle after its normal, and a blade took that normal from the order of its corners, which is opposite on its two halves. One half was culled. Faces of a blade now get the side they lie on. `Sculpt.seen` tells the round model where the author stood, so that a blade which turns its flat side to the picture does so in 3D.
+- Coats were texture only. A tuft that rises above the skin is now a leaf of two triangles. It carries the normal of the skin, not its own: with its own the fur was a noise of black and white.
+- `visible()` took the feathers of a fan for bodies and cut holes into the row beside them. Fans no longer hide anything.
+- A new kind in the ink map, thin (10): light from behind counts 0.6, and all of it starts at 0.28.
+- Folds of cloth are drawn in the slopes twice as deep as they are.
+- `src/render/lost.ts` compares the ramps of the sprite with those of the model pixel by pixel, after sliding one over the other. Below 55 % of its pixels a material counts as lost, above 70 % in the darkest color a side counts as black.
+
+Cost: a creature without fur keeps its triangles, one with fur or feathers has up to a third more; time to build is up by up to a third for a bird, the same for others.
+
+## 84. Remaining gaps
+
+- Tufts that lie flat stay painted, so body feathers are smoother than in the sprite. Blades and wings are still thin from their edge. Dark wings are dark from behind. The count of losses knows colors and outlines, not whether a face is missing.
 
 - Ink: not seen on a real graphics card; Forward+ and Mobile in Godot untested. Only the first sun of a three.js scene counts, spot lights there don't. Unity and Unreal have no ink shader and show the plain texture. The shadow the sprite throws on itself is softer in the model, and thin parts lose a pixel. A light part under a colored lamp can turn greenish or pale.
 

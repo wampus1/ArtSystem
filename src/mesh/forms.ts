@@ -11,7 +11,7 @@ export const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 export const len = (a: V3) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]), unit = (a: V3): V3 => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 export type Tri = [number, number, number];
 export type Look = "solid" | "thin" | "glass";
-export interface Piece { pos: V3[]; tris: Tri[]; /** the forms its surface and colors come from */ solids: Solid[]; /** only these pieces of its form */ prims: Prim[]; /** thin: seen from both sides, what the picture leaves out is cut out */ look: Look; /** edges sharper than this stay edges, in degrees */ crease: number; /** has to be simplified */ dense?: boolean; /** an inner layer under holes, a little darker */ dark?: number; /** leaves: light falls through */ leafy?: boolean; /** what stands around it wherever it moves: only that may shade it */ near?: Solid[] }
+export interface Piece { /** the course of what it grows on, per corner: it takes the light of that */ nor?: V3[]; pos: V3[]; tris: Tri[]; /** the forms its surface and colors come from */ solids: Solid[]; /** only these pieces of its form */ prims: Prim[]; /** thin: seen from both sides, what the picture leaves out is cut out */ look: Look; /** edges sharper than this stay edges, in degrees */ crease: number; /** has to be simplified */ dense?: boolean; /** an inner layer under holes, a little darker */ dark?: number; /** leaves: light falls through */ leafy?: boolean; /** what stands around it wherever it moves: only that may shade it */ near?: Solid[] }
 
 type Plane = { n: V3; d: number };
 type Poly = V3[];
@@ -161,7 +161,7 @@ export const isThinLimb = (o: Solid) => o.s.kind !== "coat" && o.prims.every((q)
 export function pieces(o: Solid, look: Look): Piece[] | null {
   const base = { solids: [o], look, crease: 38 };
   if (o.s.kind === "coat" || o.hosts) return null;
-  if (isThinLimb(o) && !(o.planes?.length)) return runs(o.prims).map((r) => ({ ...base, prims: r, crease: 80, ...tube([{ v: r[0].a, r: r[0].ra }, ...r.map((q) => ({ v: q.b, r: q.rb }))], r[0].ref) }));
+  if (isThinLimb(o) && !(o.planes?.length)) return runs(o.prims).map((r) => ({ ...base, prims: r, crease: 80, ...tube([{ v: r[0].a, r: Math.max(0.95, r[0].ra) }, ...r.map((q) => ({ v: q.b, r: Math.max(0.55, q.rb) }))] /* thinner than a pixel it would come and go */, r[0].ref) }));
   if (o.s.kind === "fan") return o.prims.map((q) => { const W = world(q), n = 8, pos = Array.from({ length: n }, (_, i): V3 => { const a = (2 * Math.PI * (i + 0.5)) / n; return W([1.06 * q.r[0] * Math.cos(a), 1.06 * q.r[1] * Math.sin(a), 0]); }); return { ...base, look: look === "glass" ? look : "thin" as Look, prims: [q], pos, tris: fill(pos.map((_, i) => i), (i) => pos[i], q.ax[2]) }; });
   if (o.prims.every((q) => q.t === 3)) { const lens = o.s.kind === "blade", m = welded(o.prims); return [{ ...base, look: look === "glass" || lens ? look : "thin", prims: o.prims, crease: lens ? 25 : 70, dense: !lens && o.prims.length > 60, ...m }]; }
   if (o.s.grow || o.prims.some((q) => q.rag && !q.cyl) || !o.prims.every((q) => FLATS.has(q.code!) || q.turn || q.pan || q.drape || q.puff || q.cyl)) return null;

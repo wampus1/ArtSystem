@@ -627,6 +627,8 @@ function materialColor(ctx: ExecCtx, tok: string, big = false): string {
 }
 
 /** `big`: the sprite has room for more tones, so ramps built here get six steps instead of four. */
+/** The color programs use for "not a color": nobody paints with it. */
+const isSign = (v: string): boolean => { const q = parseHex((/^#[0-9a-f]{3,6}/i.exec(v) ?? [""])[0]); return !!q && q.r > 235 && q.g < 45 && q.b > 235; };
 function legendEntry(ctx: ExecCtx, src: string, rampName: string, big = false): LegendEntry {
   let s = src.trim();
   const fixed = s.endsWith("!");
@@ -1059,6 +1061,7 @@ const defs: CommandDef[] = [
       const crafted = madeLetters(model); for (const [k, v] of c.kv) if (k.length === 1) { if (used.has(k)) legend.set(k, legendEntry(ctx, deepRamp(ctx, v, crafted.has(k)), `${name}_${k}`, true)); else unused.push(k); }
       const missing = [...used].filter((k) => !legend.has(k)); if (missing.length) throw new ArtError(`no material given for ${missing.map((k) => `"${k}"`).join(", ")}`, { hint: `add ${missing.map((k) => `${k}=MATERIAL`).join(" ")} to the sculpt line; materials: help materials` });
       if (unused.length) ctx.warnings.push(`line ${c.line}: ${unused.map((k) => `"${k}"`).join(", ")} is given a material but no shape uses it`);
+      const signs = [...c.kv].filter(([k, v]) => k.length === 1 && used.has(k) && isSign(v)).map(([k]) => `"${k}"`); if (signs.length) ctx.warnings.push(`line ${c.line}: ${signs.join(", ")} is pure magenta. If it marks where a dark line belongs, nothing here translates it: it stays pink. Say it with LETTER groove (PLACE) (PLACE) deep=1..3 in the letter of the surface it lies on: that darkens what is under it, in the sprite and in 3D`);
       const light = c.kv.get("light") ?? old?.props.light ?? (doc.spec.light as string) ?? "top_left"; lightDir(light);
       const room = num("room", was?.room ?? 1, 0, 64); if (room !== 1) model.room = room;
       const e = extent(model, stillPose()); model.ox = Math.round(w / 2 - (e[0] + e[2]) / 2); model.oy = Math.round(h - 0.5 - room + e[1]);

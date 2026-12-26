@@ -43,6 +43,19 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.50: what got lost on the way into 3D
+
+<img src="examples/ink/lost.png" width="900" alt="crab, eagle, guard and serpent: the sprite, then the 3D model from the same side, the front and behind, before and now">
+
+Another AI exported its own sculpts and got needles for crystals, black wings and flat fur. Most of that was ArtSystem's fault:
+
+- **Blades keep both halves.** One half of every leaf, fin and crystal blade faced inward and was not drawn.
+- **Fur and feathers make an outline.** Tufts that stand off the body are now geometry (at most 500 tufts of two triangles, bent with their joint); before they were only painted on.
+- **Wings, fans and skins let light through**, so they no longer go black from the front or from behind. Coverts lie on both sides of a wing.
+- **Cloth shows its folds from every side**; spikes are never thinner than a pixel.
+- **`view kind=pixels` counts the losses** and names letter, line and side: a material that shrank, an outline that is gone, a side that is black.
+- Pure magenta as a "draw a dark line here" marker gets a warning that points to `groove`.
+
 ## What's new in v0.49: models with the light of their sprites
 
 <img src="examples/ink/compare.png" width="900" alt="six creatures: the sprite, the 3D model of v0.48, the same model with the ink shader, and from the side and behind">

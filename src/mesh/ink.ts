@@ -14,13 +14,14 @@ import { V3 } from "../core/sculpt.js";
 import { dot, mul, sub, unit, add } from "./forms.js";
 
 export const TONES = 64;
-export interface Ink { w: number; h: number; px: Uint8Array; /** size of one half */ W: number; H: number; rows: number }
+export interface Ink { w: number; h: number; px: Uint8Array; /** size of one half */ W: number; H: number; rows: number; /** the color group of each row */ groups: string[] }
 export interface InkCell { row: number; n: V3; /** the course of the mesh here */ N: V3; T: V3; ao: number; dv: number; ds: number; cls: number }
 export interface InkRamp { /** RGB of each step */ colors: number[][]; base: number; fixed: boolean; group: string; /** brightest step it may reach */ most: number; /** hair and cloth: a lit side, no glints */ soft: boolean; glow: boolean }
 
 /** How much light a place takes, 0..1: the same sum the sprite is shaded with. `lit`: 1 in the sun, 0 where something stands in its way. */
 export function inkLight(n: V3, L: V3, V: V3, ao: number, lit: number, cls: number, ambient = 1, sun = 1): number {
-  const nl = dot(n, L), nv = Math.max(0, dot(n, V)), key = Math.max(0, nl), wrap = Math.max(0, (nl + 0.45) / 1.45), back = cls === INK.cloth ? 0 : 0.5 * Math.max(0, -nl - 0.1) * Math.max(0, 0.75 - nv);
+  let nl = dot(n, L); if (cls === INK.thin) nl = 0.28 + 0.72 * Math.max(nl, -0.6 * nl); // light falls through feathers, cloth and skin
+  const nv = Math.max(0, dot(n, V)), key = Math.max(0, nl), wrap = Math.max(0, (nl + 0.45) / 1.45), back = cls === INK.cloth || cls === INK.thin ? 0 : 0.5 * Math.max(0, -nl - 0.1) * Math.max(0, 0.75 - nv);
   let v = 0.05 + ambient * ao * (0.2 * wrap + 0.1 * Math.max(0, n[1]) + back) + sun * (0.35 + 0.65 * ao) * (0.3 + 0.7 * lit) * 0.62 * key; const sp = Math.max(0, dot(n, unit(add(L, V)))), g = sun * lit;
   v += 0.14 * ambient * ao * nv * nv * (1 - (0.3 + 0.7 * lit) * Math.min(1, 1.6 * key)); // a little light from who looks: a side in the shade keeps its form
   if (cls === INK.metal) { const up = 2 * nv * n[1] - V[1]; v = 0.45 * v + ambient * ao * (up > 0.12 ? 0.42 : up > -0.12 ? 0.02 : 0.2) + 0.6 * g * sp ** 18; } else if (cls === INK.blade) v = 0.12 + ambient * 0.3 * (0.5 + 0.5 * n[1]) * ao + 0.6 * g * key + 0.25 * g * sp ** 24; else if (cls === INK.wet) v += 0.55 * g * sp ** 24; else if (cls === INK.bead) v = 0.2 + 0.7 * v + 0.35 * g * sp ** 60; else if (cls === INK.glow) v = 0.55 + 0.45 * nv; else if (cls === INK.skin) v = 0.18 + 0.82 * v; else if (cls === INK.flat) v = 0.5;
@@ -43,5 +44,5 @@ export function inkMap(W: number, H: number, cells: (InkCell | undefined)[], ram
   for (let i = 0; i < W * H; i++) { const c = cells[i], x = i % W, y = (i / W) | 0; if (!c) { at(x, y, 128, 128, 255); at(W + x, y, 0, 128, 0); continue; }
     const T = unit(sub(c.T, mul(c.N, dot(c.T, c.N)))), B: V3 = [c.N[1] * T[2] - c.N[2] * T[1], c.N[2] * T[0] - c.N[0] * T[2], c.N[0] * T[1] - c.N[1] * T[0]]; let a = dot(c.n, T), b = dot(c.n, B); const z = Math.max(0.2, dot(c.n, c.N)), l = Math.hypot(a, b, z); a /= l; b /= l;
     at(x, y, Math.round(128 + 127 * a), Math.round(128 + 127 * b), Math.round(255 * Math.max(0, Math.min(1, c.ao)))); const R = ramps[c.row]; at(W + x, y, c.row, Math.max(0, Math.min(255, Math.round(128 + 255 * (c.dv + c.ds * slope[c.row])))), R.fixed ? 0 : c.cls); }
-  at(0, h - 1, W >> 8, W & 255, place ? 0 : 255); at(1, h - 1, H >> 8, H & 255, 0); at(2, h - 1, rows >> 8, rows & 255, 0); return { w, h, px, W, H, rows };
+  at(0, h - 1, W >> 8, W & 255, place ? 0 : 255); at(1, h - 1, H >> 8, H & 255, 0); at(2, h - 1, rows >> 8, rows & 255, 0); return { w, h, px, W, H, rows, groups: ramps.map((r) => r.group) };
 }

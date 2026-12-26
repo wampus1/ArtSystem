@@ -1044,7 +1044,7 @@ elsewhere    the .glb still holds its usual texture and looks like before
 IN THE MAP, per texel: which ramp, how the full sculpt slopes (not the simplified mesh), how open the place is, what the
              pattern adds, what kind of surface. The finish of a material decides that kind:
              metal has a bright sky, a dark horizon and a glint; skin glows a little in the shade; the shapes cloth and coat take
-             no light from behind;
+             no light from behind; fan, wing and sheet are thin: light falls through them, so neither side goes black;
              wet, gem and glass have a sharp glint; glow needs no light
 follow       0 to 1, usually 0.75: how far the light on the FORM turns with who looks. A sprite is always seen from its lit side;
              with a light that only stands in the world half of all views are black. Shadows on the ground still fall away
@@ -1055,7 +1055,11 @@ WHAT YOU CAN DO FOR IT
   - the right finish on every material; two materials side by side want different values, not only different hues
   - form in the sculpt instead of painted shadows: a painted shadow stays when the light moves
   - view kind=pixels puts the sprite beside the model from the same side. Is the model poorer there, look for a thin part that got
-    lost, a material without finish, a pattern finer than two pixels; not for more light
+    lost, a material without finish, a pattern finer than two pixels; not for more light. The text below the picture counts it:
+    LOST ON THE WAY INTO 3D names the letter, its line and the side. Repair that before you export
+  - look at FROM THE FRONT and BEHIND as long as at the side you built: a flat blade, wing or sheet is a line from its edge. Give
+    it thickness, or put a second one across it. Mind what is black there: a color with nothing darker below it loses its form
+  - a dark line between feathers, plates or fingers is LETTER groove, in the letter of the skin. A marker color stays a marker
 COST         one texture and three reads per pixel, no normal, roughness or environment maps. One sun with a shadow, any number
              of lamps the engine allows.`;
 

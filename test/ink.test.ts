@@ -10,8 +10,10 @@ import { mesh, Model } from "../src/mesh/model.js";
 import { bundle } from "../src/render/targets.js";
 import { inkShot } from "../src/render/inkview.js";
 import { view } from "../src/render/views.js";
-import { V3 } from "../src/core/sculpt.js";
+import { readSculpt, V3 } from "../src/core/sculpt.js";
 import { helpText } from "../src/script/help.js";
+import { decodeLegend } from "../src/core/sprite.js";
+import { lostIn, lostText } from "../src/render/lost.js";
 
 const make = (lines: string, head = "yaw=45 pitch=30") => { const s = new Session(), r = s.apply(`canvas 96x96\nsculpt den size=96x96 ${head} outline=none a=#8a6a4a c=#4a5f86 m=#c8a040:metal e=#e8f060!\n${lines}\nend`); assert.doesNotMatch(r.text, /FAILED/, r.text); return s; };
 const model = (s: Session): Model => mesh(s.doc, [...s.doc.nodes.values()].find((n) => n.props.sculpt)!, {});
@@ -49,4 +51,25 @@ test("ink export: map in the .glb with tangents, beside it for Godot, not with b
 test("ink: preview puts the sprite beside the model, help tells how, all three versions share their numbers", () => {
   const v = view(make(BODY).doc, { kind: "pixels", budget: 900 }); assert.match(v.note, /flat sprite/); const h = helpText("ink"); assert.match(h, /follow/); assert.doesNotMatch(h, /=#[0-9a-f]{6}|((-?\d+,){3})/);
   const src = ["runtime/artsystem-ink.js", "runtime/artsystem_ink.gd", "src/mesh/ink.ts", "src/render/inkview.ts"].map((f) => readFileSync(f, "utf8").replace(/\b0\./g, ".")); for (const f of src.slice(0, 3)) for (const k of [".35 + .65", ".3 + .7", ".62 *", "1.45", "18", "24", "60"]) assert.ok(f.includes(k), k); for (const f of [src[0], src[1], src[3]]) for (const k of ["-1.3 *", "14", "2.4"]) assert.ok(f.includes(k), k);
+});
+test("into 3D: a leaf blade keeps both halves, whoever looks and wherever it stands", () => {
+  for (const yaw of [0, 45, 90]) { const m = model(make("  joint hip (0,20,0)\n  part p\n    a blade (hip,0,0,0) (hip,0,14,0) (hip,0,30,0) w=6", `yaw=${yaw} pitch=0`)), a = ((90 - yaw) * Math.PI) / 180;
+    const wide = (k: number) => { const p = inkShot(m, 80, 80, { at: [90 * Math.cos(a) * k, 35, 90 * Math.sin(a) * k], to: [0, 35, 0], fov: 40 }, { line: false }); let most = 0; for (let y = 0; y < 80; y++) { let n = 0; for (let x = 0; x < 80; x++) if (p[(y * 80 + x) * 4] !== 70) n++; most = Math.max(most, n); } return most; };
+    assert.ok(wide(1) >= 12 && Math.abs(wide(1) - wide(-1)) <= 2, `yaw ${yaw}: ${wide(1)} and ${wide(-1)} wide`); }
+});
+test("into 3D: tufts that stand off make an outline, what lies flat costs nothing", () => {
+  const body = "  joint hip (0,30,0)\n  part p\n    a ball (hip,0,0,0,14)\n", m0 = model(make(body)), up = model(make(body + "    c coat on=a len=7 w=1.6 step=3 dir=(0,1,0) lift=0.8"));
+  assert.ok(up.tris > m0.tris + 40 && up.tris < m0.tris + 1100, `${m0.tris} to ${up.tris}`); assert.ok(up.hi[1] > m0.hi[1] + 0.5, `${m0.hi[1]} to ${up.hi[1]}`);
+});
+test("into 3D: light falls through thin things, and their two sides are alike", () => {
+  const V: V3 = [0, 0, 1], L = stage(V), back = L.map((v) => -v) as V3; assert.ok(inkLight(back, L, V, 1, 1, INK.thin) > inkLight(back, L, V, 1, 1, INK.cloth) + 0.1);
+});
+test("view pixels says in words what the model lost, and names its line", () => {
+  const legend = make(BODY), n = [...legend.doc.nodes.values()].find((q) => q.props.sculpt)!, W = 12, H = 12, flat = Array.from({ length: H }, (_, y) => (y < 6 ? "a".repeat(W) : "m".repeat(W))), row = new Int16Array(W * H).fill(-1), dark = new Uint8Array(W * H).fill(1); row.fill(0, 0, 6 * W);
+  const group = (c: string) => legend.doc.palette.entry(legend.doc.palette.resolve(decodeLegend(n.props.legend).get(c)!.color))!.group, one = { name: "BEHIND", row, dark }, l = lostIn(legend.doc, n.props.legend, W, H, flat, one, [one], [group("a")]);
+  const t = lostText(l, readSculpt(n.props)!); assert.match(t, /"m" \(body: ball\) has 72 pixels in the sprite and 0/); assert.match(t, /"a" \(body: limb\) is 100% in its darkest color BEHIND/); assert.ok(l.gone > 0.2);
+  assert.match(view(legend.doc, { kind: "pixels", budget: 1500 } as never).note, /Counted against the sprite|LOST ON THE WAY/);
+});
+test("a marker color is not a dark line: the receipt says so", () => {
+  const s = new Session(), t = s.apply("canvas 48x48\nsculpt thing size=48x48 a=#8a6a4a k=#ff00ff!\n  joint hip (0,20,0)\n  part p\n    a ball (hip,10)\n    k line (hip,-4,0,10) (hip,4,0,10)\nend").text; assert.match(t, /"k" is pure magenta[^\n]*groove/);
 });

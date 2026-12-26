@@ -32,7 +32,7 @@ const same = (a: number, b: number, e: number) => Math.abs(a - b) < e;
 export function mesh(doc: ArtDocument, node: ArtNode, o: MeshOptions = {}): Model {
   const s0 = readSculpt(node.props); if (!s0) throw new ArtError(`${node.name} is not a sculpt: only a sculpt has a form to walk around`, { hint: "help sculpt" });
   const ms: Record<string, number> = {}, notes: string[] = []; let t0 = performance.now(); const lap = (k: string) => { const t = performance.now(); ms[k] = Math.round(t - t0); t0 = t; };
-  const texel = Math.max(0.25, Math.min(4, o.texel ?? s0.scale)), s: Sculpt = { ...s0, scale: texel, yaw: 0, pitch: 0, right: true, round: true, ox: 0, oy: 0, draft: undefined }, fine = texel / s0.scale, info = cellInfo(doc, node.props), b = inner3.build(s, stillPose(), info), S = texel, light = o.light ?? "soft";
+  const texel = Math.max(0.25, Math.min(4, o.texel ?? s0.scale)), s: Sculpt = { ...s0, scale: texel, yaw: 0, pitch: 0, right: true, round: true, seen: [s0.yaw, s0.pitch], ox: 0, oy: 0, draft: undefined }, fine = texel / s0.scale, info = cellInfo(doc, node.props), b = inner3.build(s, stillPose(), info), S = texel, light = o.light ?? "soft";
   const anims = Object.entries(node.props.anims ? (JSON.parse(node.props.anims) as Record<string, SAnim>) : {}), poses = Object.entries(node.props.poses ? (JSON.parse(node.props.poses) as Record<string, SPose>) : {}), paint = painter(s, b, info, light);
 
   // --- which joints move by themselves ---------------------------------------------------------------------------------
@@ -64,9 +64,16 @@ export function mesh(doc: ArtDocument, node: ArtNode, o: MeshOptions = {}): Mode
   if (count(all) > limit) notes.push(`${count(all)} triangles: fewer than that would lose the form (tris=${limit} was asked)`);
   lap("simplify");
 
+  // tufts that stand off the body: they are what makes an outline furry. Those that lie flat stay in the texture
+  const tufts: Piece[] = []; for (const o of b.solids) if (o.s.kind === "coat" && o.s.form !== "bump" && !o.s.clear) { const taken = new Set<string>(), gap = Math.max(2.4 * fine, 0.8 * o.s.step * S), list: Piece[] = [];
+    for (const q of o.prims) { const [A, B] = q.t === 0 ? [q.a, q.b] : [add(q.a, mul(q.ax[0], -q.r[0] * 0.6)), add(q.a, mul(q.ax[0], q.r[0]))], d = sub(B, A), up = q.N!; if (dot(d, up) < 0.25 * fine || len(d) < 2 * fine) continue; const cell = A.map((v) => Math.round(v / gap)).join(); if (taken.has(cell)) continue; taken.add(cell);
+      const side = unit(cross(d, up)), w = Math.max(1.1 * fine, 1.25 * (q.t === 0 ? q.ra : q.r[1])), root = sub(A, mul(up, 0.3 * w)), T = add(B, mul(up, 0.35 * fine)); list.push({ solids: [o], prims: [q], look: "solid", crease: 80, pos: [add(root, mul(side, w)), sub(root, mul(side, w)), T], nor: [up, up, up], tris: [[0, 1, 2], [0, 2, 1]] }); }
+    tufts.push(...list); }
+  if (tufts.length) { const room = Math.min(500, limit - count(all)), step = tufts.length / Math.max(1, Math.min(tufts.length, room)); if (room > 20) for (let i = 0; i < tufts.length; i += step) all.push(tufts[Math.floor(i)]); }
+
   /** Faces nobody can see are left out: they lie inside something that moves with them. */
   function visible(l: Piece[]): Piece[] {
-    const hide = core.filter((q) => lookOf(q) === "solid" && !q.s.grow && !q.hosts && !q.prims.every((p) => p.t === 3)), P = hide.flatMap((q) => q.prims.map((p) => ({ q, p, k: boneOfPrim(p) }))), wells = [...cuts];
+    const hide = core.filter((q) => q.s.kind !== "fan" && lookOf(q) === "solid" && !q.s.grow && !q.hosts && !q.prims.every((p) => p.t === 3)), P = hide.flatMap((q) => q.prims.map((p) => ({ q, p, k: boneOfPrim(p) }))), wells = [...cuts];
     return l.map((c) => { const mine = new Set(c.prims), first = new Set(c.prims.map(boneOfPrim)), bone = first.size === 1 ? [...first][0] : -1, melted = new Set(c.dense ? c.solids : []), mid = mul(c.pos.reduce(add), 1 / c.pos.length), R = Math.max(...c.pos.map((v) => len(sub(v, mid)))), near = P.filter((h) => !mine.has(h.p) && !melted.has(h.q) && len(sub(h.p.bc, mid)) < R + h.p.br + 1); if (!near.length) return c;
       const tris = c.tris.filter((t) => { const [A, B, C] = t.map((v) => c.pos[v]), N = unit(cross(sub(B, A), sub(C, A))), area = len(cross(sub(B, A), sub(C, A))) / 2, n = Math.max(2, Math.min(12, Math.ceil(Math.sqrt(area) / 2.5))); const k = bone >= 0 ? bone : dominant(c, mul(add(add(A, B), C), 1 / 3)), deep = bone >= 0 && !c.dense ? -0.08 : -0.9; const T = near.filter((h) => h.k === k); if (!T.length) return true;
         for (let i = 0; i <= n; i++) for (let j = 0; j + i <= n; j++) { const u = (0.04 + i) / (n + 0.12), v = (0.04 + j) / (n + 0.12), p = add(add(add(mul(A, 1 - u - v), mul(B, u)), mul(C, v)), mul(N, 0.25)); let inside = false; for (const h of T) { if (len(sub(p, h.p.bc)) > h.p.br) continue; if (inner3.dist(h.p, ...p) < deep && !(h.q.planes ?? []).some((w) => dot(sub(p, w.p), w.n) > deep)) { inside = true; break; } } if (!inside || wells.some((w) => inner3.sdPrims(w, ...p, 1e9) < 0.1)) return true; } return false; });
@@ -132,10 +139,10 @@ export function mesh(doc: ArtDocument, node: ArtNode, o: MeshOptions = {}): Mode
   if (W * H > 260000 && used / (W * H) < 0.35) notes.push(`the texture is ${Math.round((100 * used) / W / H)}% full`);
   return { name: node.name, bones, skinned, parts: list, clips, tex: { w: W, h: H, color, ...(anyGlow ? { glow } : {}), ...(normal ? { normal } : {}), rough: new Set(rough.filter((v) => v)).size > 1 ? rough : null }, ink, lamps, unit: unitM, mirrored: !s0.right, lo, hi, texel: S * k, tris: list.reduce((a, p) => a + p.tris.length, 0), verts, unlit: light === "baked", collision: { pos: solidPos, tris: solidTris }, notes, used, ms };
 }
-function packed(c: Piece): Piece { const id = new Map<number, number>(), pos: V3[] = [], tris = c.tris.map((t) => t.map((v) => { let k = id.get(v); if (k === undefined) { k = pos.length; id.set(v, k); pos.push(c.pos[v]); } return k; }) as Tri); return { ...c, pos, tris }; }
+function packed(c: Piece): Piece { const id = new Map<number, number>(), pos: V3[] = [], nor: V3[] = [], tris = c.tris.map((t) => t.map((v) => { let k = id.get(v); if (k === undefined) { k = pos.length; id.set(v, k); pos.push(c.pos[v]); if (c.nor) nor.push(c.nor[v]); } return k; }) as Tri); return { ...c, pos, tris, ...(c.nor ? { nor } : {}) }; }
 /** A normal for every corner of every triangle: round where the form is round, hard where it has an edge. */
 function corners(P: Piece[]): [V3, V3, V3][][] {
-  return P.map((q) => { const F = q.tris.map((t) => faceNormal(q.pos, t)), N = F.map(unit), of = q.pos.map(() => [] as number[]), c = Math.cos((q.crease * Math.PI) / 180); q.tris.forEach((t, i) => { for (const v of t) of[v].push(i); }); return q.tris.map((t, i) => t.map((v) => { let n: V3 = [0, 0, 0]; for (const j of of[v]) if (dot(N[i], N[j]) > c) n = add(n, F[j]); return len(n) > 1e-9 ? unit(n) : N[i]; }) as [V3, V3, V3]); });
+  return P.map((q) => { if (q.nor) return q.tris.map((t) => t.map((v) => q.nor![v]) as [V3, V3, V3]); const F = q.tris.map((t) => faceNormal(q.pos, t)), N = F.map(unit), of = q.pos.map(() => [] as number[]), c = Math.cos((q.crease * Math.PI) / 180); q.tris.forEach((t, i) => { for (const v of t) of[v].push(i); }); return q.tris.map((t, i) => t.map((v) => { let n: V3 = [0, 0, 0]; for (const j of of[v]) if (dot(N[i], N[j]) > c) n = add(n, F[j]); return len(n) > 1e-9 ? unit(n) : N[i]; }) as [V3, V3, V3]); });
 }
 /** Colors run on past the edge of each patch, so that far away nothing foreign shines through. */
 function spread(W: number, H: number, c: Uint8Array, map: Chart[], normal?: Uint8Array): Int32Array {

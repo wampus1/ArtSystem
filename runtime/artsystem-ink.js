@@ -78,10 +78,10 @@ void main() {
   vec3 S = inverseTransformDirection(directionalLights[0].direction, viewMatrix); sunC = directionalLights[0].color * inkGain.x; sun = min(1.25, inkLum(sunC));
   L = normalize(mix(S, inkSide, inkSize.w)); lit = 1.0 - clamp(dot(n, S) * 5.0, 0.0, 1.0) * (1.0 - getShadowMask());
   #endif
-  float amb = min(1.25, inkLum(sky)), v, nl = dot(n, L), nv = max(0.0, dot(n, V)), key = max(0.0, nl), sp = max(0.0, dot(n, normalize(L + V))), g = sun * lit;
+  float amb = min(1.25, inkLum(sky)), v, nl = kind == 10.0 ? .28 + .72 * max(dot(n, L), -.6 * dot(n, L)) : dot(n, L), nv = max(0.0, dot(n, V)), key = max(0.0, nl), sp = max(0.0, dot(n, normalize(L + V))), g = sun * lit;
   if (kind < .5) v = .5;
   else {
-    v = .05 + amb * ao * (.2 * max(0.0, (nl + .45) / 1.45) + .1 * max(0.0, n.y) + (kind == 2.0 ? 0.0 : .5 * max(0.0, -nl - .1) * max(0.0, .75 - nv))) + sun * (.35 + .65 * ao) * (.3 + .7 * lit) * .62 * key + .14 * amb * ao * nv * nv * (1.0 - (.3 + .7 * lit) * min(1.0, 1.6 * key));
+    v = .05 + amb * ao * (.2 * max(0.0, (nl + .45) / 1.45) + .1 * max(0.0, n.y) + (kind == 2.0 || kind == 10.0 ? 0.0 : .5 * max(0.0, -nl - .1) * max(0.0, .75 - nv))) + sun * (.35 + .65 * ao) * (.3 + .7 * lit) * .62 * key + .14 * amb * ao * nv * nv * (1.0 - (.3 + .7 * lit) * min(1.0, 1.6 * key));
     if (kind == 4.0) { float up = 2.0 * nv * n.y - V.y; v = .45 * v + amb * ao * (up > .12 ? .42 : up > -.12 ? .02 : .2) + .6 * g * pow(sp, 18.0); }
     else if (kind == 5.0) v = .12 + .3 * amb * (.5 + .5 * n.y) * ao + .6 * g * key + .25 * g * pow(sp, 24.0);
     else if (kind == 6.0) v += .55 * g * pow(sp, 24.0);
