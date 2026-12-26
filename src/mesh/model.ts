@@ -12,6 +12,7 @@ import { painter, Texel } from "./bake.js";
 import { add, cross, dot, len, Look, mul, Piece, pieces, sub, Tri, unit } from "./forms.js";
 import { Ink, InkCell, inkMap, InkRamp } from "./ink.js";
 import { net } from "./net.js";
+import { tune } from "./tune.js";
 import { simplify } from "./simplify.js";
 import { Chart, charts, cover, faceNormal, pack } from "./unwrap.js";
 
@@ -57,7 +58,7 @@ export function mesh(doc: ArtDocument, node: ArtNode, o: MeshOptions = {}): Mode
     const thinnest = Math.min(...l.map((q) => (q.hosts ? 2.5 : q.s.made ? Math.max(0.55, q.prims[0].turn?.th || q.prims[0].pan?.th || 2) : q.prims.some((p) => p.t === 0) ? Math.max(...q.prims.filter((p) => p.t === 0).map((p) => Math.max(p.ra, p.rb))) : Math.max(0.5, q.rad)))), area = l.reduce((a, q) => a + q.prims.reduce((m, p) => m + (p.t === 0 ? 6.3 * Math.max(p.ra, p.rb) * (p.L + p.ra) : 9 * Math.max(p.r[0] * p.r[1], p.r[0] * p.r[2], p.r[1] * p.r[2])), 0), 0), h = Math.max(0.35 * fine, Math.sqrt(area / 26000), Math.min(1.35 * fine, thinnest * 0.5)), near = [...l, ...cuts.filter((c) => l.some((q) => c.id > q.id && len(sub(c.c, q.c)) < c.R + q.R))].sort((a, c) => a.id - c.id);
     const g = net(near, h); if (!g.tris.length) continue; const one: Piece = { ...g, solids: near, prims: l.flatMap((q) => q.prims), look: lookOf(l[0]), crease: l.some((q) => q.s.facet || q.s.kind === "box") || near.length > l.length ? 40 : 62, dense: true };
     if (l[0].s.grow && l[0].s.grow !== "grass") { all.push({ ...one, look: "thin", leafy: true, crease: 80 }); const c = (v: V3) => { const q = l.flatMap((k) => k.prims).reduce((m, k) => (len(sub(v, k.a)) - k.br < len(sub(v, m.a)) - m.br ? k : m)); return add(q.a, mul(sub(v, q.a), 0.8)); }; all.push({ ...one, pos: one.pos.map(c), dark: 0.16, crease: 80 }); } else all.push(one); }
-  apart(all); lap("form");
+  tuck(all, core, S); apart(all); lap("form");
   const tolerance = [0.13, 0.22, 0.34, 0.5, 0.75, 1.1, 1.6, 2.4, 3.6, 5.5, 8], count = (l: Piece[]) => l.reduce((a, q) => a + q.tris.length, 0), raw = all, limit = o.tris ?? Infinity;
   // fine things melt away first when the budget is small: a rivet a texel high is only a picture then
   for (let i = 0; i < tolerance.length; i++) { const far = tolerance[i] * fine; all = (i ? all : raw).map((q) => { if (!q.dense && i < 4) return q; const m = simplify(q.pos, q.tris, q.leafy || (q.dark ?? 0) > 0 ? far * 3 : far); return { ...q, pos: m.pos, tris: m.tris }; }).filter((q) => q.tris.length); if (i === 0) all = visible(all); if (count(all) <= limit) break; }
@@ -137,7 +138,22 @@ export function mesh(doc: ArtDocument, node: ArtNode, o: MeshOptions = {}): Mode
   const tall = hi[1] - lo[1], unitM = o.unitOf ? o.unitOf : o.height ? o.height / tall : o.density ? S / o.density : s0.scale / 32, solidPos: V3[] = [], solidTris: Tri[] = []; for (const q of all) { if (q.leafy || q.look === "glass") continue; const mid = mul(q.pos.reduce(add), 1 / q.pos.length); if (Math.max(...q.pos.map((v) => len(sub(v, mid)))) < 5) continue; const m = simplify(q.pos, q.tris, q.dense ? 2.2 : 0.8), at = solidPos.length; solidPos.push(...m.pos.map((v) => mul(v, 1 / S))); solidTris.push(...m.tris.map((t) => t.map((v) => v + at) as Tri)); }
   lap("rig"); const verts = list.reduce((a, p) => a + p.pos.length, 0);
   if (W * H > 260000 && used / (W * H) < 0.35) notes.push(`the texture is ${Math.round((100 * used) / W / H)}% full`);
-  return { name: node.name, bones, skinned, parts: list, clips, tex: { w: W, h: H, color, ...(anyGlow ? { glow } : {}), ...(normal ? { normal } : {}), rough: new Set(rough.filter((v) => v)).size > 1 ? rough : null }, ink, lamps, unit: unitM, mirrored: !s0.right, lo, hi, texel: S * k, tris: list.reduce((a, p) => a + p.tris.length, 0), verts, unlit: light === "baked", collision: { pos: solidPos, tris: solidTris }, notes, used, ms };
+  const model: Model = { name: node.name, bones, skinned, parts: list, clips, tex: { w: W, h: H, color, ...(anyGlow ? { glow } : {}), ...(normal ? { normal } : {}), rough: new Set(rough.filter((v) => v)).size > 1 ? rough : null }, ink, lamps, unit: unitM, mirrored: !s0.right, lo, hi, texel: S * k, tris: list.reduce((a, p) => a + p.tris.length, 0), verts, unlit: light === "baked", collision: { pos: solidPos, tris: solidTris }, notes, used, ms };
+  if (!s0.place && light !== "baked") { tune(doc, node, s0, model, rampsOf); lap("tune"); } return model;
+}
+/** What lies under a garment and breaks through it in small islands goes back under it: a shirt through a coat. An arm that comes out of it stays. */
+function tuck(l: Piece[], core: Solid[], S: number): void {
+  const over = core.filter((q) => (q.s.kind === "lathe" && q.prims.some((p) => p.turn?.th)) || q.s.kind === "cloth"); if (!over.length) return; const deep = 2.6 * Math.max(1, S);
+  for (const q of l) { if (!q.dense) continue; const G = over.filter((o) => !q.solids.includes(o)); if (!G.length) continue;
+    const N = q.pos.map(() => [0, 0, 0] as V3), by = q.pos.map(() => new Set<number>()); for (const t of q.tris) { const f = faceNormal(q.pos, t); for (const v of t) { N[v] = add(N[v], f); for (const w of t) if (w !== v) by[v].add(w); } }
+    // how far behind a point the garment lies: there it broke through
+    const hit = (p: V3, d: V3, far: number): number => { for (let s = 0; s <= far;) { const e = Math.min(...G.map((o) => (len(sub(p, o.c)) > o.R + far + 1 ? 9 : inner3.sdPrims(o, ...add(p, mul(d, s)), 1e9)))); if (e < 0.05) return s; s += Math.max(0.2, e * 0.8); } return -1; };
+    const out = q.pos.map((p, i) => { N[i] = unit(N[i]); return hit(p, mul(N[i], -1), deep); }), seen = new Uint8Array(q.pos.length);
+    for (let i = 0; i < out.length; i++) { if (out[i] < 0 || seen[i]) continue; const isle = [i]; seen[i] = 1; let edge = 0, beyond = 0; for (let k = 0; k < isle.length; k++) for (const w of by[isle[k]]) { if (out[w] >= 0) { if (!seen[w]) { seen[w] = 1; isle.push(w); } } else { edge++; if (hit(q.pos[w], mul(N[w], -1), 3 * deep) >= 0) beyond++; } /* it goes on beyond the garment */ } if (beyond > 0.25 * edge) continue; const rim = new Set(isle.flatMap((v) => [...by[v]]).filter((w) => out[w] < 0)); // its neighbors lie just under the garment: a coarse triangle between them would still cut it
+      const less = [...rim].map((w) => { const n = unit([...by[w]].filter((v) => out[v] >= 0 && isle.includes(v)).reduce((a, v) => add(a, N[v]), [0, 0, 0] as V3)), front = hit(q.pos[w], n, 1.1 * S), back = front < 0 ? hit(q.pos[w], mul(n, -1), deep) : -1; return [w, n, front >= 0 ? 1.1 * S - front : back >= 0 ? back + 1.1 * S : 0] as const; }); // a hem looks down, past the garment: its neighbors know the way
+      for (const [w, n, d] of less) q.pos[w] = sub(q.pos[w], mul(n, d));
+      for (const v of isle) q.pos[v] = sub(q.pos[v], mul(N[v], out[v] + 1.1 * S)); }
+  }
 }
 function packed(c: Piece): Piece { const id = new Map<number, number>(), pos: V3[] = [], nor: V3[] = [], tris = c.tris.map((t) => t.map((v) => { let k = id.get(v); if (k === undefined) { k = pos.length; id.set(v, k); pos.push(c.pos[v]); if (c.nor) nor.push(c.nor[v]); } return k; }) as Tri); return { ...c, pos, tris, ...(c.nor ? { nor } : {}) }; }
 /** A normal for every corner of every triangle: round where the form is round, hard where it has an edge. */

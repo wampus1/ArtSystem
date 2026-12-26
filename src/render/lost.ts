@@ -18,12 +18,13 @@ export function lostIn(doc: ArtDocument, legend: string, W: number, H: number, f
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const g = group.get(flat[y]?.[x] ?? "."), i = y * W + x; if (same.row[i] >= 0) { const q = groups[same.row[i]]; b.set(q, (b.get(q) ?? 0) + 1); } if (!g) continue; a.set(g, (a.get(g) ?? 0) + 1); all++;
     let near = false; for (let v = -1; v < 2 && !near; v++) for (let u = -1; u < 2; u++) if (on(x + dx + u, y + dy + v)) { near = true; break; } if (!near) out++; }
   const parts = [...a].filter(([g]) => names.has(g)).map(([g, n]) => ({ letters: names.get(g)!, flat: n, solid: b.get(g) ?? 0 })), black: Lost["black"] = [];
-  for (const s of sides) { const n = new Map<string, [number, number]>(); for (let i = 0; i < s.row.length; i++) if (s.row[i] >= 0) { const q = n.get(groups[s.row[i]]) ?? [0, 0]; q[0]++; q[1] += s.dark[i]; n.set(groups[s.row[i]], q); } for (const [g, [k, d]] of n) if (k >= 60 && d > 0.7 * k && names.has(g)) black.push({ letters: names.get(g)!, side: s.name, share: d / k }); }
+  const own = new Map<string, [number, number]>(); for (let i = 0; i < same.row.length; i++) if (same.row[i] >= 0) { const g = groups[same.row[i]], q = own.get(g) ?? [0, 0]; q[0]++; q[1] += same.dark[i]; own.set(g, q); }
+  for (const s of sides) { const n = new Map<string, [number, number]>(); for (let i = 0; i < s.row.length; i++) if (s.row[i] >= 0) { const q = n.get(groups[s.row[i]]) ?? [0, 0]; q[0]++; q[1] += s.dark[i]; n.set(groups[s.row[i]], q); } for (const [g, [k, d]] of n) if (k >= 60 && d > 0.7 * k && d / k > 0.25 + (own.get(g)?.[1] ?? 0) / (own.get(g)?.[0] ?? 1) /* meant to be dark */ && names.has(g)) black.push({ letters: names.get(g)!, side: s.name, share: d / k }); }
   return { parts, gone: all ? out / all : 0, black };
 }
 /** In words, with the lines of the model it is about; empty when nothing is lost. */
 export function lostText(l: Lost, s: Sculpt): string {
-  const lines = (letters: string) => { const k = s.parts.flatMap((p) => p.lines.filter((q) => letters.includes(q.text.trim()[0])).map((q) => `${p.name}: ${q.text.trim().split(/\s+/)[1]}`)); return [...new Set(k)].slice(0, 3).join(", "); };
+  const lines = (letters: string) => { const k = s.parts.flatMap((p) => p.lines.filter((q) => letters.includes(q.text.trim()[0]) || [...letters].some((c) => new RegExp(`=\\[?\\(?${c.replace(/[^\w]/g, "\\$&")}\\b`).test(q.text))).map((q) => `${p.name}: ${q.text.trim().split(/\s+/)[1]}`)); return [...new Set(k)].slice(0, 3).join(", "); };
   const out: string[] = [];
   for (const p of l.parts) { const least = p.flat < 12 ? 0 : 0.55 * p.flat; if (p.flat >= 3 && p.solid <= least) out.push(`"${p.letters}" (${lines(p.letters)}) has ${p.flat} pixels in the sprite and ${p.solid} in the model from the same side: ${p.solid ? "too thin, or half sunk into what it stands on" : "it lies inside another form, or is smaller than a pixel"}`); }
   if (l.gone > 0.04) out.push(`${Math.round(100 * l.gone)}% of the sprite lies outside the outline of the model: thin ends are lost. Make them two pixels thick or longer`);

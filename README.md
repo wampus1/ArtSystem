@@ -43,6 +43,16 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.51: people in 3D like their sprites
+
+<img src="examples/ink/people.png" width="900" alt="a traveller and a guard as sprites and as 3D models from four sides, and the same guard built from tubes">
+<img src="examples/ink/people-game.png" width="900" alt="five people in three.js">
+
+- **The sprite sets the ramps of its model.** Before, levels were guessed, and shade came out a step too light, lights a step too dull: about 70% of the contrast. Now the finished model is looked at once from the author's side, and each material is as often dark, middle and lit as in the sprite. The shader costs the same.
+- **Clothes in layers stay in order**: a shirt that breaks through a coat in small islands goes back under it.
+- Hems no longer break into dots, flat metal faces no longer go black, capes keep their folds from behind.
+- **A person made of tubes is called a dummy**, in `view kind=pixels` and at the export, with the forms that are missing.
+
 ## What's new in v0.50: what got lost on the way into 3D
 
 <img src="examples/ink/lost.png" width="900" alt="crab, eagle, guard and serpent: the sprite, then the 3D model from the same side, the front and behind, before and now">

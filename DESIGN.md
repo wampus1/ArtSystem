@@ -1618,7 +1618,17 @@ Another AI's crab, eagle, dragon and person looked good as sprites and poor as m
 
 Cost: a creature without fur keeps its triangles, one with fur or feathers has up to a third more; time to build is up by up to a third for a bird, the same for others.
 
-## 84. Remaining gaps
+## 84. v0.51: the sprite sets the ramps
+
+A guard made as a test looked like a toy beside a traveller drawn with v0.24. Two causes. The guard was limbs and balls, although the receipt had said so: the advice stood where it is easy to skip. And the model of the good traveller was flatter than its sprite: the darkest tenth of nearly every material was one step too light (spread of luminance 108 in the sprite, 75 in the model).
+
+- `src/mesh/tune.ts` takes the steps each color group has in the sprite, and the light numbers the finished model has from the same place, and matches the two by rank. A flat face is a single light number and counts by the middle of its rank. Few pixels mean little trust: then the old levels weigh more. Cloth that is much brighter from other sides (the outside of a cape whose inside the sprite shows) keeps the old levels too. Spread is now 113. Costs 0.1 to 0.2 s per model.
+- `tuck()` in model.ts: points of the body with a garment less than 2.6 units behind them have broken through. If their island does not go on beyond the garment, it moves under it, and its rim with it: a hem looks down, so it asks its neighbors where the garment is.
+- `src/perception/person.ts` names what of a person is still tubes.
+
+## 85. Remaining gaps
+
+- In Godot deep shade is darker than in the preview and in three.js; the inside of a cape can go black. Ramps are tuned for the side the author chose: a material that shows only in shade there is less sure from other sides. A person has 5000 to 6600 triangles; tris= or lod= for crowds.
 
 - Tufts that lie flat stay painted, so body feathers are smoother than in the sprite. Blades and wings are still thin from their edge. Dark wings are dark from behind. The count of losses knows colors and outlines, not whether a face is missing.
 

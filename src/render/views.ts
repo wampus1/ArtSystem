@@ -4,6 +4,7 @@
 //  * every view fits a token budget (Claude: ≈ width*height/750 tokens; long edge ≤ 1568px);
 //  * specialized views isolate one question each (silhouette, values, palette keys, changes).
 
+import { plainPerson } from "../perception/person.js";
 import { lostIn, lostText, Side } from "./lost.js";
 import { planOf } from "../perception/place.js";
 import { clayOf } from "../perception/forms.js";
@@ -423,7 +424,7 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
         const mid = mul(add(m.lo, m.hi), 0.5), a = ((90 - S.yaw) * Math.PI) / 180, h = (S.pitch * Math.PI) / 180, far = H / 2 / Math.tan((6 * Math.PI) / 180) / q.scale, same: Eye = { at: add(mid, mul([Math.cos(a) * Math.cos(h), Math.sin(h), Math.sin(a) * Math.cos(h)], far)), to: mid, fov: 12 };
         const side = (name: string): Side => ({ name, row: new Int16Array(W * H).fill(-1), dark: new Uint8Array(W * H) }), first = side("from the same side"), rest: Side[] = [];
         pics.push({ name: "the sprite", p: flat }, { name: "3D, same side", p: inkShot(m, W, H, same, { seen: first }) }); for (const t of [all[4], all[1], all[2], ...(clip ? [all[5]] : [])]) { const q = side(t.name); rest.push(q); pics.push({ name: t.name, p: inkShot(m, W, H, t.eye, { clip: t.clip ?? clip?.name, time: t.time ?? time, seen: q }) }); }
-        lost = lostText(lostIn(doc, n.props.legend, W, H, R.rows as string[], first, rest, m.ink.groups), S);
+        lost = lostText(lostIn(doc, n.props.legend, W, H, R.rows as string[], first, rest, m.ink.groups), S); const dummy = plainPerson(S); if (dummy) lost = ` ${dummy}.${lost}`;
       }
       const s = Math.max(1, Math.min(3, Math.floor(Math.sqrt((budget * 750) / pics.length / (W * H))))); img = new Img((W * s + 4) * pics.length, H * s + 14, [255, 255, 255]);
       pics.forEach(({ name, p }, k) => { const X = k * (W * s + 4); img.text(X + 1, 2, name, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; img.rect(X + x * s, 13 + y * s, s, s, [p[i], p[i + 1], p[i + 2]]); } });

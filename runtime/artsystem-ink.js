@@ -82,7 +82,7 @@ void main() {
   if (kind < .5) v = .5;
   else {
     v = .05 + amb * ao * (.2 * max(0.0, (nl + .45) / 1.45) + .1 * max(0.0, n.y) + (kind == 2.0 || kind == 10.0 ? 0.0 : .5 * max(0.0, -nl - .1) * max(0.0, .75 - nv))) + sun * (.35 + .65 * ao) * (.3 + .7 * lit) * .62 * key + .14 * amb * ao * nv * nv * (1.0 - (.3 + .7 * lit) * min(1.0, 1.6 * key));
-    if (kind == 4.0) { float up = 2.0 * nv * n.y - V.y; v = .45 * v + amb * ao * (up > .12 ? .42 : up > -.12 ? .02 : .2) + .6 * g * pow(sp, 18.0); }
+    if (kind == 4.0) { float up = 2.0 * nv * n.y - V.y; v = .45 * v + amb * ao * (up > .12 ? .42 : up > -.12 ? .08 : .2) + .6 * g * pow(sp, 18.0); }
     else if (kind == 5.0) v = .12 + .3 * amb * (.5 + .5 * n.y) * ao + .6 * g * key + .25 * g * pow(sp, 24.0);
     else if (kind == 6.0) v += .55 * g * pow(sp, 24.0);
     else if (kind == 9.0) v = .2 + .7 * v + .35 * g * pow(sp, 60.0);

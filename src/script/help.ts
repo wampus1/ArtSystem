@@ -1059,6 +1059,10 @@ WHAT YOU CAN DO FOR IT
     LOST ON THE WAY INTO 3D names the letter, its line and the side. Repair that before you export
   - look at FROM THE FRONT and BEHIND as long as at the side you built: a flat blade, wing or sheet is a line from its edge. Give
     it thickness, or put a second one across it. Mind what is black there: a color with nothing darker below it loses its form
+  - a person is as good in 3D as it was built: with torso, arm, leg, hand, foot, head and hair, a stance, and five or more worn things
+    (help sculpt, help items) it comes out like its sprite; from limbs and balls it stays a dummy, and the note says so
+  - the steps of each ramp are set by the sprite: how often it is dark, middle and lit from your side, so often is the model. Get
+    the sprite right first, at the yaw where most materials show in light AND shade; a flat sprite makes a flat model
   - a dark line between feathers, plates or fingers is LETTER groove, in the letter of the skin. A marker color stays a marker
 COST         one texture and three reads per pixel, no normal, roughness or environment maps. One sun with a shadow, any number
              of lamps the engine allows.`;

@@ -10,8 +10,11 @@ import { mesh, Model } from "../src/mesh/model.js";
 import { bundle } from "../src/render/targets.js";
 import { inkShot } from "../src/render/inkview.js";
 import { view } from "../src/render/views.js";
-import { readSculpt, V3 } from "../src/core/sculpt.js";
+import { readSculpt, stillPose, V3 } from "../src/core/sculpt.js";
 import { helpText } from "../src/script/help.js";
+import { authorEye } from "../src/mesh/tune.js";
+import { plainPerson } from "../src/perception/person.js";
+import { sculptProps } from "../src/core/sculptnode.js";
 import { decodeLegend } from "../src/core/sprite.js";
 import { lostIn, lostText } from "../src/render/lost.js";
 
@@ -66,10 +69,27 @@ test("into 3D: light falls through thin things, and their two sides are alike", 
 });
 test("view pixels says in words what the model lost, and names its line", () => {
   const legend = make(BODY), n = [...legend.doc.nodes.values()].find((q) => q.props.sculpt)!, W = 12, H = 12, flat = Array.from({ length: H }, (_, y) => (y < 6 ? "a".repeat(W) : "m".repeat(W))), row = new Int16Array(W * H).fill(-1), dark = new Uint8Array(W * H).fill(1); row.fill(0, 0, 6 * W);
-  const group = (c: string) => legend.doc.palette.entry(legend.doc.palette.resolve(decodeLegend(n.props.legend).get(c)!.color))!.group, one = { name: "BEHIND", row, dark }, l = lostIn(legend.doc, n.props.legend, W, H, flat, one, [one], [group("a")]);
+  const group = (c: string) => legend.doc.palette.entry(legend.doc.palette.resolve(decodeLegend(n.props.legend).get(c)!.color))!.group, one = { name: "BEHIND", row, dark }, l = lostIn(legend.doc, n.props.legend, W, H, flat, { ...one, dark: new Uint8Array(W * H) }, [one], [group("a")]);
   const t = lostText(l, readSculpt(n.props)!); assert.match(t, /"m" \(body: ball\) has 72 pixels in the sprite and 0/); assert.match(t, /"a" \(body: limb\) is 100% in its darkest color BEHIND/); assert.ok(l.gone > 0.2);
   assert.match(view(legend.doc, { kind: "pixels", budget: 1500 } as never).note, /Counted against the sprite|LOST ON THE WAY/);
 });
 test("a marker color is not a dark line: the receipt says so", () => {
   const s = new Session(), t = s.apply("canvas 48x48\nsculpt thing size=48x48 a=#8a6a4a k=#ff00ff!\n  joint hip (0,20,0)\n  part p\n    a ball (hip,10)\n    k line (hip,-4,0,10) (hip,4,0,10)\nend").text; assert.match(t, /"k" is pure magenta[^\n]*groove/);
+});
+test("the ramps of a model are set by its sprite: as dark and as light as there", () => {
+  const s = make(BODY, "yaw=20 pitch=10"), n = [...s.doc.nodes.values()].find((q) => q.props.sculpt)!, m = model(s), S = readSculpt(n.props)!, N = 128, row = new Int16Array(N * N).fill(-1), p = inkShot(m, N, N, authorEye(m, S, 0.52 * Math.hypot(...m.hi.map((v, i) => v - m.lo[i]))), { line: false, seen: { row, dark: new Uint8Array(N * N) } });
+  const pose = sculptProps(s.doc, n.props, stillPose(), S).r, legend = decodeLegend(n.props.legend), g = s.doc.palette.entry(s.doc.palette.resolve(legend.get("a")!.color))!.group, steps = s.doc.palette.ramps.get(g)!.indices, lut = s.doc.palette.lut(), lum = (c: ArrayLike<number>, i: number) => 0.3 * c[i] + 0.55 * c[i + 1] + 0.15 * c[i + 2];
+  const A: number[] = [], B: number[] = []; pose.rows.forEach((r, y) => { for (let x = 0; x < S.w; x++) if (r[x] === "a") A.push(lum(lut, steps[+pose.tones[y * S.w + x]] * 4)); }); row.forEach((r, i) => { if (r >= 0 && m.ink.groups[r] === g) B.push(lum(p, i * 4)); });
+  const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length, wide = (l: number[]) => { const k = mean(l); return Math.sqrt(mean(l.map((v) => (v - k) ** 2))); };
+  assert.ok(Math.abs(mean(A) - mean(B)) < 12, `mean ${mean(A)} and ${mean(B)}`); assert.ok(wide(B) > 0.8 * wide(A), `spread ${wide(A)} and ${wide(B)}`);
+});
+test("what breaks through a garment in small islands goes back under it, an arm stays", () => {
+  const coat = "\n    c lathe (hip,0,12,0) profile=[(9,0),(9,-26)] thick=1", m = model(make("  joint hip (0,30,0)\n  part p\n    a ball (hip,0,0,0,7,12,7)\n    a ball (hip,-6,0,0,4)" + coat, "yaw=0 pitch=0")), a = model(make("  joint hip (0,30,0)\n  part p\n    a ball (hip,0,0,0,7,12,7)\n    a limb (hip,-4,0,0,3) (hip,-24,0,0,3)" + coat, "yaw=0 pitch=0"));
+  assert.ok(m.lo[0] > -9.9, `the bump is under the coat: ${m.lo[0]}`); assert.ok(a.lo[0] < -22, `the arm is still there: ${a.lo[0]}`);
+});
+test("a person from tubes and balls is called a dummy, one from the forms for people is not", () => {
+  const J = "  joint hip (0,30,0)\n  joint chest (1,44,0) parent=hip\n  joint head (3,60,0) parent=chest\n  joint wrist (6,30,12) parent=chest mirror\n  joint ankle (0,4,5) parent=hip mirror\n", S = (t: string) => readSculpt([...make(J + t).doc.nodes.values()].find((n) => n.props.sculpt)!.props)!;
+  const t = plainPerson(S("  part p\n    a limb (hip,7) (chest,8)\n    c ball (head,7)\n    a limb (chest,0,4,7,3) (wrist,2) mirror\n    c limb (hip,0,-2,4,4) (ankle,3) mirror")); assert.match(t ?? "", /DUMMY.*face.*hands.*feet.*LETTER hand/);
+  assert.equal(plainPerson(S("  part p\n    a torso (hip,7) (chest,8) (head,0,-8,0,3)\n    c head (head,7) eye=e\n    a hair (head,7)\n    a arm (chest,0,4,7,4) (chest,2,-4,11,3) (wrist,2) mirror\n    c hand (wrist,3) mirror\n    c leg (hip,0,-2,4,5) (hip,2,-14,5,4) (ankle,3) mirror\n    a foot (ankle,3) mirror\n    m panel (hip,8,3,0) shape=[(-2,2),(2,2),(2,-2),(-2,-2)] face=front\n    m shell (chest,2,0,0,9,9,9) on=a")), undefined);
+  assert.equal(plainPerson({ ...S("  part p\n    a box (hip,8,8,8)"), joints: [] }), undefined, "a thing is no person");
 });

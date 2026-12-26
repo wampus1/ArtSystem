@@ -26,7 +26,7 @@ float amount(vec3 m, vec3 L, vec3 V, float ao, float kind, float amb, float sun,
 	if (kind < 0.5) { return 0.5; } if (kind == 7.0) { return 0.55 + 0.45 * max(0.0, dot(m, V)); } if (kind == 8.0) { return 0.5; }
 	float nl = dot(m, L); if (kind == 10.0) { nl = 0.28 + 0.72 * max(nl, -0.6 * nl); } float nv = max(0.0, dot(m, V)); float key = max(0.0, nl); float sp = max(0.0, dot(m, normalize(L + V))); float g = sun * lit;
 	float v = 0.05 + amb * ao * (0.2 * max(0.0, (nl + 0.45) / 1.45) + 0.1 * max(0.0, m.y) + (kind == 2.0 || kind == 10.0 ? 0.0 : 0.5 * max(0.0, -nl - 0.1) * max(0.0, 0.75 - nv))) + sun * (0.35 + 0.65 * ao) * (0.3 + 0.7 * lit) * 0.62 * key + 0.14 * amb * ao * nv * nv * (1.0 - (0.3 + 0.7 * lit) * min(1.0, 1.6 * key));
-	if (kind == 4.0) { float high = 2.0 * nv * m.y - V.y; v = 0.45 * v + amb * ao * (high > 0.12 ? 0.42 : (high > -0.12 ? 0.02 : 0.2)) + 0.6 * g * pow(sp, 18.0); }
+	if (kind == 4.0) { float high = 2.0 * nv * m.y - V.y; v = 0.45 * v + amb * ao * (high > 0.12 ? 0.42 : (high > -0.12 ? 0.08 : 0.2)) + 0.6 * g * pow(sp, 18.0); }
 	else if (kind == 5.0) { v = 0.12 + 0.3 * amb * (0.5 + 0.5 * m.y) * ao + 0.6 * g * key + 0.25 * g * pow(sp, 24.0); }
 	else if (kind == 6.0) { v += 0.55 * g * pow(sp, 24.0); } else if (kind == 9.0) { v = 0.2 + 0.7 * v + 0.35 * g * pow(sp, 60.0); } else if (kind == 3.0) { v = 0.18 + 0.82 * v; }
 	return v; }
