@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.41). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.42). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,22 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.42: rooms and buildings are sculpted too
+
+Creatures had volume and light, rooms were flat boxes with patterns painted on them. Now places are modelled in the same 3D system. The same workshop, before and after:
+
+<img src="examples/places/before-after.png" width="1000" alt="the watchmaker's workshop in v0.41 with flat painted walls, and in v0.42 with modelled brick, panelling and furniture">
+
+- **Walls made of blocks**: `wall` with `build=stone|brick|boards|logs|panels`. Every block has its own depth and tone. Doors and windows are real holes with a reveal, a ring of stones, panes and a door leaf.
+- **More architecture**: `stairs`, `column`, `curtain` (hanging folds, gathered by `tie=`) and `cushion`. Roofs have thickness, shingle courses, gable walls, ridge caps and gutters; a small roof across a big one is a dormer.
+- **Furniture as pieces**: `part NAME at=(x,y,z) turn=DEG` is modelled around its own foot and stood anywhere; `like=NAME` stands the same one again.
+- **Light as in a place**: lamps throw shadows, corners gather shade, and `light sun` comes in through the openings, falls on floor and furniture, and shows in the air with `beam=`.
+- **`measure what=place`** draws the plan from above, gives heights in meters beside the door, and names what stands in what and what blocks a doorway.
+- **Fixed from last time**: `reflect ... style=wet` reflects whole colors instead of mixing them to mud, specks of lamp light are gone, and a lathe profile with radius and height swapped gets a warning.
+
+<img src="examples/places/tower-room.png" width="480" alt="a bell ringer's tower room, moonlight through the window, a warm stove"> <img src="examples/places/mill.png" width="480" alt="a watermill at dusk">
+<img src="examples/places/chapel.png" width="560" alt="a chapel with light shafts above dark water"> <img src="examples/places/tram.png" width="480" alt="the night tram with its new reflection">
 
 ## What's new in v0.41: five projects, and what each one was missing
 

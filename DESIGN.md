@@ -1484,7 +1484,21 @@ Forty portraits made elsewhere with the same tool looked like one mannequin. Reb
 
 **Open.** The reflection under the tram is muddy and the lower edge of its street nearly black. The arms of the jellyfish still have stray warm pixels, and its GIF takes about 10 s for 12 frames. Curtains and small tools on the bench are coarse. A lathe profile with radius and height swapped is still accepted without a word. Roofs have no gutters, dormers or thickness of their own. `veil` pixels blend to the nearest palette color, so a poor palette gives a poor veil.
 
-## 75. Remaining gaps
+## 75. v0.42: places as geometry
+
+**Why rooms were weak.** Creatures were solids under a light. Rooms were a few large boxes with fittings painted on, lamps cast no shadows, contact shade reached 5 px and cast shadows 34 px. Nothing told the wall from a drawing of a wall.
+
+**Structures** (`src/core/structure.ts`). A wall is one distance function: rows and cells of blocks, each with its own size, depth and rounding, minus the openings, plus the stones around them. Four hundred bricks cost as much as one box. Joints also carry a tone, since a gap of one pixel is too small for light alone. A wall as thick as a storey has blocks on its ends too. A floor is worn smooth: seen flat, trenches between boards would turn it black.
+
+**Light in places.** `place` is switched on by the new kinds, or by hand, so older models do not change. Lamps march a shadow ray, shade gathers up to 22 px away, and a grid of cells holds what is near, so long rays stay cheap. A sun ray counts only when it passes an opening of a wall. The ceiling and the walls that a cutaway leaves out therefore still keep light out. Blocks never fall to the tone of the joints between them.
+
+**Pieces.** A placed part owns a joint that can be turned, and its lines are measured from there. `like=` copies the lines.
+
+**Plan** (`src/perception/place.ts`). Boxes of the parts give the plan, collisions and blocked doorways. The door sets the scale; names such as chair, table and bed are compared with their heights in life. The first room was caught with a desk 1.34 m high.
+
+**Open.** A room of 220 px takes about 5 to 8 s to render. With many materials the palette fills up, and several then share one lit ramp. Leaded or patterned glass, arches that stand free and curved walls do not exist. Thin things far from the viewer are still coarse. Without a door the scale is a guess from the wall height.
+
+## 76. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

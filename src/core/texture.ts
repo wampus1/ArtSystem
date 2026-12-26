@@ -531,7 +531,7 @@ export function mixNearest(pal: Palette, a: number, b: number, t: number, own = 
   return r;
 }
 
-export interface ReflectParams { line: number; style: "mirror" | "column"; mix: number; wobble: number; gaps: number; seed: number }
+export interface ReflectParams { line: number; style: "mirror" | "column" | "wet"; mix: number; wobble: number; gaps: number; seed: number }
 
 /** Reflect `src` into this node's pixels below canvas row `line`. mirror: a flipped, rippled copy
  *  (row offsets grow with distance, some rows drop out); column: a broken column of horizontal
@@ -567,6 +567,15 @@ export function applyReflect(l: Layered, pal: Palette, src: Layered, e: ReflectP
         data[i] = mixNearest(pal, bright, data[i], e.mix);
       }
     }
+    return;
+  }
+  if (e.style === "wet") { // still water, wet stone: whole runs of the picture above, one or two steps darker in their own ramps. Nothing is averaged, so nothing turns to mud
+    const Lt = pal.lightnessTable(), down = (c: number, n: number) => { const q = pal.entry(c); if (!q || q.step < 0) return c; const R = pal.ramps.get(q.group)!.indices; return q.step < 2 ? 0 : R[Math.max(1, q.step - n)]; }; // what is dark up there leaves the water its own color
+    for (let Y = Math.max(oy, e.line); Y < oy + h; Y++) { const d = Y - e.line, run = Math.floor((d * 3) / 2), wave = Math.round(e.wobble * Math.min(1, d / 14) * Math.sin(d * 1.05 + e.seed % 7)), far = 1 + Math.floor(e.mix * 2 + d / 50);
+      for (let lx = 0; lx < w; lx++) { const i = (Y - oy) * w + lx; if (!data[i] || (l.lock[i] & 1)) continue; const sx = ox + lx - wave - sr.x; if (sx < 0 || sx >= sr.w) continue;
+        // light runs down farther than shade does
+        let c = 0; for (let k = 0; k <= Math.min(5, d >> 3); k++) { const sy = e.line - 1 - run - sr.y - k; if (sy < 0 || sy >= sr.h) continue; const q = sr.data[sy * sr.w + sx]; if (q && (!c || Lt[q] > Lt[c] + 0.06)) c = q; } if (!c) continue;
+        const ripple = hash2(Math.floor(d / (1 + d / 24)), Math.floor((lx + 40 * hash2(d, 5, e.seed)) / 26), e.seed) < e.gaps * Math.min(1, 0.3 + d / 22); if (!ripple) data[i] = down(c, far) || data[i]; } }
     return;
   }
   for (let Y = Math.max(oy, e.line); Y < oy + h; Y++) {

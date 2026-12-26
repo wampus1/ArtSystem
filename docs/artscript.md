@@ -338,12 +338,12 @@ end
 Creatures and characters of 24 to 256 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.
 
 ```
-sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
+sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [place=true] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
   joint NAME (x,y,z) [parent=JOINT] [mirror]   or   joint NAME parent=JOINT [down=N] [forward=N] [out=N] ... [between=A,B at=0..1]
   chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]
-  light key|fill|rim|lamp color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N]
-  part NAME
-  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | roof (x,y,z,hx,HEIGHT,hz) form=gable|hip|shed | window|door|vent|tiles (x,y,z,hw,hh) dir=(x,y,z) | dial|wheel (x,y,z,R,H) | any line: row=NxM by=(x,y,z) up=(x,y,z) skip=[..] | sheet (points) | lathe (JOINT) profile=[(r,h),...] | panel (JOINT) shape=[(a,b),...] | strap (points) | wear (JOINT) (JOINT) arc=A,B span=LOW,HIGH | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | muscle (PLACE) (PLACE) r=N peak=0..1 | groove (points) deep=N | ridge (points) | foliage (PLACE,r) form=leaf|needle|drop tip=LETTER | cover (PLACE,r) form=moss|grass|hang | roots (PLACE,r) n=N len=N | paw (JOINT,r) form=toes|pad|hoof claw=LETTER | ear (PLACE) len=N cup=LETTER | dot (x,y,z) | line (points)   ragged=N lets an outline wander   any point may be ON the skin: (JOINT@front+up30+lift1,r), or between joints: (A:B:0.4,r)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
+  light key|fill|rim|lamp|sun color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N] [beam=0..1]
+  part NAME [at=(x,y,z) turn=DEG like=PART]
+  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | roof (x,y,z,hx,HEIGHT,hz) form=gable|hip|shed thick=N gable=LETTER | wall|curtain|cushion|stairs (x,y,z,hx,hy,hz) build=stone|brick|boards holes=[(ALONG,BOTTOM,HALF_WIDTH,HEIGHT,FORM),..] | column (x,y,z,R,H) | window|door|vent|tiles (x,y,z,hw,hh) dir=(x,y,z) | dial|wheel (x,y,z,R,H) | any line: row=NxM by=(x,y,z) up=(x,y,z) skip=[..] | sheet (points) | lathe (JOINT) profile=[(r,h),...] | panel (JOINT) shape=[(a,b),...] | strap (points) | wear (JOINT) (JOINT) arc=A,B span=LOW,HIGH | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | muscle (PLACE) (PLACE) r=N peak=0..1 | groove (points) deep=N | ridge (points) | foliage (PLACE,r) form=leaf|needle|drop tip=LETTER | cover (PLACE,r) form=moss|grass|hang | roots (PLACE,r) n=N len=N | paw (JOINT,r) form=toes|pad|hoof claw=LETTER | ear (PLACE) len=N cup=LETTER | dot (x,y,z) | line (points)   ragged=N lets an outline wander   any point may be ON the skin: (JOINT@front+up30+lift1,r), or between joints: (A:B:0.4,r)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
 end
 ```
 
@@ -369,6 +369,7 @@ end
 | `pitch=` | how far the camera looks down: 0 level, 20 (default), 60 steep top-down; negative = seen from below (what flies, hangs, swims above, or towers over the viewer) |
 | `face=` | left (default) or right |
 | `scale=` | pixels per unit |
+| `place=` | true: lit as a room, building or land (lamps throw shadows, corners gather shade); comes by itself with wall, stairs, column, curtain or light sun |
 | `room=` | free pixels under the lowest point (default 1): space for a lunge or a blow |
 | `shadow=` | COLOR of the shadow on the ground (default none) |
 | `ground=` | cut: nothing below y=0 is drawn, so a body can rise out of the ground; none ends that |
@@ -1145,10 +1146,10 @@ texture ground kind=cobble scale=5 tile=true
 
 ### `reflect`
 
-Reflect another node in this node (water). mirror: a flipped copy about canvas row `line` (default: this node's top), rippled sideways and broken into lines; column: a broken column of horizontal dashes under the source, widening toward the viewer (moon, sun, lamps). Colors are the palette color nearest the mix of source and water, so reflections take the water's hue. Live: moving the source moves its reflection. source=scene reflects EVERY object in front of the water (except layer=sky and exclude=), each about its own waterline — where it stands in the water or on the ground it stands on — and only what is visible of it, so occlusion and layering carry into the reflection.
+Reflect another node in this node (water). mirror: a flipped copy about canvas row `line` (default: this node's top), rippled sideways and broken into lines; column: a broken column of horizontal dashes under the source, widening toward the viewer (moon, sun, lamps); wet: still water, wet stone and polished floors, in whole runs of the source's own colors, darker steps of its ramps. For the other two colors are the palette color nearest the mix of source and water, so reflections take the water's hue. Live: moving the source moves its reflection. source=scene reflects EVERY object in front of the water (except layer=sky and exclude=), each about its own waterline — where it stands in the water or on the ground it stands on — and only what is visible of it, so occlusion and layering carry into the reflection.
 
 ```
-reflect NAME source=NODE|scene [exclude=[a,b]] [line=Y] [style=mirror|column] [mix=0.5] [wobble=2] [gaps=0.3] [seed=N] | reflect NAME off [source=NODE]
+reflect NAME source=NODE|scene [exclude=[a,b]] [line=Y] [style=mirror|column|wet] [mix=0.5] [wobble=2] [gaps=0.3] [seed=N] | reflect NAME off [source=NODE]
 ```
 
 | key | meaning |
@@ -1156,7 +1157,7 @@ reflect NAME source=NODE|scene [exclude=[a,b]] [line=Y] [style=mirror|column] [m
 | `exclude=` | with source=scene: [node, ...] to leave out (e.g. objects behind a sandbar) |
 | `source=` | node to reflect, or scene for everything in front of the water |
 | `line=` | waterline canvas row (default: top of this node) |
-| `style=` | mirror (default) or column |
+| `style=` | mirror (default), column or wet |
 | `mix=` | 0..1 share of the water color (default 0.5; more = fainter) |
 | `wobble=` | max sideways ripple in px (default 2) |
 | `gaps=` | 0..1 share of rows that drop out (default 0.3) |

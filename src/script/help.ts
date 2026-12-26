@@ -223,9 +223,30 @@ What is built differs from what has grown: equal things are exactly equal, edges
 calm, and all of it has been made of parts of known sizes. Drawn by hand, that is where pictures go wrong first: sixteen
 windows typed one by one are sixteen different windows. Let the tool repeat and draw them.
 
+BUILD IT, DO NOT PAINT IT: a flat box with a pattern on it stays a flat box. The kinds below are geometry: every stone catches
+light and throws a small shadow, an opening is a hole with a depth. A sculpt that uses them, or says place=true, is lit as a
+place: lamps throw shadows, corners gather shade, the sun comes in by the windows. (x forward, y up, z its left; with yaw=45 one
+sees the sides that face +x and +z, so the two back walls of a cutaway room stand at -x and -z; with yaw=90 the one at -x.)
+  LETTER wall (x,y,z,hx,hy,hz) build=stone|brick|boards|logs|panels|plain size=LENGTH,HEIGHT of one block, gap= rough= round=
+                       half sizes; the thinnest is its thickness. Lying flat it is a floor or a ceiling (boards: turn=90 runs them the
+                       other way; upright: run=up|along). As thick as a house it is a whole storey, with blocks on every side
+    holes=[(ALONG,BOTTOM,HALF_WIDTH,HEIGHT,square|arch|pointed|round),...]  ALONG from its middle, BOTTOM from its lower edge
+    ring=N frame=LETTER (stones around them) glass=LETTER bars=NxM [lit] (panes) leaf=LETTER knob=LETTER (a door, where one reaches the floor)
+  LETTER stairs (PLACE,hx,HEIGHT,hz) n=STEPS to=x|-x|z|-z tread=LETTER · LETTER column (PLACE,R,HEIGHT) flutes=N form=round|square cap=none
+  LETTER curtain (PLACE,half width,HEIGHT,depth) folds=N tie=0..1 side=-1..1 turn=90 trim=LETTER    from its UPPER edge; tie gathers it
+  LETTER cushion (PLACE,hx,hy,hz)                       pillows, mattresses, sacks: full in the middle, corners pulled out
+FURNITURE IS A PIECE: part NAME at=(x,y,z) turn=DEGREES   its lines are measured from its own foot, so model it once around zero, then
+  stand it anywhere. part NAME2 at= turn= like=NAME stands the same one somewhere else. Four legs: row=2 by=
+LIGHT: light sun color= from=(x,y,z) beam=0..1 comes in by the openings, falls on floor and furniture, beam shows it in the air.
+  One lamp more, warm against a cool sun or the other way round. Put the thing the picture is about where the light lands.
+THEN measure what=place: the plan from above, how high everything is in life beside the door, what stands in what, what blocks the way.
+  Sizes that make a room believable, as shares of the door: seat a fifth, table a bit over a third, window sill under a half, ceiling a quarter more.
+
 THE BIG FORMS
   LETTER box (x,y,z,hx,hy,hz) bevel=N taper=0..1        half sizes. Walls, hulls, steps, shelves, beams, a floor
   LETTER roof (x,y,z,hx,HEIGHT,hz) form=gable|hip|shed ridge=x|z flare=0..1
+                       thick=N hollow under it, gable=LETTER the wall under the slopes, over=N how far it stands out, rows=N courses of
+                       shingles as real steps, cap=LETTER along the ridge, gutter=LETTER. A small roof across a big one = a dormer
                        the point is the middle of its LOWER edge, so y = top of the wall; hx and hz larger than the wall =
                        eaves with a shadow under them. flare = the eaves run out flatter. :shingle on its material lays rows
   LETTER disc (x,y,z,R,H) axis=x|y|z ragged=N           ragged on a flat disc = a shore, a clearing, a puddle: only its rim wanders
@@ -250,6 +271,7 @@ THIN SKIN THAT LIGHT PASSES THROUGH: veil (word) on ball, lathe, limb: bright at
 
 LIGHT IN A ROOM: one weak cool key, one lamp (light lamp at=(x,y,z) reach=N). Things nearer to it are warmer and lighter by
   themselves. The brightest place is the lamp; the thing the picture is about stands next to it; the corners are dim, not black.
+  WATER, WET STONE: a shape below it with reflect NAME source=SCULPT style=wet line=ROW (whole colors, darker, broken by ripples).
   A lamp also lights what is BEHIND a sculpt: glow BACKDROP source=SCULPT.JOINT radius=N.
 
 A ROOM: seen level, yaw=90 pitch about 10: back wall, floor, then what stands on the floor, from back to front, then what lies on
@@ -603,6 +625,7 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
   Colors given as #hex get a deep ramp, near black to near white.
 
 LIGHT AND ITS COLOR  (lines of the block, before or after the joints)
+    light sun color=C from=(x,y,z) beam=0..1      in a room: comes in by the openings of its walls (help places)
     light key color=C [from=DIRECTION|(x,y,z)]     the main light: tints the lit side
     light fill color=C                             the color of the shadows. Warm key with cool fill, or the other way round
     light rim color=C [from=...] [power=N]         from behind: a thin colored edge that parts the figure from the background
