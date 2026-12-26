@@ -3,6 +3,7 @@
 // the same way for all of them. It names what machine-made creatures miss: depth on the ground, a
 // pose with gaps, the full range of light, and structure on the surface.
 
+import { grooves } from "./profile.js";
 import { hasFittings, isBuilt, reviewBuilt } from "./built.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
@@ -115,6 +116,7 @@ export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints
   if (!hard && size >= 48 && !tiny(model)) {
     const S = model.scale, kind = (k: string) => lines.some((q) => new RegExp(`^\\S\\s+(${k})\\b`).test(q)), limbs = lines.filter((q) => /^\S\s+limb\s/.test(q) && !/folds=|\*/.test(q) && /\((?:[a-z_]*(?:sho|elb|hand|wri|arm|thi|kne|shin|calf|foot|hoc|heel|toe|paw|leg))[a-z_0-9]*,/i.test(q)).filter((q) => { const r = [...q.matchAll(/\(([^()]*)\)/g)].map((m) => Number(m[1].split(",").pop())); return r.length > 1 && Math.max(...r) * S > 3; });
     if (limbs.length && !kind("flesh|muscle|arm|leg")) out.push(`${limbs.length} limb${limbs.length > 1 ? "s are tubes" : " is a tube"} (${limbs[0].slice(0, 44)}): the same joints in one line LETTER flesh (JOINT,R) (JOINT,R) ... get muscle, tendon and bone where the limb bends${kind("body|torso") ? "" : "; LETTER body (REAR,R) (CHEST,R) (NECK,R) does it for the trunk"} (help anatomy)`);
+    const bare = grooves(doc, id, model); if (bare.length > 1 && !tiny(model)) { const of = (l: number) => model.parts.flatMap((p) => p.lines).find((q) => q.line === l)?.text.slice(0, 30) ?? ""; out.push(`${bare.length} pairs of masses meet in a bare groove, as balloons do (line ${bare[0].a}: ${of(bare[0].a)} and line ${bare[0].b}: ${of(bare[0].b)}): LETTER hull (PLACE,UP,DOWN,WIDE) (PLACE,UP,DOWN,WIDE) ... draws ONE skin through all of them, or blend=${bare[0].blend} (help space)`); }
     const dots = lines.filter((q) => /^\S\s+dot\b/.test(q) && /eye/i.test(q)), skulls = formsOf(model).filter((o) => o.kind === "ball" && !o.cut && !o.apart && o.pts.some((p) => /head|skull/.test(p.joint ?? o.at ?? ""))).map((o) => Math.max(...o.pts[0].v.slice(-1))), R = Math.max(0, ...skulls); if (dots.length && !kind("eye|head") && R * S > 5) out.push(`the eyes are dots painted on the skin: LETTER eye (HEAD@front+left30+up20,${(R * 0.22).toFixed(1)}) iris= pupil= lid= sets a ball into a socket and lids over it, and the shape of the lids gives the temper (help anatomy)`);
     const ey = lines.map((q) => /^\S\s+eye\s+\([^()]*?([\d.]+)\)/.exec(q)).find(Boolean); if (ey && R && +ey[1] > 0.42 * R) out.push(`an eye of radius ${ey[1]} in a head of ${R.toFixed(1)} stares: a sixth to a fourth of the head`);
   }

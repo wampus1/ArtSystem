@@ -12,11 +12,11 @@ class_name ArtSystemPixels extends Node
 ## It uses the render layers 16 to 20. Keep the tonemapper of the environment on Linear.
 
 @export var camera: Camera3D ## Left empty: the current camera.
-@export_range(80, 720) var rows := 240 ## Pixels over the height of the screen.
+@export_range(80, 720) var rows := 180 ## Pixels over the height of the screen.
 @export var cell := 0.8 ## How far the probe steps, in metres.
 @export_range(0, 6) var refresh := 1 ## Sides of standing things drawn again per frame. 0: only after refresh_scene().
-@export_range(0, 64) var steps := 20 ## Levels of light. 0: all of them.
-@export_range(0, 1) var dither := 0.5
+@export_range(0, 64) var steps := 14 ## Levels of light. 0: all of them.
+@export_range(0, 1) var dither := 0.0
 @export_range(0, 1) var outline := 0.75
 @export var palette: PackedColorArray ## If any, every pixel gets one of these colors.
 @export var fade := 0.18 ## Seconds in which the pixels of the next probe take over.

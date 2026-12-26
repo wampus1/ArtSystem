@@ -43,6 +43,20 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.48: one skin instead of stacked balls
+
+<img src="examples/hull/creatures.png" width="900" alt="a hound, a horned brute and a drake: the sprite, and the same model as 3D pixels from the front, the side and behind">
+
+Creatures looked like balloons tied together: every mass was a ball, a dark groove ran around every joint, and nobody had looked at them from behind.
+
+- **`hull`** (`help space`): one skin over a row of cross-sections, `(PLACE,UP,DOWN,WIDE)`. The numbers are the ones you read off a side view and a front view. `edge=` goes from round to flat planes. It runs through several joints and bends with them without a gap. Trunks, skulls, horns, ears, flaps.
+- `body`, `flesh` and `paw` are made of it now, from the same lines as before. Limbs grow out of the trunk. A heel is round and as wide as the ankle.
+- **`measure what=profile`**: side and front outline as text with a ruler, and the masses that still meet in a bare groove, with the blend that fills it.
+- **3D pixels**: 180 rows instead of 240, fewer levels of light, no dots over flat skin, only a breath of painted shadow in creases. `view kind=pixels` shows front, side and behind.
+- Rows of spikes bend with all the joints they stand on, not only with the first.
+
+<img src="examples/hull/before-after.png" width="900" alt="three creatures from the same lines, drawn by v0.47 and v0.48">
+
 ## What's new in v0.47
 
 **Bodies with bone and muscle, eyes that are eyeballs, and checks for what floats, clips or blocks the way.**

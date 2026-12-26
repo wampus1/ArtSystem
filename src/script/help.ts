@@ -637,6 +637,7 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER branch (JOINT,dx,dy,dz,r) ... n=N len=N dir=(x,y,z)    a curved beam with n tines toward dir: antlers, coral
     LETTER eye (PLACE,R) iris= pupil= lid=    an eyeball in a socket under two lids. LETTER flesh, body, bone, ribs, mold:
                                           limbs and trunks with bone and muscle in them, dents and swellings: help anatomy
+  hull (PLACE,UP,DOWN,WIDE) ...           ONE skin over cross-sections: trunks, skulls, horns, flaps, anything not a ball: help space
     LETTER dot (p) size=WxH · LETTER line (p) (p) w=N    single pixels ON the skin: mouth, teeth, seams, eyes of tiny heads.
                                           They move to the nearest surface; loose = free in the air (a string)
   end
@@ -824,18 +825,44 @@ ANIMATING   anim NAME ANIMATION frames=N fps=8-12 [mode=loop|once|pingpong]
 CHANGING IT   sprite NAME add=true / part LIMB / its new lines / end   redraws that part only; poses and
 animations stay. edit NAME c=MATERIAL and copy ... recolor= work as on any sprite, motion included.`;
 
+const SPACE = `SHAPES IN SPACE: how to model what you can't turn in your head
+WHY IT GOES WRONG  You write numbers and never see the thing turn. Sizes along one axis you judge well; what a form looks like from
+  behind, or how two of them meet, you guess. Balls and tubes invite that: each is easy to place, and together they look like
+  balloons tied in a row, with a dark groove around every one. So do not stack volumes. Draw OUTLINES, and let one skin run over them.
+HULL  one skin over a row of cross-sections, for anything that is thick here and thin there
+  LETTER hull (PLACE,UP,DOWN,WIDE) (PLACE,UP,DOWN,WIDE) ...    PLACE = JOINT, or JOINT,dx,dy,dz, or x,y,z. How far the skin lies from that place
+         upward, downward, and to EACH side. On upright parts UP is the back and DOWN the front. One number instead of three = round.
+         edge=0..1   0 round, 1 eight flat faces (0.4). A mass needs a top, a side and an underside: 0.5 to 0.7 for skulls, brutes, hides.
+         cap=0..2    how far its two ends bulge (0.6; 0.1 a flat cut) · sharp (word): a crease at every section instead of a curve
+         dir=(x,y,z) which side counts as up · blend= mirror tilt= as with a ball
+  It bends with its joints without a gap: let ONE hull run through several joints rather than one per bone.
+HOW  1. SIDE VIEW FIRST. List the places along the middle line. At each write the height of the back and of the belly: that is UP and DOWN.
+     2. FRONT VIEW. At the same places write half the width. It is NOT the same curve: a rib cage is deep and narrow, a pelvis wide.
+     3. Neighbors differ: no two sections alike, the widest at least half as large again as the narrowest. Equal numbers make a sausage.
+     4. Where the outline turns (brow, breast, heel), put a section on both sides of the turn. Four to seven sections make a mass.
+     5. Limbs start INSIDE the trunk. A groove around a shoulder means that it is stuck on.
+A HEAD is one hull from the back of the skull to the nose: skull, brow (the widest), a step down to the bridge, muzzle, tip. A second
+  flat one below it is the jaw. Ears, horns and fins are hulls too: thick at the root, almost nothing at the tip.
+FLAT THINGS  a flap, a strap, a tongue, a fin: UP and DOWN near 1, WIDE large, edge=0.8 cap=0.2.
+LOOK  measure what=profile a=NAME [b=PART]    both outlines as text with a ruler, and the masses that meet in a bare groove. The numbers in it
+         are those a hull takes: change the one that is wrong. After every large change; it costs less than a picture.
+      view kind=pixels    front, side and behind in the pixels of a 3D game. Nobody plans the back: look at it each time.
+      One change at a time, and say before it which row of the outline should move, and where to.
+`;
 const ANATOMY = `BODIES: bone, muscle, hands, eyes (lines of a sculpt block; help sculpt first)
-A row of tubes with balls on them is what an unfinished creature looks like. These forms know what lies under the skin. They read
-the skeleton you gave: which way a limb bends says where the knee cap, the calf and the heel go, for any number of joints.
-MADE FOR FEW PIXELS  everything is seen small, as a sprite or in a coarse 3D picture. A form smaller than three pixels is noise: these
-  leave it out by themselves, and so should you. Two broad masses and a narrow joint make a limb. Do not add bumps to a body that
-  already reads; change its proportions instead. Judge in view kind=sprite and kind=pixels, never in a large smooth picture.
+A row of tubes with balls on them is what an unfinished creature looks like. These forms are ONE skin each, and know what lies under it.
+They read the skeleton you gave: which way a limb bends says where the knee cap, the calf and the heel go, for any number of joints.
+What they don't have you draw yourself with hull, the form they are made of: help space. Read it first.
+MADE FOR FEW PIXELS  everything is seen small, as a sprite or in a coarse 3D picture. A form smaller than three pixels is noise. Two broad
+  masses and a narrow joint make a limb. Do not add bumps to a body that already reads; change its proportions. Judge in view
+  kind=sprite and kind=pixels, never in a large smooth picture.
 ORDER  skeleton with bends in it (a straight leg shows no muscles) → body → limbs → head → hands and feet → eyes → mold → color.
 
 TRUNK
   LETTER body (REAR,R) [(BELLY,R)] (CHEST,R) [(NECK,R)]    any animal or monster, lying or upright: pelvis, belly, a deep rib cage,
          haunches, shoulder blades. R = half its height there. wide= across : high (0.8 a runner, 1.2 a brute), muscle= bone= 0..1.5,
-         tuck=0..1 how far the belly rises toward the hips, ribs=N ribs that show, spine=0..2 bumps down the back.
+         tuck=0..1 how far the belly rises toward the hips, ribs=N hollows between ribs, spine=0..2 bumps down the back,
+         edge=0..1 round to flat planes (also flesh).
          People in clothes: torso (help npc, help sculpt).
 LIMBS
   LETTER flesh (JOINT,R) (JOINT,R) (JOINT,R) ...    arm, leg, hind leg with a high heel, neck of a brute. One line from the body to the
@@ -868,6 +895,7 @@ LAST TOUCHES
          temple, a sunken flank, a swollen knuckle. Its edges are soft. The place is best said as JOINT@DIRECTION. The letter is that of the skin.
 WRONG → RIGHT
   legs as limbs of one thickness → flesh, with a radius at every joint that is smaller than the one before
+  a skull of three balls → one hull of five sections with a step at the brow (help space)
   a ball for a hand → hand with dir, palm and grip · a dot for an eye → eye with lid
   body, haunch and shoulder all as large → one is the largest: shoulders for strength, haunches for speed, belly for greed
   hard rings where forms meet → the same letter on both and a larger blend=, a first limb point deeper in the body
@@ -1009,13 +1037,13 @@ drawn from a point that stands still, into a cube around the player, and every p
 on the surface it came from. Turning the head changes no pixel; walking only shifts tiles, until the point moves on by a step.
 No voxels: the models stay light meshes (help 3d).
   export PATH target=glb pixels=true     the model, and beside it the runtime. Look first: view kind=pixels
-three.js   artsystem-pixels.js      new Pixels(renderer, scene, camera, { rows: 240 }), then px.render() in place of
+three.js   artsystem-pixels.js      new Pixels(renderer, scene, camera, { rows: 180 }), then px.render() in place of
            renderer.render(). px.moving(thing) for what moves or plays clips, px.touch() after a change to what stands still,
            px.hand = a scene of its own for what the player holds
 Godot 4.3+ artsystem_pixels.gd      a node ArtSystemPixels in the running scene. Bodies that move, scenes with an
            AnimationPlayer and the group "moving" are found by themselves; refresh_scene() after adding or removing things.
            Tonemapper of the environment: Linear. It takes render layers 16 to 20
-rows       pixels over the height of the screen: 180 coarse, 240 usual, 360 fine. The cost grows with its square
+rows       pixels over the height of the screen: 140 coarse, 180 usual, 240 fine: more looks like a smooth model with a filter on it. The cost grows with its square
 steps, dither, outline    levels of light, dots where two levels meet, strength of the dark lines at edges
 palette    a list of colors: every pixel of the picture takes the nearest. Give each material dark, middle and light,
            or things change hue where the light changes
@@ -1073,6 +1101,7 @@ export function helpText(topic?: string): string {
   if (["small", "sprites", "16x16", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["items", "item", "clothes", "clothing", "hat", "hats", "helmet", "helmets", "armor", "armour", "outfit", "equipment", "gear", "props", "tools", "lathe", "panel", "strap"].includes(topic)) return ITEMS;
+  if (["space", "hull", "shape", "shapes", "form3d", "profile", "blobs", "blobby", "skull"].includes(topic)) return SPACE;
   if (["anatomy", "muscle", "muscles", "flesh", "hand", "hands", "eye", "eyes", "body", "bodies", "bone", "bones", "ribs", "mold", "limbs"].includes(topic)) return ANATOMY;
   if (["group", "groups", "grouping", "subgroup", "subgroups", "hierarchy", "nesting"].includes(topic)) return GROUPS;
   if (["build", "building", "buildings", "house", "houses", "vehicle", "vehicles", "machines", "room", "rooms", "interior", "place", "places", "diorama", "isometric", "street", "window", "windows", "roof", "set", "sets", "icons", "veil", "glass"].includes(topic)) return PLACES;
@@ -1087,7 +1116,7 @@ export function helpText(topic?: string): string {
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "anatomy", "rig", "motion", "export", "3d", "pixels3d", "materials", "design"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "space", "anatomy", "rig", "motion", "export", "3d", "pixels3d", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

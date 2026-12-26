@@ -6,7 +6,7 @@
 // their steps along outlines, instead of crawling.
 //
 //   import { Pixels } from "./artsystem-pixels.js";
-//   const px = new Pixels(renderer, scene, camera, { rows: 240 });
+//   const px = new Pixels(renderer, scene, camera, { rows: 180 });
 //   px.moving(wolf);                 // what moves or plays clips; everything else counts as standing still
 //   function frame() { ...; px.render(); }
 //
@@ -91,7 +91,7 @@ export class Pixels {
    *  standing things drawn again per frame (0: only when px.touch() says that something changed). steps: levels of light.
    *  dither 0..1, outline 0..1, palette: ["#rrggbb", ...] keeps every pixel to these colors. */
   constructor(renderer, scene, camera, o = {}) {
-    Object.assign(this, { renderer, scene, camera, rows: 240, cell: 0.8, fade: 0.18, refresh: 1, steps: 20, dither: 0.5, outline: 0.75, exposure: 1, shadows: 1, near: 0.04, far: 400, fill: true, hand: null, ...o });
+    Object.assign(this, { renderer, scene, camera, rows: 180, cell: 0.8, fade: 0.18, refresh: 1, steps: 14, dither: 0, outline: 0.75, exposure: 1, shadows: 1, near: 0.04, far: 400, fill: true, hand: null, ...o });
     this.dyn = []; this.taught = new Set(); this.id = made++; this.frame = 0; this.stats = {}; this.last = performance.now();
     const v4 = new THREE.Vector4(), v2 = new THREE.Vector2(0, -0.02); this.lut = lutOf(o.palette ?? ["#000000"]); this.look = { pxLut: { value: this.lut }, pxLook: { value: v4 }, pxMore: { value: v2 } };
     this.own = { ...this.look, pxMode: { value: 0 }, pxCam: { value: camera.matrixWorld }, pxFrom: { value: V(0, 0, 0) }, pxN: { value: 1 }, pxC: { value: null }, pxG: { value: null }, pxR: { value: SIDES.map((s) => s.r) }, pxU: { value: SIDES.map((s) => s.u) } };

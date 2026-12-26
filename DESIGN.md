@@ -1579,7 +1579,23 @@ Checked with: the glTF validator (no errors or warnings), Godot 4.3 (import, loo
 
 **Checked** on 28 older models. Three designs had real gaps nobody had seen (a bow, a shield, a golem's arm). No clipping or passage alarm was false; one floating alarm was debatable, a night sky hung just behind a window (`part NAME float` settles it).
 
-## 81. Remaining gaps
+## 81. v0.48: a skin over sections
+
+**The complaint.** The 3D view is too sharp, shading is wrong at the joints, feet are boxes from behind, everything is blobby.
+
+**Why it was hard.** (1) The only organic forms were the ball and the round cone. A body of them has a groove at every meeting place, and a wider blend only makes a softer balloon. (2) The painted shadow reached 7 units into such grooves and was cut off at a fixed depth, so it became one flat dark band; it was also painted for the resting pose. (3) Studies of vision-language models find that they answer from the camera's view and fail when a scene has to be turned ([FlipSet](https://arxiv.org/html/2602.15892), [ViewSpatial-Bench](https://arxiv.org/abs/2505.21500)), while rounds of code, render and check help them ([3DCodeBench](https://huggingface.co/papers/2606.01057.md), [VIGA](https://arxiv.org/pdf/2601.11109v1)). Our forms asked for exactly what fails: imagining how volumes meet from behind.
+
+**Hull** (`src/core/loft.ts`). Sections with up, down and half width along a line; between two of them everything is interpolated. Neighbors share the plane that halves their angle, so posed joints have no gap. A section is a mix of an ellipse and an octagon. The distance is that of the section's norm divided by its gradient, exact on the skin, good enough beyond it. `body` is one hull with its flank, rib cage and breast as sections; `flesh` one hull with the belly of the muscle at a third of each bone, and a bridge into the trunk.
+
+**Profile** (`src/perception/profile.ts`). Two flat outlines with a ruler need no turning in the head, and their numbers are the input of the hull. Grooves are found on the forms: from between two masses it walks to where both skins meet, and compares their normals there with the blend.
+
+**What is left out.** Raised ribs hung like drops at game size; they are hollows drawn on the skin now. Knuckle creases became dots. Ordered dots over flat skin read as dirt, so `dither` is 0 unless asked for.
+
+## 82. Remaining gaps
+
+- A hull has the same width on both sides of its line; a lopsided one needs two.
+- Skin at a joint is blended between bones (linear skinning): beyond about 100 degrees the inside of a bend folds into itself.
+- `measure what=profile` can say that masses meet badly, not that a creature is dull. Proportion and idea are still up to the author.
 
 - Bodies: skin does not slide and muscles do not swell when a limb bends. Forms for wings, fins and tentacles stay as they were.
 - Contacts are measured at rest, not in poses or along an animation. Ways knows one floor: the upper storey of a house is left out if a stair does not reach it.
