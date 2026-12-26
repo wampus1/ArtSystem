@@ -266,6 +266,12 @@ LIGHT: light sun color= through=WINDOW to=NAME.top beam=0..1 comes in by that op
   One lamp more, warm against a cool sun or the other way round. Put the thing the picture is about where the light lands.
 THEN view kind=plan: the floor from above and every wall straight on, with rulers and names. A window beside its curtain, a shelf over a
   door, a beam past the corner are plain there and hidden in the slanted picture. measure what=place says it in words: the plan from above, how high everything is in life beside the door, what stands in what, what blocks the way.
+  measure what=contacts: what floats and what runs through what, measured on the forms, with the move that repairs it. What lies in one part or one
+  group may overlap as it likes and is not listed; b=GROUP looks into a group. The worst three come with every receipt by themselves.
+  \`part NAME float\` hangs in the air on purpose, \`part NAME pierce\` runs through others on purpose.
+  player=WIDTHxHEIGHTxSTEP on the sculpt line (units; a person is a third as wide as the door is high, and four fifths as high as it): from
+  then on doorways, gaps between houses and ways through a room that are too tight for them are reported. Nooks, stacks, things side by side
+  on a wall and gaps that are easy to walk around are not. measure what=ways draws the floor with the places where they fit.
   Sizes that make a room believable, as shares of the door: seat a fifth, table a bit over a third, window sill under a half, ceiling a quarter more.
 
 THE BIG FORMS
@@ -629,7 +635,9 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER foot (JOINT,R) len=N dir=(x,y,z) form=boot|point|bare sole=LETTER    heel, instep and toe with a flat sole. JOINT is
                                           the ankle, R its radius; the sole reaches the ground by itself
     LETTER branch (JOINT,dx,dy,dz,r) ... n=N len=N dir=(x,y,z)    a curved beam with n tines toward dir: antlers, coral
-    LETTER dot (p) size=WxH · LETTER line (p) (p) w=N    single pixels ON the skin: eyes, mouth, teeth, seams.
+    LETTER eye (PLACE,R) iris= pupil= lid=    an eyeball in a socket under two lids. LETTER flesh, body, bone, ribs, mold:
+                                          limbs and trunks with bone and muscle in them, dents and swellings: help anatomy
+    LETTER dot (p) size=WxH · LETTER line (p) (p) w=N    single pixels ON the skin: mouth, teeth, seams, eyes of tiny heads.
                                           They move to the nearest surface; loose = free in the air (a string)
   end
   sculpt NAME ground=cut draws nothing below y=0: a body that rises out of sand, water or a grave.
@@ -710,6 +718,7 @@ ORDER OF WORK
      leads, no two limbs alike. Standing to attention is a pose too, but rarely a good one. Give left and right
      their own joints when they differ; mirror is for things that hang on them.
   2. Masses: chest and hip as separate balls, limbs tapering, wide where muscles sit, narrow at the joints.
+     Or let the forms do it: LETTER body and LETTER flesh through the same joints (help anatomy).
      Seams between two masses (small blend) are what reads as muscle; one big blend reads as a balloon.
   3. EXAGGERATE. Below 40 px heads are a third of the height, hands and feet twice life size. An eye needs a dark
      socket (3x2) with a bright 2x2 or 1x1 in it.
@@ -814,6 +823,55 @@ ANIMATING   anim NAME ANIMATION frames=N fps=8-12 [mode=loop|once|pingpong]
 
 CHANGING IT   sprite NAME add=true / part LIMB / its new lines / end   redraws that part only; poses and
 animations stay. edit NAME c=MATERIAL and copy ... recolor= work as on any sprite, motion included.`;
+
+const ANATOMY = `BODIES: bone, muscle, hands, eyes (lines of a sculpt block; help sculpt first)
+A row of tubes with balls on them is what an unfinished creature looks like. These forms know what lies under the skin. They read
+the skeleton you gave: which way a limb bends says where the knee cap, the calf and the heel go, for any number of joints.
+MADE FOR FEW PIXELS  everything is seen small, as a sprite or in a coarse 3D picture. A form smaller than three pixels is noise: these
+  leave it out by themselves, and so should you. Two broad masses and a narrow joint make a limb. Do not add bumps to a body that
+  already reads; change its proportions instead. Judge in view kind=sprite and kind=pixels, never in a large smooth picture.
+ORDER  skeleton with bends in it (a straight leg shows no muscles) → body → limbs → head → hands and feet → eyes → mold → color.
+
+TRUNK
+  LETTER body (REAR,R) [(BELLY,R)] (CHEST,R) [(NECK,R)]    any animal or monster, lying or upright: pelvis, belly, a deep rib cage,
+         haunches, shoulder blades. R = half its height there. wide= across : high (0.8 a runner, 1.2 a brute), muscle= bone= 0..1.5,
+         tuck=0..1 how far the belly rises toward the hips, ribs=N ribs that show, spine=0..2 bumps down the back.
+         People in clothes: torso (help npc, help sculpt).
+LIMBS
+  LETTER flesh (JOINT,R) (JOINT,R) (JOINT,R) ...    arm, leg, hind leg with a high heel, neck of a brute. One line from the body to the
+         foot. Thick near the body, then tendon and bone. muscle=0..1.5 bone=0..1.5. R at a joint is the bone there, so let it be
+         thin: a wrist half as thick as the upper arm, a heel a third of the thigh. dir=(x,y,z) says which side is the front where
+         the limb is straight.
+  LETTER muscle (PLACE) (PLACE) r=N [w=N n=STRANDS]    one more muscle on top of all that. w= makes a fan, as wide as that where it
+         starts and gathered at the second place: breast to arm, back to shoulder, jaw to temple.
+HANDS
+  LETTER hand (JOINT,R) dir=(x,y,z) palm=(x,y,z)    dir = where the fingers go, palm = where the palm looks. R = half the width of the
+         palm: about two thirds of a head for people, a whole one for brutes. n=1..6 fingers, spread=DEG, len=N, claw=LETTER or
+         nail=LETTER. grip=0 open to 1 a fist. curl=(FIRST,...,LAST,THUMB) bends each by itself: pointing, a claw, holding a cup.
+         No hand hangs flat and open: 0.3 at rest, 1 around a handle, and the two hands differ.
+         Below about five pixels it becomes a mitt by itself: then only size, tilt and grip count.
+EYES are things of their own, never a dot painted on the skin (that is right only for heads under ten pixels)
+  LETTER eye (PLACE,R) iris=LETTER pupil=LETTER lid=LETTER [glint=LETTER]    LETTER is the white. It cuts a socket, sets a ball in it and
+         closes two lids over it. lid = the letter of the skin around it.
+  where  (HEAD@front+left30+up20,R) puts it half into the head; the same with right30 for the other one, or mirror. Hunters look forward
+         (left20 to 35), what is hunted looks sideways (left60 to 80). On the level of the middle of the skull or lower, not on top.
+  size   R a sixth to a fourth of the head. Larger is a child or a joke, and a ball that stands out is a frog.
+  look   open=0..1 (0.75), slant=DEG (above 0: the outer end is higher: fierce; below: sad, tired), brow=0..1.5 a ridge that throws a shadow,
+         form=round|slit|bar, wide=0..1 how much of it is iris, dir=(x,y,z) where it looks.
+  alive  joint eye PLACE parent=head mirror, then (eye,R): a joint whose name has "eye" in it turns only the ball: pose NAME P eye=(0,0,20) looks aside.
+         blink=JOINT hangs the upper lid on a joint of its own: turn that to close it.
+BONES THAT SHOW
+  LETTER bone (PLACE,R) (PLACE,R)    a shaft with two knobs at each end, R = the end. LETTER ribs (TOP,R) (END,R) n=PAIRS w=THICKNESS
+         wide= deep=    an open cage with spine and breast bone, for skeletons and wrecks of bodies.
+LAST TOUCHES
+  LETTER mold (PLACE,R) by=N    like a thumb in clay: pushes the skin out by N over a round area, or in with a minus. Cheek, brow, a hollow
+         temple, a sunken flank, a swollen knuckle. Its edges are soft. The place is best said as JOINT@DIRECTION. The letter is that of the skin.
+WRONG → RIGHT
+  legs as limbs of one thickness → flesh, with a radius at every joint that is smaller than the one before
+  a ball for a hand → hand with dir, palm and grip · a dot for an eye → eye with lid
+  body, haunch and shoulder all as large → one is the largest: shoulders for strength, haunches for speed, belly for greed
+  hard rings where forms meet → the same letter on both and a larger blend=, a first limb point deeper in the body
+  every muscle at 1.5 → strong where it works (the jumping leg, the striking arm), calm elsewhere`;
 
 const GROUPS = `GROUPS: things made of things (lines of a sculpt block, help sculpt)
 A room holds furniture, the furniture holds things, the things have lids and handles. A person wears an armor, the armor is a
@@ -942,7 +1000,7 @@ BUILDING FOR IT  a player walks around everything and looks up at it, so
   - pieces of a level that shall fit together: the same length for all (say 64 units), walls that end exactly there, no trim
     beyond the end, and the same colors
   - round forms cost triangles, boxes and patterns (brick, boards, tiles, windows) nearly none
-view kind=mesh shows it from four sides, its triangles, and as a player sees it; anim=NAME picks the clip. Its text says
+view kind=mesh shows it in coarse pixels, as the game does, from four sides, its triangles, and as a player sees it; anim=NAME picks the clip. Its text says
 what it costs. For a whole game in one go: artsystem init --target glb, then build.`;
 
 const PIXELS3D = `3D PIXELS: a 3D world that looks like pixel art and keeps still
@@ -1003,7 +1061,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help places: buildings, vehicles, rooms, dioramas, sets of icons; help groups: things made of things, armor on a body, drawers in a desk; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: timing, tweens and easing, planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help places: buildings, vehicles, rooms, dioramas, sets of icons; help anatomy: muscle, bone, hands and eyes that are more than tubes and dots; help groups: things made of things, armor on a body, drawers in a desk; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: timing, tweens and easing, planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -1015,6 +1073,7 @@ export function helpText(topic?: string): string {
   if (["small", "sprites", "16x16", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["items", "item", "clothes", "clothing", "hat", "hats", "helmet", "helmets", "armor", "armour", "outfit", "equipment", "gear", "props", "tools", "lathe", "panel", "strap"].includes(topic)) return ITEMS;
+  if (["anatomy", "muscle", "muscles", "flesh", "hand", "hands", "eye", "eyes", "body", "bodies", "bone", "bones", "ribs", "mold", "limbs"].includes(topic)) return ANATOMY;
   if (["group", "groups", "grouping", "subgroup", "subgroups", "hierarchy", "nesting"].includes(topic)) return GROUPS;
   if (["build", "building", "buildings", "house", "houses", "vehicle", "vehicles", "machines", "room", "rooms", "interior", "place", "places", "diorama", "isometric", "street", "window", "windows", "roof", "set", "sets", "icons", "veil", "glass"].includes(topic)) return PLACES;
   if (["npc", "npcs", "player", "players", "villager", "villagers", "topdown", "top-down", "directions", "dirs", "spritesheet"].includes(topic)) return NPC;
@@ -1028,7 +1087,7 @@ export function helpText(topic?: string): string {
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "rig", "motion", "export", "3d", "pixels3d", "materials", "design"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "anatomy", "rig", "motion", "export", "3d", "pixels3d", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

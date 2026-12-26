@@ -35,8 +35,8 @@ export function settle(s: Sculpt, fresh: Set<string>): string[] {
       const bare = !/^\S\s+(ball|box|shell|rock|limb|disc)\b/.test(l.text); if (i < 0 && (rest.length > 3 || (rest.length === 3 && bare))) { const off = rest.slice(0, 3).map(Number); if (off.some(Number.isNaN)) throw new ArtError(`${at}can't read the numbers of (${body})`); from = from.map((v, k) => v + off[k]) as V3; rest = rest.slice(3); }
       if (i >= 0) {
         const off = rest.map(Number); if (rest.length && (off.length !== 3 || off.some(Number.isNaN))) throw new ArtError(`${at}before @ stands a place: JOINT, JOINT:JOINT:PART or JOINT,dx,dy,dz`); if (off.length) from = from.map((v, k) => v + off[k]) as V3;
-        const { d, lift } = readDir(tail[0], at), t = skinRay(before, from, d); if (t === null) throw new ArtError(`${at}there is no skin on the ${tail[0].trim()} side of ${head.join(",")}`, { hint: "the form it should sit on must stand on an earlier line and surround that place" });
-        from = from.map((v, k) => v + d[k] * (t + lift)) as V3; rest = tail.slice(1); word += `@${tail[0].trim()}`;
+        const { d, lift } = readDir(tail[0], at), deep = /^\S\s+eye\b/.test(l.text) && !/lift/i.test(tail[0]) ? 0.42 * (Number(tail[tail.length - 1]) || 0) : 0 /* an eye sits in the head, not on it */, t = skinRay(before, from, d); if (t === null) throw new ArtError(`${at}there is no skin on the ${tail[0].trim()} side of ${head.join(",")}`, { hint: "the form it should sit on must stand on an earlier line and surround that place" });
+        from = from.map((v, k) => v + d[k] * (t + lift - deep)) as V3; rest = tail.slice(1); word += `@${tail[0].trim()}`;
       }
       const o = from.map((v, k) => r2(v - J.p[k])); said.push(`${word} = (${J.k},${o.join(",")})`); return `(${[J.k, ...o, ...rest.map((q) => q.trim())].join(",")})`;
     }) };

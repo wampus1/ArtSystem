@@ -1563,7 +1563,26 @@ Checked with: the glTF validator (no errors or warnings), Godot 4.3 (import, loo
 
 **Checks.** Turning: 0.05% of the pixels change by more than 30 of 765 (plain full resolution 0.08%, plain 240 rows 1.60%). The cube is the same byte for byte while the head turns. Pictures were compared with plain renders in both engines, in a room with lamps and outdoors with a sun, shadows, a sky and moving creatures. No graphics card was at hand: times are from software renderers only.
 
-## 80. Remaining gaps
+## 80. v0.47: bodies, contacts, ways
+
+**The complaint.** Seen as 3D models, creatures made by other AIs are tubes and balls with dots for eyes. Blades hang beside hilts, curtains run through beds, and houses stand too close to walk between.
+
+**Bodies.** The old tools could make better bodies, but only from thirty lines of muscles placed by hand, so nobody did. The new forms (`src/core/anatomy.ts`) put the knowledge into one line and take it from the skeleton: which way a limb bends says where flexor, extensor, knee cap and heel tendon lie. No animal is stored anywhere, so a leg with three knees works like one with one.
+
+**Resolution.** The first version had condyles, tendons, vertebrae and pectorals at every size. It looked right in a large smooth picture and like noise in the game. Now every form has a size in pixels below which it is left out, blends are wide, and the mesh view renders coarse. A preview that is finer than the game teaches an author to polish the wrong things.
+
+**Eyes.** An eye is a hard ball (`apart`: the mesh never melts it into the head), so its edge stays clean and it can have a bone. Lids are balls cut by a plane through the axis of the eye, which gives open, tired, angry and sad with two numbers. Under four pixels the pupil is a pixel-snapped mark, and the iris takes most of the ball.
+
+**Contacts** (`src/perception/contacts.ts`). Floating: forms closer than half a unit are joined, and a set of forms that holds no ground and is not the main body floats. A second test finds long pieces that end just short of a differently made piece in the same part, since a broken sword on a table does not float. Clipping: only between things (placed parts, groups, cloth), sampled in the real fields, with the smallest move that frees them tested against everything else. To keep the report short: one group is one thing, only spaces such as a room are looked into, `on=` is taken as intended, a receipt shows three.
+
+**Ways** (`src/perception/ways.ts`). Distances between things raise false alarms by nature: a bed next to a chest is close and nobody cares. So the check asks what a gap is for. The floor is a height map with head room; the player's circle is moved over it; what it never touches falls into pockets. A pocket with one mouth is a nook. With two mouths it is a gap, and it is told only if the way around is long or missing. Gaps under a third of the player's width read as closed. Doors stand open for this, curtains give way.
+
+**Checked** on 28 older models. Three designs had real gaps nobody had seen (a bow, a shield, a golem's arm). No clipping or passage alarm was false; one floating alarm was debatable, a night sky hung just behind a window (`part NAME float` settles it).
+
+## 81. Remaining gaps
+
+- Bodies: skin does not slide and muscles do not swell when a limb bends. Forms for wings, fins and tentacles stay as they were.
+- Contacts are measured at rest, not in poses or along an animation. Ways knows one floor: the upper storey of a house is left out if a stair does not reach it.
 
 - 3D pixels: not measured on a graphics card, Forward+ and Mobile in Godot untested. Places the probe can't see lack the pixel look until it steps. Creatures that turn still change their pixels. The held item of a first person game has its own layer only in three.js. Reflections stay as the probe saw them. Every side that is drawn in Godot pays for its shadows again.
 

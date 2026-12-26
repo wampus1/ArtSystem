@@ -7,6 +7,7 @@ import { lightness, oklabToOklch, RGB, rgbToOklab } from "../core/color.js";
 import { render } from "../core/render.js";
 import { clothJoints, extent, formsIn, formsOf, partAlone, readSculpt, SAnim, Sculpt, solveJoints, SPose, stillPose, unproject, V3 } from "../core/sculpt.js";
 import { cellInfo, posedAs, sculptProps } from "../core/sculptnode.js";
+import { floating } from "./contacts.js";
 
 /** The build of a body without its colors: where its joints are and the outline it makes, both in its own height. */
 export interface Body { name: string; j: number[][]; s: string }
@@ -43,10 +44,8 @@ export function reviewDesign(doc: ArtDocument, id: number, m: Sculpt): string[] 
   if ((GROUND.test(says) && hard < 0.3) || balls > 0.4) out.push("stone built from balls and limbs looks like muscle painted gray. LETTER rock (x,y,z,rx,ry,rz) is a stone with flat faces: few large ones that overlap and wedge into each other, small ones at the joints; crystal for ice, glass and gems; crack for a break that starts at an edge and forks");
   else if (MACHINE.test(says) && hard < 0.45) out.push("a machine built from balls and limbs looks like an animal in metal paint. Hulls from box (bevel= taper=) and disc (axis=), a joint you can see at every place that turns, pipes and rods from limb, plates in shell; let one drum, hull or wheel carry the whole");
   // nothing hovers by accident
-  const real = solid.filter((f) => f.mass > 0 && !["cloth", "sheet", "fan", "line"].includes(f.kind)), group = real.map((_, i) => i), top = (i: number): number => (group[i] === i ? i : (group[i] = top(group[i])));
-  for (let i = 0; i < real.length; i++) for (let k = i + 1; k < real.length; k++) { if (top(i) === top(k)) continue; const a = real[i], b = real[k]; if (Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1], a.c[2] - b.c[2]) > a.R + b.R + 1.5 * S) continue; if (a.skin.some((s) => b.dist(s.p) - s.r < 1.3 * S) || b.skin.some((s) => a.dist(s.p) - s.r < 1.3 * S)) group[top(i)] = top(k); }
-  const part = new Map<number, number[]>(); real.forEach((_, i) => { const t = top(i); part.set(t, [...(part.get(t) ?? []), i]); }); const bits = [...part.values()].sort((a, b) => b.reduce((q, i) => q + real[i].mass, 0) - a.reduce((q, i) => q + real[i].mass, 0)).slice(1).filter((b) => b.some((i) => real[i].mass > 0.002 * mass)).filter((b) => b.some((i) => real[i].kind !== "rubble")).filter((b) => !(hard > 0.5 && b.some((i) => real[i].lo[1] < 1.2))); // houses of one row stand on the ground, each for itself
-  if (bits.length && !/hover|float|orbit|levit/i.test(says)) out.push(`${bits.length} piece${bits.length > 1 ? "s hang" : " hangs"} in the air: ${bits.slice(0, 4).map((b) => `line ${real[b[0]].line} (${m.parts[real[b[0]].part].name})`).join(", ")}. Let each start inside its neighbor (measure what=space gives the distances), or say so in spec subject= if it floats on purpose`);
+  const loose = /hover|float|orbit|levit/i.test(says) ? [] : floating(doc, id, m);
+  if (loose.length) out.push(`${loose.length} piece${loose.length > 1 ? "s are" : " is"} not joined to anything: ${loose.slice(0, 3).map((q) => q.text).join(" · ")}${loose.length > 3 ? ` · and ${loose.length - 3} more (measure what=contacts)` : ""}. If it hangs in the air on purpose: part NAME float`);
   // the ground
   if (!m.sunk && !m.place) { let low = 0; for (let i = 0; i < r.who.length; i++) if (r.who[i] >= 0 && unproject(m, pose, [(i % m.w) + 0.5, ((i / m.w) | 0) + 0.5, r.depth[i]])[1] < -2.2) low++; if (low > 0.02 * all) out.push(`${Math.round((100 * low) / all)}% of the picture lies under the ground (y below 0). Something that comes out of the earth: sculpt ... ground=cut, and rubble or a mound where it breaks through. Something that stands: raise it. Something that floats: as it should be`); }
   const poses = Object.entries(JSON.parse(n.props.poses ?? "{}") as Record<string, SPose>), anims = Object.entries(JSON.parse(n.props.anims ?? "{}") as Record<string, SAnim>), still = extent(m, stillPose())[1];

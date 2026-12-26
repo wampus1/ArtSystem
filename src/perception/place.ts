@@ -6,6 +6,8 @@ import { units } from "../core/group.js";
 import { FormIn, formsIn, formsOf, readSculpt, Sculpt, solidField, solveJoints, stillPose } from "../core/sculpt.js";
 import { Opening, Relations, unrelated } from "../core/relate.js";
 import { cellInfo } from "../core/sculptnode.js";
+import { contactFaults } from "./contacts.js";
+import { wayFaults } from "./ways.js";
 
 type V = [number, number, number];
 interface Piece { name: string; lo: V; hi: V; /** its forms, one by one: an axle over a wall does not stand in it */ each: { lo: V; hi: V }[]; at?: V; mark: string; /** the names of all that lies in it */ holds?: string[] }
@@ -61,7 +63,7 @@ export function placeFaults(doc: ArtDocument, id: number, m: Sculpt): string[] {
   const { walls, stuff, doors, meter, from } = pieces(doc, id, m), out: string[] = [], put = stuff.filter((q) => q.at), over = (a: Piece, b: Piece, k: number) => Math.min(a.hi[k], b.hi[k]) - Math.max(a.lo[k], b.lo[k]);
   if (doors.length && meter > 1) for (const q of put) { const t = LIFE.find(([r]) => q.name.split("_").some((w) => r.test(w))); if (!t) continue; const h = (q.hi[1] - q.at![1]) / meter; if (h < t[1] * 0.8 || h > t[2] * 1.2) out.push(`${q.name} is ${h.toFixed(2)} m high ${from} (${f1(meter * 2.05)} units = 2.05 m); in life ${t[1]} to ${t[2]} m, that is ${f1(t[1] * meter)} to ${f1(t[2] * meter)} units here`); }
   for (const q of put) for (const w of walls) { if (w.name === q.name) continue; const thin = [0, 1, 2].reduce((a, b) => (w.hi[a] - w.lo[a] <= w.hi[b] - w.lo[b] ? a : b)), in3 = q.each.map((e) => [0, 1, 2].map((k) => over({ ...q, ...e }, w, k))).reduce((a, b) => (Math.min(...b) > Math.min(...a) ? b : a)); if (Math.min(...in3) > 0 && in3[thin] > 2.5 && in3[thin] > 0.12 * (q.hi[thin] - q.lo[thin])) { out.push(`${q.name} stands ${f1(in3[thin])} units inside a wall or floor of ${w.name}: move it by that much along ${"xyz"[thin]}`); break; } }
-  for (let i = 0; i < put.length; i++) for (let k = i + 1; k < put.length; k++) { const a = put[i], b = put[k]; if (a.holds?.includes(b.name) || b.holds?.includes(a.name) || Math.abs(a.lo[1] - b.lo[1]) > 0.15 * meter || a.lo[1] > 0.4 * meter + Math.min(...put.map((q) => q.lo[1]))) continue; const o = [0, 1, 2].map((t) => over(a, b, t)); if (o.some((v) => v <= 1)) continue; const vol = (q: Piece) => [0, 1, 2].reduce((p, t) => p * Math.max(0.1, q.hi[t] - q.lo[t]), 1); if ((o[0] * o[1] * o[2]) / Math.min(vol(a), vol(b)) > 0.45 && !/stool|chair|seat/.test(a.name + b.name)) out.push(`${a.name} and ${b.name} stand in each other (${f1(o[0])} x ${f1(o[2])} units of floor)`); }
+  out.push(...contactFaults(doc, id, m), ...wayFaults(doc, id, m));
   for (const d of doors) { const b = put.find((q) => { const t = 2 - d.n, gap = Math.min(Math.abs(q.lo[d.n] - d.c[d.n]), Math.abs(q.hi[d.n] - d.c[d.n])); return q.lo[1] < d.c[1] + d.h * 0.5 && q.hi[1] - d.c[1] > 0.15 * d.h && q.lo[t] < d.c[t] + d.w * 0.6 && q.hi[t] > d.c[t] - d.w * 0.6 && gap < d.h * 0.25; }); if (b) out.push(`${b.name} blocks a doorway: leave ${f1(d.h * 0.4)} units free in front of it`); }
   return [...jointFaults(doc, id, m), ...out];
 }

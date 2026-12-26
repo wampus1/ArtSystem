@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.46). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.47). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,20 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.47
+
+**Bodies with bone and muscle, eyes that are eyeballs, and checks for what floats, clips or blocks the way.**
+
+<img src="examples/anatomy/before-after.png" width="900" alt="three creatures on the same skeletons, once from tubes and dots, once from the new forms, as sprites and as 3D pixels">
+
+- **Anatomy** (`help anatomy`): `flesh` runs along any chain of joints and gives it muscle, tendon and bone where it bends. `body` is a trunk with pelvis, belly, rib cage and shoulder blades. `hand` has one to six fingers that curl one by one. `bone`, `ribs`, fans of `muscle`, and `mold`, which pushes skin out or in like a thumb in clay.
+- **Eyes as objects**: `eye` cuts a socket, sets a ball in it with iris and pupil, and closes two lids over it. On a joint of its own the ball turns, and `blink=` moves the lid.
+- **Made for few pixels**: forms smaller than about three pixels are left out. `view kind=mesh` now shows the model in the coarse pixels of the game, so nobody polishes what no player sees.
+- **What floats, what clips** (`measure what=contacts`): measured on the forms, not on boxes. A blade that misses its hilt and a curtain in the bed are named with the move that repairs them. What overlaps inside one part or group is not listed, and a receipt shows the worst three at most.
+- **Can the player get through** (`player=WxHxSTEP`, `measure what=ways`): the floor is walked over with the player's body. Reported are doorways that are too small, gaps that look like a way and are none, and places that are shut off. Nooks, stacks and things side by side on a wall are not.
+
+<img src="examples/anatomy/eyes.png" width="430" alt="three heads with set-in eyes: tired, startled, angry; as a sprite and as 3D pixels">
 
 ## What's new in v0.46: 3D pixels
 

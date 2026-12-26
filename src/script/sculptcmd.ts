@@ -12,7 +12,7 @@ import { lightDir } from "../core/effects.js";
 import { splitList } from "../core/layout.js";
 import { Command, toCommand, tokenize } from "./parse.js";
 
-const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · part NAME at=(x,y,z) turn= like= or against= on= below= beside= before= (a piece; help places) · group NAME [in=GROUP] [at=.. or a relation] [like=GROUP] and part NAME in=GROUP (help groups) · drop NAME · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · light key|fill|rim|lamp color= · LETTER limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|cloth|hand|foot|torso|arm|leg|head|hair|muscle|groove|ridge|foliage|cover|roots|paw|ear|window|door|vent|wheel|dial|tiles|roof|wall|stairs|column|curtain|cushion|beams|fence|rock|crystal|rubble|crack|dot|line (points)";
+const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · part NAME at=(x,y,z) turn= like= or against= on= below= beside= before= (a piece; help places) · group NAME [in=GROUP] [at=.. or a relation] [like=GROUP] and part NAME in=GROUP (help groups) · drop NAME · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · light key|fill|rim|lamp color= · LETTER limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|cloth|hand|foot|torso|arm|leg|head|hair|flesh|body|eye|bone|ribs|mold|muscle|groove|ridge|foliage|cover|roots|paw|ear|window|door|vent|wheel|dial|tiles|roof|wall|stairs|column|curtain|cushion|beams|fence|rock|crystal|rubble|crack|dot|line (points)";
 function vec(v: string, what: string, one = false): V3 {
   const q = v.replace(/[()]/g, "").split(",").map((t) => (t.trim() ? Number(t) : NaN));
   if (q.some(Number.isNaN) || (q.length !== 3 && !(one && q.length === 1))) throw new ArtError(`${what} must be ${one ? "one number or " : ""}(a,b,c), got "${v}"`);
@@ -28,7 +28,7 @@ export function parseModel(rows: { text: string; line: number }[], old?: Sculpt 
   /** The placed group that joints of the open group are measured from. */
   const base = () => { const i = open ? parts.findIndex((p) => p.name === open) : -1; if (i < 0) return undefined; const c = parts[i].piece === open ? i : carrier(parts, i); return c < 0 ? undefined : parts[c].name; };
   const home = (p: V3, s: number): Partial<SJoint> => (open && joints.length ? { in: open, loc: [p[0], p[1], s < 0 ? -p[2] : p[2]] } : {});
-  for (const r of [...rows.filter((q) => !/^\s*light\b/i.test(q.text)), ...rows.filter((q) => /^\s*light\b/i.test(q.text))]) { // lights last: they may hang on any joint
+  for (let r of [...rows.filter((q) => !/^\s*light\b/i.test(q.text)), ...rows.filter((q) => /^\s*light\b/i.test(q.text))]) { // lights last: they may hang on any joint
     const word = r.text.split(/\s/)[0].toLowerCase();
     if (word === "joint") {
       const c = toCommand(tokenize(r.text), r.line, r.text), name = (c.pos[0] ?? "").toLowerCase();
@@ -80,13 +80,13 @@ const d = [0, 1, 2].map((k) => q[k] - up.p[k]), d0 = [0, 1, 2].map((k) => path[0
       for (const n of r.text.trim().split(/[\s,]+/).slice(1)) { const q = resolve(parts, n), left = dropped(parts, joints, q.name); parts.splice(0, parts.length, ...left.parts); joints.splice(0, joints.length, ...left.joints); if (open && !parts.some((p) => p.name === open)) open = undefined; } cur = null;
     } else if (word === "group" && /^\s*group\s+(none|end)\s*$/i.test(r.text)) { open = undefined; cur = null;
     } else if (word === "part" || word === "group") {
-      const G = word === "group"; if (G) block = true;
+      const G = word === "group"; if (G) block = true; const marks = { float: /\sfloat(?=\s|$)/i.test(r.text), pierce: /\spierce(?=\s|$)/i.test(r.text) }; if (marks.float || marks.pierce) r = { ...r, text: r.text.replace(/^(\s*\w+\s+\S+)(.*)$/, (_, a: string, b: string) => a + b.replace(/\s(float|pierce)(?=\s|$)/gi, "")) }; const mark = (p: SPart) => { for (const k of ["float", "pierce"] as const) if (marks[k]) p[k] = true; };
       const pc = /\b(in|at|turn|like|on|against|below|align|beside|before|along|gap|spot)=/.test(r.text) ? toCommand(tokenize(r.text), r.line, r.text) : null, name = r.text.trim().split(/\s+/)[1]?.toLowerCase(); if (!name) throw new ArtError(`line ${r.line}: ${word} needs a name`);
       const before = parts.find((p) => p.name === name), said0 = pc?.kv.get("in")?.toLowerCase(), home0 = said0 === "none" ? undefined : said0 ? resolve(parts, said0).name : G ? before?.in : open ?? before?.in;
       if (before && !!before.group !== G) throw new ArtError(`line ${r.line}: ${name} is already a ${before.group ? "group" : "part"}`, { hint: "every part and group has a name of its own" });
       if (now.has(name) && now.get(name) !== home0) throw new ArtError(`line ${r.line}: ${name} was just written${now.get(name) ? ` in ${now.get(name)}` : ""}: two parts can't have one name`, { hint: `call this one ${home0 ? `${home0}_` : ""}${name}` }); now.set(name, home0);
-      if (G) { open = name; cur = null; const g: SPart = { ...(before ?? { name, lines: [] }), group: true, ...(home0 ? { in: home0 } : {}) }; if (!home0) delete g.in; if (before) parts[parts.indexOf(before)] = g; else parts.push(g); if (!pc || [...pc.kv.keys()].every((k) => k === "in")) continue; }
-      cur = G ? parts.find((p) => p.name === name)! : { name, lines: [], ...(home0 ? { in: home0 } : {}) };
+      if (G) { open = name; cur = null; const g: SPart = { ...(before ?? { name, lines: [] }), group: true, ...(home0 ? { in: home0 } : {}) }; mark(g); if (!home0) delete g.in; if (before) parts[parts.indexOf(before)] = g; else parts.push(g); if (!pc || [...pc.kv.keys()].every((k) => k === "in")) continue; }
+      cur = G ? parts.find((p) => p.name === name)! : { name, lines: [], ...(home0 ? { in: home0 } : {}) }; mark(cur);
       if (pc && [...pc.kv.keys()].some((k) => k !== "in")) { // a piece: modeled around its own foot, then stood somewhere and turned
         for (const k of pc.kv.keys()) if (!["in", "at", "turn", "like", ...PLACED].includes(k)) throw new ArtError(`line ${r.line}: ${word} has no "${k}="`, { hint: "part NAME at=(x,y,z) [turn=DEGREES] [like=OTHER_PART], or said by what it stands at: on=, against=WALL[,WALL], below=WINDOW, beside=, before=, along=, spot=, gap= (help places)" });
         const said = PLACED.some((k) => pc.kv.has(k)); if (said && ![...PLACED.slice(0, 6), "at"].some((k) => pc.kv.has(k))) throw new ArtError(`line ${r.line}: ${[...pc.kv.keys()].join(", ")} need something to refer to: on=, against=, below=, beside= or before=`);

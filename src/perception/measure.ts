@@ -10,12 +10,14 @@ import { ArtError } from "../core/errors.js";
 import { lint } from "./lint.js";
 import { silhouette, formatStyle } from "./style.js";
 import { motionReport, spaceReport } from "./space.js";
+import { measureContacts } from "./contacts.js";
 import { measurePlace } from "./place.js";
+import { measureWays } from "./ways.js";
 import { measureSet } from "./set.js";
 import { measurePortrait } from "./portrait.js";
 import { measureCreature } from "./creature.js";
 
-export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast", "hotspots", "silhouette", "style", "creature", "portrait", "space", "motion", "layout", "set", "place"] as const;
+export const MEASURES = ["pixel", "bbox", "gap", "symmetry", "colors", "contrast", "hotspots", "silhouette", "style", "creature", "portrait", "space", "motion", "layout", "set", "place", "contacts", "ways"] as const;
 export type MeasureKind = (typeof MEASURES)[number];
 
 export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string; b?: string; x?: number; y?: number; axis?: "vertical" | "horizontal" }): string {
@@ -43,6 +45,8 @@ export function measure(doc: ArtDocument, what: MeasureKind, args: { a?: string;
     case "portrait": return measurePortrait(doc, args.a);
     case "set": return measureSet(doc, args.a);
     case "place": return measurePlace(doc, args.a);
+    case "contacts": return measureContacts(doc, args.a, args.b);
+    case "ways": return measureWays(doc, args.a);
     case "layout": return layoutReport(doc, args.a);
     case "space": return spaceReport(doc, args.a, args.b, args.x, args.y);
     case "motion": return motionReport(doc, args.a, args.b);

@@ -7,8 +7,10 @@ import { hasFittings, isBuilt, reviewBuilt } from "./built.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { ArtError } from "../core/errors.js";
-import { formCount, plainRows, readSculpt, SAnim, Sculpt, stillPose, tiny } from "../core/sculpt.js";
+import { formCount, formsOf, plainRows, readSculpt, SAnim, Sculpt, stillPose, tiny } from "../core/sculpt.js";
+import { contactFaults } from "./contacts.js";
 import { isItem, reviewItem } from "./item.js";
+import { wayFaults } from "./ways.js";
 import { reviewMotion } from "./space.js";
 import { bodyOf, hardShare, reviewDesign, twins } from "./design.js";
 import { posedAs, sculptProps } from "../core/sculptnode.js";
@@ -68,7 +70,7 @@ export function creatureReport(s: CreatureStats): { text: string; off: number; t
 export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints: { name: string; x: number; y: number }[]): string[] {
   if (isBuilt(model) && (hasFittings(model) || !model.parts.some((p) => p.lines.some((l) => /^\S\s+(lathe|panel|strap)\b/.test(l.text)) && isItem(doc.get(id).name, model)))) return [...reviewDesign(doc, id, model), ...reviewBuilt(doc, id, model)];
   if (isItem(doc.get(id).name, model)) return reviewItem(doc, id, model); // no haunches, elbows or stances on a hat
-  const n = doc.get(id), out: string[] = reviewDesign(doc, id, model), hard = hardShare(doc, id, model) > 0.45, letters = plainRows(model, n.props.rows).replace(/[./]/g, ""), rows = n.props.rows.split("/"), h = rows.filter((r) => /[^.]/.test(r)).length;
+  const n = doc.get(id), out: string[] = [...(model.place || model.player ? [...contactFaults(doc, id, model), ...wayFaults(doc, id, model)] : []), ...reviewDesign(doc, id, model)], hard = hardShare(doc, id, model) > 0.45, letters = plainRows(model, n.props.rows).replace(/[./]/g, ""), rows = n.props.rows.split("/"), h = rows.filter((r) => /[^.]/.test(r)).length;
   if (h < 24 || !letters.length) return out;
   const W = Math.max(...rows.map((r) => r.search(/\.*$/))) - Math.min(...rows.map((r) => { const q = r.search(/[^.]/); return q < 0 ? 999 : q; })), size = Math.max(W, h);
   const twins = joints.filter((j) => j.name.endsWith("_l") && !model.joints.some((k) => k.parent === j.name)).filter((j) => { const o = joints.find((k) => k.name === j.name.slice(0, -2) + "_r"); return o && Math.hypot(o.x - j.x, o.y - j.y) < 0.09 * size; }).map((j) => j.name.slice(0, -2));
@@ -109,6 +111,13 @@ export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints
   if (size >= 48 && forms < want) out.push(`${forms} forms for ${size} px is a block-out: at this size about ${want} or more. Split chest, shoulder blade, belly, haunch, knee, heel; ${human ? "add a collar, belt, cuffs, folds, brows and nose, plates over plates" : "add digits, a jaw, brows, a coat"}`.replace(/ Split chest.*/, hard ? " Large pieces first, then smaller ones where they meet: joints, a brow, broken edges, rivets, pipes" : "$&"));
   const at = (l: string[]) => model.parts.some((p) => p.lines.some((q) => l.includes(q.text.split(/\s+/)[1]?.toLowerCase())));
   if (!hard && size >= 48 && !at(["coat", "spikes", "fan", "branch", "cloth", "crystal", "wing", "hair"])) out.push("nothing breaks the outline: smooth skin all around looks inflated. coat (hair or plates) on the back, neck, elbows and heels, spikes for a crest");
+  // tubes and painted eyes, where there is room for more
+  if (!hard && size >= 48 && !tiny(model)) {
+    const S = model.scale, kind = (k: string) => lines.some((q) => new RegExp(`^\\S\\s+(${k})\\b`).test(q)), limbs = lines.filter((q) => /^\S\s+limb\s/.test(q) && !/folds=|\*/.test(q) && /\((?:[a-z_]*(?:sho|elb|hand|wri|arm|thi|kne|shin|calf|foot|hoc|heel|toe|paw|leg))[a-z_0-9]*,/i.test(q)).filter((q) => { const r = [...q.matchAll(/\(([^()]*)\)/g)].map((m) => Number(m[1].split(",").pop())); return r.length > 1 && Math.max(...r) * S > 3; });
+    if (limbs.length && !kind("flesh|muscle|arm|leg")) out.push(`${limbs.length} limb${limbs.length > 1 ? "s are tubes" : " is a tube"} (${limbs[0].slice(0, 44)}): the same joints in one line LETTER flesh (JOINT,R) (JOINT,R) ... get muscle, tendon and bone where the limb bends${kind("body|torso") ? "" : "; LETTER body (REAR,R) (CHEST,R) (NECK,R) does it for the trunk"} (help anatomy)`);
+    const dots = lines.filter((q) => /^\S\s+dot\b/.test(q) && /eye/i.test(q)), skulls = formsOf(model).filter((o) => o.kind === "ball" && !o.cut && !o.apart && o.pts.some((p) => /head|skull/.test(p.joint ?? o.at ?? ""))).map((o) => Math.max(...o.pts[0].v.slice(-1))), R = Math.max(0, ...skulls); if (dots.length && !kind("eye|head") && R * S > 5) out.push(`the eyes are dots painted on the skin: LETTER eye (HEAD@front+left30+up20,${(R * 0.22).toFixed(1)}) iris= pupil= lid= sets a ball into a socket and lids over it, and the shape of the lids gives the temper (help anatomy)`);
+    const ey = lines.map((q) => /^\S\s+eye\s+\([^()]*?([\d.]+)\)/.exec(q)).find(Boolean); if (ey && R && +ey[1] > 0.42 * R) out.push(`an eye of radius ${ey[1]} in a head of ${R.toFixed(1)} stares: a sixth to a fourth of the head`);
+  }
   const l = render(doc).nodes.get(id)?.raster; if (l && h <= 140) {
     const T = doc.palette.lightnessTable(), g = n.props.ground ? doc.palette.resolve(n.props.ground.split("|")[0]) : -1, on = Uint8Array.from(l.data, (v) => (v && v !== g ? 1 : 0)), s = creatureStats(Float32Array.from(l.data, (v) => T[v]), on, Uint8Array.from(l.data), l.w, l.h);
     if (s) out.push(...creatureReport(s).tips.filter((t) => !(tiny(model) && SMALL_OK.test(t)) && !(hard && /^(large smooth|flat patches)/.test(t)) && !(model.sunk && t.startsWith("the lower edge")) && !(side && t.startsWith("all feet stand")) && !(twins.length && t.startsWith("no limb")) && !(at(["coat"]) && t.startsWith("large smooth"))).slice(0, 3));
