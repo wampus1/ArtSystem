@@ -1004,6 +1004,7 @@ const MESH = `3D MODELS FOR FIRST PERSON AND OTHER 3D GAMES
 A sculpt has a real form, so it can leave as a model: few triangles, one texture with even pixels, skeleton, clips.
   export PATH target=glb [height=METRES] [texel=N] [tris=N] [lod=N] [collision=true] [maps=true] [split=true]
          [pixels=true: the game draws its 3D world as steady pixel art, help pixels3d]
+         [ink=true: only its shader, light as on the sprite, help ink]
          [stepped=true] [light=baked] [density=N] [node=NAME]         look first: view kind=mesh
 Tested in Godot 4 (drag it in) and three.js; Blender, Unreal, and Unity with the glTFast package read the same format.
 height      how high it stands in the game. Without it one pixel of the sprite is 1/32 m. density = texels per metre instead
@@ -1031,6 +1032,33 @@ BUILDING FOR IT  a player walks around everything and looks up at it, so
 view kind=mesh shows it in coarse pixels, as the game does, from four sides, its triangles, and as a player sees it; anim=NAME picks the clip. Its text says
 what it costs. For a whole game in one go: artsystem init --target glb, then build.`;
 
+const INK3D = `INK: a 3D model with the light of its sprite
+Usual materials take a color and darken it by the light that is missing: shadows turn grey, edges soft, metal looks like paint.
+A sprite is made the other way: the light of a place is ONE number, and the ramp says which color that is. The ink shader does
+this in the game, for every angle and every moving lamp. So the ramps you chose for the sprite ARE the shading of the model.
+  export PATH target=glb pixels=true (or ink=true: the shader alone, on a normal screen)     look first: view kind=pixels
+three.js     artsystem-ink.js     await ink(gltf, { follow, sun, sky })     Pixels keeps ink materials as they are
+Godot 4.3+   artsystem_ink.gd     ArtSystemInk.apply(node); a node ArtSystemPixels does it by itself
+             NAME_ink.png must stay beside NAME.glb. Import it as it comes: no compression, no mipmaps
+elsewhere    the .glb still holds its usual texture and looks like before
+IN THE MAP, per texel: which ramp, how the full sculpt slopes (not the simplified mesh), how open the place is, what the
+             pattern adds, what kind of surface. The finish of a material decides that kind:
+             metal has a bright sky, a dark horizon and a glint; skin glows a little in the shade; the shapes cloth and coat take
+             no light from behind;
+             wet, gem and glass have a sharp glint; glow needs no light
+follow       0 to 1, usually 0.75: how far the light on the FORM turns with who looks. A sprite is always seen from its lit side;
+             with a light that only stands in the world half of all views are black. Shadows on the ground still fall away
+             from the sun. A place has no follow: its walls keep their light while the player walks about
+sun, sky     gain, when a scene of your own is lit stronger or weaker than usual
+WHAT YOU CAN DO FOR IT
+  - ramps of five or more steps that shift in hue from dark to light: a grey or short ramp gives a grey or flat model
+  - the right finish on every material; two materials side by side want different values, not only different hues
+  - form in the sculpt instead of painted shadows: a painted shadow stays when the light moves
+  - view kind=pixels puts the sprite beside the model from the same side. Is the model poorer there, look for a thin part that got
+    lost, a material without finish, a pattern finer than two pixels; not for more light
+COST         one texture and three reads per pixel, no normal, roughness or environment maps. One sun with a shadow, any number
+             of lamps the engine allows.`;
+
 const PIXELS3D = `3D PIXELS: a 3D world that looks like pixel art and keeps still
 A plain low resolution picture of a 3D scene crawls: with every step and turn all pixels are chosen anew. Here the scene is
 drawn from a point that stands still, into a cube around the player, and every pixel goes back into the world as a small tile
@@ -1044,7 +1072,9 @@ Godot 4.3+ artsystem_pixels.gd      a node ArtSystemPixels in the running scene.
            AnimationPlayer and the group "moving" are found by themselves; refresh_scene() after adding or removing things.
            Tonemapper of the environment: Linear. It takes render layers 16 to 20
 rows       pixels over the height of the screen: 140 coarse, 180 usual, 240 fine: more looks like a smooth model with a filter on it. The cost grows with its square
-steps, dither, outline    levels of light, dots where two levels meet, strength of the dark lines at edges
+light      models of this system bring an ink map: they are lit like their sprites, in the colors of their ramps (help ink)
+line       color of the line around things that move
+steps, dither, outline    (for other models) levels of light, dots where two levels meet, strength of the dark lines at edges
 palette    a list of colors: every pixel of the picture takes the nearest. Give each material dark, middle and light,
            or things change hue where the light changes
 cell       how far the point steps, in metres. Smaller: fewer places it could not see, but new pixels more often
@@ -1111,12 +1141,13 @@ export function helpText(topic?: string): string {
   if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
   if (["motion", "timing", "tween", "tweens", "tweening", "ease", "easing", "transition", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
   if (["3d", "mesh", "glb", "gltf", "fps", "first-person", "first_person", "3d-game", "model3d", "lod", "collision"].includes(topic)) return MESH;
+  if (["ink", "shader", "shaders", "shading3d", "light3d"].includes(topic)) return INK3D;
   if (["pixels3d", "3d-pixels", "3dpixels", "pixels-3d", "shadowglass", "texels"].includes(topic)) return PIXELS3D;
   if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "space", "anatomy", "rig", "motion", "export", "3d", "pixels3d", "materials", "design"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "space", "anatomy", "rig", "motion", "export", "3d", "pixels3d", "ink", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

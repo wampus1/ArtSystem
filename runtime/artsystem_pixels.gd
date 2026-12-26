@@ -9,6 +9,8 @@ class_name ArtSystemPixels extends Node
 ## Add this node to the running scene. Bodies that move (CharacterBody3D, RigidBody3D, AnimatableBody3D), scenes with an
 ## AnimationPlayer and everything in the group "moving" are drawn anew every frame; all else counts as standing still
 ## and only one side of its cube is drawn per frame. Call refresh_scene() after adding or removing things.
+## Models of ArtSystem with an ink map beside them (NAME.glb, NAME_ink.png) are lit by artsystem_ink.gd: like the sprite,
+## in the exact colors of their ramps, with a drawn line around them. Then nothing in the scene is cut to steps of light.
 ## It uses the render layers 16 to 20. Keep the tonemapper of the environment on Linear.
 
 @export var camera: Camera3D ## Left empty: the current camera.
@@ -18,6 +20,7 @@ class_name ArtSystemPixels extends Node
 @export_range(0, 64) var steps := 14 ## Levels of light. 0: all of them.
 @export_range(0, 1) var dither := 0.0
 @export_range(0, 1) var outline := 0.75
+@export var line := Color("#1c1426") ## Of the line around things that move.
 @export var palette: PackedColorArray ## If any, every pixel gets one of these colors.
 @export var fade := 0.18 ## Seconds in which the pixels of the next probe take over.
 @export var near := 0.04
@@ -44,16 +47,19 @@ const COVER := "shader_type spatial; render_mode unshaded, cull_disabled, shadow
 void vertex() { POSITION = vec4(VERTEX.x * 0.5 + 0.5, VERTEX.y, 0.9999, 1.0); } void fragment() { ALBEDO = vec3(0.0); }"
 # colors, outlines and the slope of the surface, once per pixel of the cube. Three pictures side by side: color, depth, slope
 const RESOLVE := "shader_type canvas_item; render_mode unshaded, blend_disabled; uniform sampler2D raw : filter_nearest, repeat_disable; uniform sampler2D lut : filter_nearest, repeat_disable;
-uniform float n; uniform float near; uniform vec4 look; uniform bool pal; uniform bool sky;
+uniform float n; uniform float near; uniform vec4 look; uniform bool pal; uniform bool sky; uniform vec3 line;
 float Q(ivec2 p) { vec3 c = floor(texelFetch(raw, clamp(p, ivec2(0), ivec2(int(n) - 1)) + ivec2(int(n), 0), 0).rgb * 255.0 + 0.5); float k = (c.r * 65536.0 + c.g * 256.0 + c.b) / 16777215.0; return k * k / near; }
 float slope(float a, float b, float q) { float s = abs(a) < abs(b) ? a : b; return abs(s) > 0.035 * q && abs(a - b) > 0.6 * abs(s) ? 0.0 : s; }
 vec3 lin(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
 vec3 toLab(vec3 c) { vec3 l = pow(max(mat3(vec3(0.4122214708, 0.2119034982, 0.0883024619), vec3(0.5363325363, 0.6806995451, 0.2817188376), vec3(0.0514459929, 0.1073969566, 0.6299787005)) * c, vec3(0.0)), vec3(1.0 / 3.0)); return mat3(vec3(0.2104542553, 1.9779984951, 0.0259040371), vec3(0.7936177850, -2.4285922050, 0.7827717662), vec3(-0.0040720468, 0.4505937099, -0.8086757660)) * l; }
 vec3 toRgb(vec3 c) { vec3 l = mat3(vec3(1.0), vec3(0.3963377774, -0.1055613458, -0.0894841775), vec3(0.2158037573, -0.0638541728, -1.2914855480)) * c; l = l * l * l; vec3 r = clamp(mat3(vec3(4.0767416621, -1.2684380046, -0.0041960863), vec3(-3.3077115913, 2.6097574011, -0.7034186147), vec3(0.2309699292, -0.3413193965, 1.7076147010)) * l, vec3(0.0), vec3(1.0)); return mix(12.92 * r, 1.055 * pow(r, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, r)); }
 vec2 half2(float v) { float k = floor(clamp(v * 0.5 + 0.5, 0.0, 1.0) * 4095.0 + 0.5); return vec2(floor(k / 16.0), mod(k, 16.0)); }
-void fragment() { ivec2 a = ivec2(UV * vec2(3.0 * n, n)); int part = a.x / int(n); ivec2 p = ivec2(a.x - part * int(n), a.y); float q = Q(p); float l = Q(p - ivec2(1, 0)); float r = Q(p + ivec2(1, 0)); float t = Q(p - ivec2(0, 1)); float b = Q(p + ivec2(0, 1)); vec2 s = q <= 0.0 ? vec2(0.0) : clamp(vec2(slope(r - q, q - l, q), slope(b - q, q - t, q)), -0.3 * q, 0.3 * q); vec3 o;
+void fragment() { ivec2 a = ivec2(UV * vec2(3.0 * n, n)); int part = a.x / int(n); bool edge = false; ivec2 p = ivec2(a.x - part * int(n), a.y); float q = Q(p); float l = Q(p - ivec2(1, 0)); float r = Q(p + ivec2(1, 0)); float t = Q(p - ivec2(0, 1)); float b = Q(p + ivec2(0, 1)); if (q <= 0.0 && !sky && look.z > 0.0) { float m = max(max(l, r), max(t, b)); if (m > 0.0) { edge = true; q = m * 0.997; } } vec2 s = q <= 0.0 || edge ? vec2(0.0) : clamp(vec2(slope(r - q, q - l, q), slope(b - q, q - t, q)), -0.3 * q, 0.3 * q); vec3 o;
 	if (part == 1) { float k = floor(sqrt(q * near) * 65535.0 + 0.5); o = vec3(floor(k / 256.0), mod(k, 256.0), q > 0.0 || sky ? 255.0 : 0.0) / 255.0; }
 	else if (part == 2) { vec2 x = half2(s.x / max(q, 1e-9) * 2.0); vec2 y = half2(s.y / max(q, 1e-9) * 2.0); o = vec3(x.x, y.x, x.y * 16.0 + y.y) / 255.0; }
+	else if (edge) { vec3 c = vec3(0.0); for (int i = 0; i < 4; i++) { ivec2 e = clamp(p + ivec2(i == 0 ? 1 : (i == 1 ? -1 : 0), i == 2 ? 1 : (i == 3 ? -1 : 0)), ivec2(0), ivec2(int(n) - 1)); if (Q(e) > 0.0) { c = max(c, texelFetch(raw, e, 0).rgb); } } o = line * min(1.0, 0.12 + 1.6 * max(c.r, max(c.g, c.b))); }
+	else if (look.w > 0.5) { vec4 f = vec4(l > 0.0 ? l - q + s.x : 0.0, r > 0.0 ? r - q - s.x : 0.0, t > 0.0 ? t - q + s.y : 0.0, b > 0.0 ? b - q - s.y : 0.0); float w = max(max(f.x, f.y), max(f.z, f.w)) / max(q, 1e-9) * n * 0.5; float k = w > 7.0 ? 0.45 : (w > 3.2 ? 0.68 : 1.0);
+		if (sky && q > 0.0 && max(max(q - s.x - l, q + s.x - r), max(q - s.y - t, q + s.y - b)) > 0.1 * q) { k = min(k, 1.0 - 0.55 * look.z); } if (q <= 0.0) { k = 1.0; } k = mix(1.0, k, min(1.0, look.z * 1.34)); o = texelFetch(raw, p, 0).rgb * k + line * (1.0 - k) * 0.6; if (pal) { ivec3 i = ivec3(o * 31.0 + 0.5); o = texelFetch(lut, ivec2(i.r + i.b * 32, i.g), 0).rgb; } }
 	else { vec3 k = toLab(lin(texelFetch(raw, p, 0).rgb)); if (look.x > 0.0) { ivec2 m = p & ivec2(3); int e = ((m.x ^ m.y) & 1) * 8 + (m.y & 1) * 4 + ((m.x ^ m.y) >> 1) * 2 + (m.y >> 1); float d = (float(e) + 0.5) / 16.0 - 0.5; float x = k.x * look.x; float w = q > 0.0 ? look.y * 0.8 : 0.0;
 			float L = (floor(x) + step(0.5, clamp((fract(x) - 0.5) / max(w, 0.001) + 0.5, 0.0, 1.0) + d * 0.98 * step(0.001, w))) / look.x; k.yz *= k.x > 0.001 ? mix(1.0, L / k.x, 0.6) : 1.0; k.x = L; }
 		if (q > 0.0 && max(max(q - s.x - l, q + s.x - r), max(q - s.y - t, q + s.y - b)) > 0.1 * q) { k = mix(k, vec3(k.x * 0.45, k.yz * 0.7 + vec2(0.004, -0.02)), look.z); }
@@ -68,13 +74,16 @@ void vertex() { int f = int(INSTANCE_CUSTOM.z); ivec2 t = ivec2(INSTANCE_CUSTOM.
 		vec2 c = (vec2(t) + 0.5 + e) / n * 2.0 - 1.0; vec4 v = PROJECTION_MATRIX * VIEW_MATRIX * vec4(origin + (fw[f] + cross(fw[f], up[f]) * c.x - up[f] * c.y) / w, 1.0); v.z += nearer * v.w; POSITION = v; col = code(texelFetch(atlas, a, 0).rgb); } }
 void fragment() { ALBEDO = col; }"
 # the plain meshes. To the player they show only where something hid the surface from the probe
+const VARS := "uniform sampler2D atlas : filter_nearest, repeat_disable; uniform vec3 origin; uniform vec3 fw[6]; uniform vec3 up[6]; uniform float n; uniform float near; uniform vec3 eye; uniform vec3 probe_a; uniform vec3 probe_b; uniform int mine; varying vec3 at; varying flat float player;"
+const SEAT := "player = (CAMERA_VISIBLE_LAYERS & uint(262144)) != uint(0) && distance(INV_VIEW_MATRIX[3].xyz, eye) < 0.001 ? 1.0 : 0.0; at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec4 v = PROJECTION_MATRIX * vec4((VIEW_MATRIX * vec4(at, 1.0)).xyz * (player > 0.5 ? 1.012 : 1.0), 1.0);
+	if ((CAMERA_VISIBLE_LAYERS & uint(mine)) == uint(0) && min(distance(INV_VIEW_MATRIX[3].xyz, probe_a), distance(INV_VIEW_MATRIX[3].xyz, probe_b)) < 0.001) { v = vec4(2.0, 2.0, 2.0, 1.0); } POSITION = v;"
+const HIDE := "if (player > 0.5) { vec3 d = at - origin; vec3 a = abs(d); int f = a.x >= a.y && a.x >= a.z ? (d.x > 0.0 ? 0 : 1) : (a.y >= a.z ? (d.y > 0.0 ? 2 : 3) : (d.z > 0.0 ? 4 : 5)); float w = max(a.x, max(a.y, a.z)); vec2 c = vec2(dot(d, cross(fw[f], up[f])), -dot(d, up[f])) / w * 0.5 + 0.5; int N = int(n);
+		vec3 g = floor(texelFetch(atlas, ivec2(clamp(c * n, vec2(0.0), vec2(n - 1.0))) + ivec2(f % 2 * 3 + 1, f / 2) * N, 0).rgb * 255.0 + 0.5); float k = (g.r * 256.0 + g.g) / 65535.0; if (g.b < 128.0 || k * k / near * w < 0.94) { discard; } }"
 const PLAIN := "shader_type spatial; render_mode cull_SIDE;
 uniform vec4 albedo : source_color; uniform sampler2D tex : source_color, filter_nearest_mipmap, repeat_enable; uniform vec4 glow : source_color; uniform sampler2D glowtex : source_color, filter_nearest_mipmap, repeat_enable; uniform float power; uniform float rough; uniform float metal; uniform float cut; uniform bool vcol;
-uniform sampler2D atlas : filter_nearest, repeat_disable; uniform vec3 origin; uniform vec3 fw[6]; uniform vec3 up[6]; uniform float n; uniform float near; uniform vec3 eye; uniform vec3 probe_a; uniform vec3 probe_b; uniform int mine; varying vec3 at; varying flat float player;
-void vertex() { player = (CAMERA_VISIBLE_LAYERS & uint(262144)) != uint(0) && distance(INV_VIEW_MATRIX[3].xyz, eye) < 0.001 ? 1.0 : 0.0; at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec4 v = PROJECTION_MATRIX * vec4((VIEW_MATRIX * vec4(at, 1.0)).xyz * (player > 0.5 ? 1.012 : 1.0), 1.0);
-	if ((CAMERA_VISIBLE_LAYERS & uint(mine)) == uint(0) && min(distance(INV_VIEW_MATRIX[3].xyz, probe_a), distance(INV_VIEW_MATRIX[3].xyz, probe_b)) < 0.001) { v = vec4(2.0, 2.0, 2.0, 1.0); } POSITION = v; }
-void fragment() { if (player > 0.5) { vec3 d = at - origin; vec3 a = abs(d); int f = a.x >= a.y && a.x >= a.z ? (d.x > 0.0 ? 0 : 1) : (a.y >= a.z ? (d.y > 0.0 ? 2 : 3) : (d.z > 0.0 ? 4 : 5)); float w = max(a.x, max(a.y, a.z)); vec2 c = vec2(dot(d, cross(fw[f], up[f])), -dot(d, up[f])) / w * 0.5 + 0.5; int N = int(n);
-		vec3 g = floor(texelFetch(atlas, ivec2(clamp(c * n, vec2(0.0), vec2(n - 1.0))) + ivec2(f % 2 * 3 + 1, f / 2) * N, 0).rgb * 255.0 + 0.5); float k = (g.r * 256.0 + g.g) / 65535.0; if (g.b < 128.0 || k * k / near * w < 0.94) { discard; } }
+" + VARS + "
+void vertex() { " + SEAT + " }
+void fragment() { " + HIDE + "
 	vec4 c = albedo * texture(tex, UV); if (vcol) { c *= COLOR; } if (c.a < cut) { discard; } ALBEDO = c.rgb; ROUGHNESS = rough; METALLIC = metal; EMISSION = glow.rgb * texture(glowtex, UV).rgb * power; }"
 
 # how near the nearest thing in each tile is: what is far away needs fewer tiles beyond the edge of the view
@@ -117,6 +126,7 @@ var _env: Environment
 var _white: Texture2D
 var _lut: Texture2D
 var _codes: Texture2D
+var _inked := false # something here has an ink map: colors stay as their ramps have them
 
 func _ready() -> void:
 	process_priority = 1000
@@ -205,8 +215,9 @@ func _camera() -> Camera3D: return camera if is_instance_valid(camera) else get_
 func _wire(m: ShaderMaterial, moves: bool) -> void:
 	_place(m); m.set_shader_parameter("atlas", (_mov if moves else _now).atlas.get_texture()); (_mov if moves else _now).plain.append(m); if not moves: _next.plain.append(m)
 
-func _adopt(node: Node, moves: bool) -> void:
+func _adopt(node: Node, moves: bool, map: Texture2D = null) -> void:
 	if node == self or node is SubViewport: return
+	if node.scene_file_path and ResourceLoader.exists("res://artsystem_ink.gd"): var ink: GDScript = load("res://artsystem_ink.gd"); map = ink.map_of(node)
 	var starts := not moves and node is Node3D and (node.is_in_group("moving") or node is CharacterBody3D or node is RigidBody3D or node is AnimatableBody3D or node.get_children().any(func(c: Node) -> bool: return c is AnimationPlayer))
 	if starts: moves = true
 	if node is Light3D: node.light_cull_mask |= MOVES; node.layers |= MOVES | 1
@@ -215,10 +226,10 @@ func _adopt(node: Node, moves: bool) -> void:
 		var all := node is MeshInstance3D and node.mesh != null
 		if node is MeshInstance3D and node.mesh:
 			for i in node.mesh.get_surface_count():
-				var m: Material = node.get_active_material(i); if m is BaseMaterial3D and m.transparency in [BaseMaterial3D.TRANSPARENCY_DISABLED, BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR] and not node.material_override: _was[[node, i]] = node.get_surface_override_material(i); node.set_surface_override_material(i, _plain(m, moves))
+				var m: Material = node.get_active_material(i); if m is BaseMaterial3D and m.transparency in [BaseMaterial3D.TRANSPARENCY_DISABLED, BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR] and not node.material_override: _was[[node, i]] = node.get_surface_override_material(i); node.set_surface_override_material(i, _plain(m, moves, map))
 				elif not (m is ShaderMaterial and m in _made): all = false
 			if all: node.layers |= FROM_MOVING if moves else FROM_STILL
-	for c in node.get_children(): _adopt(c, moves)
+	for c in node.get_children(): _adopt(c, moves, map)
 	if starts:
 		if not _things.any(func(t: Dictionary) -> bool: return t.node == node): _things.append({node = node, parts = _parts(node, [])})
 
@@ -236,8 +247,10 @@ func _bones(sk: Skeleton3D) -> AABB:
 	var b := AABB(sk.get_bone_global_pose(0).origin, Vector3.ZERO); for i in range(1, sk.get_bone_count()): b = b.expand(sk.get_bone_global_pose(i).origin)
 	return sk.global_transform * b
 
-func _plain(m: BaseMaterial3D, moves: bool) -> ShaderMaterial:
+func _plain(m: BaseMaterial3D, moves: bool, map: Texture2D) -> ShaderMaterial:
 	var key := [m, moves]; if _known.has(key): return _known[key][0]
+	if map:
+		var ink: GDScript = load("res://artsystem_ink.gd"); var k: ShaderMaterial = ink.material(map, m, get_tree(), func(code: String) -> Shader: return _shader(code), VARS, SEAT, HIDE); k.set_shader_parameter("texels", false); k.set_shader_parameter("mine", MOVES if moves else 1); _inked = true; _made[k] = true; _known[key] = [k, moves]; _wire(k, moves); return k
 	var s := ShaderMaterial.new(); s.shader = _shader(PLAIN.replace("SIDE", "disabled" if m.cull_mode == BaseMaterial3D.CULL_DISABLED else ("front" if m.cull_mode == BaseMaterial3D.CULL_FRONT else "back")))
 	var smooth := m.texture_filter in [BaseMaterial3D.TEXTURE_FILTER_LINEAR, BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS]; if smooth: s.shader = _shader(s.shader.code.replace("filter_nearest_mipmap", "filter_linear_mipmap"))
 	s.set_shader_parameter("albedo", m.albedo_color); s.set_shader_parameter("tex", m.albedo_texture if m.albedo_texture else _white); s.set_shader_parameter("glow", m.emission if m.emission_enabled else Color.BLACK); s.set_shader_parameter("power", m.emission_energy_multiplier); s.set_shader_parameter("rough", m.roughness); s.set_shader_parameter("metal", m.metallic)
@@ -254,7 +267,7 @@ func _move(l: Layer, to: Vector3) -> void: l.origin = to; l.done.fill(false); l.
 
 func _side(l: Layer, f: int) -> void:
 	l.raw[f].render_target_update_mode = SubViewport.UPDATE_ONCE; l.atlas.render_target_update_mode = SubViewport.UPDATE_ONCE; l.rects[f].visible = true; l.done[f] = true; stats.sides += 1
-	var m: ShaderMaterial = l.rects[f].material; m.set_shader_parameter("n", float(_n)); m.set_shader_parameter("near", near); m.set_shader_parameter("look", Vector4(steps, dither, outline, 0))
+	var m: ShaderMaterial = l.rects[f].material; m.set_shader_parameter("n", float(_n)); m.set_shader_parameter("near", near); m.set_shader_parameter("look", Vector4(steps, dither, outline, 1 if _inked else 0)); m.set_shader_parameter("line", Vector3(line.r, line.g, line.b))
 
 ## Which tiles the player may see: a tile is a beam from the probe, out of sight if all of it lies behind one plane of the view.
 func _sight(l: Layer, cam: Camera3D, planes: Array[Plane], only: Array) -> void:
@@ -342,5 +355,5 @@ func _touched(planes: Array[Plane]) -> Array:
 					var b := at[i | k]; var v := b.dot(F[f]); if (w < near) == (v < near): continue
 					var c := a.lerp(b, (near - w) / (v - w)); var x := c.dot(r) / near; var y := -c.dot(U[f]) / near; x0 = minf(x0, x); x1 = maxf(x1, x); y0 = minf(y0, y); y1 = maxf(y1, y)
 			if x0 >= 1.0 or y0 >= 1.0 or x1 <= -1.0 or y1 <= -1.0: continue
-			var k := Rect2i(clampi(floori((x0 + 1.0) * 0.5 * m), 0, m), clampi(floori((y0 + 1.0) * 0.5 * m), 0, m), 0, 0); k.end = Vector2i(clampi(ceili((x1 + 1.0) * 0.5 * m), 0, m), clampi(ceili((y1 + 1.0) * 0.5 * m), 0, m)); out[f] = k if out[f] == null else out[f].merge(k)
+			var k := Rect2i(clampi(floori((x0 + 1.0) * 0.5 * m - 1.5 / T), 0, m), clampi(floori((y0 + 1.0) * 0.5 * m - 1.5 / T), 0, m), 0, 0); k.end = Vector2i(clampi(ceili((x1 + 1.0) * 0.5 * m + 1.5 / T), 0, m), clampi(ceili((y1 + 1.0) * 0.5 * m + 1.5 / T), 0, m)); out[f] = k if out[f] == null else out[f].merge(k)
 	return out

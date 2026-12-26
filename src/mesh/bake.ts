@@ -12,7 +12,9 @@ import { Built, CellInfo, inner3, Sculpt, Shape3, Solid, V3 } from "../core/scul
 import { add, cross, dot, len, mul, Piece, sub, unit } from "./forms.js";
 import type { Chart } from "./unwrap.js";
 
-export interface Texel { letter: string; step: number; n: V3; /** nothing there: the texel is cut out */ hole: boolean; /** a pattern put it there: it is no stray */ grained: boolean }
+export interface Texel { letter: string; step: number; n: V3; /** nothing there: the texel is cut out */ hole: boolean; /** a pattern put it there: it is no stray */ grained: boolean; /** for the ink shader: the slope of the full model, how open the place is, what pattern and creases add to the light, and in steps of the ramp */ m?: V3; ao?: number; dv?: number; ds?: number; /** what it is made of, see ink.ts */ cls?: number }
+/** How a material answers to light, as the ink shader counts it. 0: always the same color. */
+export const INK: Record<string, number> = { matte: 1, plain: 1, cloth: 2, skin: 3, metal: 4, blade: 5, wet: 6, gem: 6, glass: 6, glow: 7, flat: 8, bead: 9 };
 const RAD = Math.PI / 180, fr = (v: number) => v - Math.floor(v);
 const L0: V3 = unit([0.45, 0.8, 0.4]);
 
@@ -76,7 +78,7 @@ export function painter(s: Sculpt, b: Built, info: (l: string) => CellInfo, ligh
         if (m.s.dash && where % (m.s.dash[0] + m.s.dash[1]) >= m.s.dash[0]) continue; if (best < m.w * Math.max(1, S * 0.7)) { if (m.s.crease) { if (info(c).group === info(m.s.letter).group) cut -= m.s.crease; else if (m.s.lip) over = [m.s.letter, info(m.s.letter).base]; } else over = [m.s.letter, info(m.s.letter).base]; } else if (m.s.lip && best < m.w + 1.05 && side > 0) cut += Math.sign(m.s.lip) * 0.8; continue; }
       if (Math.abs(dot(d, m.n)) > m.tol || dot(n0, m.n) < 0.2) continue; const lie = Math.abs(dot(m.u, chart.t)) < 0.6, [cx, cy] = chart.to(m.c), k = texel, wx = Math.max(1, Math.round(2 * (lie ? m.h : m.w) * k)), wy = Math.max(1, Math.round(2 * (lie ? m.w : m.h) * k)), x0 = Math.round(cx - wx / 2), y0 = Math.round(cy - wy / 2); // whole texels: a pupil one texel wide must not fall between two
       if (X >= x0 && X < x0 + wx && Y >= y0 && Y < y0 + wy) { if (m.s.crease) cut -= m.s.crease; else over = [m.s.letter, info(m.s.letter).base]; } }
-    if (over) { c = over[0]; const C = info(c); if (C.fixed) return { letter: c, step: 0, n, hole: false, grained: true }; if (light === "soft") return { letter: c, step: Math.max(0, Math.min(C.n - 1, over[1])), n, hole: false, grained: true }; cut += over[1] - C.base; }
+    if (over) { c = over[0]; const C = info(c); if (C.fixed) return { letter: c, step: 0, n, hole: false, grained: true }; if (light === "soft") return { letter: c, step: Math.max(0, Math.min(C.n - 1, over[1])), n, hole: false, grained: true, m: n, ao: 1, dv: 0, ds: over[1] - C.base, cls: INK[C.finish] ?? 1 }; cut += over[1] - C.base; }
 
     const C = info(c); if (C.fixed) return { letter: c, step: 0, n, hole: false, grained: true };
     let own = 0, nn = n;
@@ -90,16 +92,16 @@ export function painter(s: Sculpt, b: Built, info: (l: string) => CellInfo, ligh
       v = 0.05 + ao * (0.22 * Math.max(0, (nl + 0.45) / 1.45) + 0.1 * Math.max(0, m[1])) + (0.35 + 0.65 * ao) * (0.3 + 0.7 * lit) * 0.6 * Math.max(0, nl) + 0.05; v *= dim; if (C.finish === "metal") v = 0.55 * v + ao * (m[1] > 0.12 ? 0.34 : m[1] > -0.12 ? 0.03 : 0.16); const add2 = (g: number, hue: number) => { v += 0.44 * (1 - Math.exp(-1.7 * g)); if (g > most) { most = g; tint = hue; } };
       for (const q of lamps) { const w = sub(q.p, p), d = len(w), dir = mul(w, 1 / (d || 1)); let fall = Math.max(0, 1 - d / q.reach); if (!fall) continue; if (dot(m, dir) > 0) fall *= 0.12 + 0.88 * way(q.ask, p[0] + n[0] * 0.9, p[1] + n[1] * 0.9, p[2] + n[2] * 0.9, dir[0], dir[1], dir[2], 1.6, d - 1, 7, 0.9, 0.04, 1); add2(q.power * fall * (2 - fall) * (0.12 + 0.88 * Math.max(0, dot(m, dir))) * (0.4 + 0.6 * ao), q.hue); }
       for (const q of suns) { const a = dot(m, q.d); if (a > 0.04) add2(1.4 * q.power * (0.45 + 0.55 * a) * way(all, p[0] + n[0], p[1] + n[1], p[2] + n[2], q.d[0], q.d[1], q.d[2], 1.2, 260, 9, 0.8, 0.05, 1), q.hue); } }
-    if (C.finish === "glow") v = 0.62 + 0.2 * m[1];
+    if (C.finish === "glow") v = 0.62 + 0.2 * m[1]; const bare = v;
     if (spot?.inner && o.prims[0].turn) v = Math.min(0.42, v * 0.75); v += sewn + block + own; if (piece.dark) v -= piece.dark;
     if (o.s.ribs && (q1.t === 1 || q1.turn || q1.cyl)) { const x = dot(w1, q1.ax[0]), y = dot(w1, q1.ax[q1.cyl ? 1 : 2]), rr = Math.hypot(x, y), a = (Math.atan2(y, x) / (2 * Math.PI)) * o.s.ribs, f = Math.abs(a - Math.round(a)), arc = ((f * 2 * Math.PI) / o.s.ribs) * rr; if (rr > 0.15 * o.rad) v += arc < 0.75 * big ? (o.s.veil ? 0.17 : -0.2) : 0.07 * (f - 0.25) * 4; }
     if (o.s.fade && q1.t === 0) v -= 0.42 * o.s.fade * ((q1.u0 + Math.max(0, Math.min(1, dot(w1, q1.ab) / q1.l2)) * q1.L) / Math.max(1, o.prims.reduce((a, q) => Math.max(a, q.u0 + q.L), 0))) ** 1.4;
     if (o.s.facet && q1.cuts) v += 0.17 * ridge(q1, p, [0.5, 0.75, 0.45], 1.15 * big);
     const top = C.n - 1, mid = C.base, A = [0.08, 0.26, 0.46, 0.7, 0.92], out = [0.5, Math.max(0.6, mid * 0.55 + 0.2), mid + 0.35, Math.max(mid + 0.6, (mid + top) / 2 + 0.55), top + 0.1]; if (C.shine !== undefined) { const l = Math.min(top, mid + C.shine); out[4] = l + 0.6; out[3] = Math.min(out[3], l + 0.1); } let k = 0; while (k < 3 && v > A[k + 1]) k++; let f = out[k] + ((v - A[k]) / (A[k + 1] - A[k])) * (out[k + 1] - out[k]), mark = 0, grained = seam || block !== 0 || own !== 0 || cut !== 0;
-    const surf = C.surface; if (grown) { const h = hash3(Math.floor(p[0] / 1.6), Math.floor(p[1] / 1.3), Math.floor(p[2] / 1.6)); f += h > 0.72 ? 1 : h < 0.26 ? -1 : 0; grained = true; }
+    const plain = f, added = v - bare; const surf = C.surface; if (grown) { const h = hash3(Math.floor(p[0] / 1.6), Math.floor(p[1] / 1.3), Math.floor(p[2] / 1.6)); f += h > 0.72 ? 1 : h < 0.26 ? -1 : 0; grained = true; }
     else if (surf && o.s.kind !== "coat" && o.s.kind !== "fan") { if (surf === "folds") { if (q1.t === 3) { const h = Math.abs(n0[1]) < 0.9 ? unit(cross([0, 1, 0], n0)) : ([1, 0, 0] as V3), a = dot(p, h) / big, y = p[1] / big, w = Math.sin(a / 1.35 + 0.8 * Math.sin(y / 11 + o.id) + 1.7 * Math.sin(a / 5.3 + o.id * 2)); f += w > 0.62 ? 0.6 : w < -0.45 ? -0.7 : 0; grained = true; } else if (o.s.kind !== "cloth") f += grain(surf, base, p, o.id * 7 + 3) * 3; } else { let [a, d] = skinUV(base, p); if (q1.t === 3) { const h = Math.abs(n0[1]) < 0.9 ? unit(cross([0, 1, 0], n0)) : ([1, 0, 0] as V3); a = -dot(p, cross(n0, h)); d = dot(p, h); } const t = textured(surf, f, mid, a, d, o.id * 7 + 3, 1, Math.min(12, Math.max(o.rad, 2.4))), calm = light === "soft" && (surf === "fur" || surf === "scales" || surf === "hide") ? 0.72 : 1; f += (t.f - f) * calm; mark = calm < 1 && t.m > 0 ? 0 : t.m; grained = true; } }
     if (light === "baked" && tint >= 0 && most > 0.22) c = s.lit?.[tint]?.[c] ?? c;
-    const step = Math.max(C.base > 1 && !seam ? 1 : 0, Math.min(C.shine === undefined ? top : Math.min(top, mid + C.shine), Math.floor(f) + mark + Math.round(cut))); return { letter: s.graded?.[c] ?? c, step, n: nn, hole: false, grained };
+    const step = Math.max(C.base > 1 && !seam ? 1 : 0, Math.min(C.shine === undefined ? top : Math.min(top, mid + C.shine), Math.floor(f) + mark + Math.round(cut))); return { letter: s.graded?.[c] ?? c, step, n: nn, hole: false, grained, m, ao: 1 - 0.85 * (1 - ao), dv: added, ds: f - plain + mark + 0.75 * cut, cls: o.rad < 5 * big && INK[C.finish] === INK.wet && !o.s.made ? INK.bead : o.s.kind === "blade" && C.finish === "metal" ? INK.blade : o.s.kind === "coat" || o.s.kind === "fan" || o.s.kind === "cloth" ? (INK[C.finish] > 1 ? INK[C.finish] : INK.cloth) : INK[C.finish] ?? 1 };
   }
   return { /** texels per unit of the form, once the sheet is laid out */ fine: (k: number) => { texel = k; }, shade, coats };
 }

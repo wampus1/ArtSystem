@@ -4,6 +4,7 @@
 // of that cube goes back into the world as a small tile, lying on the surface it came from, and the player looks at the
 // tiles. The cube does not turn with the head and the probe only moves in steps, so pixels keep their place on walls and
 // their steps along outlines, instead of crawling.
+// Models with ink materials (artsystem-ink.js) keep the exact colors of their ramps and get a drawn line around them.
 //
 //   import { Pixels } from "./artsystem-pixels.js";
 //   const px = new Pixels(renderer, scene, camera, { rows: 180 });
@@ -34,7 +35,7 @@ vec3 pixelTone(vec3 lin, ivec2 p, bool dots, bool edge) {
 vec3 pixelLin(vec3 c) { return mix(c / 12.92, pow((c + .055) / 1.055, vec3(2.4)), step(.04045, c)); }
 `;
 const RESOLVE = /* glsl */ `precision highp float;
-uniform sampler2D tColor, tDepth; uniform ivec2 off; uniform float n, near, far, sky;
+uniform sampler2D tColor, tDepth; uniform ivec2 off; uniform float n, near, far, sky; uniform vec3 pxLine; uniform vec4 rim; // color of the line; the part of the picture that was drawn
 ${TONE}
 layout(location = 0) out vec4 oColor; layout(location = 1) out vec4 oForm;
 float Q(ivec2 p) { return (1.0 - texelFetch(tDepth, clamp(p, ivec2(0), textureSize(tDepth, 0) - 1), 0).r * (far - near) / far) / near; }
@@ -42,11 +43,18 @@ float Q(ivec2 p) { return (1.0 - texelFetch(tDepth, clamp(p, ivec2(0), textureSi
 float slope(float a, float b, float q) { float s = abs(a) < abs(b) ? a : b; return abs(s) > .035 * q && abs(a - b) > .6 * abs(s) ? 0.0 : s; }
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy) - off; vec4 c = texelFetch(tColor, p, 0); float d = texelFetch(tDepth, p, 0).r;
+  if (d >= 1.0 && sky < .5 && pxLook.z > 0.0) { // beside a thing that moves: the line around it lies in the air next to it, so thin things stay as thick as they are
+    float m = 0.0; vec3 by = vec3(0.0); for (int k = 0; k < 4; k++) { ivec2 o = p + ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0); if (float(o.x) < rim.x || float(o.y) < rim.y || float(o.x) >= rim.z || float(o.y) >= rim.w) continue; if (texelFetch(tColor, o, 0).a > 1.5) { m = max(m, Q(o)); by = max(by, texelFetch(tColor, o, 0).rgb); } }
+    if (m <= 0.0) discard; oColor = vec4(pxLine * min(1.0, .12 + 1.6 * max(by.r, max(by.g, by.b))), 1.0); oForm = vec4(m * .997, 0.0, 0.0, 0.0); return; }
   if (d >= 1.0) { if (sky < .5) discard; } // nothing there; a sky still needs its pixels, or it would show between the steps of an outline
   float q = Q(p), l = Q(p - ivec2(1, 0)), r = Q(p + ivec2(1, 0)), b = Q(p - ivec2(0, 1)), t = Q(p + ivec2(0, 1));
   vec2 s = d >= 1.0 ? vec2(0) : vec2(slope(r - q, q - l, q), slope(t - q, q - b, q)); // 1/depth is straight on a plane, so the tile lies in its wall
   s = clamp(s, -.3 * q, .3 * q);
-  float far4 = d >= 1.0 ? 0.0 : max(max(q - s.x - l, q + s.x - r), max(q - s.y - b, q + s.y - t)); vec3 g = pixelTone(c.rgb, p, d < 1.0, far4 > .1 * q);
+  float far4 = d >= 1.0 ? 0.0 : max(max(q - s.x - l, q + s.x - r), max(q - s.y - b, q + s.y - t)); vec3 g;
+  if (c.a > 1.5) { // ink: its tones are chosen already. What lies behind an edge goes dark, as a pixel artist draws it
+    vec4 f = vec4(l > 0.0 ? l - q + s.x : 0.0, r > 0.0 ? r - q - s.x : 0.0, b > 0.0 ? b - q + s.y : 0.0, t > 0.0 ? t - q - s.y : 0.0); float w = max(max(f.x, f.y), max(f.z, f.w)) / q * n * .5, k = w > 7.0 ? .45 : w > 3.2 ? .68 : 1.0;
+    if (sky > .5 && far4 > .1 * q) k = min(k, 1.0 - .55 * pxLook.z); k = mix(1.0, k, min(1.0, pxLook.z * 1.34)); g = srgb(c.rgb) * k + pxLine * (1.0 - k) * .6; if (pxMore.x > .5) g = texelFetch(pxLut, ivec3(g * 31.0 + .5), 0).rgb; }
+  else g = pixelTone(c.rgb, p, d < 1.0, far4 > .1 * q);
   oColor = vec4(g, 1.0); oForm = vec4(q, s, 0.0);
 }`;
 // how near the nearest thing in each block of a side is, in 254 steps: what is far away needs fewer tiles beyond the edge of the view
@@ -91,13 +99,13 @@ export class Pixels {
    *  standing things drawn again per frame (0: only when px.touch() says that something changed). steps: levels of light.
    *  dither 0..1, outline 0..1, palette: ["#rrggbb", ...] keeps every pixel to these colors. */
   constructor(renderer, scene, camera, o = {}) {
-    Object.assign(this, { renderer, scene, camera, rows: 180, cell: 0.8, fade: 0.18, refresh: 1, steps: 14, dither: 0, outline: 0.75, exposure: 1, shadows: 1, near: 0.04, far: 400, fill: true, hand: null, ...o });
+    Object.assign(this, { renderer, scene, camera, rows: 180, cell: 0.8, fade: 0.18, refresh: 1, steps: 14, dither: 0, outline: 0.75, exposure: 1, shadows: 1, near: 0.04, far: 400, fill: true, hand: null, line: "#1c1426", ...o });
     this.dyn = []; this.taught = new Set(); this.id = made++; this.frame = 0; this.stats = {}; this.last = performance.now();
     const v4 = new THREE.Vector4(), v2 = new THREE.Vector2(0, -0.02); this.lut = lutOf(o.palette ?? ["#000000"]); this.look = { pxLut: { value: this.lut }, pxLook: { value: v4 }, pxMore: { value: v2 } };
     this.own = { ...this.look, pxMode: { value: 0 }, pxCam: { value: camera.matrixWorld }, pxFrom: { value: V(0, 0, 0) }, pxN: { value: 1 }, pxC: { value: null }, pxG: { value: null }, pxR: { value: SIDES.map((s) => s.r) }, pxU: { value: SIDES.map((s) => s.u) } };
     const quad = new THREE.BufferGeometry(); quad.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
     const raw = (vertexShader, fragmentShader, uniforms, more = {}) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader, fragmentShader, uniforms, toneMapped: false, ...more }), u = (q) => Object.fromEntries(Object.entries(q).map(([k, value]) => [k, { value }]));
-    this.resolve = new THREE.Mesh(quad, raw(FLAT_V, RESOLVE, { ...u({ tColor: null, tDepth: null, off: new THREE.Vector2(), n: 0, near: 0, far: 0, sky: 0 }), ...this.look }, { depthTest: false, depthWrite: false })); this.resolve.frustumCulled = false;
+    this.resolve = new THREE.Mesh(quad, raw(FLAT_V, RESOLVE, { ...u({ tColor: null, tDepth: null, off: new THREE.Vector2(), n: 0, near: 0, far: 0, sky: 0, pxLine: new THREE.Color(0, 0, 0), rim: new THREE.Vector4(0, 0, 1e5, 1e5) }), ...this.look }, { depthTest: false, depthWrite: false })); this.resolve.frustumCulled = false;
     this.deep = new THREE.Mesh(quad, raw(FLAT_V, NEAREST, u({ tForm: null, off: new THREE.Vector2(), near: 0, far: 0 }), { depthTest: false, depthWrite: false })); this.deep.frustumCulled = false; this.depths = new THREE.Scene(); this.depths.add(this.deep);
     this.flat = new THREE.Scene(); this.flat.add(this.resolve); this.stage = new THREE.Scene(); this.eye = new THREE.PerspectiveCamera(90, 1, this.near, this.far); this.none = new THREE.Camera();
     const q = [], ix = []; for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) { const k = q.length / 4; q.push(x, y, 0, 0, x, y, 1, 0, x, y, 1, 1, x, y, 0, 1); ix.push(k, k + 1, k + 2, k, k + 2, k + 3); } const corners = new THREE.BufferAttribute(new Uint8Array(q), 4), index = new THREE.BufferAttribute(new Uint16Array(ix), 1);
@@ -111,7 +119,7 @@ export class Pixels {
   adopt(root) {
     root.traverse((q) => { if (q.isLight) q.layers.enableAll(); if (!q.isMesh) return; for (const m of [q.material].flat()) { const had = TAUGHT.get(m); if (had?.own === this.own || m.isRawShaderMaterial || (m.isShaderMaterial && !m.vertexShader.includes("<project_vertex>"))) continue; const was = had?.was ?? m.onBeforeCompile, key = had?.key ?? m.customProgramCacheKey(); TAUGHT.set(m, { own: this.own, was, key }); this.taught.add(m);
       m.onBeforeCompile = (s, R) => { was.call(m, s, R); if (!/#include <project_vertex>/.test(s.vertexShader) || !/#include <opaque_fragment>/.test(s.fragmentShader)) return; Object.assign(s.uniforms, this.own); s.vertexShader = `varying vec3 pxAt; uniform float pxMode;\n${s.vertexShader.replace("#include <project_vertex>", FILL_V)}`;
-        s.fragmentShader = `varying vec3 pxAt; uniform float pxMode, pxN; uniform mat4 pxCam; uniform vec3 pxFrom, pxR[6], pxU[6]; uniform sampler2D pxC, pxG;\n${TONE}${s.fragmentShader.replace("void main() {", FILL_F).replace("#include <opaque_fragment>", "#include <opaque_fragment>\nif (pxMode > .5) gl_FragColor.rgb = pixelLin(pixelTone(gl_FragColor.rgb, pxT, true, false));")}`; };
+        s.fragmentShader = `varying vec3 pxAt; uniform float pxMode, pxN; uniform mat4 pxCam; uniform vec3 pxFrom, pxR[6], pxU[6]; uniform sampler2D pxC, pxG;\n${TONE}${s.fragmentShader.replace("void main() {", FILL_F).replace("#include <opaque_fragment>", "#include <opaque_fragment>\n" + (m.isInk ? "gl_FragColor.a = pxMode > .5 ? 1.0 : 2.0;" : "if (pxMode > .5) gl_FragColor.rgb = pixelLin(pixelTone(gl_FragColor.rgb, pxT, true, false));"))}`; if (m.isInk) { m.uniforms.inkTexels.value = 0; } };
       m.customProgramCacheKey = () => `${key}|pixels${this.id}`; m.needsUpdate = true; } });
   }
   /** Things that move, bend or play clips. Their size is followed by their bones and parts. */
@@ -142,7 +150,7 @@ export class Pixels {
     const bg = this.scene.background, fog = this.scene.fog; if (layer === MOVES) this.scene.background = null; void fog;
     this.raw.scissorTest = !!rect; if (rect) this.raw.scissor.set(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]); else this.raw.scissor.set(0, 0, n, n);
     R.setRenderTarget(this.raw); R.setClearColor(0, 0); R.clear(); R.render(this.scene, e); this.scene.background = bg; this.note();
-    const ox = (f % 3) * n, oy = Math.floor(f / 3) * n, [x0, y0, x1, y1] = rect ?? [0, 0, n, n]; l.rt.viewport.set(ox, oy, n, n); l.rt.scissorTest = true; l.rt.scissor.set(ox + x0, oy + y0, x1 - x0, y1 - y0); this.finish(this.raw, l.rt, ox, oy, e, layer !== MOVES && !!bg);
+    const ox = (f % 3) * n, oy = Math.floor(f / 3) * n, [x0, y0, x1, y1] = rect ?? [0, 0, n, n]; l.rt.viewport.set(ox, oy, n, n); l.rt.scissorTest = true; l.rt.scissor.set(ox + x0, oy + y0, x1 - x0, y1 - y0); this.finish(this.raw, l.rt, ox, oy, e, layer !== MOVES && !!bg, rect);
     l.done[f] = 1; this.stats.sides++; if (layer !== MOVES) this.measure(l, f, ox, oy);
   }
   measure(l, f, ox, oy) {
@@ -150,7 +158,7 @@ export class Pixels {
     u.tForm.value = l.rt.textures[1]; u.off.value.set(ox, oy); u.near.value = near; u.far.value = far; R.setRenderTarget(s.rt); R.render(this.depths, this.none); this.note();
     R.readRenderTargetPixelsAsync(s.rt, 0, 0, m, m, s.bytes).then((b) => { if (l.turn === turn && l.start === start) for (let i = 0; i < m * m; i++) start[f * m * m + i] = b[i * 4] === 255 ? empty : near * (far / near) ** (b[i * 4] / 254); }).catch(() => {}).finally(() => { s.busy = false; });
   }
-  finish(from, to, ox, oy, e, sky) { const u = this.resolve.material.uniforms, R = this.renderer; u.tColor.value = from.texture; u.tDepth.value = from.depthTexture; u.off.value.set(ox, oy); u.near.value = e.near; u.far.value = e.far; u.sky.value = sky ? 1 : 0; R.setRenderTarget(to); R.setClearColor(0, 0); R.clear(); R.render(this.flat, this.none); this.note(); }
+  finish(from, to, ox, oy, e, sky, rect) { const u = this.resolve.material.uniforms, R = this.renderer; u.tColor.value = from.texture; u.tDepth.value = from.depthTexture; u.off.value.set(ox, oy); u.near.value = e.near; u.far.value = e.far; u.sky.value = sky ? 1 : 0; const c = parseInt(this.line.slice(1), 16); u.pxLine.value.setRGB(((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255, THREE.LinearSRGBColorSpace); if (rect) u.rim.value.set(...rect); else u.rim.value.set(0, 0, 1e5, 1e5); R.setRenderTarget(to); R.setClearColor(0, 0); R.clear(); R.render(this.flat, this.none); this.note(); }
   note() { this.stats.calls += this.renderer.info.render.calls; this.stats.tris += this.renderer.info.render.triangles; }
 
   /** Tiles the player may see. A tile is a beam from the probe: it is out of sight when all of it lies behind one plane of the view. */
@@ -172,7 +180,7 @@ export class Pixels {
       for (let i = 0; i < 8; i++) at[i].set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(l.origin);
       SIDES.forEach((s, f) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, z = Infinity; const put = (p, w) => { const x = p.dot(s.r) / w, y = p.dot(s.u) / w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (w < z) z = w; };
         for (let i = 0; i < 8; i++) { const w = at[i].dot(s.f); if (w >= near) put(at[i], w); for (let k = 1; k < 8; k *= 2) { if (i & k) continue; const v = at[i | k].dot(s.f); if (w < near !== v < near) put(c.copy(at[i]).lerp(at[i | k], (near - w) / (v - w)), near); } } // edges that pass by the probe
-        const lo = (v) => Math.max(0, Math.min(m, Math.floor(((v + 1) / 2) * m))), hi = (v) => Math.max(0, Math.min(m, Math.ceil(((v + 1) / 2) * m))); if (!(x0 < 1 && y0 < 1 && x1 > -1 && y1 > -1)) return;
+        const lo = (v) => Math.max(0, Math.min(m, Math.floor(((v + 1) / 2) * m - 1.5 / T))), hi = (v) => Math.max(0, Math.min(m, Math.ceil(((v + 1) / 2) * m + 1.5 / T))); if (!(x0 < 1 && y0 < 1 && x1 > -1 && y1 > -1)) return;
         for (let y = lo(y0), Y = hi(y1), X = hi(x1); y < Y; y++) for (let x = lo(x0); x < X; x++) { const i = (f * m + y) * m + x; if (!start[i] || start[i] > z) start[i] = z; } }); }
   }
 

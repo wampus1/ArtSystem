@@ -43,6 +43,22 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.49: models with the light of their sprites
+
+<img src="examples/ink/compare.png" width="900" alt="six creatures: the sprite, the 3D model of v0.48, the same model with the ink shader, and from the side and behind">
+
+The 3D models looked duller than the sprites they came from: muddy shadows, no contrast, no glints. Usual materials darken a color by the light that is missing. A sprite adds the light up to one number and looks the color up in its ramp. Now the models do that too.
+
+- **The ink shader** (`help ink`): `artsystem-ink.js` for three.js, `artsystem_ink.gd` for Godot 4.3+. Shadows, lit sides and glints are the colors of your ramps, metal mirrors a horizon, moving lamps tint what they reach. Slopes come from the full sculpt, not from the simplified mesh.
+- **Light that turns with the viewer**: a sprite is always seen from its lit side. With a fixed sun half of all views were black. `follow` says how far the light on a form turns along; cast shadows stay with the sun, and rooms keep their light.
+- **3D pixels** draw a line around things that move and darken what lies behind an edge, as sprites do.
+- **`view kind=pixels`** puts the flat sprite beside the model from the same side, so that a loss shows.
+- `export target=glb pixels=true` brings it all along, `ink=true` only the shader. One texture, three reads per pixel: no slower than before in either engine (measured without a graphics card). Files grow by about two thirds.
+
+<img src="examples/ink/game.png" width="900" alt="the same scene in three.js by day and by lamplight, before and after">
+<img src="examples/ink/godot.png" width="900" alt="the scene in Godot 4.3, by day and by lamplight">
+<img src="examples/ink/hall.png" width="700" alt="a hall with columns, standing in it and from behind">
+
 ## What's new in v0.48: one skin instead of stacked balls
 
 <img src="examples/hull/creatures.png" width="900" alt="a hound, a horned brute and a drake: the sprite, and the same model as 3D pixels from the front, the side and behind">

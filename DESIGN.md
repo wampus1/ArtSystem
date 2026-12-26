@@ -1591,7 +1591,23 @@ Checked with: the glTF validator (no errors or warnings), Godot 4.3 (import, loo
 
 **What is left out.** Raised ribs hung like drops at game size; they are hollows drawn on the skin now. Knuckle creases became dots. Ordered dots over flat skin read as dirt, so `dither` is 0 unless asked for.
 
-## 82. Remaining gaps
+## 82. v0.49: ink
+
+**The complaint.** The 3D model does not look as good as the flat picture of the same sculpt.
+
+**What differed**, seen side by side from the same angle. (1) The sprite sums its light and looks the result up in a ramp; the model multiplied an already shaded texture by generic light, so shadows turned grey and the ends of the ramps were never reached. (2) The sprite takes its normals from the forms, the model from the corners of a mesh with a twentieth of the detail: patches. (3) Cast shadow, bounce and the glint of each material were missing. (4) A sprite is always lit from the upper left of the viewer; a sun that stands still leaves every second view black. (5) No outline.
+
+**Ink map** (`src/mesh/ink.ts`). Per texel: ramp, slope against the mesh, openness, what pattern and creases add, kind of surface. Below it one row of 64 colors per ramp, its levels set so that a creature uses its ramps from end to end; a room keeps plainer levels. All in one picture, since texture units and reads are what a pixel shader pays for. The formula stands in three places (TypeScript for previews, GLSL, Godot); a test compares their numbers.
+
+**Follow.** The direction that shades the form is mixed from the sun and from the sprite's lamp turned to the viewer, 0.75 by default. Shadows that fall come from the sun alone. For a place it is 0, written into the map, since walls that change while the player walks look broken.
+
+**Godot.** The Compatibility renderer reads EMISSION as shown color and adds every light with a shadow after the conversion to shown color, not before. The shader asks which lights cast shadows and adds in the matching space; without that greens came out a third too bright. Loops over lamps are the engine's: each lamp adds what it changes.
+
+**Measured** (software rendering, five creatures, 960 x 540). three.js: 51 to 56 ms per frame before, 56 now; as 3D pixels 81 to 91 before, 84 to 90 now. Godot: 55 to 61 before, 58 now; as 3D pixels 222 to 240 before, 216 to 225 now. All within the noise. Building a model takes as long as in v0.48. Files: +65 %.
+
+## 83. Remaining gaps
+
+- Ink: not seen on a real graphics card; Forward+ and Mobile in Godot untested. Only the first sun of a three.js scene counts, spot lights there don't. Unity and Unreal have no ink shader and show the plain texture. The shadow the sprite throws on itself is softer in the model, and thin parts lose a pixel. A light part under a colored lamp can turn greenish or pale.
 
 - A hull has the same width on both sides of its line; a lopsided one needs two.
 - Skin at a joint is blended between bones (linear skinning): beyond about 100 degrees the inside of a bend folds into itself.

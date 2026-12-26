@@ -21,7 +21,9 @@ import { decodeLegend } from "../core/sprite.js";
 import { sculptProps } from "../core/sculptnode.js";
 import { mesh } from "../mesh/model.js";
 import { report } from "../mesh/write.js";
-import { pixelShot, shot, shots } from "./meshview.js";
+import { Eye, shot, shots } from "./meshview.js";
+import { inkShot } from "./inkview.js";
+import { add, mul } from "../mesh/forms.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 import { review, reviewText } from "../perception/review.js";
@@ -410,9 +412,19 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       const n = [...doc.nodes.values()].find((q) => q.props.sculpt && (!opt.node || q.id === doc.find(opt.node))); if (!n) throw new ArtError("only a sculpt becomes a 3D model, and there is none here", { hint: "help sculpt" });
       const m = mesh(doc, n), clip = opt.anim ? m.clips.find((c) => c.name === opt.anim) : undefined; if (opt.anim && !clip) throw new ArtError(`${n.name} has no clip ${opt.anim}`, { suggestions: m.clips.map((c) => c.name) });
       // as many pixels as a thing has in a game where it stands a few steps away, and from the sides a flat view never shows
-      const place = !!readSculpt(n.props)!.place, H = place ? 180 : 120, W = place ? 240 : 120, all = shots(m, place, clip?.name), tiles = place ? [all[4], clip ? all[5] : all[2]] : [all[4], all[1], { ...all[2], eye: { ...all[2].eye } }, ...(clip ? [all[5]] : [])], s = Math.max(1, Math.min(3, Math.floor(Math.sqrt((budget * 750) / tiles.length / (W * H))))); img = new Img((W * s + 4) * tiles.length, H * s + 14, [255, 255, 255]);
-      tiles.forEach((t, k) => { const p = pixelShot(m, W, H, t.eye, { clip: t.clip ?? clip?.name, time: t.time ?? (clip ? clip.seconds / 2 : 0) }), X = k * (W * s + 4); img.text(X + 1, 2, k ? t.name : `${t.name}, as 3D pixels`, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; img.rect(X + x * s, 13 + y * s, s, s, [p[i], p[i + 1], p[i + 2]]); } });
-      note = `${n.name} as a game with pixels=true shows it: ${H} pixels high${place ? " over the whole screen" : ", a few steps away"}, light in steps, dark lines at edges. To judge here: is it known at once from EVERY side? Does each mass have a top, a side and an underside, or is it a balloon? Do limbs grow out of the trunk, or are they stuck on (a dark groove around them)? Is the heel narrower than the ball of the foot? What is smaller than two pixels of this picture is noise. The same in numbers: measure what=profile. More: help space, help pixels3d.`;
+      const S = readSculpt(n.props)!, place = !!S.place, H = place ? 180 : 120, W = place ? 240 : 120, all = shots(m, place, clip?.name), time = clip ? clip.seconds / 2 : 0, pics: { name: string; p: Uint8Array }[] = [];
+      const lamps = m.lamps.map((l) => ({ at: l.at, color: l.color.map((v) => v * l.power * 1.6) as V3, reach: l.reach }));
+      if (place) for (const t of [all[4], clip ? all[5] : all[2]]) pics.push({ name: `${t.name}, as 3D pixels`, p: inkShot(m, W, H, t.eye, { clip: t.clip ?? clip?.name, time: t.time ?? time, sun: [0.46, 0.83, 0.32], follow: 0, shadow: !lamps.length && t !== all[4], lamps, ...(lamps.length ? { sunlight: [0.45, 0.48, 0.6] as V3, sky: [0.6, 0.62, 0.75] as V3 } : {}) }) });
+      else { // first the picture the author knows, then the model from the same place: what differs is lost on the way into 3D
+        const q = { ...S, w: W, h: H, shadow: undefined }, e = extent(q, stillPose()); q.scale = S.scale * Math.min(1, (H - 6) / Math.max(e[2] - e[0], e[3] - e[1])); const f = extent(q, stillPose()); q.ox = Math.round(W / 2 - (f[0] + f[2]) / 2); q.oy = Math.round(H / 2 + (f[1] + f[3]) / 2);
+        const R = sculptProps(doc, n.props, stillPose(), q).r, lut = doc.palette.lut(), lg = decodeLegend(n.props.legend), flat = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i++) flat.set([70, 74, 92, 255], i * 4);
+        R.rows.forEach((row, y) => { for (let x = 0; x < W; x++) { const c = row[x]; if (c === "." || !lg.get(c)) continue; const e = doc.palette.entry(doc.palette.resolve(lg.get(c)!.color))!, d = R.tones[y * W + x], v = d === "." ? e.index : doc.palette.ramps.get(e.group)!.indices[+d] ?? e.index; flat.set([lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2], 255], (y * W + x) * 4); } });
+        const mid = mul(add(m.lo, m.hi), 0.5), a = ((90 - S.yaw) * Math.PI) / 180, h = (S.pitch * Math.PI) / 180, far = H / 2 / Math.tan((6 * Math.PI) / 180) / q.scale, same: Eye = { at: add(mid, mul([Math.cos(a) * Math.cos(h), Math.sin(h), Math.sin(a) * Math.cos(h)], far)), to: mid, fov: 12 };
+        pics.push({ name: "the sprite", p: flat }, { name: "3D, same side", p: inkShot(m, W, H, same) }); for (const t of [all[4], all[1], all[2], ...(clip ? [all[5]] : [])]) pics.push({ name: t.name, p: inkShot(m, W, H, t.eye, { clip: t.clip ?? clip?.name, time: t.time ?? time }) });
+      }
+      const s = Math.max(1, Math.min(3, Math.floor(Math.sqrt((budget * 750) / pics.length / (W * H))))); img = new Img((W * s + 4) * pics.length, H * s + 14, [255, 255, 255]);
+      pics.forEach(({ name, p }, k) => { const X = k * (W * s + 4); img.text(X + 1, 2, name, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; img.rect(X + x * s, 13 + y * s, s, s, [p[i], p[i + 1], p[i + 2]]); } });
+      note = `${n.name} as a game with pixels=true shows it: ${H} pixels high${place ? " over the whole screen" : ", a few steps away"}, lit by the ink shader in the colors of its ramps (help ink).${place ? "" : " First the flat sprite, then the model from the same side: if the model falls behind there, a material or a form is missing, not light."} To judge here: is it known at once from EVERY side? Does each mass have a top, a side and an underside, or is it a balloon? Do limbs grow out of the trunk, or are they stuck on (a dark groove around them)? Is the heel narrower than the ball of the foot? What is smaller than two pixels of this picture is noise. The same in numbers: measure what=profile. More: help space, help pixels3d.`;
       break;
     }
     case "plan": {
