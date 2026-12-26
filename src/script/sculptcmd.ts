@@ -3,12 +3,13 @@
 
 import { ArtError, suggest } from "../core/errors.js";
 import { about, chainsOf, Ease, EASES, isSculptLine, Sculpt, SAnim, SJoint, SLight, SPart, SPose, SWave, stillPose, V3 } from "../core/sculpt.js";
+import { RELATIVE, relativeJoint } from "../core/anchor.js";
 import { At, Drive, groundSpeed } from "../core/motion.js";
 import { lightDir } from "../core/effects.js";
 import { splitList } from "../core/layout.js";
 import { Command, toCommand, tokenize } from "./parse.js";
 
-const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · light key|fill|rim|lamp color= · LETTER limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|cloth|hand|foot|torso|arm|leg|head|hair|rock|crystal|rubble|crack|dot|line (points)";
+const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · light key|fill|rim|lamp color= · LETTER limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|cloth|hand|foot|torso|arm|leg|head|hair|muscle|groove|ridge|rock|crystal|rubble|crack|dot|line (points)";
 function vec(v: string, what: string, one = false): V3 {
   const q = v.replace(/[()]/g, "").split(",").map((t) => (t.trim() ? Number(t) : NaN));
   if (q.some(Number.isNaN) || (q.length !== 3 && !(one && q.length === 1))) throw new ArtError(`${what} must be ${one ? "one number or " : ""}(a,b,c), got "${v}"`);
@@ -25,12 +26,14 @@ export function parseModel(rows: { text: string; line: number }[], old?: Sculpt 
     const word = r.text.split(/\s/)[0].toLowerCase();
     if (word === "joint") {
       const c = toCommand(tokenize(r.text), r.line, r.text), name = (c.pos[0] ?? "").toLowerCase();
-      if (!/^[a-z_][a-z0-9_]*$/.test(name) || !c.pos[1]) throw new ArtError(`line ${r.line}: a joint is: joint NAME (x,y,z) [parent=JOINT] [mirror]`);
-      const p = vec(c.pos[1], `line ${r.line}: the place of ${name}`), par = c.kv.get("parent")?.toLowerCase(), has = (n: string) => joints.some((j) => j.name === n);
-      for (const w of c.pos.slice(2)) if (w !== "mirror") throw new ArtError(`line ${r.line}: unknown word "${w}"`, { hint: "the only flag is mirror" });
-      for (const k of c.kv.keys()) if (k !== "parent") throw new ArtError(`line ${r.line}: joint has no "${k}="`);
+      if (!/^[a-z_][a-z0-9_]*$/.test(name) || (!c.pos[1]?.startsWith("(") && !RELATIVE.some((k) => c.kv.has(k)))) throw new ArtError(`line ${r.line}: a joint is: joint NAME (x,y,z) [parent=JOINT] [mirror], or joint NAME parent=JOINT down=N forward=N out=N, or joint NAME parent=JOINT between=A,B at=0.5`);
+      const par = c.kv.get("parent")?.toLowerCase(), has = (n: string) => joints.some((j) => j.name === n), spot = (n: string) => (joints.find((j) => j.name === n) ?? joints.find((j) => j.name === `${n}_l`))?.p ?? null, said = !c.pos[1]?.startsWith("(");
+      for (const w of c.pos.slice(said ? 1 : 2)) if (w !== "mirror") throw new ArtError(`line ${r.line}: unknown word "${w}"`, { hint: "the only flag is mirror" });
+      for (const k of c.kv.keys()) if (k !== "parent" && !RELATIVE.includes(k)) throw new ArtError(`line ${r.line}: joint has no "${k}="`);
       if (par && !has(par) && !has(par + "_l")) throw new ArtError(`line ${r.line}: there is no joint "${par}" yet`, { hint: "parents come first", suggestions: suggest(par, joints.map((j) => j.name)) });
       if (!par && joints.length && !(joints[0].name === name)) throw new ArtError(`line ${r.line}: ${name} needs parent=`, { hint: `only the first joint (${joints[0].name}) stands on its own` });
+      if (!said && RELATIVE.some((k) => c.kv.has(k))) throw new ArtError(`line ${r.line}: give either (x,y,z) or a place said from other joints, not both`);
+      const p = said ? relativeJoint(c.kv, par ? spot(par) : null, spot, `line ${r.line}: `) : vec(c.pos[1], `line ${r.line}: the place of ${name}`);
       const pair = !!par && !has(par);
       if (c.pos.includes("mirror") || pair) {
         if (!joints.length) throw new ArtError(`line ${r.line}: the first joint carries everything and can't be mirrored`);

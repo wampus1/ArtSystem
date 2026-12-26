@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.38). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.39). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,21 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.39: sit on the skin, flesh on the bones, real materials
+
+Four things a language model finds hard in a sculpt, each with a tool and a lesson.
+
+<img src="examples/form/beast.png" width="720" alt="a beast with a hill of bark and a tree on its back, built with the new tools">
+
+- **Positioning.** No guessed surface coordinates: `(chest@front+up30,2)` is the place on the skin in that direction from a joint, `+lift2` stands off it, `(hip:chest:0.4@left,2)` lies beside a point between two joints. The engine finds the numbers and reports them. Joints can be said from their parent: `joint knee parent=hip down=12 forward=2 out=5 mirror`.
+- **Sculpting.** `muscle` runs from where it starts to where it ends, over a joint, and follows the body between; `groove` and `ridge` are creases and tendons with their own light and shadow. `view kind=form` shows the model in grey clay, in three tones and as an outline, and says which mass leads and what is still a pipe or a string of beads. The review passes that on.
+- **Texturing.** Every surface has its own pattern of small clusters, gathered where light turns to shade, with calm areas between. New: `bark`, `hide`, `marble`.
+- **Shading.** Light comes back from the ground on far edges, so the darkest band lies before the edge; glass is bright across from the lamp.
+- **Lessons** `anchor`, `build` and `bounce`, on plain solids like the others.
+
+<img src="examples/form/materials.png" width="720" alt="fourteen materials on a ball, before and after">
+<img src="examples/form/clay.png" width="900" alt="the same beast in clay, in three tones and as an outline">
 
 ## What's new in v0.38: say it, measure it, look, change one thing
 

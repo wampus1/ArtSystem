@@ -338,11 +338,11 @@ Creatures and characters of 24 to 256 px, built in space and rendered as pixel a
 
 ```
 sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
-  joint NAME (x,y,z) [parent=JOINT] [mirror]
+  joint NAME (x,y,z) [parent=JOINT] [mirror]   or   joint NAME parent=JOINT [down=N] [forward=N] [out=N] ... [between=A,B at=0..1]
   chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]
   light key|fill|rim|lamp color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N]
   part NAME
-  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | lathe (JOINT) profile=[(r,h),...] | panel (JOINT) shape=[(a,b),...] | strap (points) | wear (JOINT) (JOINT) arc=A,B span=LOW,HIGH | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | dot (x,y,z) | line (points)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
+  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | lathe (JOINT) profile=[(r,h),...] | panel (JOINT) shape=[(a,b),...] | strap (points) | wear (JOINT) (JOINT) arc=A,B span=LOW,HIGH | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | muscle (PLACE) (PLACE) r=N peak=0..1 | groove (points) deep=N | ridge (points) | dot (x,y,z) | line (points)   any point may be ON the skin: (JOINT@front+up30+lift1,r), or between joints: (A:B:0.4,r)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
 end
 ```
 

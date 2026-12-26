@@ -4,6 +4,7 @@
 //  * every view fits a token budget (Claude: ≈ width*height/750 tokens; long edge ≤ 1568px);
 //  * specialized views isolate one question each (silhouette, values, palette keys, changes).
 
+import { clayOf } from "../perception/forms.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { lightness } from "../core/color.js";
@@ -21,7 +22,7 @@ import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 import { review, reviewText } from "../perception/review.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review", "form"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -357,6 +358,15 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
         for (let y = 0; y < t.h; y++) for (let x = 0; x < t.w; x++) { const v = t.l.data[(y + t.y0) * t.l.w + x + t.x0]; if (v) img.rect(X + x * k, Y + 11 + y * k, k, k, [lut[v * 4], lut[v * 4 + 1], lut[v * 4 + 2]]); }
       });
       note = `left: bones over ${n.name} (square = joint); right: each part alone. Every part must be a finished shape: a chest without a bite where the arm lies, limbs that run past their joint`;
+      break;
+    }
+    case "form": {
+      // grey clay, three tones, outline: is it well built before it is well colored?
+      const c = clayOf(doc, opt.node), { w, h } = c.m; let x0 = w, y0 = h, x1 = -1, y1 = -1; for (let i = 0; i < w * h; i++) if (c.r.rows[(i / w) | 0][i % w] !== ".") { x0 = Math.min(x0, i % w); x1 = Math.max(x1, i % w); y0 = Math.min(y0, (i / w) | 0); y1 = Math.max(y1, (i / w) | 0); }
+      const cw = x1 - x0 + 3, ch = y1 - y0 + 3, s = Math.max(1, Math.min(8, Math.floor(Math.sqrt((budget * 750) / 3 / (cw * ch))), Math.floor(MAX_EDGE / 3 / cw))), T = [26, 52, 82, 116, 152, 190, 226];
+      img = new Img((cw * s + 6) * 3, ch * s + 12, [255, 255, 255]);
+      ["clay: the forms alone", "light, half, shade", "outline"].forEach((t, k) => { const X = k * (cw * s + 6); img.text(X + 1, 2, t, 1); img.rect(X, 11, cw * s, ch * s, k === 2 ? [255, 255, 255] : [150, 164, 146]); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const d = c.r.tones[y * w + x]; if (c.r.rows[y][x] === ".") continue; const v = d === "." ? 3 : +d, g = k === 0 ? T[Math.min(6, v)] : k === 1 ? (v >= 4 ? 230 : v >= 2 ? 128 : 34) : 0; img.rect(X + (x - x0 + 1) * s, 11 + (y - y0 + 1) * s, s, s, [g, g, g]); } });
+      note = `${c.text}\nJudge the build here, not the colors: does each form turn from light to shade, does one lie over the other, would the outline alone tell what it is?`;
       break;
     }
     case "sculpt": {

@@ -1442,7 +1442,17 @@ Forty portraits made elsewhere with the same tool looked like one mannequin. Reb
 
 **Limits of this.** The review finds faults, not dullness; when nothing is measurable it says so and asks for the weakest part by eye. Whether another model works better with it has not been measured in a controlled comparison.
 
-## 72. Remaining gaps
+## 72. v0.39: positioning, sculpting, texturing, shading
+
+**Positioning.** Work on scene layout by language models (Holodeck, LayoutVLM) finds the same thing: relations from the model are good, coordinates are not, so a solver should turn one into the other. `src/core/anchor.ts` does that for sculpts. `JOINT@front+up30` is resolved by a ray through the forms on the lines before it, at rest, and written back as an ordinary offset. The stored model therefore holds plain numbers, poses carry them like any other point, and nothing moves by itself when an earlier form is changed later.
+
+**Sculpting.** Sculptors build large, middle and small forms in that order, and check them in grey. Models skip the middle: pipes and beads with details on them. `muscle` gives the middle forms a cheap line. A straight one across a bent leg stood off like a pole, so its middle is now put on the skin along the mean of the normals at both ends. `src/perception/forms.ts` measures the visible share of large, middle and small forms.
+
+**Texturing.** The old `grain()` added noise to the light before it was rounded to steps, and averaged it over nine samples per pixel: scales, wood and knitting came out alike. `src/core/surface.ts` works after the averaging, on whole pixels, with two effects: it shifts the border between two tones, and it sets marks one step darker or lighter. Marks pass where light turns to shade, in patches elsewhere, never in deep shade; there only lighter ones stay, because dark ones ran together to black on small forms. Figures of 16 to 32 px keep the old way.
+
+**Shading.** Bounce light is a small term on surfaces that face away from the lamp and nearly away from the viewer. It is left out on fur, cloth and small figures.
+
+## 73. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
@@ -1478,3 +1488,6 @@ Existing Aseprite MCP servers ([diivi/aseprite-mcp](https://github.com/diivi/ase
 - PixelBench: https://arxiv.org/pdf/2611.20628 · https://arxiv.org/pdf/2611.02540
 - Pixel art as 8×8 matrices (GenBench 2024): https://aclanthology.org/2024.genbench-1.2.pdf
 - Aseprite MCP servers: https://github.com/diivi/aseprite-mcp · https://github.com/rkdfx/aseprite-mcp
+- Texture and light, v0.39: Slynyrd [Pixelblog 2](https://www.slynyrd.com/blog/2018/2/15/pixelblog-2-texture), [6](https://www.slynyrd.com/blog/2018/6/15/pixelblog-6-light-and-shadow) and [57](https://www.slynyrd.com/blog/2025/7/28/pixelblog-57-knights-monsters-amp-castles); OpenGameArt [chapter 4](https://opengameart.org/content/chapter-4-shadow-and-light) and [chapter 7](https://opengameart.org/content/chapter-7-textures-and-dithering); Wesnoth [How to Shade](https://wiki.wesnoth.org/How_to_Shade)
+- Form, v0.39: Creative Bloq [creature anatomy](https://www.creativebloq.com/how-to/how-to-master-creature-anatomy) and [ZBrush creature tips](https://www.creativebloq.com/how-to/top-tips-for-creating-a-creature-in-zbrush)
+- Layout by language models, v0.39: [Holodeck](https://arxiv.org/pdf/2312.09067), [LayoutVLM](https://arxiv.org/html/2412.02193v3)

@@ -207,7 +207,7 @@ Four times the pixels of 16x16 are for form and one or two details, not for a bi
 3. Depth: +N / -N after a material says how near a form is: h=hide+1 (head, in front), f=hide-2 (far leg). Nearer forms cast a shadow
    and the farther one continues under them. Without it the upper form shades the lower one.
 4. What things are made of: LETTER=COLOR:FINISH:SURFACE, any of them optional.
-   finish (light): matte skin metal wet gem glass glow flat · surface: folds fur feathers scales stone cracks bricks wood leaves rough
+   finish (light): matte skin metal wet gem glass glow flat · surface: folds fur feathers scales stone cracks bricks wood leaves rough bark hide marble
    form: slab = a flat plate with lit and shaded edges (boxes, shields, books, doors); planes = cut facets (rock, armor, bone); default is round.
    One or two textured materials beside calm ones read better than texture everywhere.
 5. Color: 5-6 step ramps (a #hex letter builds six; palette ramp NAME #dark ... #light). Let the hue move along the ramp.
@@ -432,7 +432,7 @@ A FAMILY (several bosses, a set of monsters, variants)
    - A real recolor of one creature (rank, season) is fine when it is meant: spec variant_of=NAME.`;
 
 export const SCULPT = `SCULPT: creatures and characters built in space (24 to 256 px)
-How to work: help loop. Right and wrong side by side: help lesson forms, lesson materials, lesson overlap, lesson placement.
+How to work: help loop. Right and wrong side by side: help lesson build, lesson anchor, lesson bounce, lesson materials, lesson overlap.
 First help design: the idea, the outline and the material decide how it is built. A new creature gets a new skeleton.
 Drawing a turned body with contours is what goes wrong most: the figure ends up in a strict side or front
 view, all feet on one line, limbs glued to the body, everything in middle tones. Placing it in space is
@@ -446,6 +446,8 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     joint ROOT (x,y,z)                    the first one carries everything
     joint NEXT (x,y,z) parent=ROOT        chains: hip, knee, foot; the pose you give here is the rest pose
     joint LIMB (x,y,z) parent=ROOT mirror makes LIMB_l and LIMB_r; "LIMB" in a shape or pose then means both
+    joint LIMB parent=ROOT down=N forward=N out=N [mirror]    the same without coordinates: up down forward back left right out in,
+                                          counted from the parent; between=A,B at=0..1 starts from the line between two joints
     chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror]    joints NAME1 to NAMEn on a curve: tails, tentacles,
                                           serpents, trunks. In shapes, poses and waves NAME* means all of them, NAME*3
                                           the third: limb (NAME*,FIRST_R,LAST_R) or (NAME*,FIRST,MIDDLE,LAST) for a bushy one,
@@ -456,6 +458,15 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
                                           stagger puts every second one N behind and into shadow: arms of one color that
                                           lie side by side merge without it. Slim at the root, with gaps at the tips
     part PARTNAME                         a name for the lines after it, so that you can replace them later
+    PLACES ON THE SKIN: do not guess where a surface is. (JOINT@front,...) is the place on the skin in front of that joint; lean it with
+                                          degrees: @front+up30, @left+back45; +lift2 stands off, +lift-1 sinks in. (A:B:0.4,...) is
+                                          a place 40% of the way from joint A to B, (A:B:0.4@left,...) the skin beside it.
+                                          front back up down left right out in. What it sits on must stand on an EARLIER line;
+                                          the receipt gives the numbers it found. Works in every point of every shape line
+    LETTER muscle (PLACE) (PLACE) r=N [peak=0..1]    from where it starts to where it ends, over a joint: it lies on the body, thickest at peak
+                                          (0.4), thin at both ends. Shoulder, thigh, calf, cheek, neck: this is what makes a tube flesh
+    LETTER groove (PLACE) (PLACE) ... deep=1..3 · LETTER ridge ...    a crease with a light far lip (fold, gap between plates, mouth), or a raised
+                                          line with a dark side (tendon, vein, bone). Dies out at both ends. Few, where forms meet
     LETTER limb (JOINT,r) (JOINT,dx,dy,dz,r) (x,y,z,r)   a tube with a radius at each point, smooth through 3+
                                           folds=N [deep=N] = a skirt or robe: folds that open toward its last point
                                           open (word) = ends in a straight edge there instead of a dome: hems, sleeves, pipes
@@ -519,6 +530,10 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
   · clear = jelly, glass, ghosts: what is inside shows through in mixed colors, more so the deeper it lies;
   the engine makes those colors itself · ring=N [axis= arc=] = N copies around the
   joint: teeth of a round maw, petals, eyes.
+  WHAT IT IS MADE OF: every material spreads light in its own way, so name it. Living: fur feathers scales hide (thick cracked skin) leather.
+  Grown: wood (grain, knots) bark leaves straw. Stone: stone rough cracks marble bricks. Cloth: weave knit rib quilt folds. The marks gather
+  where light turns to shade and leave calm areas by themselves; glass is bright across from the lamp, and the ground lights far edges.
+  BEFORE COLOR: view kind=form shows it in grey clay, in three tones and as an outline, and says which mass leads, what is a pipe or beads.
   Letters take finishes and surfaces as in sprite: :skin :metal :fur :scales :folds :planes (facets) ...
   :shine0 to :shine5 = how many steps above its own color a letter may go at most (LETTER=COLOR:fur:shine0 never gets
   lighter than its color). Fur, feathers and cloth stop at 1 by themselves; use it when something looks wet or plastic.
