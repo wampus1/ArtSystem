@@ -37,7 +37,7 @@ export const TARGETS = {
 } as const;
 export type Target = keyof typeof TARGETS;
 export const isTarget = (t: string): t is Target => Object.hasOwn(TARGETS, t);
-export type BundleOptions = { target?: string; dir: string; name: string; scale?: number; maps?: boolean; rig?: boolean; trim?: boolean; node?: string; /** the ways it faces in the game: 4, 8 or names of DIRS */ dirs?: string } & Omit<GlbOptions, "maps">
+export type BundleOptions = { target?: string; dir: string; name: string; scale?: number; maps?: boolean; rig?: boolean; trim?: boolean; node?: string; /** the ways it faces in the game: 4, 8 or names of DIRS */ dirs?: string; /** with a .glb: the runtime that draws the 3D world as steady pixel art */ pixels?: boolean } & Omit<GlbOptions, "maps">
 
 interface Clip { name: string; fps: number; mode: string; speed: number; first: number; count: number; play: number[] }
 interface Sheet { w: number; h: number; cols: number; W: number; H: number; pivot: [number, number]; clips: Clip[]; frames: Uint8Array[]; lut: Uint8Array; normal?: Uint8Array[]; base?: Uint8Array[]; glow?: Uint8Array[] }
@@ -88,7 +88,11 @@ export function shipped(file: string): string { for (const up of ["../../..", ".
 export function bundle(doc: ArtDocument, o: BundleOptions): { files: string[]; text: string } {
   const target = (o.target ?? "json").toLowerCase(); if (!isTarget(target)) throw new ArtError(`there is no target "${target}"`, { suggestions: Object.keys(TARGETS), hint: Object.entries(TARGETS).map(([k, v]) => `${k}: ${v}`).join("\n") });
   if (!/^[\w.-]+$/.test(o.name) || /^\.+$/.test(o.name)) throw new ArtError(`"${o.name}" can't be a file name`, { hint: "letters, digits, _ and -" });
-  if (target === "glb") { if (o.rig || o.dirs || o.scale !== undefined) throw new ArtError("rig, dirs and scale are for flat pictures", { hint: "a .glb always has its skeleton and is seen from every side; height= or density= sets its size, texel= how fine the pixels are" }); return writeGlb(doc, o); }
+  const { pixels, ...rest } = o; o = rest;
+  if (target === "glb") { if (o.rig || o.dirs || o.scale !== undefined) throw new ArtError("rig, dirs and scale are for flat pictures", { hint: "a .glb always has its skeleton and is seen from every side; height= or density= sets its size, texel= how fine the pixels are" }); const r = writeGlb(doc, o); if (!pixels) return r;
+    const root = rootWith(o.dir, "project.godot"), file = root ? "artsystem_pixels.gd" : "artsystem-pixels.js", to = join(root ?? o.dir, file); copyFileSync(shipped(file), to); r.files.push(to); // one copy per project: it declares a class
+    return { files: r.files, text: `${r.text}, ${to}\n3D pixels: ${root ? "add a node ArtSystemPixels to the running scene, tonemapper of the environment on Linear" : 'import { Pixels } from "./artsystem-pixels.js"; const px = new Pixels(renderer, scene, camera); px.render() in place of renderer.render()'} (help pixels3d)` }; }
+  if (pixels !== undefined) throw new ArtError("pixels belongs to target=glb", { hint: "help pixels3d" });
   for (const k of ["height", "density", "texel", "tris", "lod", "light", "split", "stepped", "collision"] as const) if (o[k] !== undefined) throw new ArtError(`${k} belongs to target=glb`, { hint: "help 3d" });
   const q = collect(doc, { ...o, maps: o.maps }), dir = o.dir, files: string[] = [], n = o.name, notes: string[] = [];
   mkdirSync(dir, { recursive: true });

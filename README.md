@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.45). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.46). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,24 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.46: 3D pixels
+
+<img src="examples/mesh/pixels-compare.gif" width="804" alt="the same walk drawn in plain low resolution, where pixels crawl, and as 3D pixels, where they stay">
+
+*Left: a 3D scene simply drawn in low resolution. Right: 3D pixels. Same models, same walk, three.js.*
+
+A 3D world that looks like pixel art and keeps still, without voxels. The scene is drawn from a point that stands still, and every pixel goes back into the world as a small tile on its surface. The idea is known from Project Shadowglass and from texel splatting; this is an implementation of its own, for three.js and Godot 4.3+.
+
+- **`export target=glb pixels=true`** puts the runtime beside the model: `artsystem-pixels.js`, or `artsystem_pixels.gd` in a Godot project. It works on any scene, not only on models from here.
+- **Steady:** when the view turns, 0.05% of the pixels change color, against 1.60% in plain low resolution (three.js, 240 rows, frames laid over each other by the known turn).
+- **Light in steps, dots between tones, dark outlines**, and a palette for the whole picture if you like. What the still point can't see is filled in from the plain meshes.
+- **Made to be cheap:** standing things are drawn anew only one side of the cube a frame, moving things only where they are, tiles out of sight not at all.
+- **`view kind=pixels`** shows a sculpt this way without an engine, **`help pixels3d`** says how to model for it.
+
+<img src="examples/mesh/pixels-godot.png" width="640" alt="a stone room with a stove and a wolf as 3D pixels in Godot">
+
+*Measured without a graphics card, on the processor alone:* in three.js a frame took 74 ms against 84 ms for plain full resolution in a furnished room, and 101 against 59 ms outdoors with three moving things. In Godot it was about 170 to 190 against 18 ms for the room with a wolf, since Godot can't do several of the shortcuts. How fast it is on a real graphics card is not measured yet, nor are Godot's Forward+ and Mobile renderers.
 
 ## What's new in v0.45: 3D models for first person games
 

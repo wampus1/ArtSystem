@@ -917,6 +917,7 @@ MOTION COMPUTED BY THE GAME (a hand that follows the mouse, feet on real ground)
 const MESH = `3D MODELS FOR FIRST PERSON AND OTHER 3D GAMES
 A sculpt has a real form, so it can leave as a model: few triangles, one texture with even pixels, skeleton, clips.
   export PATH target=glb [height=METRES] [texel=N] [tris=N] [lod=N] [collision=true] [maps=true] [split=true]
+         [pixels=true: the game draws its 3D world as steady pixel art, help pixels3d]
          [stepped=true] [light=baked] [density=N] [node=NAME]         look first: view kind=mesh
 Tested in Godot 4 (drag it in) and three.js; Blender, Unreal, and Unity with the glTFast package read the same format.
 height      how high it stands in the game. Without it one pixel of the sprite is 1/32 m. density = texels per metre instead
@@ -943,6 +944,33 @@ BUILDING FOR IT  a player walks around everything and looks up at it, so
   - round forms cost triangles, boxes and patterns (brick, boards, tiles, windows) nearly none
 view kind=mesh shows it from four sides, its triangles, and as a player sees it; anim=NAME picks the clip. Its text says
 what it costs. For a whole game in one go: artsystem init --target glb, then build.`;
+
+const PIXELS3D = `3D PIXELS: a 3D world that looks like pixel art and keeps still
+A plain low resolution picture of a 3D scene crawls: with every step and turn all pixels are chosen anew. Here the scene is
+drawn from a point that stands still, into a cube around the player, and every pixel goes back into the world as a small tile
+on the surface it came from. Turning the head changes no pixel; walking only shifts tiles, until the point moves on by a step.
+No voxels: the models stay light meshes (help 3d).
+  export PATH target=glb pixels=true     the model, and beside it the runtime. Look first: view kind=pixels
+three.js   artsystem-pixels.js      new Pixels(renderer, scene, camera, { rows: 240 }), then px.render() in place of
+           renderer.render(). px.moving(thing) for what moves or plays clips, px.touch() after a change to what stands still,
+           px.hand = a scene of its own for what the player holds
+Godot 4.3+ artsystem_pixels.gd      a node ArtSystemPixels in the running scene. Bodies that move, scenes with an
+           AnimationPlayer and the group "moving" are found by themselves; refresh_scene() after adding or removing things.
+           Tonemapper of the environment: Linear. It takes render layers 16 to 20
+rows       pixels over the height of the screen: 180 coarse, 240 usual, 360 fine. The cost grows with its square
+steps, dither, outline    levels of light, dots where two levels meet, strength of the dark lines at edges
+palette    a list of colors: every pixel of the picture takes the nearest. Give each material dark, middle and light,
+           or things change hue where the light changes
+cell       how far the point steps, in metres. Smaller: fewer places it could not see, but new pixels more often
+refresh    sides of the standing world drawn anew per frame. 1 keeps moving lights alive, 0 is for light that never changes
+MAKE IT CHEAP  call moving only what moves: the rest is drawn one side a frame. Few draw calls and few lamps with shadows
+  per room, since every side that is drawn anew pays for them.
+DRAW FOR IT    the picture has few pixels, so the model needs few details: large plain areas, clear steps between materials,
+  nothing thinner than two pixels at the distance it is seen from. Texels of the texture about as large as pixels of the
+  screen at two or three metres: 48 to 96 texels per metre (the report gives them). Finer patterns turn to noise.
+  Light does the drawing: few lamps with a clear side, soft light from the sky low.
+LIMITS  what the point could not see (behind a post, just after a step) is drawn as the plain model until the next step.
+  Shiny spots stay where the point saw them. Fast turns of a creature still change its pixels.`;
 
 const EXPORT = `INTO ANY PROGRAM
 export PATH target=T [scale=N] [maps=true] [rig=true] [node=NAME] writes ALL animations and poses at once.
@@ -995,11 +1023,12 @@ export function helpText(topic?: string): string {
   if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
   if (["motion", "timing", "tween", "tweens", "tweening", "ease", "easing", "transition", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
   if (["3d", "mesh", "glb", "gltf", "fps", "first-person", "first_person", "3d-game", "model3d", "lod", "collision"].includes(topic)) return MESH;
+  if (["pixels3d", "3d-pixels", "3dpixels", "pixels-3d", "shadowglass", "texels"].includes(topic)) return PIXELS3D;
   if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
-    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "rig", "motion", "export", "3d", "materials", "design"]);
+    const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "rig", "motion", "export", "3d", "pixels3d", "materials", "design"]);
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Session } from "../src/session.js";
 import { mesh, MeshOptions, Model } from "../src/mesh/model.js";
 import { glb } from "../src/mesh/write.js";
-import { posed } from "../src/render/meshview.js";
+import { pixelShot, posed, shot } from "../src/render/meshview.js";
 import { bundle } from "../src/render/targets.js";
 import { view } from "../src/render/views.js";
 import { V3 } from "../src/core/sculpt.js";
@@ -69,4 +69,16 @@ test("files: levels of detail, collision, Godot, and clear words where it can't 
 
 test("the view shows it and says what it costs; help explains it without a recipe", () => {
   const v = view(make(BODY).doc, { kind: "mesh", budget: 900 }); assert.ok(v.width > 600); assert.match(v.note, /triangles/); const h = helpText("3d"); assert.match(h, /target=glb/); assert.doesNotMatch(h, /=#[0-9a-f]{6}|((-?\d+,){3})/);
+});
+
+test("3D pixels: the runtime comes along, belongs to a .glb, and the view shows it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "px-")), s = make(BODY), r = bundle(s.doc, { target: "glb", dir, name: "beast", pixels: true }); assert.ok(existsSync(join(dir, "artsystem-pixels.js")) && existsSync(join(dir, "beast.glb"))); assert.match(r.text, /help pixels3d/); assert.ok(!existsSync(join(dir, "artsystem_pixels.gd")));
+  const sub = join(dir, "art"); mkdirSync(sub); writeFileSync(join(dir, "project.godot"), ""); bundle(s.doc, { target: "glb", dir: sub, name: "b", pixels: true }); assert.ok(existsSync(join(dir, "artsystem_pixels.gd")), "one copy at the root of the project"); assert.throws(() => bundle(s.doc, { target: "json", dir, name: "x", pixels: true }), /target=glb/);
+  const v = view(s.doc, { kind: "pixels", budget: 900 }); assert.match(v.note, /3D pixels|pixels=true/); const h = helpText("pixels3d"); assert.match(h, /px\.moving/); assert.doesNotMatch(h, /=#[0-9a-f]{6}|((-?\d+,){3})/);
+});
+
+test("3D pixels: few tones, dark lines at edges, no sky touched, the same twice", () => {
+  const m = model(make("  part p\n    a box (0,10,0,8,10,6)")), eye = { at: [60, 30, 40] as V3, to: [0, 10, 0] as V3, fov: 48 }, W = 96, H = 72, Z = new Float32Array(W * H), a = shot(m, W, H, eye, { depth: Z }), b = pixelShot(m, W, H, eye, { steps: 8, dither: 0 }), tones = new Set<number>(); let edge = 0;
+  for (let i = 0; i < W * H; i++) { if (!Z[i]) { assert.deepEqual([...b.subarray(i * 4, i * 4 + 3)], [...a.subarray(i * 4, i * 4 + 3)]); continue; } tones.add(b[i * 4]); const x = i % W; if (x && !Z[i - 1]) { edge++; assert.ok(b[i * 4 + 1] < a[i * 4 + 1] * 0.75, "the rim is dark"); } }
+  assert.ok(edge > 10 && tones.size <= 12, `${edge} rims, ${tones.size} tones`); assert.deepEqual(b, pixelShot(m, W, H, eye, { steps: 8, dither: 0 }));
 });

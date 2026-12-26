@@ -1544,7 +1544,28 @@ A sculpt was always a form in space, but it only left as flat pictures. For a fi
 
 Checked with: the glTF validator (no errors or warnings), Godot 4.3 (import, loops, skeleton, lamps, a character body that stands on the floor and is stopped by a table), three.js. Unreal, Unity and Blender were not at hand. Export takes 1 to 3 s for most creatures and rooms, up to about 5 s for a large diorama.
 
-## 79. Remaining gaps
+## 79. v0.46: 3D pixels
+
+**The problem.** Draw a 3D scene in 240 rows and every step of the camera chooses all pixels anew: edges crawl, details flicker. Rounding the camera to whole pixels helps only views without perspective. Project Shadowglass keeps pixels still in a first person view; its method is not public. Texel splatting (Ebert 2026) and texel marching show one way: draw from a point that stands still, into a cube, then show the pixels of the cube as things in the world. The cube does not turn with the head, the point (the probe) moves only in steps. Both runtimes here were written from that idea, not from their code.
+
+**One frame** (`runtime/artsystem-pixels.js`):
+
+1. *Raw side.* One of six sides of the cube, N x N, with depth. N follows from the rows and the field of view, so a pixel of the cube is as large as a pixel of the picture.
+2. *Resolve.* Once per pixel: light in steps of OKLab lightness, ordered dots only where two steps meet, a dark line where a neighbor lies more than 10% farther, the palette from a table of 32^3 entries. Next to the color it stores 1/depth and its slope. 1/depth is linear on a plane, so a tile made of it lies exactly in its wall and walls have no cracks. A slope that only one neighbor supports and that is steep is a jump, not a surface, and counts as none.
+3. *Tiles.* Blocks of 16 x 16 pixels, all in one instanced draw call. Corners are worked out in the vertex shader from two texel reads.
+4. *Fill.* The plain meshes, a hair farther away, at their true depth. A fragment asks the cube: did the probe see this place? Then its tiles are responsible, also where they round an outline, and it is thrown away. Otherwise something hid it, and it is drawn, in three.js in the same tones. The first version gave tiles the nearer half of the depth range; then the ground behind a wolf shone through the parts of it that the probe could not see.
+
+**What makes it cheap.** Standing and moving things have a layer each. Standing things: one side a frame. Moving things: only sides and tiles that their boxes touch, and boxes follow the bones. Tiles are culled as beams from the probe, from the nearest thing in them to infinity; how near that is comes from a tiny picture read back later. In Godot this and the boxes took one view from 1210 blocks to 213. Shadows are drawn once a frame (three.js).
+
+**When the probe steps.** It goes when the eye is 0.62 cells away from it, so standing on a border does not flip. Sides of the next place are drawn one a frame, then its pixels take over in a fixed random order within 0.18 s.
+
+**Godot** (`runtime/artsystem_pixels.gd`) needed other ways. A viewport hands out only its color, so the camera of a side is twice as wide, and its right half receives the depth in 24 bits. What Godot does to a color on the way (it differs from the plain sRGB curve in the compatibility renderer) would destroy such bits, so a ramp is drawn and measured once at the start. Lights and shadow casters are left out where the camera can't see their layer: lights are in both layers, and casters of the other layer are let in and folded away in the shader, except for the shadow. Fill is not in tones there.
+
+**Checks.** Turning: 0.05% of the pixels change by more than 30 of 765 (plain full resolution 0.08%, plain 240 rows 1.60%). The cube is the same byte for byte while the head turns. Pictures were compared with plain renders in both engines, in a room with lamps and outdoors with a sun, shadows, a sky and moving creatures. No graphics card was at hand: times are from software renderers only.
+
+## 80. Remaining gaps
+
+- 3D pixels: not measured on a graphics card, Forward+ and Mobile in Godot untested. Places the probe can't see lack the pixel look until it steps. Creatures that turn still change their pixels. The held item of a first person game has its own layer only in three.js. Reflections stay as the probe saw them. Every side that is drawn in Godot pays for its shadows again.
 
 - 3D models: cloth and hair move only with their joints, there is no simulation. Spokes of a wheel and bars of a window are painted, so gaps show dark up close. Sharp bends pinch as in any simple skinning. There are no levels, only single models: a map is put together in the engine.
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
@@ -1564,6 +1585,7 @@ Existing Aseprite MCP servers ([diivi/aseprite-mcp](https://github.com/diivi/ase
 
 ## Sources
 
+- 3D pixels (v0.46; read through search summaries, the pages themselves were out of reach): [interview about Project Shadowglass](https://80.lv/articles/interview-how-project-shadowglass-creates-its-impossible-fully-3d-pixel-art-look), [Replicating the Shadowglass style](https://tesseractc.at/shadowglass), [Texel Splatting](https://arxiv.org/abs/2603.14587)
 - [Render-in-the-Loop](https://arxiv.org/html/2604.20730): plain visual feedback is not enough for vector drawing by models
 - [IntroSVG](https://arxiv.org/html/2603.09312): generator and critic in one model
 - [Set-of-Mark prompting](https://arxiv.org/pdf/2310.11441): numbered marks on image regions

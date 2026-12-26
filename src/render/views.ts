@@ -21,12 +21,12 @@ import { decodeLegend } from "../core/sprite.js";
 import { sculptProps } from "../core/sculptnode.js";
 import { mesh } from "../mesh/model.js";
 import { report } from "../mesh/write.js";
-import { shot, shots } from "./meshview.js";
+import { pixelShot, shot, shots } from "./meshview.js";
 import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 import { review, reviewText } from "../perception/review.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review", "form", "plan", "mesh"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review", "form", "plan", "mesh", "pixels"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -403,6 +403,15 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       const m = mesh(doc, n), clip = opt.anim ? m.clips.find((c) => c.name === opt.anim) : m.clips[0]; if (opt.anim && !clip) throw new ArtError(`${n.name} has no clip ${opt.anim}`, { suggestions: m.clips.map((c) => c.name) }); const W = Math.max(200, Math.min(500, Math.floor(Math.sqrt((budget * 750) / 6 / 0.75)))), H = Math.round(W * 0.75), tiles = shots(m, !!readSculpt(n.props)!.place, clip?.name); img = new Img(W * 3 + 8, (H + 14) * 2, [255, 255, 255]);
       tiles.forEach((t, k) => { const p = shot(m, W, H, t.eye, { wire: t.wire, clip: t.clip, time: t.time }), X = (k % 3) * (W + 4), Y = Math.floor(k / 3) * (H + 14); img.text(X + 1, Y + 2, t.name, 1); for (let y = 0; y < H; y++) img.data.set(p.subarray(y * W * 4, (y + 1) * W * 4), ((Y + 11 + y) * img.w + X) * 4); });
       note = `${report(m, `${n.name} as target=glb`)}\nTo judge here: does the form hold from every side, also where a flat view never looks (behind, below)? Do eyes and marks sit where they should? Is anything open, or flat like paper? The numbers count for a whole room of such things.`;
+      break;
+    }
+    case "pixels": {
+      // the model in a game drawn as 3D pixels
+      const n = [...doc.nodes.values()].find((q) => q.props.sculpt && (!opt.node || q.id === doc.find(opt.node))); if (!n) throw new ArtError("only a sculpt becomes a 3D model, and there is none here", { hint: "help sculpt" });
+      const m = mesh(doc, n), clip = opt.anim ? m.clips.find((c) => c.name === opt.anim) : undefined; if (opt.anim && !clip) throw new ArtError(`${n.name} has no clip ${opt.anim}`, { suggestions: m.clips.map((c) => c.name) });
+      const H = 240, W = 320, s = Math.max(1, Math.min(2, Math.floor(Math.sqrt((budget * 750) / 2 / (W * H))))), all = shots(m, !!readSculpt(n.props)!.place, clip?.name), tiles = [all[4], clip ? all[5] : all[2]]; img = new Img((W * s + 4) * 2, H * s + 14, [255, 255, 255]);
+      tiles.forEach((t, k) => { const p = pixelShot(m, W, H, t.eye, { clip: t.clip ?? clip?.name, time: t.time ?? (clip ? clip.seconds / 2 : 0) }), X = k * (W * s + 4); img.text(X + 1, 2, `${t.name}, as 3D pixels`, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; img.rect(X + x * s, 13 + y * s, s, s, [p[i], p[i + 1], p[i + 2]]); } });
+      note = `${n.name} as a game with pixels=true draws it: 240 pixels over the height of the screen, light in steps, dark lines at edges. To judge here: is it known at once, also at this distance? What is smaller than two pixels of this picture is noise: leave it out or make it larger. Do things in front stand off from things behind by value, not only by the line? More: help pixels3d.`;
       break;
     }
     case "plan": {
