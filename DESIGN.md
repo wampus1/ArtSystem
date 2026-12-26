@@ -1452,7 +1452,21 @@ Forty portraits made elsewhere with the same tool looked like one mannequin. Reb
 
 **Shading.** Bounce light is a small term on surfaces that face away from the lamp and nearly away from the viewer. It is left out on fur, cloth and small figures.
 
-## 73. Remaining gaps
+## 73. v0.40: growth
+
+**Cause.** The flaws of the v0.39 beast were mostly not mistakes of the author. The kit had balls, tubes and a `leaves` surface, so a crown could only be an egg with a pattern on it. A surface changes tones inside a form. It can't change the outline, and the outline is what says "leaves".
+
+**Method.** Tutorials agree on the order: masses with light and shade first, then one small bundle repeated in the direction the mass faces, and no lone pixels. `src/core/growth.ts` does that. A mass becomes a core and 4 to 8 unequal clumps. After shading, bundles tied to points of the form are stamped, dark ones first and lit ones over them. Their tone is that of the form under them, so the large light survives. As they hang on points of the form, they move with their joint and don't flicker.
+
+**Covers** are paint with a ragged border plus stamps, so they can't stand off the body. `hang` paints nothing and only sets strands.
+
+**`ragged`** is three-dimensional noise on the distance to a shape, bounded by N so that the ray march stays safe. A first version moved borders by less than a pixel at N=2. The new check for straight borders found that, not the eye.
+
+**Checks** (`src/perception/forms.ts`): smooth forms with a `leaves` surface; lines larger than about 2 px in radius that show fewer than 5 pixels; borders between two materials, one of them grown, that stay within a pixel of a straight line for 16 px or 13% of the picture. The v0.39 beast is reported for eggs and border, the new one for neither.
+
+**Open.** The hide still looks gridlike on the front leg, needles are very dark below, a small patch of moss can still read as a sticker, and strands of `drop` barely leave the crown. The beast renders in about 1.7 s, and creating it takes about 2.6 s.
+
+## 74. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
@@ -1491,3 +1505,4 @@ Existing Aseprite MCP servers ([diivi/aseprite-mcp](https://github.com/diivi/ase
 - Texture and light, v0.39: Slynyrd [Pixelblog 2](https://www.slynyrd.com/blog/2018/2/15/pixelblog-2-texture), [6](https://www.slynyrd.com/blog/2018/6/15/pixelblog-6-light-and-shadow) and [57](https://www.slynyrd.com/blog/2025/7/28/pixelblog-57-knights-monsters-amp-castles); OpenGameArt [chapter 4](https://opengameart.org/content/chapter-4-shadow-and-light) and [chapter 7](https://opengameart.org/content/chapter-7-textures-and-dithering); Wesnoth [How to Shade](https://wiki.wesnoth.org/How_to_Shade)
 - Form, v0.39: Creative Bloq [creature anatomy](https://www.creativebloq.com/how-to/how-to-master-creature-anatomy) and [ZBrush creature tips](https://www.creativebloq.com/how-to/top-tips-for-creating-a-creature-in-zbrush)
 - Layout by language models, v0.39: [Holodeck](https://arxiv.org/pdf/2312.09067), [LayoutVLM](https://arxiv.org/html/2412.02193v3)
+- Foliage and ground, v0.40: Slynyrd [Pixelblog 2](https://www.slynyrd.com/blog/2018/2/15/pixelblog-2-texture) and [44](https://slynyrd.com/blog/2023/5/22/pixelblog-44-top-down-trees); PixelJoint on [foliage](https://pixeljoint.com/pixelart/90047.htm); OpenGameArt [chapter 8](https://opengameart.org/content/chapter-8-a-world-of-tiles); NESdev [Drawing terrain](https://nesdev.org/wiki/Drawing_terrain)

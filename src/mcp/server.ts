@@ -28,12 +28,12 @@ THE LOOP, for everything you draw (help loop has a worked round). You are good a
    2. BLOCK  the big masses only, by relation (above=, on=, joints), never by guessed coordinates. measure what=layout gives every size and place in pixels and words.
    3. LOOK   view kind=review (or apply ... view=review): the worst things, numbered on the picture, each with a place and a repair. The receipt says which expectations fail.
    4. CHANGE ONE THING: number 1, then look again. If the same point stays through two looks, build that part another way. Three rounds are normal; one is a draft.
-   Unsure about light, bounce, build, anchor (where a thing sits), form, texture, material, overlap, sizes, placement, color, folds, lines or values? help "lesson NAME" shows right and wrong side by side.
+   Unsure about light, bounce, build, anchor (where a thing sits), growth (leaves, moss), form, texture, material, overlap, sizes, placement, color, folds, lines or values? help "lesson NAME" shows right and wrong side by side.
 BEFORE ANY CREATURE, CHARACTER, BOSS OR SET: read help design. In short:
    1. spec idea="one sentence: what makes it this one" shape="round|square|pointed + why" focus="where one looks first" values="what is dark, middle, light".
    2. Big shapes only: one leading mass, unequal sizes, a lean or hunch, head and weapon clear of the body. view kind=read: if the black shape does not say what it is, change the build, not the details.
    3. Build it like its material: stone from rock, ice from crystal, machines from box bevel= / disc, flesh from limb and ball. Never stone out of muscles with cracks on it.
-      In a sculpt never guess where a surface is: (JOINT@front+up30,R) is a place ON the skin, (A:B:0.4) one between two joints. muscle and groove make flesh of tubes; view kind=form shows it in clay, before color.
+      In a sculpt never guess where a surface is: (JOINT@front+up30,R) is a place ON the skin, (A:B:0.4) one between two joints. muscle and groove make flesh of tubes; what grows is never a ball: foliage, cover (moss, grass, hang), roots, and ragged=N for borders; view kind=form shows it in clay, before color.
    4. Three value groups, few hues, one accent at the focus. Detail last, at the focus, calm areas between.
    5. A second creature gets a NEW skeleton, stance and proportions. One body in other colors with other horns is a failure; the tools compare and say so (lineup).
    Then judge it with view kind=read, name its weakest part and rebuild that, two or three rounds, before you call it done.
@@ -90,7 +90,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.39.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.40.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: `ArtScript reference. No topic: command list. Topics: 'loop' (how to work: read it first), 'lesson NAME' (right and wrong side by side as a picture: ${lessonNames().join(", ")}), a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'items' (hats, clothes, armor, bags, tools: hollow, sewn, trimmed), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).`,

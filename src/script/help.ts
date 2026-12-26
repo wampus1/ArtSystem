@@ -432,7 +432,7 @@ A FAMILY (several bosses, a set of monsters, variants)
    - A real recolor of one creature (rank, season) is fine when it is meant: spec variant_of=NAME.`;
 
 export const SCULPT = `SCULPT: creatures and characters built in space (24 to 256 px)
-How to work: help loop. Right and wrong side by side: help lesson build, lesson anchor, lesson bounce, lesson materials, lesson overlap.
+How to work: help loop. Right and wrong side by side: help lesson build, lesson anchor, lesson growth, lesson bounce, lesson materials, lesson overlap.
 First help design: the idea, the outline and the material decide how it is built. A new creature gets a new skeleton.
 Drawing a turned body with contours is what goes wrong most: the figure ends up in a strict side or front
 view, all feet on one line, limbs glued to the body, everything in middle tones. Placing it in space is
@@ -467,6 +467,18 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
                                           (0.4), thin at both ends. Shoulder, thigh, calf, cheek, neck: this is what makes a tube flesh
     LETTER groove (PLACE) (PLACE) ... deep=1..3 · LETTER ridge ...    a crease with a light far lip (fold, gap between plates, mouth), or a raised
                                           line with a dark side (tendon, vein, bone). Dies out at both ends. Few, where forms meet
+    LETTER foliage (PLACE,R) ... form=leaf|needle|drop len=N dense=0..1 tip=LETTER    crowns, bushes: each point is ONE mass, which the
+                                          engine builds from clumps and leaf bundles, dark below, open at the edge. Two to four unequal
+                                          masses at the ENDS of branches, wood showing between them; tip = blossom or fruit
+    LETTER cover (PLACE,R) ... form=moss|grass|hang len=N dense=0..1 on=LETTERS    grows ON the skin and follows it: cushions with drips,
+                                          tufts on what faces up, strands. Several unequal patches, larger on top, and hang below them.
+                                          Never a flat ball laid on the body
+    LETTER roots (PLACE,R) n=N len=N      from the foot of a trunk of radius R over what is under it; also vines, veins, claws of ice
+    ragged=N on any shape                 its outline and its borders wander by N px (0.5 to 3): bark, stone, earth, torn edges. A border
+                                          between two grown things is never a straight line
+    LETTER paw (JOINT,R) form=toes|pad|hoof n=N claw=LETTER dir=(x,y,z)    a foot that carries: flat on the ground, wider than its ankle of radius R,
+                                          toes that stand out in front. JOINT is the ankle, about 1.5 to 2 R above the ground
+    LETTER ear (PLACE) len=N w=N dir=(x,y,z) cup=LETTER    a leaf that stands off the head, hollow in another color
     LETTER limb (JOINT,r) (JOINT,dx,dy,dz,r) (x,y,z,r)   a tube with a radius at each point, smooth through 3+
                                           folds=N [deep=N] = a skirt or robe: folds that open toward its last point
                                           open (word) = ends in a straight edge there instead of a dome: hems, sleeves, pipes

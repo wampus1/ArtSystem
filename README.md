@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.39). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.40). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,23 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.40: what grows is not a ball
+
+Zoomed in, the beast of v0.39 showed ten flaws: crowns like eggs, moss like balls laid on the back, a border cut with a ruler, stumps for feet. Most came from missing tools: with only balls and tubes to build from, leaves become balls.
+
+<img src="examples/growth/before-after.png" width="900" alt="the same beast in v0.39 and v0.40">
+
+- **`foliage`**: a point is one mass of leaves. The engine builds it from unequal clumps and small leaf bundles, dark below, open at the edge (`form=leaf|needle|drop`, `tip=` for blossoms).
+- **`cover`**: moss, grass and hanging strands that grow on the skin and follow it (`form=moss|grass|hang`), with drips at the border.
+- **`roots`** creep over what is under them. **`paw`** gives feet that stand (`toes|pad|hoof`). **`ear`** is a leaf with a hollow.
+- **`ragged=N`** on any shape lets its outline and borders wander by N pixels.
+- **`view kind=form`** now names three more flaws: leaves drawn as smooth eggs, lines that do not show because another form swallowed them, and borders that run ruler-straight. `review` passes them on.
+- **`lesson growth`**: eggs, specks and bundles side by side.
+
+<img src="examples/growth/kinds.png" width="900" alt="crowns, covers, a ragged block, roots, feet and an ear on plain solids">
+
+Creatures that use none of this render exactly as before.
 
 ## What's new in v0.39: sit on the skin, flesh on the bones, real materials
 
