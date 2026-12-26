@@ -9,18 +9,18 @@ export const BUILDS = ["stone", "brick", "boards", "logs", "panels", "plain"] as
 export const HOLES = ["square", "arch", "pointed", "round"] as const;
 export type P2 = [number, number];
 export interface Hole { a: number; /** its lower edge, from the lower edge of the wall */ b: number; w: number; /** full height */ h: number; form: (typeof HOLES)[number] }
-export interface Mason { build: (typeof BUILDS)[number]; /** half sizes along a, b, c */ r: [number, number, number]; /** which of the box's own axes are a, b, c */ to: [number, number, number]; rows: number[]; cells: number[][]; /** the same for the two ends, when the wall is as thick as a building */ ends?: number[][]; gap: number; rough: number; round: number; holes: Hole[]; /** a floor: worn smooth, its joints are lines and not trenches */ flat: boolean; /** width of the stones around the openings */ ring: number; seed: number }
+export interface Mason { build: (typeof BUILDS)[number]; /** half sizes along a, b, c */ r: [number, number, number]; /** which of the box's own axes are a, b, c */ to: [number, number, number]; rows: number[]; cells: number[][]; /** the same for the two ends, when the wall is as thick as a building */ ends?: number[][]; gap: number; rough: number; round: number; holes: Hole[]; /** a floor: worn smooth, its joints are lines and not trenches */ flat: boolean; /** width of the stones around the openings */ ring: number; seed: number; /** bars of its windows, which throw their shadow into the room */ panes?: [number, number] }
 export interface Brick { id: number; /** 0 on the face of a block, 1 in the joint */ joint: boolean; ring: boolean }
 
 const cutUp = (from: number, to: number, size: number, vary: number, key: number, seed: number): number[] => {
   const n = Math.max(1, Math.round((to - from) / size)), w = Array.from({ length: n }, (_, i) => 1 + vary * (hash3(i, key, seed) - 0.5) * 2), all = w.reduce((x, y) => x + y, 0), out = [from]; let s = 0; for (const q of w) { s += q; out.push(from + ((to - from) * s) / all); } return out;
 };
-export function mason(build: Mason["build"], r: [number, number, number], to: [number, number, number], size: P2, o: { gap: number; rough: number; round: number; holes: Hole[]; ring: number; seed: number; up: boolean }): Mason {
+export function mason(build: Mason["build"], r: [number, number, number], to: [number, number, number], size: P2, o: { gap: number; rough: number; round: number; holes: Hole[]; ring: number; seed: number; up: boolean; panes?: [number, number] }): Mason {
   const [A, B, C] = r, wild = build === "stone" ? 0.32 : 0, rows = build === "plain" ? [-B, B] : build === "boards" && o.up ? [-B, B] : cutUp(-B, B, size[1], build === "stone" ? 0.22 : 0, 91, o.seed), lay = (A: number) => rows.slice(1).map((_, j) => {
     if (build === "plain" || build === "logs") return [-A, A]; if (build === "boards") return o.up ? cutUp(-A, A, size[1], 0.12, j, o.seed) : (() => { const c = [-A]; let x = -A + size[0] * (0.25 + 0.75 * hash3(j, 3, o.seed)); while (x < A - size[0] * 0.2) { c.push(x); x += size[0] * (0.8 + 0.4 * hash3(j, c.length, o.seed)); } c.push(A); return c; })();
     if (build === "panels") return cutUp(-A, A, size[0], 0, j, o.seed);
     const c = cutUp(-A, A, size[0], wild, j, o.seed); if (j & 1) { const m = c.slice(1).map((v, i) => (v + c[i]) / 2); return [-A, ...m, A]; } return c; }), cells = lay(A), ends = C > size[0] * 0.75 && ["stone", "brick", "boards", "panels"].includes(build) ? lay(C) : undefined;
-  return { build, r, to, rows, cells, ends, gap: o.gap, flat: to[2] === 1, rough: o.rough * (to[2] === 1 ? 0.25 : 1), round: o.round, holes: o.holes, ring: o.ring, seed: o.seed };
+  return { build, r, to, rows, cells, ends, gap: o.gap, flat: to[2] === 1, rough: o.rough * (to[2] === 1 ? 0.25 : 1), round: o.round, holes: o.holes, ring: o.ring, seed: o.seed, ...(o.panes ? { panes: o.panes } : {}) };
 }
 const find = (l: number[], v: number): number => { let lo = 0, hi = l.length - 2; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (l[m] <= v) lo = m; else hi = m - 1; } return lo; };
 const box2 = (x: number, y: number) => { const X = x > 0 ? x : 0, Y = y > 0 ? y : 0; return Math.sqrt(X * X + Y * Y) + Math.min(0, Math.max(x, y)); };

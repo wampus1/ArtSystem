@@ -4,6 +4,7 @@
 //  * every view fits a token budget (Claude: ≈ width*height/750 tokens; long edge ≤ 1568px);
 //  * specialized views isolate one question each (silhouette, values, palette keys, changes).
 
+import { planOf } from "../perception/place.js";
 import { clayOf } from "../perception/forms.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
@@ -22,7 +23,7 @@ import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 import { review, reviewText } from "../perception/review.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review", "form"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review", "form", "plan"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -391,6 +392,21 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
         if (joints) for (const j of r.r.joints) { const x = X + Math.round(j.x * s), y = Y + 11 + Math.round(j.y * s); if (j.x < 0 || j.y < 0 || j.x > side || j.y > side) continue; img.rect(x - 2, y - 2, 5, 5, [255, 255, 255]); img.rect(x - 1, y - 1, 3, 3, [210, 20, 60]); }
       });
       note = `${n.name} from six sides (red = joints; lines = every 20 units (40 for large ones), x forward, y up, z its left), ${s}px per pixel; side and front are level, top looks straight down. Check: limbs attached and not inside the body, both sides present, weight over the feet, eyes and claws on the surface`;
+      break;
+    }
+    case "plan": {
+      // what an architect draws: the floor cut open from above, then every wall straight on, with rulers and names
+      const n = [...doc.nodes.values()].filter((q) => q.props.sculpt && (!opt.node || q.id === doc.find(opt.node))).sort((a, b) => Number(!!readSculpt(b.props)!.place) - Number(!!readSculpt(a.props)!.place))[0]; if (!n) throw new ArtError("view kind=plan needs a sculpt: a room, a building, a piece of land", { hint: "help places" });
+      const m = readSculpt(n.props)!, P = planOf(doc, n.id, m), T = P.tiles, cols2 = T.length < 2 ? 1 : 2, rowsN = Math.ceil(T.length / cols2), lut = doc.palette.lut(), lg = decodeLegend(n.props.legend), side = 140, s = Math.max(2, Math.min(5, Math.floor(Math.sqrt((budget * 750 * 1.3) / T.length) / side), Math.floor(MAX_EDGE / cols2 / side))), cw = side * s + 8, ch = side * s + 18; img = new Img(cw * cols2, ch * rowsN, [255, 255, 255]);
+      T.forEach((v, k) => {
+        const X = (k % cols2) * cw, Y = Math.floor(k / cols2) * ch, Z: Region = { x0: X, y0: Y + 15, x1: X + side * s, y1: Y + 15 + side * s }, q = { ...m, yaw: v.yaw, pitch: v.pitch, w: side, h: side, shadow: undefined, place: true, lights: undefined, graded: undefined, lit: undefined, colors: undefined, parts: v.parts }, u = v.axes, reach = Math.max(v.hi[u[0]] - v.lo[u[0]], v.hi[u[1]] - v.lo[u[1]], 8); q.scale = (side - 26) / reach; q.ox = q.oy = 0; const mid = project(q, stillPose(), [0, 1, 2].map((a) => (v.lo[a] + v.hi[a]) / 2) as V3); q.ox = Math.round(side / 2 + 4 - mid[0]); q.oy = Math.round(side / 2 - 3 - mid[1]);
+        const R = sculptProps(doc, n.props, stillPose(), q).r, at = (p: V3): [number, number] => { const w = project(q, stillPose(), p); return [X + Math.round(w[0] * s), Y + 15 + Math.round(w[1] * s)]; }; img.text(X + 2, Y + 3, v.title, 1); img.rect(Z.x0, Z.y0, side * s, side * s, [226, 230, 224]);
+        R.rows.forEach((row, y) => { for (let x = 0; x < side; x++) { const c = row[x]; if (c === "." || !lg.get(c)) continue; const e = doc.palette.entry(doc.palette.resolve(lg.get(c)!.color))!, d = R.tones[y * side + x], w = d === "." ? e.index : doc.palette.ramps.get(e.group)!.indices[+d] ?? e.index; img.rect(X + x * s, Z.y0 + y * s, s, s, [0, 1, 2].map((a) => Math.round(lut[w * 4 + a] * 0.72 + 70)) as [number, number, number]); } });
+        const step = [5, 10, 20, 40].find((a) => (a * q.scale * s) >= 34) ?? 80, line = (a: [number, number], b: [number, number], c: [number, number, number], dash = 0) => { const L = Math.max(1, Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])); for (let i = 0; i <= L; i++) if (!dash || i % (2 * dash) < dash) { const x = Math.round(a[0] + ((b[0] - a[0]) * i) / L), y = Math.round(a[1] + ((b[1] - a[1]) * i) / L); if (x >= Z.x0 && x < Z.x1 && y >= Z.y0 && y < Z.y1) img.rect(x, y, 1, 1, c); } };
+        u.forEach((a, i) => { for (let g = Math.ceil(v.lo[a] / step) * step; g <= v.hi[a]; g += step) { const p0 = [...v.lo] as V3, p1 = [...v.hi] as V3; p0[a] = p1[a] = g; for (let b = 0; b < 3; b++) if (!u.includes(b)) p1[b] = p0[b]; const A = at(p0), B = at(p1); line(A, B, g ? [120, 134, 150] : [40, 60, 160], 3); const w = `${g ? "" : "xyz"[a]}${g}`, low = A[i === 0 ? 1 : 0] > B[i === 0 ? 1 : 0] === (i === 0) ? A : B; if (i === 0) img.text(low[0] - Math.floor(textWidth(w, 1) / 2), Math.min(Z.y1 - 8, low[1] + 4), w, 1, [40, 60, 160]); else img.text(Math.max(Z.x0 + 1, low[0] - textWidth(w, 1) - 4), low[1] - 3, w, 1, [40, 60, 160]); } });
+        const taken: Region[] = []; for (const b of v.marks) { const c = [0, 1].flatMap((i) => [0, 1].map((j) => { const p = [...b.lo] as V3; if (i) p[u[0]] = b.hi[u[0]]; if (j) p[u[1]] = b.hi[u[1]]; return at(p); })), col: [number, number, number] = b.open ? [20, 80, 220] : [200, 30, 40]; line(c[0], c[1], col); line(c[0], c[2], col); line(c[3], c[1], col); line(c[3], c[2], col); const w = textWidth(b.name, 1), x = Math.max(Z.x0 + 1, Math.min(Z.x1 - w - 2, Math.round((c[0][0] + c[3][0] - w) / 2))); let y = Math.max(Z.y0 + 1, Math.min(...c.map((e) => e[1])) + 3); while (y < Z.y1 - 10 && taken.some((e) => x < e.x1 && x + w > e.x0 && y < e.y1 && y + 8 > e.y0)) y += 9; taken.push({ x0: x, y0: y, x1: x + w + 2, y1: y + 9 }); img.rect(x - 1, y - 1, w + 2, 9, [255, 255, 255]); img.text(x, y, b.name, 1, col); }
+      });
+      note = `${n.name} as a plan: ${T.map((v) => v.title).join(" · ")}. Red = things, blue = openings, dashed lines every so many units with their numbers: read places from them. ${P.note}`;
       break;
     }
     case "tile": {

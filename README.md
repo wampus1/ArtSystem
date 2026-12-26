@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.42). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.43). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,21 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.43: things know where they belong
+
+In v0.42 the curtains hung over the bed instead of the window, fence posts stood beyond the grass and beams missed the corners. All of that came from typing coordinates one by one. Left: v0.42. Right: the same scenes, said as relations.
+
+<img src="examples/places/room-relations.png" width="1000" alt="the tower room before, curtains beside the window, and after, curtains on the window above the bed">
+<img src="examples/places/mill-relations.png" width="1000" alt="the mill before, fence off the grass and beams past the wall, and after">
+
+- **Names and relations**: walls, openings and pieces have names, and everything else says what it belongs to: `part bed below=WINDOW`, `against=WALL,WALL`, `beside=`, `before=`, `on=TABLE spot=(..)`. The engine finds the numbers, prints them, and finds them again when the wall or window moves.
+- **Things that fit themselves**: `curtain on=WINDOW`, `beams on=HOUSE.front,left` (ends at the corners, makes way for windows), `fence on=GROUND` (follows the rim, every post on the ground), `stairs on=DOOR`, `box on=NAME.top` (covers a whole side), windows and doors `on=NAME.front spot=(..)`.
+- **`view kind=plan`**: the floor from above and every wall straight on, with rulers and names.
+- **`measure what=place`** now also names posts over nothing, beams that run past their wall or end in the middle of it, curtains beside their window, windows that are covered, and furniture that floats or hangs over an edge.
+- **Window light** keeps the color of what it falls on and carries the shadow of the window bars. `light sun through=WINDOW to=BED.top` aims it.
+
+<img src="examples/places/plan.png" width="700" alt="the tower room as a plan: floor from above and two walls straight on, with rulers and names">
 
 ## What's new in v0.42: rooms and buildings are sculpted too
 

@@ -1498,7 +1498,18 @@ Forty portraits made elsewhere with the same tool looked like one mannequin. Reb
 
 **Open.** A room of 220 px takes about 5 to 8 s to render. With many materials the palette fills up, and several then share one lit ramp. Leaded or patterned glass, arches that stand free and curved walls do not exist. Thin things far from the viewer are still coarse. Without a door the scale is a guess from the wall height.
 
-## 76. Remaining gaps
+## 76. v0.43: places as relations
+
+The v0.42 scenes had three visible faults: curtains 29 units beside their window, two of four fence posts off the grass, a rail 3.6 units past the wall. The causes were the same. Every number was typed without a link to the thing it depended on, the slanted view hides such errors, and the checks compared only the boxes of furniture.
+
+- `core/relate.ts` works the relations out into plain lines before the engine sees them. What was said stays beside the result (`src` on a line, `rule` on a part or light), and every later change to the sculpt works everything out again. The renderer needed no change.
+- Names resolve lazily with a check for circles, each thing in the frame of its own part, so relations also hold for turned pieces. Ground height comes from the real distance field, not from a box.
+- `beams` works in the coordinates of one wall face: openings on that face shift posts, split rails and leave bays unbraced. `fence` walks outward at each angle until the ground ends, then steps back.
+- The new checks were run against the old scenes first. They had to find the faults a person had named, and stay quiet on the scenes without them.
+- `view kind=plan` renders true orthographic views of the floor and of each wall, with only what stands near that wall.
+- Window light painted everything in one blue, because most materials borrowed the lit ramp of an unrelated one. Now a material borrows only from one of similar hue and otherwise keeps its own colors, brighter.
+
+## 77. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

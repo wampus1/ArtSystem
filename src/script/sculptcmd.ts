@@ -3,13 +3,14 @@
 
 import { ArtError, suggest } from "../core/errors.js";
 import { about, chainsOf, Ease, EASES, isSculptLine, Sculpt, SAnim, SJoint, SLight, SPart, SPose, SWave, stillPose, V3 } from "../core/sculpt.js";
+import { PLACED } from "../core/relate.js";
 import { RELATIVE, relativeJoint } from "../core/anchor.js";
 import { At, Drive, groundSpeed } from "../core/motion.js";
 import { lightDir } from "../core/effects.js";
 import { splitList } from "../core/layout.js";
 import { Command, toCommand, tokenize } from "./parse.js";
 
-const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · part NAME at=(x,y,z) turn= like= (a piece) · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · light key|fill|rim|lamp color= · LETTER limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|cloth|hand|foot|torso|arm|leg|head|hair|muscle|groove|ridge|foliage|cover|roots|paw|ear|window|door|vent|wheel|dial|tiles|roof|wall|stairs|column|curtain|cushion|rock|crystal|rubble|crack|dot|line (points)";
+const LINE = "sculpt lines: joint NAME (x,y,z) [parent=] [mirror] · part NAME at=(x,y,z) turn= like= or against= on= below= beside= before= (a piece; help places) · chain NAME (x,y,z) (x,y,z) ... n=6 parent= [ring=N] [mirror] · part NAME · light key|fill|rim|lamp color= · LETTER limb|ball|box|disc|sheet|spikes|digits|coat|shell|fan|branch|wing|blade|cloth|hand|foot|torso|arm|leg|head|hair|muscle|groove|ridge|foliage|cover|roots|paw|ear|window|door|vent|wheel|dial|tiles|roof|wall|stairs|column|curtain|cushion|beams|fence|rock|crystal|rubble|crack|dot|line (points)";
 function vec(v: string, what: string, one = false): V3 {
   const q = v.replace(/[()]/g, "").split(",").map((t) => (t.trim() ? Number(t) : NaN));
   if (q.some(Number.isNaN) || (q.length !== 3 && !(one && q.length === 1))) throw new ArtError(`${what} must be ${one ? "one number or " : ""}(a,b,c), got "${v}"`);
@@ -61,24 +62,25 @@ const d = [0, 1, 2].map((k) => q[k] - up.p[k]), d0 = [0, 1, 2].map((k) => path[0
         });
       }
     } else if (word === "light") {
-      const c = toCommand(tokenize(r.text), r.line, r.text), kind = (c.pos[0] ?? "").toLowerCase(), say = "light key|fill|rim|lamp|sun color=COLOR · key and rim: from=DIRECTION or (x,y,z) · lamp: at=JOINT|(x,y,z)|(JOINT,dx,dy,dz) reach=N · sun: from=(x,y,z) beam=0..1, comes into a room by its openings · power=N · light none";
+      const c = toCommand(tokenize(r.text), r.line, r.text), kind = (c.pos[0] ?? "").toLowerCase(), say = "light key|fill|rim|lamp|sun color=COLOR · key and rim: from=DIRECTION or (x,y,z) · lamp: at=JOINT|(x,y,z)|(JOINT,dx,dy,dz) reach=N · sun: from=(x,y,z) or through=WINDOW to=NAME.top beam=0..1, comes into a room by its openings · power=N · light none";
       if (kind === "none") { lights = []; continue; } if (!["key", "fill", "rim", "lamp", "sun"].includes(kind)) throw new ArtError(`line ${r.line}: there is no light "${kind}"`, { hint: say });
-      for (const k of c.kv.keys()) if (!["color", "from", "at", "reach", "power", "beam"].includes(k)) throw new ArtError(`line ${r.line}: light has no "${k}="`, { hint: say });
+      for (const k of c.kv.keys()) if (!["color", "from", "at", "reach", "power", "beam", "through", "to"].includes(k)) throw new ArtError(`line ${r.line}: light has no "${k}="`, { hint: say });
       if (!lit.has(kind)) { lit.add(kind); lights = lights.filter((q) => q.kind !== kind); } else if (kind === "key" || kind === "fill") throw new ArtError(`line ${r.line}: there is one ${kind} light`, { hint: "more colors: light rim, light lamp" });
       const num = (k: string, d: number, hi: number) => { const v = Number(c.kv.get(k) ?? d); if (!(v >= 0 && v <= hi)) throw new ArtError(`line ${r.line}: ${k} must be a number from 0 to ${hi}`); return v; }, from = c.kv.get("from"), color = c.kv.get("color");
       if (!color && kind !== "key") throw new ArtError(`line ${r.line}: a ${kind} light needs color=`, { hint: say });
       const dir: V3 | undefined = from ? (from.startsWith("(") ? vec(from, "from") : (([x, y]) => (kind === "rim" ? [x * 0.95, -y * 0.95, -0.3] : [x * 0.72, -y * 0.72, 0.55]) as V3)(lightDir(from))) : kind === "rim" ? [0.75, 0.6, -0.3] : kind === "sun" ? [-0.6, 0.7, 0.3] : undefined;
-      let at: SLight["at"]; if (kind === "lamp") { const v = c.kv.get("at"); if (!v) throw new ArtError(`line ${r.line}: a lamp needs at=`, { hint: say }); const q = v.replace(/[()]/g, "").split(",").map((t) => t.trim()); if (/^[a-z_]/i.test(q[0])) { const j = q[0].toLowerCase(); if (!joints.some((k) => k.name === j)) throw new ArtError(`line ${r.line}: there is no joint "${j}"`, { suggestions: suggest(j, joints.map((k) => k.name)) }); at = { joint: j, v: q.length > 1 ? vec(q.slice(1).join(","), "at") : [0, 0, 0] }; } else at = { v: vec(v, "at") }; }
-      lights.push({ kind: kind as SLight["kind"], ...(color ? { color } : {}), ...(dir ? { dir } : {}), ...(at ? { at } : {}), power: num("power", 1, 3), reach: num("reach", 40, 400), ...(kind === "sun" ? { beam: num("beam", 0, 1) } : {}) });
+      let at: SLight["at"], rule: SLight["rule"]; const thr = c.kv.get("through"), to = c.kv.get("to"); if (thr || to) { if (kind !== "sun" || !thr || !to || from) throw new ArtError(`line ${r.line}: light sun color= through=WINDOW to=NAME.top: it comes in by that opening and lands there (in place of from=)`); rule = { line: r.line, through: thr, to }; } if (kind === "lamp") { const v = c.kv.get("at"); if (!v) throw new ArtError(`line ${r.line}: a lamp needs at=`, { hint: say }); const q = v.replace(/[()]/g, "").split(",").map((t) => t.trim()); if (/^[a-z_]\w*\./i.test(q[0])) { at = { v: [0, 0, 0] }; rule = { line: r.line, at: q.join(",") }; } else if (/^[a-z_]/i.test(q[0])) { const j = q[0].toLowerCase(); if (!joints.some((k) => k.name === j)) throw new ArtError(`line ${r.line}: there is no joint "${j}"`, { suggestions: suggest(j, joints.map((k) => k.name)) }); at = { joint: j, v: q.length > 1 ? vec(q.slice(1).join(","), "at") : [0, 0, 0] }; } else at = { v: vec(v, "at") }; }
+      lights.push({ kind: kind as SLight["kind"], ...(color ? { color } : {}), ...(dir ? { dir } : {}), ...(at ? { at } : {}), power: num("power", 1, 3), reach: num("reach", 40, 400), ...(kind === "sun" ? { beam: num("beam", 0, 1) } : {}), ...(rule ? { rule } : {}) });
     } else if (word === "part") {
-      const pc = /\b(at|turn|like)=/.test(r.text) ? toCommand(tokenize(r.text), r.line, r.text) : null, name = r.text.trim().split(/\s+/)[1]?.toLowerCase(); if (!name) throw new ArtError(`line ${r.line}: part needs a name`);
+      const pc = /\b(at|turn|like|on|against|below|align|beside|before|along|gap|spot)=/.test(r.text) ? toCommand(tokenize(r.text), r.line, r.text) : null, name = r.text.trim().split(/\s+/)[1]?.toLowerCase(); if (!name) throw new ArtError(`line ${r.line}: part needs a name`);
       cur = { name, lines: [] };
       if (pc) { // a piece: modeled around its own foot, then stood somewhere and turned
-        for (const k of pc.kv.keys()) if (!["at", "turn", "like"].includes(k)) throw new ArtError(`line ${r.line}: part has no "${k}="`, { hint: "part NAME at=(x,y,z) [turn=DEGREES] [like=OTHER_PART]" });
-        const at = pc.kv.get("at"), like = pc.kv.get("like")?.toLowerCase(), deg = Number(pc.kv.get("turn") ?? 0); if (!at) throw new ArtError(`line ${r.line}: a placed part needs at=(x,y,z), where its own (0,0,0) stands`); if (!Number.isFinite(deg)) throw new ArtError(`line ${r.line}: turn is in degrees`);
+        for (const k of pc.kv.keys()) if (!["at", "turn", "like", ...PLACED].includes(k)) throw new ArtError(`line ${r.line}: part has no "${k}="`, { hint: "part NAME at=(x,y,z) [turn=DEGREES] [like=OTHER_PART], or said by what it stands at: on=, against=WALL[,WALL], below=WINDOW, beside=, before=, along=, spot=, gap= (help places)" });
+        const said = PLACED.some((k) => pc.kv.has(k)); if (said && ![...PLACED.slice(0, 6), "at"].some((k) => pc.kv.has(k))) throw new ArtError(`line ${r.line}: ${[...pc.kv.keys()].join(", ")} need something to refer to: on=, against=, below=, beside= or before=`);
+        const at = pc.kv.get("at"), like = pc.kv.get("like")?.toLowerCase(), deg = Number(pc.kv.get("turn") ?? 0); if (!at && !said) throw new ArtError(`line ${r.line}: a placed part needs at=(x,y,z), where its own (0,0,0) stands`); if (!Number.isFinite(deg)) throw new ArtError(`line ${r.line}: turn is in degrees`);
         if (!/^[a-z_][a-z0-9_]*$/.test(name)) throw new ArtError(`line ${r.line}: "${name}" can't be the name of a placed part`); if (!joints.length) put({ name: "root", p: [0, 0, 0], side: 0 }, r.line);
         const oldPiece = parts.find((p) => p.name === name)?.piece; if (joints.some((j) => j.name === name) && oldPiece !== name) throw new ArtError(`line ${r.line}: there is already a joint "${name}"`);
-        put({ name, p: vec(at, `line ${r.line}: at`), parent: joints[0].name === name ? undefined : joints[0].name, side: 0, ...(deg ? { turned: deg } : {}) }, r.line); cur.piece = name;
+        put({ name, p: said ? [0, 0, 0] : vec(at!, `line ${r.line}: at`), parent: joints[0].name === name ? undefined : joints[0].name, side: 0, ...(deg ? { turned: deg } : {}) }, r.line); cur.piece = name; if (said) cur.rule = { text: r.text, line: r.line };
         if (like) { const o = parts.find((p) => p.name === like); if (!o) throw new ArtError(`line ${r.line}: there is no part "${like}" before this one`, { suggestions: suggest(like, parts.map((p) => p.name)) }); cur.lines = o.lines.map((q) => ({ ...q })); }
       }
       const i = parts.findIndex((p) => p.name === name); if (i < 0) parts.push(cur); else parts[i] = cur;

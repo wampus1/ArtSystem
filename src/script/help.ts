@@ -235,11 +235,32 @@ sees the sides that face +x and +z, so the two back walls of a cutaway room stan
   LETTER stairs (PLACE,hx,HEIGHT,hz) n=STEPS to=x|-x|z|-z tread=LETTER · LETTER column (PLACE,R,HEIGHT) flutes=N form=round|square cap=none
   LETTER curtain (PLACE,half width,HEIGHT,depth) folds=N tie=0..1 side=-1..1 turn=90 trim=LETTER    from its UPPER edge; tie gathers it
   LETTER cushion (PLACE,hx,hy,hz)                       pillows, mattresses, sacks: full in the middle, corners pulled out
+SAY WHERE THINGS BELONG, DO NOT MEASURE IT. Coordinates typed one by one are where rooms go wrong: curtains beside their window, posts
+beyond the edge of the meadow, beams that miss the corner. Give things names, then name the relation; the engine finds the numbers,
+prints them, and finds them again when the wall or the window moves.
+  NAMES      name=WORD on any line; an opening gets a sixth word (ALONG,BOTTOM,HALF_WIDTH,HEIGHT,FORM,NAME); parts go by their own name
+  PLACES     NAME.top .bottom .front (+x) .back .left (+z) .right, of a wall .inside .outside; two or three = an edge, a corner. In place of
+             a point: (NAME.front.left.top,dx,dy,dz,...) in any line; LETTER limb (A.top,R) (B.left,R) joins two things
+  FURNITURE  part NAME against=WALL (its back to it, facing the room; WALL,WALL = into the corner) along=40% (of the way to the wall's end)
+             part NAME below=WINDOW · align=NAME · beside=NAME.left · before=NAME (it faces it: a chair at a table) gap=N turn=DEGREES
+             part NAME on=THING spot=(FORWARD,LEFT)   a floor, a table, uneven ground: it comes down on the real surface; at=(x,z) too
+             model a piece facing x. Without on= it stands on what is named floor or ground
+  ON A SIDE  LETTER window|door|vent|dial|box|disc|... on=NAME.front spot=(ALONG,UP) and only its SIZES in the tuple. ALONG from the middle,
+             UP to its lower edge; % = share of the way to the edge, so 100% touches it from inside and nothing sticks out
+             LETTER box on=NAME.top thick=N over=N (no tuple) covers the whole side: slab, sill, cornice, lid
+  LETTER curtain on=WINDOW rod=LETTER [over= open=0..1 drop=sill|floor|N sides=both|left|right]     a pair, as wide and long as the window needs
+  LETTER beams on=NAME.front,left posts=N rails=[0,50%,100%] brace=up|down|x [bays=[1,3]] w=N    timber: ends at the corners, makes way for
+             windows and doors; on=ROOF.front follows the slopes of its gable
+  LETTER fence on=GROUND from=DEG to=DEG inset=N every=N h=N rails=N    along its rim (0 = front, 90 = left, 180 = back), or through points
+             (x,z) (x,z) ...; every post stands on the ground, none in a wall
+  LETTER stairs on=DOOR            as high as the sill stands over the ground
 FURNITURE IS A PIECE: part NAME at=(x,y,z) turn=DEGREES   its lines are measured from its own foot, so model it once around zero, then
   stand it anywhere. part NAME2 at= turn= like=NAME stands the same one somewhere else. Four legs: row=2 by=
-LIGHT: light sun color= from=(x,y,z) beam=0..1 comes in by the openings, falls on floor and furniture, beam shows it in the air.
+LIGHT: light sun color= through=WINDOW to=NAME.top beam=0..1 comes in by that opening and lands there, with the shadow of its bars;
+  from=(x,y,z) gives the direction yourself. light lamp at=(NAME.top,dx,dy,dz) stays with its lamp.
   One lamp more, warm against a cool sun or the other way round. Put the thing the picture is about where the light lands.
-THEN measure what=place: the plan from above, how high everything is in life beside the door, what stands in what, what blocks the way.
+THEN view kind=plan: the floor from above and every wall straight on, with rulers and names. A window beside its curtain, a shelf over a
+  door, a beam past the corner are plain there and hidden in the slanted picture. measure what=place says it in words: the plan from above, how high everything is in life beside the door, what stands in what, what blocks the way.
   Sizes that make a room believable, as shares of the door: seat a fifth, table a bit over a third, window sill under a half, ceiling a quarter more.
 
 THE BIG FORMS

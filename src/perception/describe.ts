@@ -84,7 +84,7 @@ export function describe(doc: ArtDocument, opt: DescribeOptions = {}): string {
       const f = (p: number[]) => `(${p.map((v) => +v.toFixed(1)).join(",")})`;
       lines.push(`sculpt ${sc.w}x${sc.h}, yaw ${sc.yaw}, pitch ${sc.pitch}, face ${sc.right ? "right" : "left"}, scale ${sc.scale}`, "joints: " + sc.joints.map((j) => `${j.name} ${f(j.p)}${j.parent ? ` parent=${j.parent}` : ""}`).join(" · "));
       lines.push(`poses: ${["rest", ...Object.keys(JSON.parse(n.props.poses ?? "{}"))].join(", ")} · animations: ${Object.keys(JSON.parse(n.props.anims ?? "{}")).join(", ") || "none"}`, `parts (change one with: sculpt ${n.name} add=true / part NAME / its lines / end):`);
-      for (const p of sc.parts) lines.push(`  part ${p.name}`, ...p.lines.map((l) => "    " + l.text));
+      for (const p of sc.parts) { const j = p.piece ? sc.joints.find((q) => q.name === p.piece) : undefined, at = j ? ` at=${f(j.p)}${j.turned ? ` turn=${j.turned}` : ""}` : ""; lines.push(p.rule ? `  ${p.rule.text}    (now${at})` : `  part ${p.name}${at}`, ...p.lines.filter((l) => !l.made).map((l) => "    " + (l.src ?? l.text))); }
     } else if (rig) {
       lines.push("bones: " + rig.bones.map((b) => `${b.name} (${b.x0},${b.y0}) (${b.x1},${b.y1})${b.parent ? ` parent=${b.parent}` : ""}`).join(" · "));
       lines.push(`poses: ${["rest", ...Object.keys(JSON.parse(n.props.poses ?? "{}"))].join(", ")} · animations: ${Object.entries<Anim>(JSON.parse(n.props.anims ?? "{}")).map(([k, a]) => `${k} (${a.frames} frames, ${a.fps} fps, ${a.mode})`).join(", ") || "none"}`);
