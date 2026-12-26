@@ -218,7 +218,56 @@ Four times the pixels of 16x16 are for form and one or two details, not for a bi
    that are hard to write as rows. Or draw the map itself with contours: help 64x64.
 9. Tiles at 32 px get bigger bricks, boards and stones with cracks and chips by themselves; scale= overrides the unit size.`;
 
-export const ITEMS = `THINGS PEOPLE MAKE: HATS, CLOTHES, ARMOR, BAGS, TOOLS, BOTTLES (24 px and more; built in a sculpt, help sculpt)
+export const PLACES = `BUILDINGS, VEHICLES, MACHINES, ROOMS, DIORAMAS, AND SETS OF THINGS (all of it in a sculpt block: help sculpt)
+What is built differs from what has grown: equal things are exactly equal, edges are straight, surfaces are flat and
+calm, and all of it has been made of parts of known sizes. Drawn by hand, that is where pictures go wrong first: sixteen
+windows typed one by one are sixteen different windows. Let the tool repeat and draw them.
+
+THE BIG FORMS
+  LETTER box (x,y,z,hx,hy,hz) bevel=N taper=0..1        half sizes. Walls, hulls, steps, shelves, beams, a floor
+  LETTER roof (x,y,z,hx,HEIGHT,hz) form=gable|hip|shed ridge=x|z flare=0..1
+                       the point is the middle of its LOWER edge, so y = top of the wall; hx and hz larger than the wall =
+                       eaves with a shadow under them. flare = the eaves run out flatter. :shingle on its material lays rows
+  LETTER disc (x,y,z,R,H) axis=x|y|z ragged=N           ragged on a flat disc = a shore, a clearing, a puddle: only its rim wanders
+  a silhouette is made by what LEAVES the block: chimney, roof edge, lamp on an arm, steps, a pole. measure tells when it is a crate
+
+FITTINGS, drawn on whole pixels in the plane of the wall (PLACE = a point on the wall; dir=(x,y,z) = the way it faces)
+  LETTER window (PLACE,hw,hh) bars=NxM form=square|arch|round frame=LETTER [lit] [sill] [inside=LETTER]
+                       lit = light inside, bright above and darker at its foot (give the glass a normal color); without it a slanted reflection. inside = heads behind it
+  LETTER door (PLACE,hw,hh) bars=NxM (panels) glass=LETTER knob=LETTER frame=LETTER
+  LETTER vent (PLACE,hw,hh)                             slats
+  LETTER dial (PLACE,R,H) time=HOUR:MINUTE rim=LETTER hand=LETTER n=MARKS     clock, gauge; H = how far it stands off the wall
+  LETTER wheel (PLACE,R,H) axis=x|y|z n=SPOKES tire=LETTER hub=LETTER rim=LETTER gap=LETTER teeth=N      teeth = a gear
+  LETTER tiles (PLACE,hw,hh) dir=(x,y,z) form=boards|square|checker|bricks|cobble size=WIDTH,LENGTH turn=90 alt=LETTER
+                       only on its own letter, and only darker and lighter: the light on the wall stays. dir=(0,1,0) = a floor
+
+REPEAT on ANY shape line: row=N or row=NxM by=(x,y,z) (step along the row) up=(x,y,z) (step to the next row) skip=[2,5]
+  One line = one row of windows, posts, stairs, rivets, books. Leave one out or light another: skip= and a second line.
+
+THIN SKIN THAT LIGHT PASSES THROUGH: veil (word) on ball, lathe, limb: bright at the edges, dim in the middle, and the picture
+  behind it shows. ribs=N lines from pole to pole; fade=0..1 a limb that gets thinner to the eye toward its end. A lamp INSIDE it
+  makes it. Jellies, ghosts, fins, water that falls, bubbles. Seen from below: pitch may be negative.
+
+LIGHT IN A ROOM: one weak cool key, one lamp (light lamp at=(x,y,z) reach=N). Things nearer to it are warmer and lighter by
+  themselves. The brightest place is the lamp; the thing the picture is about stands next to it; the corners are dim, not black.
+  A lamp also lights what is BEHIND a sculpt: glow BACKDROP source=SCULPT.JOINT radius=N.
+
+A ROOM: seen level, yaw=90 pitch about 10: back wall, floor, then what stands on the floor, from back to front, then what lies on
+  the furniture. A tall dark thing at one edge holds the picture; small things in groups of three to five, unequal.
+A DIORAMA: yaw=45 pitch=30 is the isometric view. Ground with a ragged rim, a layer of earth under it, rock below; one building,
+  one tree, one small light, a path that leads from the rim to the door. cover ... on=LETTER keeps grass off path and water.
+A STREET, A SQUARE: backdrop sprite or shape with texture kind=cobble|bricks|planks|checker horizon=Y vanish=X: rows get narrower
+  toward the horizon, and the far ones run together.
+
+A SET (icons, food, potions, tiles): same cell, same light, same outline, every piece fills its cell about equally, whatever its
+  size in life, and each is known by its black shape alone. measure what=set a=NAME,NAME,... says which piece does not belong.
+  One thing tells what it is: the cut, the hole, the layer, the crimped edge. A groove in ANOTHER letter shows what is inside a crust.
+  lathe profile is (RADIUS,HEIGHT): a row of radii that ends where the height should be is the usual mistake.
+
+THEN LOOK: view kind=sprite at its real size, then large. What is blank (measure names it) gets ONE sign of how it was made and stays
+  calm otherwise. What is crowded loses every second thing.`;
+
+const ITEMS = `THINGS PEOPLE MAKE: HATS, CLOTHES, ARMOR, BAGS, TOOLS, BOTTLES (24 px and more; built in a sculpt, help sculpt)
 A thing is not a lump. It is a thin wall around a hollow, or a flat piece cut to an outline, with finished edges, joined by seams
 and held by fittings. Balls and discs make neither. Three forms do:
 
@@ -392,6 +441,7 @@ Nothing here is a style: which shapes, colors and mood is your decision, from th
                    or small stones, not elbows. Faces catch light as whole planes: no gradient, hardly any texture.
                    One or two cracks that start at an edge and fork (crack); moss, snow, sand lie on TOP faces only
    ice, crystal    crystal in clusters: one tall, the others lower and leaning away; clear planes, a lit edge
+   building, room  box, roof, and window, door, dial, tiles drawn by the tool, repeated with row= (help places)
    machine         box with bevel= and taper=, disc, limb as pipe or rod. A hull carries all; every place that turns shows its
                    axle; things have a purpose (where does the fire burn, where does the steam leave?). A few rivets in rows
    armor           shell over a body, each plate overlapping the next, trim on edges only
@@ -486,6 +536,7 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER box (JOINT,dx,dy,dz,hx,hy,hz) round=N         half sizes: stone, armor, crates
                                           bevel=N cuts its edges into flat faces, taper=0..1 = width at the top: hulls, blocks,
                                           pillars, boots, hammer heads (tilt=180 widens upward)
+    LETTER roof, window, door, vent, dial, wheel, tiles; row=N by=(x,y,z) on any line; veil, ribs=, fade= (thin skin): help places
     LETTER disc (JOINT,dx,dy,dz,R,H) axis=x|y|z round=N    R = radius, H = half its thickness: wheels, drums, barrels, axles
     LETTER rock (JOINT,dx,dy,dz,rx,ry,rz) sides=N seed=N    a stone with flat faces, each lit as one plane and with a light edge.
                                           Few large ones that overlap; another seed = another stone. rock (NAME*,FIRST,LAST) = one per
@@ -798,7 +849,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help places: buildings, vehicles, rooms, dioramas, sets of icons; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -810,12 +861,13 @@ export function helpText(topic?: string): string {
   if (["small", "sprites", "16x16", "characters", "monsters", "tiles"].includes(topic)) return SMALL;
   if (["32x32", "32", "24x24", "48x48", "medium", "surfaces", "surface"].includes(topic)) return MEDIUM;
   if (["items", "item", "clothes", "clothing", "hat", "hats", "helmet", "helmets", "armor", "armour", "outfit", "equipment", "gear", "props", "tools", "lathe", "panel", "strap"].includes(topic)) return ITEMS;
+  if (["build", "building", "buildings", "house", "houses", "vehicle", "vehicles", "machines", "room", "rooms", "interior", "place", "places", "diorama", "isometric", "street", "window", "windows", "roof", "set", "sets", "icons", "veil", "glass"].includes(topic)) return PLACES;
   if (["npc", "npcs", "player", "players", "villager", "villagers", "topdown", "top-down", "directions", "dirs", "spritesheet"].includes(topic)) return NPC;
   if (["portrait", "portraits", "face", "faces", "avatar", "avatars", "dialog", "dialogue", "bust", "mood", "moods", "expression", "expressions"].includes(topic)) return `${PORTRAIT}\n\n${verbText("portrait")}`;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;
   if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "3d", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
   if (["motion", "timing", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
-  if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "build", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
+  if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {

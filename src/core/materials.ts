@@ -5,7 +5,7 @@
 export const FINISHES = ["matte", "skin", "metal", "gem", "glass", "wet", "glow", "flat"] as const;
 export type Finish = (typeof FINISHES)[number];
 /** What the surface is made of: drawn by the light, for forms of about 6 px and more. */
-export const SURFACES = ["folds", "fur", "feathers", "scales", "stone", "cracks", "bricks", "wood", "leaves", "rough", "knit", "weave", "straw", "leather", "quilt", "rib", "bark", "hide", "marble"] as const;
+export const SURFACES = ["folds", "fur", "feathers", "scales", "stone", "cracks", "bricks", "wood", "leaves", "rough", "knit", "weave", "straw", "leather", "quilt", "rib", "bark", "hide", "marble", "shingle"] as const;
 export type Surface = (typeof SURFACES)[number];
 export const RELIEFS = ["round", "slab", "flat", "membrane", "soft", "dent", "planes"] as const;
 export type Relief = (typeof RELIEFS)[number];
@@ -56,7 +56,7 @@ export function finishFor(ramp: string): Finish {
   return "matte";
 }
 
-export const SURFACE_ALIAS: Record<string, string> = { wool: "knit", knitted: "knit", canvas: "weave", linen: "weave", denim: "weave", basket: "weave", woven: "weave", wicker: "straw", plait: "straw", padded: "quilt", quilted: "quilt", ribbed: "rib", corduroy: "rib", brick: "bricks", cloth: "folds", fabric: "folds", fold: "folds", hair: "fur", feather: "feathers", scale: "scales", rock: "stone", crack: "cracks", grain: "wood", leaf: "leaves", foliage: "leaves", noise: "rough", plate: "slab", box: "slab", shiny: "metal", slime: "wet", crystal: "gem" };
+export const SURFACE_ALIAS: Record<string, string> = { shingles: "shingle", rooftile: "shingle", slate: "shingle", wool: "knit", knitted: "knit", canvas: "weave", linen: "weave", denim: "weave", basket: "weave", woven: "weave", wicker: "straw", plait: "straw", padded: "quilt", quilted: "quilt", ribbed: "rib", corduroy: "rib", brick: "bricks", cloth: "folds", fabric: "folds", fold: "folds", hair: "fur", feather: "feathers", scale: "scales", rock: "stone", crack: "cracks", grain: "wood", leaf: "leaves", foliage: "leaves", noise: "rough", plate: "slab", box: "slab", shiny: "metal", slime: "wet", crystal: "gem" };
 
 /** "wet:scales" → finish and surface. */
 export function surfaceOf(s?: string): { finish?: Finish; surface?: Surface } {

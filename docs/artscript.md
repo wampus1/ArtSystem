@@ -149,6 +149,7 @@ palette add MATERIAL ... | palette use NAME | palette color NAME #hex [key=K] | 
 
 | key | meaning |
 |---|---|
+| `colors=` | ramp: its steps written out, dark to light: [#hex,#hex,...] |
 | `color=` | grade: the light color (#hex or a palette color) |
 | `amount=` | grade: 0..0.8 how far hues move toward the light (default 0.2) |
 | `except=` | grade: [groups] to leave as they are (outline, a lamp) |
@@ -342,7 +343,7 @@ sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] 
   chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]
   light key|fill|rim|lamp color=COLOR [from=DIRECTION] [at=JOINT] [reach=N] [power=N]
   part NAME
-  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | sheet (points) | lathe (JOINT) profile=[(r,h),...] | panel (JOINT) shape=[(a,b),...] | strap (points) | wear (JOINT) (JOINT) arc=A,B span=LOW,HIGH | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | muscle (PLACE) (PLACE) r=N peak=0..1 | groove (points) deep=N | ridge (points) | foliage (PLACE,r) form=leaf|needle|drop tip=LETTER | cover (PLACE,r) form=moss|grass|hang | roots (PLACE,r) n=N len=N | paw (JOINT,r) form=toes|pad|hoof claw=LETTER | ear (PLACE) len=N cup=LETTER | dot (x,y,z) | line (points)   ragged=N lets an outline wander   any point may be ON the skin: (JOINT@front+up30+lift1,r), or between joints: (A:B:0.4,r)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
+  LETTER limb (x,y,z,r) (JOINT,r) (JOINT,dx,dy,dz,r) ... | ball (x,y,z,r|rx,ry,rz) | box (x,y,z,hx,hy,hz) | roof (x,y,z,hx,HEIGHT,hz) form=gable|hip|shed | window|door|vent|tiles (x,y,z,hw,hh) dir=(x,y,z) | dial|wheel (x,y,z,R,H) | any line: row=NxM by=(x,y,z) up=(x,y,z) skip=[..] | sheet (points) | lathe (JOINT) profile=[(r,h),...] | panel (JOINT) shape=[(a,b),...] | strap (points) | wear (JOINT) (JOINT) arc=A,B span=LOW,HIGH | spikes (x,y,z,length) ... | digits (x,y,z,r) n=4 len=4 claw=LETTER | coat [(x,y,z,r) ...] on=LETTERS len=4 w=1 step=3 form=hair|plate|bump | shell (x,y,z,rx,ry,rz) on=LETTERS thick=N trim=LETTER bands=N | fan (x,y,z,length) ... n=N dir= to= | branch (x,y,z,r) ... n=N len=N dir= | wing (JOINT) (JOINT) ... form=feather|membrane len=N n=N cover= bone= tip= | blade (points) w=N form=leaf|spade|arrow|fin|sword | cloth (x,y,z,halfwidth) ... folds=N trim=LETTER | hand (x,y,z,r) dir= grip=0..1 | foot (x,y,z,r) len=N sole=LETTER | muscle (PLACE) (PLACE) r=N peak=0..1 | groove (points) deep=N | ridge (points) | foliage (PLACE,r) form=leaf|needle|drop tip=LETTER | cover (PLACE,r) form=moss|grass|hang | roots (PLACE,r) n=N len=N | paw (JOINT,r) form=toes|pad|hoof claw=LETTER | ear (PLACE) len=N cup=LETTER | dot (x,y,z) | line (points)   ragged=N lets an outline wander   any point may be ON the skin: (JOINT@front+up30+lift1,r), or between joints: (A:B:0.4,r)   [at=JOINT] [mirror] [blend=N] [tilt=(swing,out,twist)] [cut] [paint]
 end
 ```
 
@@ -365,7 +366,7 @@ end
 | `offset=` | (dx,dy) extra shift applied after placement |
 | `size=` | WxH of the picture (default: the canvas) |
 | `yaw=` | how far the nose turns from the side view toward the viewer: 0 side, 35 three-quarter (default), 90 front, 180 other side; negative = seen from behind |
-| `pitch=` | how far the camera looks down: 0 level, 20 (default), 60 steep top-down |
+| `pitch=` | how far the camera looks down: 0 level, 20 (default), 60 steep top-down; negative = seen from below (what flies, hangs, swims above, or towers over the viewer) |
 | `face=` | left (default) or right |
 | `scale=` | pixels per unit |
 | `room=` | free pixels under the lowest point (default 1): space for a lunge or a blow |
@@ -1115,13 +1116,15 @@ aa hero edges=inner
 Attach a material texture built from deliberate clusters (never per-pixel noise), the way pixel artists render materials. foliage: rebuilds a canopy from overlapping lit leaf clumps with a scalloped silhouette and leaf ticks (replaces shading). rock: chiseled flat planes with cracks and pits (replaces shading). bricks/planks/shingles: courses, joints and grain on walls, boards, roofs. waves: crest and trough dashes with perspective (long in front, short at the horizon). craters: maria and lit-rim craters (moons, asteroids). grain: sparse 2-3px clusters (sand, dirt, plaster). grass: tufted blades growing out of the top edge. stars: varied stars over a sky (needs color=). cobble: rounded stones with recesses between them. tile=true makes the node's box one period of a SEAMLESS surface, with whole courses and evenly spread accents: use it for game tiles and any small (8-64 px) surface. Patterns shift tones relative to the current color, so they sit on top of a gradient or shade. Several kinds can stack on one node.
 
 ```
-texture NAME kind=foliage|rock|bricks|planks|shingles|waves|craters|grain|grass|stars|cobble [scale=N] [density=0.5] [seed=N] [light=…] [color=C] [tone=-1] [dir=horizontal|vertical] [tile=true] | texture NAME off [kind=K]
+texture NAME kind=foliage|rock|bricks|planks|shingles|waves|craters|grain|grass|stars|cobble|checker [scale=N] [density=0.5] [seed=N] [light=…] [color=C] [tone=-1] [dir=horizontal|vertical] [tile=true] | texture NAME off [kind=K]
 ```
 
 | key | meaning |
 |---|---|
+| `horizon=` | GROUND, FLOORS, CEILINGS seen at an angle (cobble, bricks, planks, checker): the canvas row where they would end, at eye height, above the node for a floor and below it for a ceiling. Courses get lower and joints run together toward it. Without it a floor looks like a wall |
+| `vanish=` | with horizon=: the column where the joints meet (default: the middle) |
 | `tones=` | max tones for this texture (default: the style's) |
-| `kind=` | foliage \| rock \| bricks \| planks \| shingles \| waves \| craters \| grain \| grass \| stars \| cobble |
+| `kind=` | foliage \| rock \| bricks \| planks \| shingles \| waves \| craters \| grain \| grass \| stars \| cobble \| checker |
 | `scale=` | feature size in px (default scales with style detail) (clump radius, facet size, course height, dash length, blade height) |
 | `density=` | 0..1 how much detail (default 0.5) |
 | `seed=` | random seed (default from the node name) |
@@ -1176,7 +1179,7 @@ glow NAME source=NODE [mode=radial|area] [radius=R] [strength=1] [color=C] [fade
 
 | key | meaning |
 |---|---|
-| `source=` | the light source node (or, for mode=area, the hidden shape of the light) |
+| `source=` | the light source node, or SCULPT.JOINT for a lamp that is part of a sculpt (or, for mode=area, the hidden shape of the light) |
 | `mode=` | radial (default): falls off with distance; area: fills the source's silhouette |
 | `radius=` | reach in px from the source's center (default 2x its size) |
 | `strength=` | steps of brightening at the center (default 1); with color=, the mix amount 0.2..1 |

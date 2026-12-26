@@ -3,7 +3,7 @@
 import { castAll } from "./castpool.js";
 import { ArtDocument } from "./document.js";
 import { decodeLegend } from "./sprite.js";
-import { CellInfo, readSculpt, Rendered3, renderSculpt, Sculpt, SPose, stillPose } from "./sculpt.js";
+import { CellInfo, readSculpt, Rendered3, renderSculpt, Sculpt, veilLetters, SPose, stillPose } from "./sculpt.js";
 
 export const posedAs = (props: Record<string, string>): SPose => (props.spose ? JSON.parse(props.spose) : stillPose());
 
@@ -32,6 +32,7 @@ export function sculptProps(doc: ArtDocument, props: Record<string, string>, pos
   const out: Record<string, string> = { ...props, rows: r.rows.join("/"), tones: r.tones, shading: "simple", sculpt: JSON.stringify(model) };
   if (Object.keys(pose.rot).length + Object.keys(pose.move).length + Object.keys(pose.to).length || pose.yaw || pose.pitch || pose.dir || pose.size || pose.lamps || pose.light) out.spose = JSON.stringify(pose); else delete out.spose;
   if (model.shadow && r.shadow.length) out.ground = `${model.shadow}|${r.shadow.join(",")}`; else delete out.ground;
+  const thin = veilLetters(model); if (thin) out.veil = thin; else delete out.veil;
   delete out.joins;
   return { props: out, r };
 }

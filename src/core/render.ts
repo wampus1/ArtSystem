@@ -6,6 +6,7 @@
 // Per-node pipeline:  base raster (shape / children / mirrored source)
 //                     -> shade effects -> outline effects -> overlay (manual edits, final)
 
+import { posedAs, sculptProps } from "./sculptnode.js";
 import { compose, readPose, readRig, restOf } from "./rig.js";
 import { paintSprite, decodeLegend } from "./sprite.js";
 import { ArtDocument, ArtNode, ROOT, ShadeEffect, PatchEffect, FigureEffect } from "./document.js";
@@ -24,6 +25,11 @@ import { applyTexture, applyReflect, applyGlow, nameSeed, TEXTURE_DEFAULT_SCALE 
 import { ArtError } from "./errors.js";
 import { paintFeature } from "./features.js";
 
+/** One pixel of light where a joint of a posed sculpt is. */
+function lampAt(doc: ArtDocument, id: number, joint: string, whole: Layered): Layered {
+  const n = doc.get(id); if (!n.props.sculpt) return whole; const j = sculptProps(doc, n.props, posedAs(n.props)).r.joints.find((q) => q.name === joint || q.name === `${joint}_l`); if (!j) return whole;
+  return { raster: { x: whole.raster.x + Math.round(j.x), y: whole.raster.y + Math.round(j.y), w: 1, h: 1, data: new Uint8Array([1]) }, owner: new Uint16Array([id]), lock: new Uint8Array(1) };
+}
 export interface Rendered {
   version: number;
   canvas: Raster; // full canvas, palette indices
@@ -184,10 +190,10 @@ function renderUncached(doc: ArtDocument): Rendered {
     for (const e of n.effects) if (e.type === "gradient") applyGradient(l, doc.palette, e.from, e.dither, e.range, e.ease ?? 1, !!e.graded, e.seam ?? 3, e.wave ?? 0);
     // effects: shading before outlines so outlines aren't shaded
     for (const e of n.effects) if (e.type === "shade" && !(n.kind === "group" && (e.scope ?? "parts") === "parts")) shadeWith(l, e);
-    for (const e of n.effects) if (e.type === "glow") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyGlow(l, doc.palette, node(s), e.radius, e.strength, e.mode ?? "radial", e.color ? doc.palette.resolve(e.color) : 0, e.fade); }
+    for (const e of n.effects) if (e.type === "glow") { const s = doc.tryFind(e.source); if (s !== null && s !== n.id) applyGlow(l, doc.palette, e.joint ? lampAt(doc, s, e.joint, node(s)) : node(s), e.radius, e.strength, e.mode ?? "radial", e.color ? doc.palette.resolve(e.color) : 0, e.fade); }
     for (const e of n.effects) if (e.type === "texture") {
       const scale = e.scaleAuto ? Math.max(1, Math.round(TEXTURE_DEFAULT_SCALE[e.kind] * st.detail)) : e.scale;
-      l = applyTexture(l, doc.palette, { kind: e.kind, scale, density: e.density, seed: e.seed, light: e.light, color: e.color ? doc.palette.resolve(e.color) : null, tone: e.tone ?? -1, dir: e.dir ?? "horizontal", tones: e.tones ?? st.tones, leafTicks: st.leafTicks, tile: e.tile, auto: e.scaleAuto }, n.id);
+      l = applyTexture(l, doc.palette, { kind: e.kind, scale, density: e.density, seed: e.seed, light: e.light, color: e.color ? doc.palette.resolve(e.color) : null, tone: e.tone ?? -1, dir: e.dir ?? "horizontal", tones: e.tones ?? st.tones, leafTicks: st.leafTicks, tile: e.tile, auto: e.scaleAuto, horizon: e.horizon, vanish: e.vanish }, n.id);
     }
     for (const e of n.effects) if (e.type === "marks") l = applyMarks(l, doc.palette, { glyph: e.glyph as MarkGlyph, density: e.density, size: e.size, flow: parseFlow(e.flow), zone: e.zone as MarksOpts["zone"], jitter: e.jitter, seed: e.seed, tone: e.tone, color: e.color ? doc.palette.resolve(e.color) : 0, light: lightDir(e.light), tufts: e.tufts });
     for (const e of n.effects) if (e.type === "glass" && n.props.fill) applyGlass(l, doc.palette, { level: e.level, glass: doc.palette.resolve(e.color), shine: doc.palette.resolve(e.shine), fillRamp: doc.palette.resolve(n.props.fill), light: lightDir(e.light), bubbles: e.bubbles, seed: e.seed, clear: e.clear ?? 0 });
@@ -291,6 +297,7 @@ function renderUncached(doc: ArtDocument): Rendered {
         const rig = readRig(n.props);
         const p = paintSprite(doc.palette, { rig: rig ? { now: compose(rig, readPose(n.props)), rest: restOf(rig) } : undefined, rows: n.props.rows.split("/"), legend: decodeLegend(n.props.legend), light: n.props.light ?? "top_left", shading: n.props.shading, tones: n.props.tones, joins: n.props.joins ? n.props.joins.split(";").map((q) => q.split(",").map(Number)) : undefined });
         for (let i = 0; i < p.data.length; i++) if (p.data[i]) { d[i] = p.data[i]; l.owner[i] = n.id; l.lock[i] = p.fixed[i] ? 3 : 2; }
+        if (n.props.veil && n.props.tones) { const L = n.props.rows.replace(/\//g, ""), sw = n.props.rows.indexOf("/"), lg = decodeLegend(n.props.legend), v = { at: [] as number[], share: [] as number[] }; if (sw === w && L.length === d.length) for (let i = 0; i < L.length; i++) if (d[i] && n.props.veil.includes(L[i])) { const e = lg.get(L[i])!, t = +n.props.tones[i] - (doc.palette.entry(doc.palette.resolve(e.color))?.step ?? 0), a = t <= -2 ? 0.72 : t === -1 ? 0.6 : t === 0 ? 0.42 : t === 1 ? 0.18 : 0; if (a) { v.at.push((y + ((i / w) | 0)) * 8192 + x + (i % w)); v.share.push(a); } } l.veil = v; }
         return l;
       }
       case "feature": paintFeature(doc, n, x, y, () => 0, (cx, cy, v) => { const i = (cy - y) * w + (cx - x); d[i] = v; l.owner[i] = n.id; l.lock[i] = 1; }); return l;

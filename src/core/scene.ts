@@ -138,7 +138,7 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
     if (e.type === "reflect" && e.source === "scene") reflects.push({ n, e });
   }
   const glassy: number[] = [];
-  for (const n of doc.nodes.values()) if (n.effects.some((e) => e.type === "glass" && e.clear)) glassy.push(n.id);
+  for (const n of doc.nodes.values()) if (n.effects.some((e) => e.type === "glass" && e.clear) || n.props.veil) glassy.push(n.id);
   if (!contacts.length && !reflects.length && !doc.style.separation && !doc.lights.length && !doc.haze.length && !glassy.length) return;
   const pal = doc.palette;
   const R = root.raster, W = R.w, H = R.h;
@@ -151,7 +151,8 @@ export function scenePasses(doc: ArtDocument, root: Layered, layout: LayoutResul
   // 0. see-through glass: each hole shows the topmost pixel of the objects drawn before the
   //    vessel's own object, tinted toward the glass color (only where the vessel is still on top)
   for (const gid of glassy) {
-    const g = node(gid).glass;
+    const g = node(gid).glass, v = node(gid).veil;
+    if (v) { const rootId = top.get(gid) ?? gid, zi = order.indexOf(rootId); v.at.forEach((p, n) => { const X = p % 8192, Y = Math.floor(p / 8192), i = at(X, Y); if (i < 0 || owner0[i] !== gid) return; for (let k = zi - 1; k >= 0; k--) { const r = node(order[k]).raster, x = X - r.x, y = Y - r.y, c = x >= 0 && y >= 0 && x < r.w && y < r.h ? r.data[y * r.w + x] : 0; if (c) { R.data[i] = mixNearest(pal, R.data[i], c, v.share[n]); return; } } }); }
     if (!g) continue;
     const rootId = top.get(gid) ?? gid, zi = order.indexOf(rootId);
     for (const p of g.holes) {

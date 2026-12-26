@@ -16,6 +16,8 @@ import { ArtError } from "./errors.js";
 export interface Layered {
   raster: Raster; owner: Uint16Array; lock: Uint8Array; // bit 1: hand-set, no effect recolors it; bit 2: keep through style cleanup only
   /** see-through glass: canvas pixels (Y*8192+X) the scene pass replaces with what is behind, tinted */
+  /** thin skin: canvas pixels (Y*8192+X) that keep their own color but let so much of what is behind through */
+  veil?: { at: number[]; share: number[] };
   glass?: { holes: number[]; tint: number; amount: number };
 }
 

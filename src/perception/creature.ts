@@ -3,6 +3,7 @@
 // the same way for all of them. It names what machine-made creatures miss: depth on the ground, a
 // pose with gaps, the full range of light, and structure on the surface.
 
+import { hasFittings, isBuilt, reviewBuilt } from "./built.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
 import { ArtError } from "../core/errors.js";
@@ -65,6 +66,7 @@ export function creatureReport(s: CreatureStats): { text: string; off: number; t
 
 /** What a sculpt still lacks, said without being asked: rough models look finished to their author. */
 export function reviewSculpt(doc: ArtDocument, id: number, model: Sculpt, joints: { name: string; x: number; y: number }[]): string[] {
+  if (isBuilt(model) && (hasFittings(model) || !model.parts.some((p) => p.lines.some((l) => /^\S\s+(lathe|panel|strap)\b/.test(l.text)) && isItem(doc.get(id).name, model)))) return [...reviewDesign(doc, id, model), ...reviewBuilt(doc, id, model)];
   if (isItem(doc.get(id).name, model)) return reviewItem(doc, id, model); // no haunches, elbows or stances on a hat
   const n = doc.get(id), out: string[] = reviewDesign(doc, id, model), hard = hardShare(doc, id, model) > 0.45, letters = plainRows(model, n.props.rows).replace(/[./]/g, ""), rows = n.props.rows.split("/"), h = rows.filter((r) => /[^.]/.test(r)).length;
   if (h < 24 || !letters.length) return out;

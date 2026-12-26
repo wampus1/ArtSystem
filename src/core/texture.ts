@@ -8,6 +8,7 @@
 // planes and cracks on rock, courses on walls, strokes on water) while form shading stays simple.
 // A single "dome" shader applied to everything reads as plastic.
 
+import { applyFloor } from "./floor.js";
 import { Palette } from "./palette.js";
 import { Layered, lightDir, pad, clampTone } from "./effects.js";
 import { distanceInside } from "./raster.js";
@@ -16,7 +17,7 @@ import { applyTileTexture } from "./tile.js";
 export { rng, hash2 } from "./rng.js";
 import { rgbToOklab, oklabToRgb } from "./color.js";
 
-export const TEXTURE_KINDS = ["foliage", "rock", "bricks", "planks", "shingles", "waves", "craters", "grain", "grass", "stars", "cobble"] as const;
+export const TEXTURE_KINDS = ["foliage", "rock", "bricks", "planks", "shingles", "waves", "craters", "grain", "grass", "stars", "cobble", "checker"] as const;
 export type TextureKind = (typeof TEXTURE_KINDS)[number];
 
 export interface TextureParams {
@@ -32,11 +33,13 @@ export interface TextureParams {
   leafTicks?: boolean;
   /** the node's box is one period of a seamless tile (core/tile.ts) */
   tile?: boolean;
+  /** ground seen at an angle (core/floor.ts) */
+  horizon?: number; vanish?: number;
   auto?: boolean; // no scale= given: the tile may pick a bigger unit
 }
 
 /** Default feature size per kind (px). */
-export const TEXTURE_DEFAULT_SCALE: Record<TextureKind, number> = { foliage: 5, rock: 8, bricks: 4, planks: 3, shingles: 3, waves: 4, craters: 4, grain: 2, grass: 3, stars: 1, cobble: 5 };
+export const TEXTURE_DEFAULT_SCALE: Record<TextureKind, number> = { foliage: 5, rock: 8, bricks: 4, planks: 3, shingles: 3, waves: 4, craters: 4, grain: 2, grass: 3, stars: 1, cobble: 5, checker: 8 };
 
 export function nameSeed(name: string): number {
   let h = 2166136261;
@@ -79,6 +82,7 @@ function bboxOf(active: Uint8Array, w: number, h: number): [number, number, numb
 }
 
 export function applyTexture(l: Layered, pal: Palette, p: TextureParams, ownerId: number): Layered {
+  if (p.horizon !== undefined || p.kind === "checker") return applyFloor(l, pal, { ...p, horizon: p.horizon ?? -1e5 });
   if (p.tile || p.kind === "cobble") return applyTileTexture(l, pal, p);
   switch (p.kind) {
     case "foliage": return foliage(l, pal, p, ownerId);
@@ -649,10 +653,11 @@ export function applyGlow(l: Layered, pal: Palette, src: Layered, radius: number
       if (amt > 0.05) data[i] = mixNearest(pal, data[i], color, amt);
       continue;
     }
-    const k = strength * t;
+    // the light at a joint has no size of its own: a weak one still lifts what is near it by one step (rounded down it would never be seen)
+    const lamp = strength <= 1 && sr.w === 1 && sr.h === 1, k = lamp ? Math.min(1, strength * t * 2) : strength * t;
     let b = Math.floor(k);
     // a 2px checker seam just inside each step boundary (not a wide dithered ring)
-    if ((b + 1 - k) * (radius / strength) < 2 && ((X + Y) & 1)) b++;
+    if ((b + 1 - k) * (radius / strength) < 2 && (!lamp || !b) && ((X + Y) & 1)) b++;
     if (b) data[i] = pal.shift(data[i], b);
   }
 }

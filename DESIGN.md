@@ -1466,7 +1466,25 @@ Forty portraits made elsewhere with the same tool looked like one mannequin. Reb
 
 **Open.** The hide still looks gridlike on the front leg, needles are very dark below, a small patch of moss can still read as a sticker, and strands of `drop` barely leave the crown. The beast renders in about 1.7 s, and creating it takes about 2.6 s.
 
-## 74. Remaining gaps
+## 74. v0.41: five projects
+
+**Method.** A machine, a translucent animal, an interior, a set of icons and an isometric diorama: subjects the kit had not been made for. Each was built, judged, the obstacles written down, the tool changed and the picture built again.
+
+**Built things** (`src/core/fittings.ts`). Windows, doors, vents, dials, wheels and tiles are not solids. They are laid out on whole pixels in the plane of a wall and sheared along it, so equal ones are equal cell for cell. `tiles` only shift the tones that are there, so the light on the wall survives. `row=` repeats any shape line. Colored light swaps material letters, so fittings have to be translated too, except window glass, which shows what is outside.
+
+**Thin skin.** `veil` marks pixels that the scene mixes with what lies behind them, by tone: bright edges stay, the dim middle lets most through.
+
+**Light in rooms.** Bands of a lamp on a wide flat wall were drawn circles. They now meet in a narrow checkered seam. Tones are spread by quantiles, so one bright lamp pushed everything else to the last step. On large flat faces that step is now kept for creases.
+
+**Floors** (`src/core/floor.ts`). Rows get lower and joints converge toward `horizon=`, and both fade out where they would be finer than pixels.
+
+**Sets** (`src/perception/set.ts`): size, camera, darkest and lightest tone, light side, and overlap of the outlines.
+
+**Found on the way.** `glow` with strength 1, the default, shows only a few pixels at the center. Old scenes rely on that, so it stays, and the receipt says so. The light at a joint uses a rule of its own.
+
+**Open.** The reflection under the tram is muddy and the lower edge of its street nearly black. The arms of the jellyfish still have stray warm pixels, and its GIF takes about 10 s for 12 frames. Curtains and small tools on the bench are coarse. A lathe profile with radius and height swapped is still accepted without a word. Roofs have no gutters, dormers or thickness of their own. `veil` pixels blend to the nearest palette color, so a poor palette gives a poor veil.
+
+## 75. Remaining gaps
 
 - Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
 - Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.

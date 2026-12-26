@@ -42,6 +42,7 @@ export function texel(surface: Surface, u: number, v: number, seed: number): Tex
     case "quilt": { const a = Math.abs(fr((u + v) / 11) - 0.5) * 2, b = Math.abs(fr((u - v) / 11) - 0.5) * 2, e = 1 - Math.max(a, b); return e < 0.16 ? { d: -0.6, m: -1 } : { d: 0.7 * Math.min(1, e * 1.5) - 0.15, m: 0 }; }
     case "leaves": { const c = cells(u, v, 4.6, 4.2, seed), r = Math.hypot(c.dx, c.dy); return c.edge < 0.8 && c.dy > -0.1 ? { d: -0.6, m: -1 } : { d: 0.6 * (0.5 - r) - 0.7 * c.dy, m: c.dy < -0.08 && c.edge > 1 && c.id > 0.6 ? 1 : 0 }; }
     case "bricks": { const r = Math.floor(v / 4), x = fr(u / 9 + (r & 1) / 2) * 9, k = hash3(Math.floor(u / 9 + (r & 1) / 2), r, seed); return fr(v / 4) * 4 < 1 || x < 1 ? { d: -0.2, m: k > 0.35 ? -1 : 0 } : { d: 0.8 * (k - 0.5), m: k > 0.86 ? 1 : 0 }; }
+    case "shingle": { const r = Math.floor(v / 3.6), a = fr(v / 3.6), x = u / 5 + (r & 1) / 2, k = hash3(Math.floor(x), r, seed); return a > 0.72 ? { d: -0.4, m: -1 } : fr(x) < 0.2 ? { d: -0.35, m: k > 0.3 ? -1 : 0 } : { d: a > 0.3 ? 0.3 : 0.05, m: k > 0.8 && a > 0.3 ? 1 : 0 }; }
     case "cracks": { const c = cells(u, v, 13, 11, seed); return c.edge < 0.9 ? { d: -0.6, m: c.id > 0.25 ? -2 : 0 } : { d: c.edge < 2 && c.dy > 0 ? 0.4 : 0, m: 0 }; }
     case "marble": { const y = v + 0.5 * u + 3.6 * Math.sin(u / 6 + seed) + 1.4 * Math.sin(u / 2.6 + v / 4), f = Math.abs(fr(y / 12) - 0.5) * 12, k = patch(u, v, 7, seed); return f < 0.62 && k > 0.3 ? { d: -0.5, m: -1 } : f < 1.9 && k > 0.45 ? { d: -0.4, m: 0 } : { d: 0.15, m: 0 }; }
     default: return { d: 0, m: 0 };
@@ -52,7 +53,7 @@ export function texel(surface: Surface, u: number, v: number, seed: number): Tex
  * In deep shade nothing is told; in the light only patches carry marks.
  */
 export function textured(surface: Surface, f: number, base: number, u: number, v: number, seed: number, face: number, size: number): { f: number; m: number } {
-  const t = texel(surface, u, v, seed), k = Math.max(0, Math.min(1, (face - 0.16) / 0.3)) * Math.max(0, Math.min(1, (size - 1.6) / 2.6)), z = f - base - 0.35, all = surface === "bricks" || surface === "quilt" || surface === "knit" || surface === "straw" || surface === "cracks";
+  const t = texel(surface, u, v, seed), k = Math.max(0, Math.min(1, (face - 0.16) / 0.3)) * Math.max(0, Math.min(1, (size - 1.6) / 2.6)), z = f - base - 0.35, all = surface === "bricks" || surface === "shingle" || surface === "quilt" || surface === "knit" || surface === "straw" || surface === "cracks";
   const few = surface === "marble" || surface === "hide" || surface === "scales", zone = z < -2 ? 0 : z < -1.15 ? 0.45 : z < 0.55 ? 1 : 0.5, p = patch(u, v, 9.5, seed + 31), on = k > 0.45 && (zone === 1 ? p > (all ? 0.12 : surface === "hide" ? 0.42 : few ? 0.22 : 0.3) : p > (all ? 0.4 : surface === "hide" ? 0.62 : few ? 0.5 : 0.6) && zone > 0);
   // in the shade dark marks run together to black: there the pattern is told by what is a little lighter
   const low = f < 1.6 || z < -1.15, d = low && t.d < 0 ? 0 : t.d * (low ? 1.15 : 0.85);

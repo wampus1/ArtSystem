@@ -41,11 +41,11 @@ export interface AAEffect { type: "aa"; against?: string; edges: "inner" | "oute
 /** Linear ramp across the node's box (skies, water, backdrops): steps follow position, not form. */
 export interface GradientEffect { type: "gradient"; from: string; dither: boolean; range: [number, number] | null; ease?: number; graded?: boolean; seam?: number; wave?: number }
 /** Material texture built from clusters (see core/texture.ts). Several kinds may stack on one node. */
-export interface TextureEffect { type: "texture"; kind: TextureKind; scale: number; scaleAuto?: boolean; tones?: number; density: number; seed: number; light: string; color?: string; tone?: number; dir?: "horizontal" | "vertical"; tile?: boolean }
+export interface TextureEffect { type: "texture"; kind: TextureKind; scale: number; scaleAuto?: boolean; tones?: number; density: number; seed: number; light: string; color?: string; tone?: number; dir?: "horizontal" | "vertical"; tile?: boolean; /** ground: the canvas row where it would end, and where its joints meet */ horizon?: number; vanish?: number }
 /** Reflection of another node in this node's pixels (water), below canvas row `line`. */
 export interface ReflectEffect { type: "reflect"; source: string; line: number; style: "mirror" | "column"; mix: number; wobble: number; gaps: number; seed: number; /** source="scene": nodes left out of the reflection */ exclude?: string[] }
 /** Brightens this node's tones around another node (moonlight on sky, lamp halo, light spill). */
-export interface GlowEffect { type: "glow"; source: string; radius: number; strength: number; mode?: "radial" | "area"; color?: string; fade?: "top" | "bottom" | "left" | "right" }
+export interface GlowEffect { type: "glow"; source: string; /** the light sits at this joint of the source, a sculpt */ joint?: string; radius: number; strength: number; mode?: "radial" | "area"; color?: string; fade?: "top" | "bottom" | "left" | "right" }
 /** A band painted around a form (stripes on a lighthouse, a belt, a ring on a vase): clipped to the
  *  node's silhouette and applied BEFORE shading, so it is shaded exactly like the form under it. */
 export interface WrapEffect { type: "wrap"; rows: [number, number]; color: string; curve?: number }

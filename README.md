@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.40). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.41). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,25 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.41: five projects, and what each one was missing
+
+Five very different pictures were built with ArtSystem. After each first draft we asked what had been hard, fixed that in the tool and built the picture again. Top: first drafts. Bottom: the final versions. Part of the difference is better modelling, not only better tools.
+
+<img src="examples/projects/before-after.png" width="1000" alt="first drafts above, final versions below: a tram, a jellyfish, a workshop, baked goods, a floating shrine">
+
+| Project | What was hard | What exists now |
+| --- | --- | --- |
+| Night tram | 16 windows typed by hand, none equal; blank wheels; advice meant for creatures | `window`, `door`, `vent`, `wheel`; `row=NxM by= up= skip=` on any line; ground textures with `horizon=`; advice for machines |
+| Lantern jellyfish | skin looked like a painted egg; no view from below; a lamp inside lit nothing behind | `veil`, `ribs=`, `fade=`; negative `pitch`; `glow X source=SCULPT.JOINT` |
+| Watchmaker's room | clocks, floorboards, panels; hard light circles; dark walls went black | `dial`, `tiles`; soft edges of lamp light on walls; the darkest step stays for creases |
+| Eight baked goods | cuts in the crust vanished silently; black sides; nothing compared a set | `groove` in another color; `measure what=set` |
+| Floating shrine | no roofs; the lawn was a plate | `roof` (gable, hip, shed, `flare=`), `:shingle`, `ragged=` rims on discs |
+
+`help places` teaches all of it: buildings, vehicles, rooms, dioramas, sets of icons.
+
+<img src="examples/projects/workshop.png" width="640" alt="a watchmaker's workshop at night"> <img src="examples/projects/jelly.gif" width="256" alt="a swimming lantern jellyfish">
+<img src="examples/projects/shrine.png" width="480" alt="a shrine on a floating island"> <img src="examples/projects/tram.png" width="480" alt="a double-decker tram at night">
 
 ## What's new in v0.40: what grows is not a ball
 
