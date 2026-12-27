@@ -48,8 +48,9 @@ test("advice names the better form, and is silent once it is used", () => {
 
 const ROOM = "  part shell\n    b wall (0,-1,0,40,1,40) name=floor\n    b wall (-41,20,0,1,20,40)\n    b wall (0,20,-41,40,20,1)\n", box = (n: string, x: number, z: number, hx: number, h: number, hz: number, w = "") => `  part ${n} at=(${x},0,${z}) ${w}\n    a box (0,${h / 2},0,${hx},${h / 2},${hz})\n`, P = "player=10x34", H = (more = "", l = "ab") => `size=160x160 yaw=45 pitch=35 outline=none place=true ${[...l].map((c) => `${c}=#8a6248`).join(" ")} ${more}`;
 test("a blade that misses its hilt is told, also where nothing floats", () => {
-  const sword = (y: number) => `  part sword\n    b blade (0,${y},0) (0,50,0) form=sword\n    a box (0,16,0,5,1,1)\n    a limb (0,8,0,1) (0,17,0,1)`; assert.match(ask(make(sword(20), H()).s, "contacts"), /line 4 .*not joined|line 4 .*floats/); assert.match(ask(make(sword(16.5), H()).s, "contacts"), /nothing floats/);
-  assert.match(ask(make(`  part table\n    a box (0,5,0,30,5,12)\n  part sword\n    b limb (-20,11,0,1) (2,11,0,1)\n    a limb (6,11,0,1) (14,11,0,1)`, H()).s, "contacts"), /not joined/);
+  const sword = (y: number) => `  part sword\n    b blade (0,${y},0) (0,50,0) form=sword\n    a box (0,16,0,5,1,1)\n    a limb (0,8,0,1) (0,17,0,1)`; assert.match(ask(make(sword(20), H("join=false")).s, "contacts"), /line 4 .*not joined|line 4 .*floats/); assert.match(ask(make(sword(16.5), H()).s, "contacts"), /nothing floats/);
+  assert.match(ask(make(`  part table\n    a box (0,5,0,30,5,12)\n  part sword\n    b limb (-20,11,0,1) (2,11,0,1)\n    a limb (6,11,0,1) (14,11,0,1)`, H("join=false")).s, "contacts"), /not joined/);
+  const own = make(sword(20), H()); assert.match(own.text, /it, joined: /); assert.match(ask(own.s, "contacts"), /nothing floats/);
 });
 test("a curtain in the bed is told with the move that frees them; the same in one group is not", () => {
   const cloth = "  part curtains\n    c curtain (-30,20,-12,1,18,7)", hit = make(ROOM + box("bed", -26, 0, 14, 10, 10) + cloth, H("", "abc")), t = ask(hit.s, "contacts"); assert.match(t, /bed and curtains run through each other/); assert.match(hit.text, /bed and curtains run through each other/);

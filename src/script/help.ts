@@ -1165,6 +1165,64 @@ SET UP A PROJECT ONCE
 In artsystem.json, "files": {"NAME": {"scale": 2, "rig": true}} changes options for one source.
 Through MCP: setup, then project_save into the art folder builds as well; build does all of it.`;
 
+const JOINS = `JOIN: every piece holds on to something
+A model falls apart when a piece ends beside its neighbour instead of in it. The engine looks at every sculpt, at rest, in every
+pose and in every clip, and closes what is open. Its answer names what it did: "NAME, joined: ...".
+
+  sculpt NAME join=small        the default: a piece that is a little off slides on, a post goes on until it carries the roof
+  sculpt NAME join=true         however large the gap: every piece that hangs in the air goes to what is nearest
+  sculpt NAME join=false        nothing is moved, only told
+  LETTER ... join=NAME          this line belongs to that part, group or joint: it goes there, however far, and moves along with it
+  part|group NAME join=NAME     the same for all of it
+  LETTER limb ... reach[=NAME]  this limb goes on the way it points until it touches NAME, or whatever comes first
+  part NAME float               it is meant to hang free. So does everything called hover, orbit, spark and the like
+
+WHAT COUNTS AS HELD  A piece is held where it touches what moves with it: the same joint, or one next to it. An arm that swings past a
+  sword does not carry it, one corner does not carry a cape. What stands on the ground needs nothing; on a body only feet stand.
+NOT JOINED, N pieces: these were too far off for a guess. Say what they belong to with join=, or join=true for all.
+COMES APART, in a clip: it touches at rest and tears off in motion. It hangs on the wrong joint: join=JOINT, or build it on that joint.
+BUILD IT SO  End inside, not at the skin: a limb starts a radius deep in the body. Name places instead of numbers: (JOINT), PART.top,
+  on=, against=. What is worn is made on the joint it is worn on. measure what=contacts lists what touches what.`;
+
+const INTERIORS = `INTERIORS: rooms, doors, and your things in them (3D worlds, and rooms one looks into)
+Say what stands by what; the engine finds the places, keeps doors and windows free, walks through and tells what is wrong. All
+numbers are units of your sculpts. There is no ready furniture: a thing is a sculpt of yours, or a size that waits for one.
+
+  plan NAME metre=UNITS wall=THICK high=HEIGHT player=WIDTHxHEIGHTxSTEP
+    room NAME size=WIDTHxDEPTH                  width goes across (z), depth along x
+    room NAME size=WIDTHxDEPTH beside=ROOM side=SIDE shift=N     one wall between them
+    door NAME in=ROOM side=SIDE at=N wide=N high=N swing=in|out|none hinge=left|right model=SCULPT
+    window NAME in=ROOM side=SIDE at=N wide=N high=N sill=N
+    thing NAME model=SCULPT high=N              its size is measured; high= scales it
+    thing NAME size=WIDTHxDEPTHxHEIGHT round flat                a block until the model is there; flat: one walks over it
+    put THING as=NAME in=ROOM against=SIDE|any at=N|N% n=N gap=N    its back to the wall; without at= the first free place
+    put THING in=ROOM corner=SIDE,SIDE          its back to the first of the two
+    put THING in=ROOM at=(X,Z) turn=DEG n=NxM step=(DX,DZ)       from the middle of the room, once or in rows
+    put THING around=NAME n=N sides=[SIDE,..]   on all sides of it, looking at it; gap below zero: pushed in under it
+    put THING beside=NAME side=SIDE    put THING before=NAME     before: in front of it, looking at it
+    put THING on=NAME n=N                       on its surface, where that is free; spot=(X,Z) says where
+    face=NAME|SIDE turn=DEG up=N                with any of them
+  end
+
+SIDES  front (+x), back (-x), left (+z), right (-z), also for around= and beside=, there as the thing itself sees it. A thing looks
+  along +x of its sculpt: model a cupboard with its doors, a bed with its foot, a chair with its open side toward +x. at= along a
+  wall is counted from its middle.
+SEE IT  the answer is a map with every place and the list TO REPAIR. view kind=plan draws it (green: the player gets there, orange:
+  too tight, red: wrong). view kind=room shows it furnished, from above and from the eyes of who stands in it; node=PLAN.ROOM one
+  room from two sides. measure what=plan tells it again after a model has changed.
+WALLS  sculpt NAME place=true ... with the line  plan NAME wall=LETTER floor=LETTER ceiling=LETTER build=BUILD boards=BUILD frame=LETTER
+  glass=LETTER  gives walls with the openings in them and the floors, as parts of that sculpt; every wall is called ROOM_SIDE, and
+  your own lines go beside it. The lines are made once: after a change of rooms or openings send that sculpt again.
+INTO THE GAME  export target=plan: NAME.json in metres (rooms, wall boxes, doors with hinge and both turns, windows, every thing with
+  at, turn, scale and body) and a .glb of each model in the same measure. Place them by a loop, never by hand.
+
+ORDER  1. Rooms and the ways between them, things as sizes. Walk it (view kind=room) before you model anything.
+  2. What the room is for stands where one sees it from the door. Large things to the walls, the middle for what people gather at.
+  3. Model the things, change size= to model=, and look again. 4. Small things last, in groups, where hands would have left them.
+JUDGE  Would one know from the door what is done here? Is there a way of about two players' widths from door to door? Does the eye
+  find one brightest or largest place? Do heights change along a wall? Is something of the next room to be seen? Is every wall used or
+  empty on purpose? Is there a sign of who lives here? What does the owner touch first in the morning, and can they get to it?`;
+
 export function helpText(topic?: string): string {
   if (!topic) {
     const byTopic = new Map<string, string[]>();
@@ -1173,7 +1231,7 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help places: buildings, vehicles, rooms, dioramas, sets of icons; help anatomy: muscle, bone, hands and eyes that are more than tubes and dots; help groups: things made of things, armor on a body, drawers in a desk; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: timing, tweens and easing, planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help places: buildings, vehicles, rooms, dioramas, sets of icons; help anatomy: muscle, bone, hands and eyes that are more than tubes and dots; help groups: things made of things, armor on a body, drawers in a desk; help interiors: rooms with doors and furniture laid out by relations, checked and exported; help join: how pieces hold together; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: timing, tweens and easing, planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
@@ -1187,8 +1245,10 @@ export function helpText(topic?: string): string {
   if (["items", "item", "clothes", "clothing", "hat", "hats", "helmet", "helmets", "armor", "armour", "outfit", "equipment", "gear", "props", "tools", "lathe", "panel", "strap"].includes(topic)) return ITEMS;
   if (["space", "hull", "shape", "shapes", "form3d", "profile", "blobs", "blobby", "skull"].includes(topic)) return SPACE;
   if (["anatomy", "muscle", "muscles", "flesh", "hand", "hands", "eye", "eyes", "body", "bodies", "bone", "bones", "ribs", "mold", "limbs"].includes(topic)) return ANATOMY;
+  if (["join", "joins", "joined", "connect", "connections", "attach", "floating", "reach"].includes(topic)) return JOINS;
+  if (["interior", "interiors", "layout3d", "plan", "plans", "floorplan", "furnish", "furniture"].includes(topic)) return `${INTERIORS}\n\n${verbText("plan")}`;
   if (["group", "groups", "grouping", "subgroup", "subgroups", "hierarchy", "nesting"].includes(topic)) return GROUPS;
-  if (["build", "building", "buildings", "house", "houses", "vehicle", "vehicles", "machines", "room", "rooms", "interior", "place", "places", "diorama", "isometric", "street", "window", "windows", "roof", "set", "sets", "icons", "veil", "glass"].includes(topic)) return PLACES;
+  if (["build", "building", "buildings", "house", "houses", "vehicle", "vehicles", "machines", "room", "rooms", "place", "places", "diorama", "isometric", "street", "window", "windows", "roof", "set", "sets", "icons", "veil", "glass"].includes(topic)) return PLACES;
   if (["npc", "npcs", "player", "players", "villager", "villagers", "topdown", "top-down", "directions", "dirs", "spritesheet"].includes(topic)) return NPC;
   if (["portrait", "portraits", "face", "faces", "avatar", "avatars", "dialog", "dialogue", "bust", "mood", "moods", "expression", "expressions"].includes(topic)) return `${PORTRAIT}\n\n${verbText("portrait")}`;
   if (["64x64", "64", "96x96", "drawing", "drawn", "contour", "contours", "large"].includes(topic)) return DRAWN;

@@ -8,52 +8,26 @@
 import { ArtDocument } from "../core/document.js";
 import { ArtError } from "../core/errors.js";
 import { around, inside, pathOf, resolve } from "../core/group.js";
-import { FormIn, formsIn, project, readSculpt, Sculpt, solidField, stillPose } from "../core/sculpt.js";
+import { framesOf, Loose, looseIn } from "../core/joins.js";
+import { FormIn, formsIn, readSculpt, SAnim, Sculpt, sculptAt, solidField, SPose, stillPose } from "../core/sculpt.js";
 import { cellInfo } from "../core/sculptnode.js";
 
 type V = [number, number, number];
-const r1 = (v: number) => +v.toFixed(1) + 0, pt = (v: V) => `(${v.map(r1).join(",")})`, K3 = [0, 1, 2], len = (a: V) => Math.hypot(...a), sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k];
+const r1 = (v: number) => +v.toFixed(1) + 0, pt = (v: V) => `(${v.map(r1).join(",")})`, K3 = [0, 1, 2], sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], mul = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k];
 /** Lies on others or is drawn onto them; hangs and moves by itself. */
-const SKIN = /^\S\s+(cover|foliage|coat|hair|line|dot|groove|ridge|crack|wear|strap)\b/, HANGS = /^\S\s+(curtain|cloth|sheet|fan)\b/, FRAME = /^\S\s+(wall|roof|stairs|column|beams|fence|window|door)\b/, SPACE = /room|house|hall|street|village|town|yard|garden|floor|ground|land|scene|area|level|world|island|meadow|shell|walls?\b/, MEANT = /hover|float|orbit|levit|halo|rune|spark|smoke|flame|fire|cloud|bubble|star|magic|aura|ghost|wisp/i;
+const SKIN = /^\S\s+(cover|foliage|coat|hair|line|dot|groove|ridge|crack|wear|strap)\b/, HANGS = /^\S\s+(curtain|cloth|sheet|fan)\b/, FRAME = /^\S\s+(wall|roof|stairs|column|beams|fence|window|door)\b/, SPACE = /room|house|hall|street|village|town|yard|garden|floor|ground|land|scene|area|level|world|island|meadow|shell|walls?\b/;
 const THING = /^(bed|chest|table|desk|chair|stool|bench|sofa|wardrobe|cupboard|shelf|bookcase|barrel|crate|box|stove|oven|counter|cabinet|trunk|cart|statue|tree|well|lamp|plant|pot)s?\d*$/;
 
-function world(m: Sculpt) { const o = project(m, stillPose(), [0, 0, 0]), pic = (v: V): V => { const q = project(m, stillPose(), v); return [q[0] - m.ox, m.oy - q[1], q[2]]; }; void o; return pic; }
 const formsAll = (doc: ArtDocument, id: number, m: Sculpt) => formsIn(m, stillPose(), cellInfo(doc, doc.get(id).props)).filter((f) => !f.cut && f.lo[0] < 1e8 && f.R > 0);
-/** The distance between two forms in units, and the two places that are nearest to each other, in picture space. */
-function gapOf(a: FormIn, b: FormIn, S: number): { g: number; p: V; q: V } {
-  const down = (f: FormIn, p: V): V => { let q = p; for (let i = 0; i < 6; i++) { const d = f.dist(q); if (d < 0.02) break; const e = 0.25, n: V = [f.dist([q[0] + e, q[1], q[2]]) - f.dist([q[0] - e, q[1], q[2]]), f.dist([q[0], q[1] + e, q[2]]) - f.dist([q[0], q[1] - e, q[2]]), f.dist([q[0], q[1], q[2] + e]) - f.dist([q[0], q[1], q[2] - e])], l = len(n); if (l < 1e-6) break; q = sub(q, mul(n, d / l)); } return q; };
-  const seeds = [...a.skin.map((s) => ({ p: s.p, d: b.dist(s.p) - s.r })), ...b.skin.map((s) => ({ p: s.p, d: a.dist(s.p) - s.r }))].sort((u, v) => u.d - v.d).slice(0, 3); let best = { g: 1e9, p: a.c as V, q: b.c as V };
-  for (const s of seeds) { let p = s.p as V, q = p; for (let i = 0; i < 10; i++) { p = down(a, q); const w = down(b, p); if (len(sub(w, q)) < 0.02 && i) { q = w; break; } q = w; } const g = Math.max(0, Math.max(len(sub(p, q)), b.dist(p), 0)) / S; if (g < best.g) best = { g, p, q }; if (g < 0.05) break; }
-  return best;
-}
-const says = (t: string) => { const q = t.split(/\s+/); return `${q[0]} ${q[1]}`; };
 
-export interface Loose { /** units of air */ gap: number; text: string; part: number }
-/** Pieces that touch nothing that stands or is held. */
-export function floating(doc: ArtDocument, id: number, m: Sculpt, all = formsAll(doc, id, m)): Loose[] {
-  const S = m.scale, F = all.filter((f) => !SKIN.test(f.text) && f.kind !== "coat" && f.kind !== "line" && f.kind !== "rubble"), tol = Math.max(0.45, 0.6 / S), out: Loose[] = []; if (F.length < 2) return out;
-  const free = (i: number) => { const p = m.parts[i]; return !!p.float || around(m.parts, p.name).some((g) => g.float) || MEANT.test(p.name); }, near = (a: FormIn, b: FormIn, r: number) => K3.every((k) => a.lo[k] - r < b.hi[k] && b.lo[k] - r < a.hi[k]);
-  const top = F.map((_, i) => i), find = (i: number): number => (top[i] === i ? i : (top[i] = find(top[i])));
-  for (let i = 0; i < F.length; i++) for (let k = i + 1; k < F.length; k++) if (find(i) !== find(k) && near(F[i], F[k], tol + 0.3) && gapOf(F[i], F[k], S).g < tol) top[find(i)] = find(k);
-  const sets = new Map<number, number[]>(); F.forEach((_, i) => sets.set(find(i), [...(sets.get(find(i)) ?? []), i]));
-  const mass = (l: number[]) => l.reduce((t, i) => t + Math.max(F[i].mass, 0.01), 0), L = [...sets.values()].sort((a, b) => mass(b) - mass(a)), low = Math.min(...F.map((f) => f.lo[1])), stood = (l: number[]) => l.some((i) => F[i].lo[1] < Math.max(low, Math.min(0, low + 1)) + 1), total = mass(F.map((_, i) => i));
-  const held = L.filter((l, i) => !i || stood(l)), loose = L.filter((l) => !held.includes(l) && !l.every((i) => free(F[i].part)) && mass(l) > 0.0004 * total), rest = new Set(held.flat());
-  const seen = new Map<string, { n: number; at: number }>();
-  for (const l of loose) {
-    let best = { g: 1e9, p: [0, 0, 0] as V, q: [0, 0, 0] as V }, a = l[0], b = -1; const others = F.map((_, i) => i).filter((i) => !l.includes(i)); for (const only of [rest, null]) { for (const i of l) for (const k of others) { if (only && !only.has(k)) continue; const c = Math.hypot(...K3.map((q) => Math.max(0, F[i].lo[q] - F[k].hi[q], F[k].lo[q] - F[i].hi[q]))); if (c > best.g + 0.5) continue; const g = gapOf(F[i], F[k], S); if (g.g < best.g) { best = g; a = i; b = k; } } if (b >= 0) break; } if (b < 0) continue;
-    const move = back(m, sub(best.q, best.p)), parts = [...new Set(l.map((i) => F[i].part))], whole = parts.every((p) => F.every((f, i) => f.part !== p || l.includes(i))), P = m.parts[F[a].part], other = m.parts[F[b].part], key = `${F[a].part}:${F[a].line}:${F[b].part}:${F[b].line}`, was = seen.get(key); if (was) { was.n++; continue; } seen.set(key, { n: 1, at: out.length });
-    const who = whole ? (parts.length > 1 ? `${parts.slice(0, 3).map((p) => m.parts[p].name).join(", ")}${parts.length > 3 ? ` and ${parts.length - 3} more parts` : ""}` : pathOf(m.parts, P.name)) : `${pathOf(m.parts, P.name)}, line ${F[a].line} (${says(F[a].text)})${l.length > 1 ? ` with ${l.length - 1} form${l.length > 2 ? "s" : ""} on it` : ""}`;
-    out.push({ gap: best.g, part: F[a].part, text: `${who} floats: ${r1(best.g)} units of air to ${other === P ? "" : `${other.name}, `}line ${F[b].line} (${says(F[b].text)}). Moving it by ${pt(add(move, mul(move, Math.min(0.5, 0.4 / Math.max(0.2, best.g)))))} joins them` });
-  }
-  for (const s of seen.values()) if (s.n > 1) out[s.at].text += `; ${s.n} pieces of this line do`;
-  // a blade beside its hilt: both may lie on a table, so nothing floats, and still the sword is in two
-  for (const a of F) { const d = K3.map((k) => a.hi[k] - a.lo[k]), s = [...d].sort((x, y) => y - x), k = d.indexOf(s[0]); if (free(a.part) || out.some((o) => o.text.includes(`line ${a.line} (`)) || !(a.kind === "blade" || s[0] > 3.5 * s[1])) continue;
-    const mates = F.filter((b) => b !== a && b.line !== a.line && (b.part === a.part || (m.parts[a.part].in && m.parts[b.part].in === m.parts[a.part].in && /blade|sword|hilt|grip|handle|guard|shaft|haft|head|tip/.test(m.parts[a.part].name + m.parts[b.part].name)))); if (!mates.length || mates.some((b) => near(a, b, tol + 0.3) && gapOf(a, b, S).g < tol)) continue;
-    for (const b of mates) { if (says(b.text) === says(a.text)) continue; const e = K3.map((q) => Math.max(0, a.lo[q] - b.hi[q], b.lo[q] - a.hi[q])); if (!(e[k] > tol && e[k] < 0.35 * s[0] && K3.every((q) => q === k || e[q] < 0.3))) continue; const g = gapOf(a, b, S); if (g.g < tol || g.g > 0.35 * s[0]) continue; const w = back(m, sub(g.q, g.p)); if (Math.abs(w[k]) < 0.85 * len(w)) continue; out.push({ gap: g.g, part: a.part, text: `${pathOf(m.parts, m.parts[a.part].name)}: line ${a.line} (${says(a.text)}) ends ${r1(g.g)} units before line ${b.line} (${says(b.text)}): the two are not joined. Moving it by ${pt(add(w, mul(w, Math.min(0.5, 0.4 / g.g))))} joins them` }); break; } }
-  return out.sort((a, b) => b.gap - a.gap);
+const known = new WeakMap<Sculpt, Loose[]>();
+/** Pieces that touch nothing that stands or is held, at rest and in the poses and clips the model has. */
+export function floating(doc: ArtDocument, id: number, m: Sculpt, all?: FormIn[]): Loose[] {
+  if (!all) { const was = known.get(m); if (was) return was; } const l = looseIn(m, all, framesHere(doc, id, m)); if (!all) known.set(m, l); return l;
 }
-/** A way in picture space → the same way in units of the model. */
-function back(m: Sculpt, v: V): V { const pic = world(m), o = pic([0, 0, 0]), E = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V[]).map((e) => sub(pic(e), o)); return E.map((e) => (e[0] * v[0] + e[1] * v[1] + e[2] * v[2]) / (m.scale * m.scale)) as V; }
+/** What a command just found out about a model need not be looked for again. */
+export const foundLoose = (m: Sculpt, l: Loose[]) => void known.set(m, l);
+export function framesHere(doc: ArtDocument, id: number, m: Sculpt) { const p = doc.get(id).props, A = JSON.parse(p.anims ?? "{}") as Record<string, SAnim>; return framesOf(JSON.parse(p.poses ?? "{}") as Record<string, SPose>, A, (n, f) => sculptAt(m, A[n], f)); }
 
 // --- what runs through what ---
 export interface Item { name: string; parts: number[]; forms: FormIn[]; lo: V; hi: V; placed: boolean; hung: boolean; frame: boolean; field?: ((p: V) => number) | null }

@@ -43,7 +43,12 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.53: steady up close, smooth on slopes
+## What's new in v0.54: pieces that hold, rooms that work
+
+- **Models hold together by themselves.** The old check looked at the resting pose only, took any touch for a hold (a sword that leaned on a swinging arm passed), cried wolf over leaves and robes, and left the sums to the author. Now every sculpt is looked at in its poses and clips, small gaps are closed on the spot (a post goes on until it carries the roof, a cape slides onto the shoulders), and the answer says what was done. `join=NAME` and `reach` on a line tie the rest; `part NAME float` is for what hangs free. `help join`.
+- **Interiors.** `plan` lays out rooms, doors, windows and your own models by relation: against a wall, four around a table, on a shelf, in a corner. It finds free places, keeps doors and windows clear, walks through as the player and lists what to repair. `view kind=room` shows it furnished from inside, a `plan` line in a sculpt builds its walls and floors, `export target=plan` hands every place to the game in metres. `help interiors`.
+
+## v0.53: steady up close, smooth on slopes
 
 - **Pixels up close no longer crawl.** What the probe can't see is now cut into pixels around a point that stands still while one walks. On a test wall 1.4 to 11% of the picture changed with every step; now none of it does.
 - **Slopes are slopes.** Ramps and roofs travel in the `.glb` as planes beside the boxes, and `world.ground()` follows them: no stairs under the feet.

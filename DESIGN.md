@@ -1644,7 +1644,17 @@ Another AI built a town with v0.51 and its player named four faults: walking thr
 
 **Slopes.** Boxes with slanted tops failed: wide boxes reach under both sides of a roof and stick out at their ends. So the planes are taken from the surface itself: the largest sloping triangle, all that lie in its plane, one fit, and few upright rectangles over them. They only carry feet. Where one lies, the boxes of the same thing under it are its stairs and do not count, also just before its foot, where the toes would meet them first. Walls and `move` know only boxes, so what is steeper than about 40 degrees stops a walker.
 
-## 87. Remaining gaps
+## 87. v0.54: why pieces came apart, and interiors
+
+**Why the checks did not help.** About a hundred models made by another AI for a first person town were looked at again. Six causes: the check while drawing saw only the resting pose; any touch counted as a hold, even that of a limb that swings away; one touching corner was enough for a cape; false alarms (berries on leaves, feet under a robe) taught its author to skip the list; true faults came as slanted moves in numbers that had to be worked into the lines by hand, one remark among many; and the repair at export left out props and places.
+
+**What changed** (`src/core/joins.ts`). A piece is held by what moves with it: joints at most two steps apart, and in the frames of the clips too. The engine closes what is small: straight ways first, a post, rope or chain that points at the loose piece goes on until its tip touches, a limb end never goes through what it carries. Pieces placed by a rule and lines whose other copies are held stay where they are. What rests on nothing is the loose one, also when it is the largest piece (a roof over its posts). Larger gaps are named and closed by a word (`join=NAME`, `reach`, `join=true`). On the town: every fault found, none left, no false alarm.
+
+**Interiors** (`src/plan/plan.ts`). A plan keeps what its author wrote and is solved again at every use, so a table that grew pushes its chairs out. Walls are what lies within a wall's thickness of a room; the longest runs become one wall each. Without `at=` a thing takes the free place nearest to the middle of its wall, away from door leaves and, if it is higher than the sill, from windows. The surface of a sculpt is measured from above, so things are put on the free part of a table, not on the jug that stands there. The player's body is then flooded through the plan from the outer door: rooms, things and floor that can't be reached are named. The furnished view draws each model by its own shader with the eye moved into its space, and joins the pictures by depth.
+
+**Not done.** One storey, right angles, no slanted walls or stairs between plans. The furnished view has no shadows from one thing on another.
+
+## 88. Remaining gaps
 
 - When the still point follows, all close pixels are cut anew at once, about every 25 cm in the open and more often near walls; the probe fades there, this pass does not.
 - Curved ground (a hump, an arched bridge) becomes a few flat planes or stays boxes. Sculpts drawn before v0.52 have to be exported again to become solid.

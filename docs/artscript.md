@@ -105,6 +105,42 @@ Example:
 spec subject="knight, idle, facing right" palette_max=16 light=top_left parts=[helmet,sword,shield]
 ```
 
+### `plan`
+
+An interior: rooms with doors and windows, and your own models in them, placed by relations instead of numbers. The engine finds the places, keeps doors and windows free, walks through as the player and names what is wrong. view kind=plan draws it, view kind=room shows it furnished from inside, export target=plan writes the places for the game. Read help interiors first. A plan with no lines (plan NAME, end) is dropped.
+
+```
+plan NAME [metre=UNITS] [wall=N] [high=N] [player=WxHxS]
+  room NAME size=WIDTHxDEPTH [at=(x,z)] | beside=ROOM side=SIDE [shift=N]
+  door NAME in=ROOM side=SIDE [at=N] [wide=N] [high=N] [swing=in|out|none] [hinge=left|right] [model=SCULPT]
+  window NAME in=ROOM side=SIDE [at=N] [wide=N] [high=N] [sill=N]
+  thing NAME model=SCULPT [high=N] | size=WIDTHxDEPTHxHEIGHT [round] [flat]
+  put THING [as=NAME] in=ROOM against=SIDE|any | corner=SIDE,SIDE | at=(x,z) | around=NAME n=N | beside=NAME | before=NAME | on=NAME ...
+end
+```
+
+| key | meaning |
+|---|---|
+| `metre=` | units in a metre (default 32); all numbers of a plan are units of your sculpts |
+| `wall=` | how thick walls are (default 0.2 metres) |
+| `high=` | how high the rooms are (default 2.7 metres) |
+| `player=` | WIDTHxHEIGHT[xSTEP] of the player's body in units |
+
+Example:
+
+```
+plan inside player=20x56x10
+  room a size=150x120
+  room b size=90x120 beside=a side=left
+  door way in=a side=left
+  door out in=a side=front
+  thing t size=40x30x24
+  thing s size=12x12x14
+  put t in=a against=back
+  put s around=t n=2 sides=[front]
+end
+```
+
 ### `expect`
 
 Say what has to be true in the finished picture; it is measured on the pixels after every change and the receipt names what is not so. Write three to six of these BEFORE you draw: the relations that make the subject what it is, where one looks first, what is lightest. PART is a node, NODE/LETTER of a map or portrait, NODE/PART of a sculpt, or face, eyes, hair, hat, clothes of a portrait; the last word is enough when it is clear. Relations: wider, narrower, taller, shorter, larger, smaller, lighter, darker, above, below, left_of, right_of, inside, touches, apart, centered_on, level_with, same_size, visible, lightest, darkest, strongest, share, width, height, lit; "not" turns one round. by= is a factor for wider, narrower, taller, shorter, larger, smaller, same_size; pixels for above, below, left_of, right_of, apart, centered_on, level_with; lightness (0 to 1) for lighter, darker, lightest, darkest. share is percent of the drawing. lit: its light side faces the lamp.
@@ -338,7 +374,7 @@ end
 Creatures and characters of 24 to 256 px, built in space and rendered as pixel art: say where hip, knee and wing tip ARE; the engine turns the body toward the viewer, foreshortens it, covers what is behind, lights it, darkens the creases and casts the shadow. x = forward (the nose), y = up (ground = 0), z = its own left; one unit is one pixel. The result is an ordinary sprite. A line `sculpt NAME yaw=70` without a block shows the same model from another side; add=true replaces the parts and joints you name and keeps the rest; pose and anim work on its joints. Read help sculpt first.
 
 ```
-sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [place=true] [player=WxH[xSTEP]] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [hide=[NAMES]] [from=SCULPT group=NAME] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
+sculpt NAME [size=WxH] [yaw=35] [pitch=20] [face=left|right] [scale=1] [room=N] [shadow=COLOR|none] [ground=cut] [place=true] [player=WxH[xSTEP]] [join=true|small|false] [light=top_left] [outline=dark|tinted|selective|none|COLOR] [PLACEMENT] [hide=[NAMES]] [from=SCULPT group=NAME] [add=true] LETTER=COLOR[:FINISH][:SURFACE] ...
   group NAME [in=GROUP] [at=(x,y,z) turn=DEG | on= against= ...] [like=GROUP]   (help groups) · drop NAME
   joint NAME (x,y,z) [parent=JOINT] [mirror]   or   joint NAME parent=JOINT [down=N] [forward=N] [out=N] ... [between=A,B at=0..1]
   chain NAME (x,y,z) (x,y,z) ... n=N parent=JOINT [mirror] [ring=N axis=x|y|z arc=DEG vary=0..1 stagger=N]
@@ -373,6 +409,7 @@ end
 | `scale=` | pixels per unit |
 | `place=` | true: lit as a room, building or land (lamps throw shadows, corners gather shade); comes by itself with wall, stairs, column, curtain or light sun |
 | `player=` | WIDTHxHEIGHT[xSTEP] of the player's collision body in units: from then on gaps and doorways too tight to pass are reported (measure what=ways); none ends that |
+| `join=` | small (default): a piece that stands a little off what holds it is drawn up to it, a post or rope that ends short goes on, and the receipt says so. true: all that hangs in the air, however far. false: nothing is moved. For one line or part: the words join, reach, float (help join) |
 | `room=` | free pixels under the lowest point (default 1): space for a lunge or a blow |
 | `shadow=` | COLOR of the shadow on the ground (default none) |
 | `ground=` | cut: nothing below y=0 is drawn, so a body can rise out of the ground; none ends that |

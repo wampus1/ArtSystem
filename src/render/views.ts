@@ -7,6 +7,8 @@
 import { plainPerson } from "../perception/person.js";
 import { lostIn, lostText, Side } from "./lost.js";
 import { planOf } from "../perception/place.js";
+import { describePlan, plansOf, solvePlan } from "../plan/plan.js";
+import { drawPlan, roomShots } from "./planview.js";
 import { clayOf } from "../perception/forms.js";
 import { ArtDocument } from "../core/document.js";
 import { render } from "../core/render.js";
@@ -30,7 +32,7 @@ import { drawText, textWidth, GLYPH_H } from "./font.js";
 import { Region } from "../perception/grid.js";
 import { review, reviewText } from "../perception/review.js";
 
-export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review", "form", "plan", "mesh", "pixels"] as const;
+export const VIEW_KINDS = ["zoom", "overview", "actual", "silhouette", "value", "palette_map", "parts", "diff", "tile", "sprite", "rig", "anim", "sculpt", "dirs", "moods", "read", "review", "form", "plan", "mesh", "pixels", "room"] as const;
 export type ViewKind = (typeof VIEW_KINDS)[number];
 
 export interface ViewOptions {
@@ -431,7 +433,15 @@ export function view(doc: ArtDocument, opt: ViewOptions): ViewResult {
       note = `${n.name} as a game with pixels=true shows it: ${H} pixels high${place ? " over the whole screen" : ", a few steps away"}, lit by the ink shader in the colors of its ramps (help ink).${place ? "" : " First the flat sprite, then the model from the same side: if the model falls behind there, a material or a form is missing, not light."}${lost} To judge here: is it known at once from EVERY side? Does each mass have a top, a side and an underside, or is it a balloon? Do limbs grow out of the trunk, or are they stuck on (a dark groove around them)? Is the heel narrower than the ball of the foot? What is smaller than two pixels of this picture is noise. The same in numbers: measure what=profile. More: help space, help pixels3d.`;
       break;
     }
+    case "room": {
+      // the interior of a plan, furnished, as who walks through it sees it
+      const l = Object.keys(plansOf(doc)), [n, room] = (opt.node ?? l[0] ?? "").toLowerCase().split("."); if (!l.length) throw new ArtError("view kind=room shows a plan with its things in it, and there is no plan here", { hint: "help interiors. A single sculpt that is a room: view kind=pixels" }); const P = solvePlan(doc, n); if (room && !P.rooms.some((r) => r.name === room)) throw new ArtError(`${n} has no room "${room}"`, { suggestions: P.rooms.map((r) => r.name) });
+      const W = 320, H = 200, { shots: S, note: more } = roomShots(doc, P, W, H, room), cols2 = S.length < 2 ? 1 : 2, s = Math.max(1, Math.min(3, Math.floor(Math.sqrt((budget * 750) / S.length / (W * H))))); img = new Img((W * s + 4) * cols2, (H * s + 14) * Math.ceil(S.length / cols2), [255, 255, 255]);
+      S.forEach(({ name, p }, k) => { const X = (k % cols2) * (W * s + 4), Y = Math.floor(k / cols2) * (H * s + 14); img.text(X + 1, Y + 2, name, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; img.rect(X + x * s, Y + 13 + y * s, s, s, [p[i], p[i + 1], p[i + 2]]); } });
+      note = `${n}: ${S.map((q) => q.name).join(" · ")}, in the pixels of a game with pixels=true, from the eyes of the player (${P.player.h} units high).${more} node=${n}.ROOM shows one room from two sides.${P.faults.length ? ` To repair: ${P.faults.slice(0, 6).join(" · ")}` : ""} To judge here: is it known at once what the room is for? Is there one place the eye goes first? Are sizes right beside each other and beside the door? Does one see something of the next room? Is any corner or wall forgotten?`; break;
+    }
     case "plan": {
+      const drawn = plansOf(doc), pn = opt.node?.toLowerCase() ?? (Object.keys(drawn).length && ![...doc.nodes.values()].some((q) => q.props.sculpt && readSculpt(q.props)!.place) ? Object.keys(drawn)[0] : undefined); if (pn && drawn[pn]) { const P = solvePlan(doc, pn), w = P.map.nz * P.map.cell, h = P.map.nx * P.map.cell, s = Math.min(Math.sqrt((budget * 750) / (w * h)), (MAX_EDGE - 30) / Math.max(w, h)); img = new Img(Math.ceil(w * s) + 30, Math.ceil(h * s) + 30, [255, 255, 255]); drawPlan(P, img, s); note = `The plan ${pn} from above: front (+x) is up, left (+z) is left. Green: the player gets there; orange: free, but too tight; red: to repair. The light mark shows where a thing looks.\n${describePlan(P)}`; break; }
       // what an architect draws: the floor cut open from above, then every wall straight on, with rulers and names
       const n = [...doc.nodes.values()].filter((q) => q.props.sculpt && (!opt.node || q.id === doc.find(opt.node))).sort((a, b) => Number(!!readSculpt(b.props)!.place) - Number(!!readSculpt(a.props)!.place))[0]; if (!n) throw new ArtError("view kind=plan needs a sculpt: a room, a building, a piece of land", { hint: "help places" });
       const m = readSculpt(n.props)!, P = planOf(doc, n.id, m), T = P.tiles, cols2 = T.length < 2 ? 1 : 2, rowsN = Math.ceil(T.length / cols2), lut = doc.palette.lut(), lg = decodeLegend(n.props.legend), side = 140, s = Math.max(2, Math.min(5, Math.floor(Math.sqrt((budget * 750 * 1.3) / T.length) / side), Math.floor(MAX_EDGE / cols2 / side))), cw = side * s + 8, ch = side * s + 18; img = new Img(cw * cols2, ch * rowsN, [255, 255, 255]);

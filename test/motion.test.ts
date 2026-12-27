@@ -63,7 +63,7 @@ test("the runtime plays, reaches and springs without blowing up", async () => {
 });
 test("every target writes files that agree with each other", () => {
   const s = make(BODY + "anim b wag frames=4 fps=8\n 0 rest\n wave [hip] amp=9\nend\npose b up hip=20"), dir = mkdtempSync(join(tmpdir(), "art-")), q = collect(s.doc); assert.deepEqual(q.clips.map((c) => [c.name, c.count]), [["wag", 4], ["up", 1]]);
-  for (const t of Object.keys(TARGETS)) { const r = bundle(s.doc, { target: t, dir: join(dir, t), name: "b", maps: true, rig: t === "json" }); assert.ok(r.files.length && r.files.every((f) => existsSync(f)), t); for (const f of r.files) if (/\.(json|mcmeta)$/.test(f)) JSON.parse(readFileSync(f, "utf8")); }
+  for (const t of Object.keys(TARGETS).filter((k) => k !== "plan")) { const r = bundle(s.doc, { target: t, dir: join(dir, t), name: "b", maps: true, rig: t === "json" }); assert.ok(r.files.length && r.files.every((f) => existsSync(f)), t); for (const f of r.files) if (/\.(json|mcmeta)$/.test(f)) JSON.parse(readFileSync(f, "utf8")); }
   const a = JSON.parse(readFileSync(join(dir, "aseprite/b.json"), "utf8")), im = decodePNG(readFileSync(join(dir, "aseprite/b.png"))); assert.equal(im.w, a.meta.size.w); assert.equal(Object.keys(a.frames).length, 5); assert.deepEqual(a.meta.frameTags.map((x: any) => x.name), ["wag", "up"]);
   assert.throws(() => bundle(s.doc, { target: "nope", dir, name: "b" })); assert.throws(() => bundle(s.doc, { dir, name: "../b" }));
 });

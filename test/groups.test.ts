@@ -9,7 +9,7 @@ import { frames } from "../src/render/frames.js";
 import { helpText } from "../src/script/help.js";
 
 const INK = "a=#8a6a4a b=#b0a890 m=#c8a040 r=#4a5f86";
-const make = (lines: string, more = "", head = "yaw=45 pitch=30") => { const s = new Session(), r = s.apply(`canvas 128x112\nsculpt den size=128x112 ${head} outline=none ${INK}\n${lines}\nend\n${more}`); return { s, text: r.text, m: (n = "den") => readSculpt(s.doc.get(s.doc.find(n)).props)! }; };
+const make = (lines: string, more = "", head = "yaw=45 pitch=30") => { const s = new Session(), r = s.apply(`canvas 128x112\nsculpt den size=128x112 ${head} join=false outline=none ${INK}\n${lines}\nend\n${more}`); return { s, text: r.text, m: (n = "den") => readSculpt(s.doc.get(s.doc.find(n)).props)! }; };
 const ok = (q: { text: string }) => assert.doesNotMatch(q.text, /FAILED/, q.text);
 const box = (m: Sculpt, name: string) => { const l = formsIn(m, stillPose(), () => ({}) as never).filter((f) => m.parts[f.part].name === name), k = [0, 1, 2]; return { lo: k.map((q) => Math.min(...l.map((f) => f.lo[q]))), hi: k.map((q) => Math.max(...l.map((f) => f.hi[q]))) }; };
 const mid = (m: Sculpt, n: string) => { const b = box(m, n); return b.lo.map((v, k) => (v + b.hi[k]) / 2); };

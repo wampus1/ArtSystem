@@ -1,6 +1,7 @@
 // Everything a program needs from a picture, in the files THAT program reads: one sheet with all
 // animations and poses, its description, maps for lighting, a cut-out rig when asked for.
 
+import { planJSON, plansOf, shellOf, solidWalls, solvePlan } from "../plan/plan.js";
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,7 @@ export const TARGETS = {
   minecraft: "one vertical strip per animation with its .mcmeta",
   frames: "a folder of single PNG files per animation",
   glb: "3D: a light mesh with a pixel texture, skeleton and clips for every sculpt (Godot, Unity, Unreal, three.js, Blender)",
+  plan: "an interior (help interiors): NAME.json with rooms, walls to bump into, doors and the place of every thing in metres, and a .glb of each model it uses",
   web: "sheet, CSS classes and a page that plays everything",
 } as const;
 export type Target = keyof typeof TARGETS;
@@ -85,9 +87,19 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 /** Files that ship with the package, found from dist/ or from the sources. */
 export function shipped(file: string): string { for (const up of ["../../..", "../..", ".."]) { const p = resolve(HERE, up, "runtime", file); if (existsSync(p)) return p; } throw new ArtError(`runtime/${file} is missing from this installation`); }
 
+/** An interior for the game: the places as data, the models beside it, all in the same measure. */
+function planBundle(doc: ArtDocument, o: BundleOptions): { files: string[]; text: string } {
+  const l = Object.keys(plansOf(doc)), n = (o.node ?? l[0])?.toLowerCase(); if (!n) throw new ArtError("target=plan needs a plan", { hint: "help interiors" }); if (o.height !== undefined || o.density !== undefined) throw new ArtError("the plan sets the size itself: metre= on its first line", { hint: "help interiors" });
+  const P = solvePlan(doc, n), shell = shellOf(doc, P)?.name, files: string[] = [], models = [...new Set([...(shell ? [shell] : []), ...P.puts.flatMap((p) => p.thing.model ?? []), ...P.holes.flatMap((h) => h.model ?? [])])]; mkdirSync(o.dir, { recursive: true });
+  for (const m of models) { const { target: _t, node: _n, ...more } = o; files.push(...bundle(doc, { ...more, target: "glb", node: m, name: doc.get(doc.find(m)).name, unitOf: 1 / P.metre }).files); }
+  const file = join(o.dir, `${o.name}.json`); writeFileSync(file, JSON.stringify({ ...planJSON(P), ...(shell ? { shell } : {}), models: Object.fromEntries(models.map((m) => [m, `${m}.glb`])) }, null, 1)); const wait = [...new Set(P.puts.filter((p) => !p.thing.model).map((p) => p.thing.name))];
+  return { files: [file, ...new Set(files)], text: `${file}: ${P.rooms.length} rooms, ${P.puts.length} things, ${solidWalls(P).length} wall boxes, ${P.holes.length} openings, in metres; ${models.length} models beside it${shell ? `, ${shell} is the shell (at zero, not turned)` : ". No shell yet: a sculpt with `plan ${n} wall=LETTER floor=LETTER` in it makes walls and floors"}\nthree.js: for (const t of plan.things) { const o = models[t.model].clone(); o.position.fromArray(t.at); o.rotation.y = t.turn; o.scale.multiplyScalar(t.scale); scene.add(o) }   plan.walls and thing.body are boxes to bump into; with runtime/artsystem-solid.js the forms in the .glb files do it finer${wait.length ? `\nwithout a model yet: ${wait.join(", ")}` : ""}${P.faults.length ? `\nTO REPAIR: ${P.faults.slice(0, 8).join(" · ")}` : ""}` };
+}
+
 export function bundle(doc: ArtDocument, o: BundleOptions): { files: string[]; text: string } {
   const target = (o.target ?? "json").toLowerCase(); if (!isTarget(target)) throw new ArtError(`there is no target "${target}"`, { suggestions: Object.keys(TARGETS), hint: Object.entries(TARGETS).map(([k, v]) => `${k}: ${v}`).join("\n") });
   if (!/^[\w.-]+$/.test(o.name) || /^\.+$/.test(o.name)) throw new ArtError(`"${o.name}" can't be a file name`, { hint: "letters, digits, _ and -" });
+  if (target === "plan") return planBundle(doc, o);
   const { pixels, ...rest } = o; o = rest;
   if (target === "glb") { if (o.rig || o.dirs || o.scale !== undefined) throw new ArtError("rig, dirs and scale are for flat pictures", { hint: "a .glb always has its skeleton and is seen from every side; height= or density= sets its size, texel= how fine the pixels are" }); const ink = o.ink ?? (!!pixels && o.light !== "baked"); if (ink && o.light === "baked") throw new ArtError("light=baked paints the light in, the ink shader computes it: one of the two", { hint: "help ink" }); const r = writeGlb(doc, { ...o, ink }), G = !!rootWith(o.dir, "project.godot"); if (ink) for (const f of G ? ["artsystem_ink.gd"] : ["artsystem-ink.js"]) { const to = join(G ? rootWith(o.dir, "project.godot")! : o.dir, f); copyFileSync(shipped(f), to); r.files.push(to); r.text += `, ${to}\nink shader, lit like the sprite: ${G ? "ArtSystemInk.apply(node) once it is in the scene (a node ArtSystemPixels does it by itself)" : 'import { ink } from "./artsystem-ink.js"; await ink(gltf)'} (help ink)`; } if (r.fx.length) { const to = join(G ? rootWith(o.dir, "project.godot")! : o.dir, G ? "artsystem_fire.gd" : "artsystem-fire.js"); copyFileSync(shipped(G ? "artsystem_fire.gd" : "artsystem-fire.js"), to); r.files.push(to); r.text += `, ${to}\neffects: ${G ? "ArtSystemFire.apply(node) once it is in the scene (a node ArtSystemPixels does it by itself)" : "new Fire(), fire.add(gltf.scene), px.fire = fire (help fire3d)"}`; } if (!G && (ink || pixels) && o.collision !== false) { const to = join(o.dir, "artsystem-solid.js"); copyFileSync(shipped("artsystem-solid.js"), to); r.files.push(to); r.text += `, ${to}\nwhat is solid: new Solids(), world.add(gltf.scene), world.move(...) (help solid)`; } if (!pixels) return r;
     const root = rootWith(o.dir, "project.godot"), file = root ? "artsystem_pixels.gd" : "artsystem-pixels.js", to = join(root ?? o.dir, file); copyFileSync(shipped(file), to); r.files.push(to); // one copy per project: it declares a class
