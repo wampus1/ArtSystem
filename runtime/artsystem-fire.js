@@ -15,6 +15,8 @@
 import * as THREE from "three";
 
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0);
+/** A thing that was hidden, a candle in the player's hand say, takes its flame along. */
+const shown = (q) => { for (; q; q = q.parent) if (!q.visible) return false; return true; };
 const VERT = /* glsl */ `precision highp float; uniform mat4 projectionMatrix, viewMatrix; uniform vec3 eye; uniform vec3 high;
 in vec3 position; in vec4 iAt; in vec4 iBox; in vec4 iTex; in vec4 iWay; out vec2 tx; flat out vec4 part;
 void main() {
@@ -55,7 +57,7 @@ export class Fire {
   render(renderer, camera, target = null, dt) {
     const t = performance.now(); this.time += dt ?? Math.min(0.1, (t - (this.last || t)) / 1000); this.last = t; const E = this.u.eye.value.setFromMatrixPosition(camera.matrixWorld), F = (this.frustum ??= new THREE.Frustum()).setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), ball = (this.ball ??= new THREE.Sphere()); this.u.high.value.setFromMatrixColumn(camera.matrixWorld, 1); if (this.sources.size > this.room) this.grow(this.sources.size * 2);
     const { iAt, iBox, iTex, iWay } = this.mesh.geometry.attributes; let n = 0;
-    for (const s of this.sources) { const f = s.f, age = s.since === null ? this.time + s.phase * 97 : this.time - s.since, tick = Math.floor(age * f.fps); if (s.node) s.position.setFromMatrixPosition(s.matrix); s.power = !s.on ? 0 : f.kind === "burst" ? Math.max(0, 1.3 * (1 - tick / f.frames)) : 1 + 0.1 * Math.sin(age * 11.3) + 0.08 * Math.sin(age * 17.9 + 1.3); if (!s.on || (f.kind === "burst" && s.since !== null && tick >= f.frames)) continue;
+    for (const s of this.sources) { if (s.node && !shown(s.node)) { s.power = 0; continue; } const f = s.f, age = s.since === null ? this.time + s.phase * 97 : this.time - s.since, tick = Math.floor(age * f.fps); if (s.node) s.position.setFromMatrixPosition(s.matrix); s.power = !s.on ? 0 : f.kind === "burst" ? Math.max(0, 1.3 * (1 - tick / f.frames)) : 1 + 0.1 * Math.sin(age * 11.3) + 0.08 * Math.sin(age * 17.9 + 1.3); if (!s.on || (f.kind === "burst" && s.since !== null && tick >= f.frames)) continue;
       const e = s.matrix.elements, k = Math.hypot(e[4], e[5], e[6]); ball.center.copy(s.position); ball.radius = k * Math.max(...f.size); if (E.distanceToSquared(s.position) > this.reach ** 2 || !F.intersectsSphere(ball)) continue;
       iAt.setXYZW(n, s.position.x, s.position.y, s.position.z, k); iBox.setXYZW(n, f.size[0], f.size[1], f.origin[0], f.origin[1]); const c = s.sheet.at[tick % f.frames]; iTex.setXYZW(n, c[0], c[1], s.sheet.w, s.sheet.h); if (f.axis) V.fromArray(f.axis).transformDirection(s.matrix); else V.copy(UP).multiplyScalar(Math.sin(f.turn) < -0.5 ? -1 : 1); iWay.setXYZW(n, V.x, V.y, V.z, f.turn); n++; }
     this.stats.shown = n; if (!n) return; for (const a of [iAt, iBox, iTex, iWay]) { a.clearUpdateRanges?.(); a.addUpdateRange?.(0, n * 4); a.needsUpdate = true; } this.mesh.geometry.instanceCount = n; this.u.raw.value = target === null ? 1 : 0; const auto = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(target); renderer.render(this.scene, camera); renderer.autoClear = auto; }

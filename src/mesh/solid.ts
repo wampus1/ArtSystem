@@ -11,8 +11,10 @@ import type { Model } from "./model.js";
 
 /** x0, y0, z0, x1, y1, z1 in metres, in the space of the file: +Y up, +Z forward. */
 export type Box = [number, number, number, number, number, number];
+/** x0, z0, x1, z1 and how high it lies there: h + gx * x + gz * z. */
+export type Slope = [number, number, number, number, number, number, number];
 export interface Body { /** the two ends on the ground, x and z */ a: [number, number]; b: [number, number]; r: number; y0: number; y1: number }
-export interface Shapes { boxes: Box[]; /** what turns or slides by itself, with the place of its node at rest */ parts: { node: string; bone: number; boxes: Box[] }[]; body?: Body }
+export interface Shapes { boxes: Box[]; /** what turns or slides by itself, with the place of its node at rest */ parts: { node: string; bone: number; boxes: Box[] }[]; /** what one walks up without steps */ slopes?: Slope[]; body?: Body }
 
 /** A surface as cells: which are touched, and how far what is in them reaches. */
 function fill(tris: [V3, V3, V3][], C: V3, lo: V3, n: V3, rooms: boolean) {
@@ -36,6 +38,25 @@ function boxesOf(tris: [V3, V3, V3][], cell: number): Box[] {
   for (let again = true; again;) { again = false; for (let i = 0; i < out.length && !again; i++) for (let j = i + 1; j < out.length; j++) { const a = out[i], b = out[j], e = C[1] * 0.3; let same = 0, meet = 0, axis = -1; for (let k = 0; k < 3; k++) { if (Math.abs(a[k] - b[k]) < e && Math.abs(a[k + 3] - b[k + 3]) < e) same++; else if (a[k] <= b[k + 3] + e && b[k] <= a[k + 3] + e) { meet++; axis = k; } } if (same === 3 || (same === 2 && meet === 1 && axis >= 0)) { out[i] = a.map((v, k) => (k < 3 ? Math.min(v, b[k]) : Math.max(v, b[k]))) as Box; out.splice(j, 1); again = true; break; } } }
   return out;
 }
+/** Ramps, roofs, banks. A row of boxes is a stair, so the planes that slope up are kept as they are, for the feet: the largest first, with everything
+ *  that lies in the same plane, as few upright rectangles. */
+function slopesOf(tris: [V3, V3, V3][], out: Slope[]) {
+  type T = { p: [V3, V3, V3]; n: V3; a: number }; const all: T[] = []; let V = 0;
+  for (const p of tris) { const [a, b, c] = p, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], x = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(x[0], x[1], x[2]); if (!l) continue; V += a[0] * x[0] + a[1] * x[1] + a[2] * x[2]; all.push({ p, n: [x[0] / l, x[1] / l, x[2] / l], a: l / 2 }); }
+  const s = V < 0 ? -1 : 1; let left = all.filter((q) => { const y = q.n[1] * s; return y > 0.48 && y < 0.9982; }).map((q) => ({ ...q, n: q.n.map((v) => v * s) as V3 })).sort((a, b) => b.a - a.a);
+  for (let tries = 0; tries < 60 && left.length && out.length < 120; tries++) {
+    let n = left[0].n, at = left[0].p[0], got: T[] = [], rest: T[] = [];
+    for (let k = 0; k < 2; k++) { got = []; rest = []; const d = n[0] * at[0] + n[1] * at[1] + n[2] * at[2]; for (const q of left) (q.n[0] * n[0] + q.n[1] * n[1] + q.n[2] * n[2] > 0.93 && q.p.every((v) => Math.abs(v[0] * n[0] + v[1] * n[1] + v[2] * n[2] - d) < 0.025) ? got : rest).push(q);
+      const m: V3 = [0, 0, 0], c: V3 = [0, 0, 0]; let A = 0; for (const q of got) { A += q.a; for (let i = 0; i < 3; i++) { m[i] += q.n[i] * q.a; c[i] += ((q.p[0][i] + q.p[1][i] + q.p[2][i]) / 3) * q.a; } } if (!A) break; const l = Math.hypot(...m); n = m.map((v) => v / l) as V3; at = c.map((v) => v / A) as V3; }
+    left = got.length ? rest : left.slice(1); const area = got.reduce((a, q) => a + q.a, 0); if (area < 0.12) { if (left.length && left[0].a < 0.002 && tries > 20) break; continue; }
+    const gx = -n[0] / n[1], gz = -n[2] / n[1], h = at[1] - gx * at[0] - gz * at[2]; if (Math.hypot(gx, gz) < 0.06) continue;
+    const { lo, hi } = span(got.map((q) => q.p)); for (let g = Math.max(0.06, Math.min(hi[0] - lo[0], hi[2] - lo[2]) / 60); ; g *= 1.5) {
+      const X = Math.floor((hi[0] - lo[0]) / g) + 1, Z = Math.floor((hi[2] - lo[2]) / g) + 1, on = new Uint8Array(X * Z), l: Slope[] = [];
+      for (const { p: [a, b, c] } of got) { const m = Math.min(400, Math.ceil(Math.max(Math.hypot(b[0] - a[0], b[2] - a[2]), Math.hypot(c[0] - a[0], c[2] - a[2]), Math.hypot(c[0] - b[0], c[2] - b[2])) / g / 0.6) || 1); for (let i = 0; i <= m; i++) for (let j = 0; j <= m - i; j++) { const u = i / m, v = j / m, w = 1 - u - v; on[Math.floor((a[2] * w + b[2] * u + c[2] * v - lo[2]) / g) * X + Math.floor((a[0] * w + b[0] * u + c[0] * v - lo[0]) / g)] = 1; } }
+      for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) { if (!on[z * X + x]) continue; let e = x, f = z; const row = (r: number) => { for (let i = x; i <= e; i++) if (!on[r * X + i]) return false; return true; }; while (e + 1 < X && on[z * X + e + 1]) e++; while (f + 1 < Z && row(f + 1)) f++; for (let r = z; r <= f; r++) on.fill(0, r * X + x, r * X + e + 1); l.push([lo[0] + x * g, lo[2] + z * g, Math.min(hi[0], lo[0] + (e + 1) * g), Math.min(hi[2], lo[2] + (f + 1) * g), h, gx, gz]); }
+      if (l.length > 16 && g < 0.4) continue; out.push(...l.filter((q) => (q[2] - q[0]) * (q[3] - q[1]) > 0.004)); break; }
+  }
+}
 /** The post around whoever bends: where most of the height is filled. Arms held out, wings, tails and staffs are not in the way. */
 function bodyOf(tris: [V3, V3, V3][]): Body {
   const { lo, hi } = span(tris), tall = hi[1] - lo[1], cell = Math.max(0.02, Math.min(tall, hi[0] - lo[0] + 0.1, hi[2] - lo[2] + 0.1) / 28), n = [0, 1, 2].map((k) => Math.floor((hi[k] - lo[k]) / cell) + 3) as V3, [X, Y, Z] = n, { on } = fill(tris, [cell, cell, cell], lo, n, true), p: { x: number; z: number; lo: number; hi: number }[] = [];
@@ -58,7 +79,7 @@ export function shapesOf(m: Model, place: (v: V3) => V3, room = false): Shapes {
     const { lo, hi } = span(tris), size = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), cap = Math.min(hi[0] - lo[0], hi[2] - lo[2]) > 4.5 ? 480 : size > 4 ? 90 : size > 1.4 ? 30 : size > 0.5 ? 12 : 4; let cell = Math.max(0.03, Math.min(0.12, size / 24)), l = boxesOf(tris, cell);
     while (l.length > cap && cell < size / 5) { cell *= 1.25; l = boxesOf(tris, cell); }
     l = l.filter((b) => Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) > 0.05 && (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]) + (b[4] - b[1]) * Math.max(b[3] - b[0], b[5] - b[2]) * 0.01 > 2e-6); if (!l.length) continue;
-    if (k) out.parts.push({ node: m.bones[k].name, bone: k, boxes: l }); else out.boxes = l;
+    if (k) out.parts.push({ node: m.bones[k].name, bone: k, boxes: l }); else { out.boxes = l; const s: Slope[] = []; if (Math.min(hi[0] - lo[0], hi[2] - lo[2]) > 0.3) slopesOf(tris, s); if (s.length) out.slopes = s; }
   }
   return out;
 }

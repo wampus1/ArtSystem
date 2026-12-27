@@ -1638,63 +1638,13 @@ Another AI built a town with v0.51 and its player named four faults: walking thr
 
 **Pixels everywhere.** What the probe did not see used to be the plain mesh. Now the scene is drawn once small from the eye, and a pass over the screen snaps each place to a pixel of a cube around the eye that does not turn, in the tones and lines of the rest. The probe steps finer near walls, and what moves is drawn from close by when it stands close. Frame times stayed the same in the game and in Godot.
 
-## 86. Remaining gaps
+## 86. v0.53: steady up close, slopes
 
-- Pixels that come from the eye shift a little when the player walks; those of the probe do not. In Godot thin dark dashes can show where tiles of the ground meet.
-- Slopes are stairs of boxes; a steep roof one walks on would feel like that. Sculpts drawn before v0.52 have to be exported again to become solid.
+**Pixels that stay put.** The pass for places the probe does not see cut its pixels around the eye, so they slid over the things with every step. Now it cuts them around a still point near the eye, which follows in steps as the probe does. A place on the screen gives a point in the world by its depth; seen from the still point that point lies in a pixel of the cube, and the middle of this pixel, brought back into the view, says what is drawn there. The depth there can differ, so it is asked twice. At the edge of a thing the nearer surface is tried first, and has the whole pixel if the pixel's middle lies on it. Measured on a flat wall with noise on it, moved by one pixel of the screen at a time: 1.4% (0.4 m away) to 11% (3 m) of the picture changed before, 0 now. A measurement with steps of whole pixels had shown no difference: the old grid moved along with it. The cost is a few percent of a frame in a software renderer.
 
-- In Godot deep shade is darker than in the preview and in three.js; the inside of a cape can go black. Ramps are tuned for the side the author chose: a material that shows only in shade there is less sure from other sides. A person has 5000 to 6600 triangles; tris= or lod= for crowds.
+**Slopes.** Boxes with slanted tops failed: wide boxes reach under both sides of a roof and stick out at their ends. So the planes are taken from the surface itself: the largest sloping triangle, all that lie in its plane, one fit, and few upright rectangles over them. They only carry feet. Where one lies, the boxes of the same thing under it are its stairs and do not count, also just before its foot, where the toes would meet them first. Walls and `move` know only boxes, so what is steeper than about 40 degrees stops a walker.
 
-- Tufts that lie flat stay painted, so body feathers are smoother than in the sprite. Blades and wings are still thin from their edge. Dark wings are dark from behind. The count of losses knows colors and outlines, not whether a face is missing.
+## 87. Remaining gaps
 
-- Ink: not seen on a real graphics card; Forward+ and Mobile in Godot untested. Only the first sun of a three.js scene counts, spot lights there don't. Unity and Unreal have no ink shader and show the plain texture. The shadow the sprite throws on itself is softer in the model, and thin parts lose a pixel. A light part under a colored lamp can turn greenish or pale.
-
-- A hull has the same width on both sides of its line; a lopsided one needs two.
-- Skin at a joint is blended between bones (linear skinning): beyond about 100 degrees the inside of a bend folds into itself.
-- `measure what=profile` can say that masses meet badly, not that a creature is dull. Proportion and idea are still up to the author.
-
-- Bodies: skin does not slide and muscles do not swell when a limb bends. Forms for wings, fins and tentacles stay as they were.
-- Contacts are measured at rest, not in poses or along an animation. Ways knows one floor: the upper storey of a house is left out if a stair does not reach it.
-
-- 3D pixels: not measured on a graphics card, Forward+ and Mobile in Godot untested. Places the probe can't see lack the pixel look until it steps. Creatures that turn still change their pixels. The held item of a first person game has its own layer only in three.js. Reflections stay as the probe saw them. Every side that is drawn in Godot pays for its shadows again.
-
-- 3D models: cloth and hair move only with their joints, there is no simulation. Spokes of a wheel and bars of a window are painted, so gaps show dark up close. Sharp bends pinch as in any simple skinning. There are no levels, only single models: a map is put together in the engine.
-- Design: the checks see construction, not ideas. Whether a creature is interesting is still up to its author. Likeness compares joints and outline, both at rest, so the same construction with its joints moved apart passes.
-- Sculpts: hair, folds and ornament stay simpler than in the best drawn sprites, faces of people have one expression (no mouth or brow poses), and clothes on moving legs still need cloth or folded limbs. Light hair shows few locks. Hand-set pixels don't follow a new angle or pose.
-- Cut-out rigs: pieces only turn, so light does not change and wide bends show their joints. The Unity importer is untested. Effects keep their direction when the joint they hang on turns.
-- Rigs (drawn parts): another viewing angle needs a second drawing. Tones still shimmer a little in fast movement.
-
-- Fine detail: no `focus`, amoeba check or user feature templates (40.11). Claws need a foot shape to sit on. Only the sheep has level-of-detail read sets.
-- Generators place once: `make … on=` computes the surface at creation, while `shape … on=` stays live. A group-level placement would make whole generated objects live.
-- Separation and outlines still run per object before stacking. Outlines recomputed on the composite, broken where objects overlap, would be closer to how pros draw.
-- The style check measures tones and texture detail. It does not yet measure projection (front versus three-quarter), so a flat-on house next to a three-quarter tower passes.
-- The example keeps 25 lint warnings visible on purpose, listed by `lint`. Five are banding at gradient and glow edges. Two are doubles where foam meets an outline corner, five are jaggies along the crag edge, nine are orphan pixels at the selective outline of single-pixel grass blades, two are near-duplicate color pairs and two are off_canvas, where the foreground rocks run off the bottom edge.
-
-## Prior art
-
-Existing Aseprite MCP servers ([diivi/aseprite-mcp](https://github.com/diivi/aseprite-mcp), [rkdfx/aseprite-mcp](https://github.com/rkdfx/aseprite-mcp), [pixel-mcp](https://pkg.go.dev/github.com/willibrandon/pixel-mcp)) show that a model can drive a pixel editor through tools. They wrap a **human** editor's operations (draw pixel, fill, screenshot), so the model still depends on coordinates and screenshots. ArtSystem differs in its semantic scene graph, constraint placement, grid formats designed around tokenization, an engine that guarantees correctness, and a text-first perception layer.
-
-## Sources
-
-- 3D pixels (v0.46; read through search summaries, the pages themselves were out of reach): [interview about Project Shadowglass](https://80.lv/articles/interview-how-project-shadowglass-creates-its-impossible-fully-3d-pixel-art-look), [Replicating the Shadowglass style](https://tesseractc.at/shadowglass), [Texel Splatting](https://arxiv.org/abs/2603.14587)
-- [Render-in-the-Loop](https://arxiv.org/html/2604.20730): plain visual feedback is not enough for vector drawing by models
-- [IntroSVG](https://arxiv.org/html/2603.09312): generator and critic in one model
-- [Set-of-Mark prompting](https://arxiv.org/pdf/2310.11441): numbered marks on image regions
-- Rahmanzadehgervi et al., *Vision language models are blind*: https://arxiv.org/html/2407.06581v4
-- *Can VLMs see squares?* (text vs filled-cell grids): https://www.arxiv.org/pdf/2602.15950
-- *Counting to Four is still a Chore for VLMs*: https://arxiv.org/pdf/2604.10039
-- *Steal the Patch Size* (patch-grid periodic blindness): https://arxiv.org/pdf/2607.00174
-- *Vision Language Models are Biased*: https://arxiv.org/html/2505.23941v1
-- SVGEval: https://arxiv.org/pdf/2608.01977
-- SVGenius: https://arxiv.org/html/2506.03139v1
-- GeoGramBench: https://arxiv.org/html/2505.17653v2
-- *Autoregressive Mosaics*: https://arxiv.org/pdf/2608.30751
-- Dungeon Crawl Stone Soup tiles (measured, not included): https://github.com/crawl/crawl · The Battle for Wesnoth units (measured, not included): https://github.com/wesnoth/wesnoth
-- Asset Forge (search summary only): https://matthewdeaves.github.io/assetforge/
-- PixelBench: https://arxiv.org/pdf/2611.20628 · https://arxiv.org/pdf/2611.02540
-- Pixel art as 8×8 matrices (GenBench 2024): https://aclanthology.org/2024.genbench-1.2.pdf
-- Aseprite MCP servers: https://github.com/diivi/aseprite-mcp · https://github.com/rkdfx/aseprite-mcp
-- Texture and light, v0.39: Slynyrd [Pixelblog 2](https://www.slynyrd.com/blog/2018/2/15/pixelblog-2-texture), [6](https://www.slynyrd.com/blog/2018/6/15/pixelblog-6-light-and-shadow) and [57](https://www.slynyrd.com/blog/2025/7/28/pixelblog-57-knights-monsters-amp-castles); OpenGameArt [chapter 4](https://opengameart.org/content/chapter-4-shadow-and-light) and [chapter 7](https://opengameart.org/content/chapter-7-textures-and-dithering); Wesnoth [How to Shade](https://wiki.wesnoth.org/How_to_Shade)
-- Form, v0.39: Creative Bloq [creature anatomy](https://www.creativebloq.com/how-to/how-to-master-creature-anatomy) and [ZBrush creature tips](https://www.creativebloq.com/how-to/top-tips-for-creating-a-creature-in-zbrush)
-- Layout by language models, v0.39: [Holodeck](https://arxiv.org/pdf/2312.09067), [LayoutVLM](https://arxiv.org/html/2412.02193v3)
-- Foliage and ground, v0.40: Slynyrd [Pixelblog 2](https://www.slynyrd.com/blog/2018/2/15/pixelblog-2-texture) and [44](https://slynyrd.com/blog/2023/5/22/pixelblog-44-top-down-trees); PixelJoint on [foliage](https://pixeljoint.com/pixelart/90047.htm); OpenGameArt [chapter 8](https://opengameart.org/content/chapter-8-a-world-of-tiles); NESdev [Drawing terrain](https://nesdev.org/wiki/Drawing_terrain)
+- When the still point follows, all close pixels are cut anew at once, about every 25 cm in the open and more often near walls; the probe fades there, this pass does not.
+- Curved ground (a hump, an arched bridge) becomes a few flat planes or stays boxes. Sculpts drawn before v0.52 have to be exported again to become solid.

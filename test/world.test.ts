@@ -29,6 +29,15 @@ test("what moves takes its solid form along; people are a post; collision=false 
   assert.equal(out(s, { collision: false }).j.scenes[0].extras?.solid, undefined); assert.ok(out(s, {}, true).j.nodes.some((n: { name: string }) => /colonly$/.test(n.name)));
 });
 
+test("a slope is walked on as a slope, also when it is turned, moved and scaled", async () => {
+  // two boards that lie like the roof of a tent, and a flat box beside
+  const { j } = out(make("  part tent\n    a panel (0,14,0) shape=[(-30,-14),(0,14),(30,-14)] face=front thick=24 sharp")), solid = j.scenes[0].extras.solid, slope = solid.slopes; assert.ok(slope?.length >= 2 && slope.length < 20, JSON.stringify(slope));
+  const { Solids } = await load("artsystem-solid.js"), walk = (at: number[] | undefined, way: number[], from: number[], n: number) => { const w = new Solids(); w.add({ ...still, name: "tent", userData: { solid } }, at ? { at } : {}); const ys: number[] = []; let y = 0; for (let i = 0; i < n; i++) ys.push((y = w.ground(from[0] + way[0] * i, from[1] + way[1] * i, y, { floor: 0, step: 0.35 }))); return ys; };
+  const X = Math.max(...solid.boxes.map((b: number[]) => b[3])), Z = Math.max(...solid.boxes.map((b: number[]) => b[5])), along = Z > X ? [0, 1] : [1, 0], L = Math.max(X, Z), run = (at?: number[], turn = false, k = 1) => walk(at, (turn ? [along[1], -along[0]] : along).map((v) => v * 0.01 * k), (turn ? [along[1], -along[0]] : along).map((v) => -v * L * 1.05 * k), Math.floor((L * 2.1) / 0.01)), jump = (l: number[]) => Math.max(...l.slice(1).map((v, i) => Math.abs(v - l[i])));
+  const a = run(); assert.ok(Math.max(...a) > 0.4 * L, "gets to the top"); assert.ok(jump(a) < 0.035, `no stairs: ${jump(a)}`);
+  const b = run([0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 0, 0, 0, 1], true, 2); assert.ok(Math.abs(Math.max(...b) - 2 * Math.max(...a)) < 0.03); assert.ok(jump(b) < 0.07, `turned: ${jump(b)}`);
+});
+
 const BODY = "  joint hip (0,30,0)\n  joint chest (0,50,0) parent=hip\n  joint arm (0,56,12) parent=chest\n  joint hand (0,36,20) parent=arm\n  part body\n    a limb (hip,8) (chest,9) blend=2\n    a ball (chest,0,16,0,7) blend=2\n  part arms\n    b limb (arm,4) (hand,3)\n", SWING = "pose den up arm=(0,0,60)\nanim den walk frames=8\n  0 rest\n  4 up\nend";
 test("a blade that only leans on a swinging arm is drawn up to the body; what hovers on purpose is left alone", () => {
   const blade = (part: string) => `${BODY}  joint belt (0,34,13) parent=hip\n  part ${part}\n    a limb (belt,0,4,0,1.2) (belt,-2,-16,0,1.2)`; const m = model(make(blade("blade"), SWING)); assert.ok(m.notes.some((n) => /blade.*drawn up to the figure/.test(n)), m.notes.join("\n")); assert.ok(!model(make(blade("blade float"), SWING)).notes.some((n) => /drawn up/.test(n)));

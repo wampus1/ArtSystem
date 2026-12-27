@@ -43,7 +43,13 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.52: a 3D world that holds together
+## What's new in v0.53: steady up close, smooth on slopes
+
+- **Pixels up close no longer crawl.** What the probe can't see is now cut into pixels around a point that stands still while one walks. On a test wall 1.4 to 11% of the picture changed with every step; now none of it does.
+- **Slopes are slopes.** Ramps and roofs travel in the `.glb` as planes beside the boxes, and `world.ground()` follows them: no stairs under the feet.
+- A thing that is hidden, a candle in the player's hand say, takes its flame along.
+
+## v0.52: a 3D world that holds together
 
 Four faults of a first person game that was built with ArtSystem, repaired where they came from. `help game3d` has the whole list of what to check.
 

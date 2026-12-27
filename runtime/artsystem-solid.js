@@ -13,7 +13,8 @@
 //   who.on = false; world.remove(who);
 //   console.table(world.check(scene))            // things a player can see at body height and walk through. Do this in a test
 //
-// Everything is an upright shape: a box turned about the vertical, or a post with round ends. That keeps a town of thousands
+// Everything is an upright shape: a box turned about the vertical or a post with round ends. Feet follow the real slope of ramps and
+// roofs, which lie beside the boxes as planes. That keeps a town of thousands
 // of them at a few microseconds a step.
 
 const at3 = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
@@ -30,6 +31,11 @@ function away(q, x, z, out) {
   const dx = x - q.x, dz = z - q.z, a = dx * q.ux + dz * q.uz, c = dz * q.ux - dx * q.uz, ea = Math.abs(a) - q.hx, ec = Math.abs(c) - q.hz; let na, nc, d;
   if (ea > 0 || ec > 0) { const u = Math.max(ea, 0), v = Math.max(ec, 0); d = Math.hypot(u, v); na = (u / d) * Math.sign(a); nc = (v / d) * Math.sign(c); } else if (ea > ec) { d = ea; na = Math.sign(a) || 1; nc = 0; } else { d = ec; na = 0; nc = Math.sign(c) || 1; }
   if (out) { out[0] = na * q.ux - nc * q.uz; out[1] = na * q.uz + nc * q.ux; } return d - q.r;
+}
+/** A plane one walks up: where it is and how high it lies over the ground. Only for things that stand upright. */
+function plane(m, s) {
+  if (!(m[5] > 0) || Math.abs(m[1]) + Math.abs(m[9]) + Math.abs(m[4]) + Math.abs(m[6]) > 1e-3 * m[5]) return null; const d = m[0] * m[10] - m[8] * m[2], gx = (m[5] * (s[5] * m[10] - s[6] * m[2])) / d, gz = (m[5] * (s[6] * m[0] - s[5] * m[8])) / d;
+  return { ...upright(m, [s[0], 0, s[1], s[2], 0, s[3]]), gx, gz, h: m[5] * s[4] + m[13] - gx * m[12] - gz * m[14] };
 }
 const dataOf = (o) => { let d = o?.userData?.solid ?? o?.scene?.userData?.solid; if (!d) o?.traverse?.((q) => { d ??= q.userData?.solid; }); return d; };
 
@@ -49,16 +55,19 @@ export class Solids {
   update() { for (const h of this.moving) { h.thing.updateWorldMatrix?.(true, false); this.place(h); } }
   place(h) {
     const M = h.at ?? h.thing.matrixWorld.elements, d = h.data, key = [M, ...h.nodes.filter(Boolean).map((n) => (h.at ? n.matrix.elements : (n.updateWorldMatrix(true, false), n.matrixWorld.elements)))]; if (h.was && key.every((m, i) => m.every((v, k) => Math.abs(v - h.was[i][k]) < 1e-5))) return; h.was = key.map((m) => [...m]);
-    const l = (d.boxes ?? []).map((b) => upright(M, b)); (d.parts ?? []).forEach((p, i) => { const n = h.nodes[i], m = n && !h.at ? times(n.matrixWorld.elements, p.from) : M; for (const b of p.boxes) l.push(upright(m, b)); }); if (d.body) l.push(post(M, d.body)); for (const q of l) q.of = h; h.shapes = l;
+    const l = (d.boxes ?? []).map((b) => upright(M, b)); for (const s of d.slopes ?? []) { const q = plane(M, s); if (q) l.push(q); } (d.parts ?? []).forEach((p, i) => { const n = h.nodes[i], m = n && !h.at ? times(n.matrixWorld.elements, p.from) : M; for (const b of p.boxes) l.push(upright(m, b)); }); if (d.body) l.push(post(M, d.body)); for (const q of l) q.of = h; h.shapes = l;
     h.x0 = Math.min(...l.map((q) => q.x - q.hx - q.hz - q.r)); h.x1 = Math.max(...l.map((q) => q.x + q.hx + q.hz + q.r)); h.z0 = Math.min(...l.map((q) => q.z - q.hx - q.hz - q.r)); h.z1 = Math.max(...l.map((q) => q.z + q.hx + q.hz + q.r));
   }
   file(h, into) { for (const q of h.shapes) { const w = Math.abs(q.ux) * q.hx + Math.abs(q.uz) * q.hz + q.r, e = Math.abs(q.uz) * q.hx + Math.abs(q.ux) * q.hz + q.r, C = this.cell; for (let i = Math.floor((q.x - w) / C); i <= Math.floor((q.x + w) / C); i++) for (let j = Math.floor((q.z - e) / C); j <= Math.floor((q.z + e) / C); j++) { const k = `${i},${j}`; if (into) { if (!this.still.has(k)) this.still.set(k, []); this.still.get(k).push(q); } else { const l = this.still.get(k); if (l) this.still.set(k, l.filter((v) => v !== q)); } } } }
   /** Every shape near a place, each once. but: a thing to leave out, such as the one who walks. */
-  near(x, z, r, but = null) { const out = [], C = this.cell, t = ++this.turn; for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const q of this.still.get(`${i},${j}`) ?? []) if (q.t !== t) { q.t = t; if (q.of.on && q.of !== but) out.push(q); } for (const h of this.moving) if (h.on && h !== but && x + r > h.x0 && x - r < h.x1 && z + r > h.z0 && z - r < h.z1) out.push(...h.shapes); return out; }
+  near(x, z, r, but = null, slopes = false) { const out = [], C = this.cell, t = ++this.turn; for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const q of this.still.get(`${i},${j}`) ?? []) if (q.t !== t) { q.t = t; if (q.of.on && q.of !== but && !q.h === !slopes) out.push(q); } for (const h of this.moving) if (h.on && h !== but && x + r > h.x0 && x - r < h.x1 && z + r > h.z0 && z - r < h.z1) for (const q of h.shapes) if (!q.h === !slopes) out.push(q); return out; }
   /** Is there room for someone? */
   free(x, y, z, { r = 0.3, tall = 1.7, step = 0.35, but = null } = {}) { return !this.near(x, z, r, but).some((q) => q.y1 > y + step && q.y0 < y + tall && away(q, x, z) < r); }
   /** The highest top a foot can reach from height y. floor: how high the ground itself lies there. */
-  ground(x, z, y, { r = 0.2, step = 0.35, floor = -Infinity, but = null } = {}) { let h = floor; for (const q of this.near(x, z, r, but)) if (q.y1 > h && q.y1 <= y + step && away(q, x, z) < r) h = q.y1; return h; }
+  ground(x, z, y, { r = 0.2, step = 0.35, floor = -Infinity, but = null } = {}) {
+    let S = -Infinity; const by = [], way = [0, 0]; for (const q of this.near(x, z, r, but, true)) { const d = away(q, x, z, way); if (d >= r) continue; const on = d < 0.01, k = on ? 0 : d, t = q.h + q.gx * (x - way[0] * k) + q.gz * (z - way[1] * k); if (t > y + step) continue; if (on && t > S) S = t; by.push([q.of, t + 0.1 + (r + 0.12) * Math.hypot(q.gx, q.gz), on]); }
+    let h = Math.max(floor, S); for (const q of this.near(x, z, r, but)) { if (q.y1 <= h || q.y1 > y + step) continue; const d = away(q, x, z); if (d < r && !by.some(([of, high, on]) => of === q.of && q.y1 < high && (on || d > 0.01))) h = q.y1; } return h; // the boxes under a slope are its stairs: the plane counts
+  }
   /** One step of someone: from { x, y, z } by { x, z }. Slides along walls, never ends inside of one, and is pushed out by whoever walks into it. */
   move(from, by, { r = 0.3, tall = 1.7, step = 0.35, but = null } = {}) {
     let x = from.x, z = from.z, hit = null; const l = Math.hypot(by.x, by.z), n = Math.max(1, Math.ceil(l / (r * 0.5))), way = [0, 0], list = this.near(x + by.x / 2, z + by.z / 2, r + l / 2 + 0.05, but).filter((q) => q.y1 > from.y + step && q.y0 < from.y + tall);

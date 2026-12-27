@@ -81,25 +81,35 @@ const FLAT_V = `void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl
 // What the probe did not see. The scene once more as the eye sees it, small; every pixel of the screen then asks which pixel of a cube around the
 // EYE it lies in, and shows what the middle of that pixel sees. That cube does not turn with the head either, so these pixels keep still too.
 // Where the probe did look and saw farther than this, its tiles have rounded off an outline: there it shows only if nothing else does.
-const FILL = /* glsl */ `precision highp float; uniform sampler2D tColor, tDepth, formA, colorA, formB, colorB; uniform vec2 size; uniform mat4 inv, vp; uniform vec3 eye, fromA, fromB, F[6], R[6], U[6], pxLine; uniform float n, near, far, raw, both;
+const FILL = /* glsl */ `precision highp float; uniform sampler2D tColor, tDepth, formA, colorA, formB, colorB; uniform vec2 size; uniform mat4 inv, vp; uniform vec3 eye, hold, fromA, fromB, F[6], R[6], U[6], pxLine; uniform float n, near, far, raw, both;
 ${TONE}
 out vec4 o; int f; const float BACK = 1.012;
 int face(vec3 d, out float w) { vec3 a = abs(d); w = max(a.x, max(a.y, a.z)); return a.x >= a.y && a.x >= a.z ? (d.x > 0.0 ? 0 : 1) : a.y >= a.z ? (d.y > 0.0 ? 2 : 3) : (d.z > 0.0 ? 4 : 5); }
 vec3 ray(vec2 t) { vec2 s = t / n * 2.0 - 1.0; return F[f] + R[f] * s.x + U[f] * s.y; }
 ivec2 seen(vec3 d, out float w) { vec4 c = vp * vec4(d, 1.0); w = c.w; vec2 z = vec2(textureSize(tDepth, 0)); return ivec2(clamp((c.xy / c.w * .5 + .5) * z, vec2(0), z - 1.0)); }
-float Q(vec2 t) { float w; ivec2 p = seen(ray(t), w); float z = texelFetch(tDepth, p, 0).r; return z >= 1.0 ? 0.0 : w * (far - z * (far - near)) / (near * far); } // 1 / how far it is along the axis of the side
+float deep(vec3 d, out ivec2 p) { float w; p = seen(d, w); float z = texelFetch(tDepth, p, 0).r; return z >= 1.0 ? 0.0 : near * far / (far - z * (far - near)) / w; } // how many times d it is to what lies there; 0: nothing
+vec3 H; float W; ivec2 S; // the still point these pixels are cut around, seen from the eye; how far the thing in question is from it
+// 1 / how far what one sees there is from the still point, along the axis of the side
+float Q(vec2 t) { vec3 g = H + ray(t) * W; float k = deep(g, S); if (k <= 0.0) return 0.0; if (H == vec3(0)) return 1.0 / (k * W); float v = dot(g * k - H, F[f]); if (v > W * .8 && v < W * 1.25) { g = H + ray(t) * v; k = deep(g, S); v = dot(g * k - H, F[f]); } return k <= 0.0 ? 0.0 : 1.0 / max(v, 1e-3); }
 float slope(float a, float b, float q) { float s = abs(a) < abs(b) ? a : b; return abs(s) > .035 * q && abs(a - b) > .6 * abs(s) ? 0.0 : s; }
 bool past(vec3 at, vec3 from, sampler2D c, sampler2D g) { vec3 d = at - from; float w; int k = face(d, w); vec2 u = vec2(dot(d, R[k]), dot(d, U[k])) / w * .5 + .5; ivec2 t = ivec2(clamp(u * n, vec2(0), vec2(n - 1.0))) + ivec2(k % 3, k / 3) * int(n); return texelFetch(c, t, 0).a < .5 || texelFetch(g, t, 0).x * w < .94; }
 void main() {
-  vec4 h = inv * vec4(gl_FragCoord.xy / size * 2.0 - 1.0, 1.0, 1.0); vec3 d = h.xyz / h.w; float w; f = face(d, w); d /= w; vec2 at = (vec2(dot(d, R[f]), dot(d, U[f])) * .5 + .5) * n, t = floor(at) + .5;
-  float q = Q(t), y; vec4 c = texelFetch(tColor, seen(ray(t), y), 0);
+  vec4 h = inv * vec4(gl_FragCoord.xy / size * 2.0 - 1.0, 1.0, 1.0); vec3 d = h.xyz / h.w; float w; ivec2 p; f = face(d, w); d /= w;
+  // The pixels are cut around a point that stands still while one walks, so they lie still on what they show. Around the edge of a thing a whole pixel is
+  // either on it or not: the nearer of what is seen here and beside here has it, if its middle lies on it.
+  float mine = deep(d, p), k0 = mine; vec2 at, t; vec4 c; float q = 0.0; H = vec3(0);
+  if (mine <= 0.0) W = 1.0; for (int i = 0; i < 4; i++) { vec2 e = (i == 0 ? vec2(1, 0) : i == 1 ? vec2(-1, 0) : i == 2 ? vec2(0, 1) : vec2(0, -1)) * 1.5 / n; ivec2 o; float k = deep(d + R[f] * e.x + U[f] * e.y, o); if (k > 0.0 && (k0 <= 0.0 || k < k0)) k0 = k; }
+  bool edge = k0 > 0.0 && (mine <= 0.0 || k0 < .94 * mine); int f0 = f;
+  for (int i = edge ? 0 : 1; i < 2; i++) { float k = i == 0 ? k0 : mine; if (k <= 0.0) { H = vec3(0); f = f0; W = 1.0; at = (vec2(dot(d, R[f]), dot(d, U[f])) * .5 + .5) * n; t = floor(at) + .5; q = Q(t); c = texelFetch(tColor, S, 0); break; }
+    H = dot(hold, hold) < .1 * k * k ? hold : vec3(0); vec3 v = d * k - H; f = face(v, W); at = (vec2(dot(v, R[f]), dot(v, U[f])) / W * .5 + .5) * n; t = floor(at) + .5; q = Q(t); c = texelFetch(tColor, S, 0); if (i == 1 || q * W > .9) break; }
   if (q <= 0.0) { if (c.a < .01) discard; gl_FragDepth = 1.0; vec3 g = pixelTone(c.rgb, ivec2(t), false, false); o = vec4(raw > .5 ? g : pixelLin(g), 1.0); return; } // a sky that leaves no depth
+  W = 1.0 / q;
   float l = Q(t - vec2(1, 0)), r = Q(t + vec2(1, 0)), b = Q(t - vec2(0, 1)), u = Q(t + vec2(0, 1));
   vec2 s = clamp(vec2(slope(r - q, q - l, q), slope(u - q, q - b, q)), -.3 * q, .3 * q); vec3 g; bool jump = max(max(q - s.x - l, q + s.x - r), max(q - s.y - b, q + s.y - u)) > .1 * q;
   if (c.a > 1.5) { vec4 e = vec4(l > 0.0 ? l - q + s.x : 0.0, r > 0.0 ? r - q - s.x : 0.0, b > 0.0 ? b - q + s.y : 0.0, u > 0.0 ? u - q - s.y : 0.0); float v = max(max(e.x, e.y), max(e.z, e.w)) / q * n * .5, k = v > 7.0 ? .45 : v > 3.2 ? .68 : 1.0;
     if (jump) k = min(k, 1.0 - .55 * pxLook.z); k = mix(1.0, k, min(1.0, pxLook.z * 1.34)); g = srgb(c.rgb) * k + pxLine * (1.0 - k) * .6; if (pxMore.x > .5) g = texelFetch(pxLut, ivec3(g * 31.0 + .5), 0).rgb; }
   else g = pixelTone(c.rgb, ivec2(t), true, jump);
-  vec3 P = eye + ray(t) / q; float z = 1.0; if (!(past(P, fromA, colorA, formA) && (both < .5 || past(P, fromB, colorB, formB)))) { float w1; seen(d, w1); z = w1 * BACK / max(q + dot(at - t, s), .3 * q); z = min(.9999999, far * (z - near) / (z * (far - near))); }
+  vec3 P = H + ray(t) * W; float z = 1.0; if (!(past(eye + P, fromA, colorA, formA) && (both < .5 || past(eye + P, fromB, colorB, formB)))) { vec3 G = H + (ray(t) + (R[f] * (at.x - t.x) + U[f] * (at.y - t.y)) * 2.0 / n) / max(q + dot(at - t, s), .3 * q); seen(G, z); z *= BACK; z = min(.9999999, far * (z - near) / (z * (far - near))); }
   gl_FragDepth = z; o = vec4(raw > .5 ? g : pixelLin(g), 1.0);
 }`;
 
@@ -133,7 +143,7 @@ export class Pixels {
       const m = new THREE.Mesh(g, raw(TILE_V, TILE_F, { ...u({ tColor: null, tForm: null, view: new THREE.Matrix4(), origin: V(0, 0, 0), n: 0, shown: 1, nearer: 0, raw: 0 }), F: { value: SIDES.map((s) => s.f) }, R: { value: SIDES.map((s) => s.r) }, U: { value: SIDES.map((s) => s.u) } })); m.frustumCulled = false; m.visible = false; this.stage.add(m); return { mesh: m, u: m.material.uniforms, done: new Uint8Array(6), origin: V(0, 0, 0), rt: null, start: null, turn: 0 }; };
     this.now = this.layer(); this.next = this.layer(); this.mov = this.layer(); this.state = "start";
     const side = { F: { value: SIDES.map((s) => s.f) }, R: { value: SIDES.map((s) => s.r) }, U: { value: SIDES.map((s) => s.u) } };
-    this.rest = new THREE.Mesh(quad, raw(FLAT_V, FILL, { ...u({ tColor: null, tDepth: null, formA: null, colorA: null, formB: null, colorB: null, size: new THREE.Vector2(), inv: new THREE.Matrix4(), vp: new THREE.Matrix4(), eye: V(0, 0, 0), fromA: V(0, 0, 0), fromB: V(0, 0, 0), pxLine: new THREE.Color(), n: 1, near: 0, far: 1, raw: 0, both: 0 }), ...side, ...this.look }, { depthFunc: THREE.LessEqualDepth })); this.rest.frustumCulled = false; this.gaps = new THREE.Scene(); this.gaps.add(this.rest);
+    this.rest = new THREE.Mesh(quad, raw(FLAT_V, FILL, { ...u({ tColor: null, tDepth: null, formA: null, colorA: null, formB: null, colorB: null, size: new THREE.Vector2(), inv: new THREE.Matrix4(), vp: new THREE.Matrix4(), eye: V(0, 0, 0), hold: V(0, 0, 0), fromA: V(0, 0, 0), fromB: V(0, 0, 0), pxLine: new THREE.Color(), n: 1, near: 0, far: 1, raw: 0, both: 0 }), ...side, ...this.look }, { depthFunc: THREE.LessEqualDepth })); this.rest.frustumCulled = false; this.gaps = new THREE.Scene(); this.gaps.add(this.rest);
     const show = new THREE.Mesh(quad, raw(FLAT_V, `precision highp float; uniform sampler2D t; uniform vec2 size; uniform float raw; out vec4 o; void main() { vec4 c = texelFetch(t, ivec2(gl_FragCoord.xy / size * vec2(textureSize(t, 0))), 0); if (c.a < .5) discard; o = vec4(raw > .5 ? c.rgb : mix(c.rgb / 12.92, pow((c.rgb + .055) / 1.055, vec3(2.4)), step(.04045, c.rgb)), 1.0); }`, u({ t: null, size: new THREE.Vector2(), raw: 0 }), { depthTest: false, depthWrite: false })); show.frustumCulled = false; this.show = show; this.over = new THREE.Scene(); this.over.add(show);
     this.adopt(scene);
   }
@@ -227,7 +237,7 @@ export class Pixels {
     if (this.state === "coming") { this.stats.tiles = 0; if (need(this.next, 1)) { this.state = "fading"; this.shown = 0; } else this.next.mesh.visible = false; }
     if (this.state === "fading") { this.shown += dt / fade; if (this.shown >= 1) { [this.now, this.next] = [this.next, this.now]; this.next.mesh.visible = false; this.state = "still"; } else need(this.next, 6); }
     const before = this.stats.sides; need(this.now, 6); if (this.refresh && before === this.stats.sides) { const seen = [0, 1, 2, 3, 4, 5].filter((f) => this.now.per[f]); for (let k = 0; k < Math.min(this.refresh, seen.length); k++) this.side(this.now, seen[(this.turn = ((this.turn ?? 0) + 1) % seen.length)], 0); }
-    const M = this.mov; M.mesh.visible = false; const close = this.dyn.length ? this.bounds(E) : 1e9; if (close < 1e9) { // they are drawn anew anyway, so whoever stands close is drawn from close to the eye
+    const M = this.mov; M.mesh.visible = false; const close = this.beside = this.dyn.length ? this.bounds(E) : 1e9; if (close < 1e9) { // they are drawn anew anyway, so whoever stands close is drawn from close to the eye
       const s = this.stride(close / 3, this.cell); if (s >= this.cell) M.origin.copy(this.state === "fading" && this.shown > 0.5 ? this.next.origin : this.now.origin); else if (off(M) > s * 0.62) for (const k of ["x", "y", "z"]) M.origin[k] = Math.round(E[k] / s) * s;
       M.rt.scissorTest = false; R.setRenderTarget(M.rt); R.setClearColor(0, 0); R.clear(); this.touched(M); const per = this.sight(M); for (let f = 0; f < 6; f++) if (per[f]) this.side(M, f, MOVES, M.box.subarray(f * 4, f * 4 + 4)); }
 
@@ -241,12 +251,14 @@ export class Pixels {
   }
   /** How far the probe may step when the nearest thing is this near. */
   stride(near, cell) { return near > cell * 2 ? cell : near > cell ? cell / 2 : near > cell * 0.45 ? cell / 4 : cell / 8; }
+  /** The still point for what the eye draws: it follows in steps, small ones when something is close. */
+  anchor(E) { const H = (this.held0 ??= V(1e9, 0, 0)), s = this.stride(Math.min(this.now.close ?? 1e9, this.beside ?? 1e9), this.cell) / 2; if (Math.max(...["x", "y", "z"].map((k) => Math.abs(E[k] - H[k]))) > s * 0.62) for (const k of ["x", "y", "z"]) H[k] = Math.round(E[k] / s) * s; return H; }
   /** The places that no tile covers. */
   others(target, plain, both, E, layers) {
     const R = this.renderer, c = this.camera, u = this.rest.material.uniforms, s = u.size.value, scene = this.scene, bg = scene.background; if (target) s.set(target.width, target.height); else R.getDrawingBufferSize(s);
     const h = Math.min(s.y, Math.round(this.rows * this.grain)), w = Math.max(1, Math.round((h * s.x) / s.y)); if (this.fillRaw?.width !== w || this.fillRaw?.height !== h) { this.fillRaw?.dispose(); this.fillRaw = this.target(w, h, false); }
     scene.background = null; c.layers.enable(0); c.layers.enable(MOVES); R.setRenderTarget(this.fillRaw); R.setClearColor(0, 0); R.clear(); R.render(scene, c); this.note(); c.layers.mask = layers; scene.background = bg;
-    const v = new THREE.Matrix4().extractRotation(c.matrixWorldInverse); u.vp.value.multiplyMatrices(c.projectionMatrix, v); u.inv.value.copy(u.vp.value).invert(); u.eye.value.copy(E); u.n.value = this.n; u.near.value = c.near; u.far.value = c.far; u.raw.value = plain; u.both.value = both ? 1 : 0; const k = parseInt(this.line.slice(1), 16); u.pxLine.value.setRGB(((k >> 16) & 255) / 255, ((k >> 8) & 255) / 255, (k & 255) / 255, THREE.LinearSRGBColorSpace);
+    const v = new THREE.Matrix4().extractRotation(c.matrixWorldInverse); u.vp.value.multiplyMatrices(c.projectionMatrix, v); u.inv.value.copy(u.vp.value).invert(); u.eye.value.copy(E); u.hold.value.copy(this.anchor(E)).sub(E); u.n.value = this.n; u.near.value = c.near; u.far.value = c.far; u.raw.value = plain; u.both.value = both ? 1 : 0; const k = parseInt(this.line.slice(1), 16); u.pxLine.value.setRGB(((k >> 16) & 255) / 255, ((k >> 8) & 255) / 255, (k & 255) / 255, THREE.LinearSRGBColorSpace);
     u.tColor.value = this.fillRaw.texture; u.tDepth.value = this.fillRaw.depthTexture; for (const [q, l] of [["A", this.now], ["B", this.mov]]) { u["from" + q].value.copy(l.origin); u["color" + q].value = l.rt.textures[0]; u["form" + q].value = l.rt.textures[1]; }
     R.setRenderTarget(target); R.render(this.gaps, this.none); this.note(); for (const k of ["tColor", "tDepth", "colorA", "formA", "colorB", "formB"]) u[k].value = null;
   }
