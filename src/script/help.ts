@@ -1002,7 +1002,7 @@ MOTION COMPUTED BY THE GAME (a hand that follows the mouse, feet on real ground)
 
 const MESH = `3D MODELS FOR FIRST PERSON AND OTHER 3D GAMES
 A sculpt has a real form, so it can leave as a model: few triangles, one texture with even pixels, skeleton, clips.
-  export PATH target=glb [height=METRES] [texel=N] [tris=N] [lod=N] [collision=true] [maps=true] [split=true]
+  export PATH target=glb [height=METRES] [texel=N] [tris=N] [lod=N] [collision=false] [maps=true] [split=true]
          [pixels=true: the game draws its 3D world as steady pixel art, help pixels3d]
          [ink=true: only its shader, light as on the sprite, help ink]
          [stepped=true] [light=baked] [density=N] [node=NAME]         look first: view kind=mesh
@@ -1012,7 +1012,10 @@ texel       texels per unit of the sculpt; without it, as many as the sprite has
             held in the hand, faces, doors. All things of one game should end up near one density (the report gives texels per metre)
 tris        a limit; the form gives way evenly. A creature needs 1000 to 5000, a prop 50 to 800, a furnished room 1000 to 4000
 lod=2       two lighter files for far away, NAME_lod1 and NAME_lod2
-collision   Godot: a body inside the file. Elsewhere NAME_collision.glb. People and beasts want a capsule of the engine instead
+collision   the model says itself what is solid; nothing is typed by hand. Elsewhere than in Godot: boxes along its own form in the
+            file, a post for people and beasts, read by artsystem-solid.js (help solid). Godot: a body inside the file; people
+            and beasts want a capsule of the size the report gives. true: also NAME_collision.glb, or a body for people, too.
+            false: nothing (what one walks through on purpose)
 light       soft (default): the texture holds only colors, pattern and creases, the lights of the game do the rest. Lamps of
             the sculpt come along as real lights. baked: light and shadows are painted in and the model needs no lights at all
 split       every group is a node of its own, to move, hide or pick up from code. Without it one draw call holds all of it
@@ -1029,6 +1032,9 @@ BUILDING FOR IT  a player walks around everything and looks up at it, so
   - pieces of a level that shall fit together: the same length for all (say 64 units), walls that end exactly there, no trim
     beyond the end, and the same colors
   - round forms cost triangles, boxes and patterns (brick, boards, tiles, windows) nearly none
+WHAT IS WORN TOUCHES  the export looks at every clip: a blade, a bag or a cape that stands a little off the figure is drawn up to
+            it, one that is too far off is named. Read these notes and put it right in the sculpt.
+Making the whole game: help game3d (what is solid, what burns, what to look at before it is done).
 view kind=mesh shows it in coarse pixels, as the game does, from four sides, its triangles, and as a player sees it; anim=NAME picks the clip. Its text says
 what it costs. For a whole game in one go: artsystem init --target glb, then build.`;
 
@@ -1067,6 +1073,43 @@ WHAT YOU CAN DO FOR IT
 COST         one texture and three reads per pixel, no normal, roughness or environment maps. One sun with a shadow, any number
              of lamps the engine allows.`;
 
+const GAME3D = `A 3D GAME: what goes wrong between good models and a good world
+SOLID  Every .glb says what of it is solid, box by box, from its own form (help 3d, collision). Use that. Boxes typed by hand are
+  forgotten for half of the things and wrong for the rest.
+  three.js   import { Solids } from "./artsystem-solid.js"; const world = new Solids();
+    world.add(gltf.scene)                          a thing that stands; { at: matrix } for one copy of many that are drawn together
+    world.add(person.root, { moves: true })        a thing that moves, turns, opens: a door, a lid, a person
+    world.update()                                 once a frame, before anyone walks
+    world.move(from, by, { r, tall, step, but })   → where a body of that radius ends up: it slides along walls and climbs low steps
+    world.ground(x, z, y, ...)                     the floor under it
+    world.check(scene, { floor })                  → everything one can see at the height of a body and walk through. Call it once
+                                                   when the world stands, and again after every change: the list has to be empty,
+                                                   or hold only what is meant (grass, water)
+    scene.add(world.show(THREE))                   draws the boxes over the world
+  Then walk through every door, both ways. A list that is empty and a door that is shut for good are the same mistake twice.
+  Godot      the bodies are in the file. Debug > Visible Collision Shapes shows them. A CharacterBody3D gets a capsule of the size
+             the report gives.
+JOINED  A figure is seen from behind, from the side and in motion. What it wears hangs from a joint of the body it touches, and there is
+  something that holds it: a belt with a loop, a clasp, a strap. A leg whose knee follows the ground is still one form with the
+  hip: run the limb through both joints. The export measures all of that in every clip and names what it moved.
+FIRE   A lump that glows is a picture of a fire. One that moves: a joint in the sculpt where it burns, and an effect that hangs on it
+    joint burn (X,Y,Z)                             in the sculpt; no flame is modelled, only what glows under it (embers, a wick)
+    fx NAME fire size=WxH color=[DARK,...,LIGHT] n=N follow=SCULPT.burn        (help fx: fire, smoke, sparks, jet, fall, burst)
+  Its pixels are as large as those of the sculpt. Two together are richer: a few sparks over a fire, smoke over a chimney.
+  export target=glb puts it into the file, and the runtime beside it:
+  three.js   import { Fire } from "./artsystem-fire.js"; const fire = new Fire(); const [flame] = fire.add(gltf.scene);
+             px.fire = fire;   without Pixels: fire.render(renderer, camera) after the picture of the world
+             light.intensity = STRENGTH * flame.power;   flame.on = false puts it out;   flame.play() starts a burst
+  Godot      ArtSystemFire.apply(node); a node ArtSystemPixels does it by itself
+  A fire without a light on what stands around it looks pasted in: give each a warm lamp of short reach.
+BEFORE IT IS DONE  look at the running game, not only at the models:
+  - world.check(scene) is empty, and every door can be walked through
+  - each kind of person and beast from the front, the side and behind, one arm's length away, in the middle of a step
+  - each room through its window from outside, and the street from inside
+  - two pictures half a second apart: flames, water, cloth and people differ
+  - by day and by night
+  - at the size of the screen the player has. Zoomed in, faults show that nobody sees, and the ones that matter get lost`;
+
 const PIXELS3D = `3D PIXELS: a 3D world that looks like pixel art and keeps still
 A plain low resolution picture of a 3D scene crawls: with every step and turn all pixels are chosen anew. Here the scene is
 drawn from a point that stands still, into a cube around the player, and every pixel goes back into the world as a small tile
@@ -1085,7 +1128,9 @@ line       color of the line around things that move
 steps, dither, outline    (for other models) levels of light, dots where two levels meet, strength of the dark lines at edges
 palette    a list of colors: every pixel of the picture takes the nearest. Give each material dark, middle and light,
            or things change hue where the light changes
-cell       how far the point steps, in metres. Smaller: fewer places it could not see, but new pixels more often
+cell       how far the point steps, in metres; near a wall or a person it takes smaller steps by itself
+fire       effects that move: px.fire = fire (help fire3d)
+grain      how much finer than the pixels the picture is taken for what the point could not see. 1 is cheaper
 refresh    sides of the standing world drawn anew per frame. 1 keeps moving lights alive, 0 is for light that never changes
 MAKE IT CHEAP  call moving only what moves: the rest is drawn one side a frame. Few draw calls and few lamps with shadows
   per room, since every side that is drawn anew pays for them.
@@ -1093,7 +1138,8 @@ DRAW FOR IT    the picture has few pixels, so the model needs few details: large
   nothing thinner than two pixels at the distance it is seen from. Texels of the texture about as large as pixels of the
   screen at two or three metres: 48 to 96 texels per metre (the report gives them). Finer patterns turn to noise.
   Light does the drawing: few lamps with a clear side, soft light from the sky low.
-LIMITS  what the point could not see (behind a post, just after a step) is drawn as the plain model until the next step.
+LIMITS  what the point could not see (through a window, behind a post, at arm's length) is drawn from the eye, in the same
+  pixels and tones; they stand still while the head turns and shift a little when it walks. Nothing is shown as a smooth model.
   Shiny spots stay where the point saw them. Fast turns of a creature still change its pixels.`;
 
 const EXPORT = `INTO ANY PROGRAM
@@ -1149,6 +1195,7 @@ export function helpText(topic?: string): string {
   if (["sculpt", "sculpts", "sculpting", "creature", "creatures", "human", "humans", "people", "person", "space", "lighting", "lights", "turnaround", "model"].includes(topic)) return `${SCULPT}\n\n${verbText("sculpt")}`;
   if (["motion", "timing", "tween", "tweens", "tweening", "ease", "easing", "transition", "attack", "animator", "delay", "procedural", "physics", "spring", "walk", "step", "gears", "machine"].includes(topic)) return MOTION;
   if (["3d", "mesh", "glb", "gltf", "fps", "first-person", "first_person", "3d-game", "model3d", "lod", "collision"].includes(topic)) return MESH;
+  if (["game3d", "solid", "solids", "collisions", "fire3d", "effects3d", "fx3d", "world3d", "walk3d"].includes(topic)) return GAME3D;
   if (["ink", "shader", "shaders", "shading3d", "light3d"].includes(topic)) return INK3D;
   if (["pixels3d", "3d-pixels", "3dpixels", "pixels-3d", "shadowglass", "texels"].includes(topic)) return PIXELS3D;
   if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;

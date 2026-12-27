@@ -43,7 +43,16 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.51: people in 3D like their sprites
+## What's new in v0.52: a 3D world that holds together
+
+Four faults of a first person game that was built with ArtSystem, repaired where they came from. `help game3d` has the whole list of what to check.
+
+- **What is solid comes from the models.** Every `.glb` says it box by box, from its own form; `artsystem-solid.js` moves a body through that world, and `world.check(scene)` lists everything one can see and still walk through. In that game's town the list went from 1169 things to 4, with every door still open. In Godot the bodies are now in the file by default; `collision=false` leaves them out.
+- **What is worn touches the body, in every clip.** A sword that only leaned on a swinging arm is drawn up to the hip, a cape lies on the shoulders and over the armor, and the export says what it moved. Legs whose knees follow the ground no longer tear off the body.
+- **Fire, smoke and sparks burn in 3D.** `fx ... follow=SCULPT.JOINT` leaves with the model and moves in three.js and Godot, in flat pixels, all effects in one draw call.
+- **Everything is in pixels**: through a window, behind a post, at arm's length. The plain smooth model is never shown any more.
+
+## v0.51: people in 3D like their sprites
 
 <img src="examples/ink/people.png" width="900" alt="a traveller and a guard as sprites and as 3D models from four sides, and the same guard built from tubes">
 <img src="examples/ink/people-game.png" width="900" alt="five people in three.js">
@@ -136,7 +145,7 @@ A 3D world that looks like pixel art and keeps still, without voxels. The scene 
 
 - **`export target=glb`** turns every sculpt into a model (glTF 2.0): a light mesh, one texture with even pixels, a skeleton, all animations and poses as clips, lamps as real lights. Tested in Godot 4.3 and three.js. Blender, Unreal and Unity (with the glTFast package) read the same format, but were not tested.
 - **Few triangles.** Creatures take 700 to 5,600, a furnished room about 1,500, each in one or two draw calls. Faces nobody can see are left out, patterns such as brick and boards are painted.
-- **Everything around it:** `height=` in metres, `texel=` for sharper pixels near the eye, `tris=` as a limit, `lod=` for lighter files far away, `collision=true`, `light=baked` for worlds without lights, `split=true` for a node per group.
+- **Everything around it:** `height=` in metres, `texel=` for sharper pixels near the eye, `tris=` as a limit, `lod=` for lighter files far away, what is solid from the model's own form (`collision=false` leaves it out), `light=baked` for worlds without lights, `split=true` for a node per group.
 - **`view kind=mesh`** shows the finished model from all sides, its triangles, and as a player sees it, with what it costs. No engine needed.
 - **`help 3d`** says what to mind when a player can walk around everything.
 

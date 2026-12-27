@@ -63,7 +63,7 @@ test("both ways to face give faces that look outward in the file", () => {
 test("files: levels of detail, collision, Godot, and clear words where it can't work", () => {
   const dir = mkdtempSync(join(tmpdir(), "mesh-")), s = make(BODY), r = bundle(s.doc, { target: "glb", dir, name: "beast", lod: 2, collision: true }); for (const f of ["beast.glb", "beast_lod1.glb", "beast_lod2.glb", "beast_collision.glb"]) assert.ok(existsSync(join(dir, f)), f); assert.match(r.text, /triangles.*draw call.*texels per metre/);
   const count = (f: string) => { const j = read(readFileSync(join(dir, f))); return j.meshes[0].primitives.reduce((a: number, p: { indices: number }) => a + j.accessors[p.indices].count / 3, 0); }; assert.ok(count("beast_lod1.glb") < count("beast.glb") * 0.5 && count("beast_lod2.glb") < count("beast_lod1.glb"));
-  writeFileSync(join(dir, "project.godot"), ""); bundle(s.doc, { target: "glb", dir, name: "b", collision: true }); assert.ok(read(readFileSync(join(dir, "b.glb"))).nodes.some((n: { name: string }) => n.name === "den-colonly"));
+  writeFileSync(join(dir, "project.godot"), ""); bundle(s.doc, { target: "glb", dir, name: "b", collision: true }); assert.ok(read(readFileSync(join(dir, "b.glb"))).nodes.some((n: { name: string }) => /^den-(conv)?colonly$/.test(n.name)));
   const flat = new Session(); flat.apply("canvas 16x16\npalette color red #c03030\nshape a rect 4x4 at=(2,2) fill=red"); assert.throws(() => bundle(flat.doc, { target: "glb", dir, name: "x" }), /needs a sculpt/); assert.throws(() => bundle(s.doc, { target: "json", dir, name: "x", tris: 100 }), /target=glb/); assert.throws(() => bundle(s.doc, { target: "glb", dir, name: "x", dirs: "4" }), /flat pictures/);
 });
 

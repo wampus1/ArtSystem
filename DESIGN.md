@@ -1553,7 +1553,7 @@ Checked with: the glTF validator (no errors or warnings), Godot 4.3 (import, loo
 1. *Raw side.* One of six sides of the cube, N x N, with depth. N follows from the rows and the field of view, so a pixel of the cube is as large as a pixel of the picture.
 2. *Resolve.* Once per pixel: light in steps of OKLab lightness, ordered dots only where two steps meet, a dark line where a neighbor lies more than 10% farther, the palette from a table of 32^3 entries. Next to the color it stores 1/depth and its slope. 1/depth is linear on a plane, so a tile made of it lies exactly in its wall and walls have no cracks. A slope that only one neighbor supports and that is steep is a jump, not a surface, and counts as none.
 3. *Tiles.* Blocks of 16 x 16 pixels, all in one instanced draw call. Corners are worked out in the vertex shader from two texel reads.
-4. *Fill.* The plain meshes, a hair farther away, at their true depth. A fragment asks the cube: did the probe see this place? Then its tiles are responsible, also where they round an outline, and it is thrown away. Otherwise something hid it, and it is drawn, in three.js in the same tones. The first version gave tiles the nearer half of the depth range; then the ground behind a wolf shone through the parts of it that the probe could not see.
+4. *Fill* (replaced in v0.52, see 85). The plain meshes, a hair farther away, at their true depth. A fragment asks the cube: did the probe see this place? Then its tiles are responsible, also where they round an outline, and it is thrown away. Otherwise something hid it, and it is drawn, in three.js in the same tones. The first version gave tiles the nearer half of the depth range; then the ground behind a wolf shone through the parts of it that the probe could not see.
 
 **What makes it cheap.** Standing and moving things have a layer each. Standing things: one side a frame. Moving things: only sides and tiles that their boxes touch, and boxes follow the bones. Tiles are culled as beams from the probe, from the nearest thing in them to infinity; how near that is comes from a tiny picture read back later. In Godot this and the boxes took one view from 1210 blocks to 213. Shadows are drawn once a frame (three.js).
 
@@ -1626,7 +1626,22 @@ A guard made as a test looked like a toy beside a traveller drawn with v0.24. Tw
 - `tuck()` in model.ts: points of the body with a garment less than 2.6 units behind them have broken through. If their island does not go on beyond the garment, it moves under it, and its rim with it: a hem looks down, so it asks its neighbors where the garment is.
 - `src/perception/person.ts` names what of a person is still tubes.
 
-## 85. Remaining gaps
+## 85. v0.52: a world that holds together
+
+Another AI built a town with v0.51 and its player named four faults: walking through things, swords and capes and a dog's legs in the air, fires that stand still, and smooth models at arm's length and behind windows. None was carelessness alone; each time the system had left a gap that has to be filled by hand.
+
+**Solid** (`src/mesh/solid.ts`, `runtime/artsystem-solid.js`). The surface of a model is put into cells of 3 to 12 cm, enclosed insides are filled (not those of rooms), the cells are gathered into few boxes, and each box shrinks to the form in it. Heights are finer than widths: with even cells a floor rose to the plinth around it, and four of thirteen doors were shut. Forms thinner than about 1.5 cm on average (volume by surface) are grass and stop nobody. Whoever moves with a moving joint gets boxes of its own on that joint; people and beasts are one post. A step costs about 4 us in a town of 59000 boxes. `check` is the other half: it looks for what is visible at the height of a body and not solid. It has to be used together with walking through the doors, since a world without any way through passes it, too.
+
+**Joined** (`src/mesh/joined.ts`). `measure what=contacts` had passed the guard: his sword touched his arm, at rest. So the finished skin is looked at in up to 20 frames of all clips; only pieces that touch in all of them, at bones that move with each other, count as joined. What is loose by less than a tenth of the size is drawn up to the figure from its first joint; more is named. A cape is asked for its whole collar, since one corner on a shoulder plate counts as touching, and after it was moved it gives way to what lies under it, both sides alike. Feet under a robe are not loose: the hem covers them. The dog's legs were a fault of the exporter: skin is cut where two bones are far apart in the skeleton, so that a hand does not web to a thigh, and a knee that hangs on the ground point is far from its hip. Now joints that one limb runs through count as neighbors.
+
+**Fire** (`runtime/artsystem-fire.js`, `artsystem_fire.gd`). The effects of `fx` were functions of time already, only no model took them along. They leave as rows of ramp steps in the extras of a node (Godot 4.3 does not keep extras: a small script beside the model). They are drawn as upright pictures, in the pixels of the sculpt, after the world and against its depth, because inside of the probes they would only move when a side is drawn anew. No half transparency, so no sorting: one draw call.
+
+**Pixels everywhere.** What the probe did not see used to be the plain mesh. Now the scene is drawn once small from the eye, and a pass over the screen snaps each place to a pixel of a cube around the eye that does not turn, in the tones and lines of the rest. The probe steps finer near walls, and what moves is drawn from close by when it stands close. Frame times stayed the same in the game and in Godot.
+
+## 86. Remaining gaps
+
+- Pixels that come from the eye shift a little when the player walks; those of the probe do not. In Godot thin dark dashes can show where tiles of the ground meet.
+- Slopes are stairs of boxes; a steep roof one walks on would feel like that. Sculpts drawn before v0.52 have to be exported again to become solid.
 
 - In Godot deep shade is darker than in the preview and in three.js; the inside of a cape can go black. Ramps are tuned for the side the author chose: a material that shows only in shade there is less sure from other sides. A person has 5000 to 6600 triangles; tris= or lod= for crowds.
 
