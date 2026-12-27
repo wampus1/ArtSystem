@@ -19,3 +19,7 @@ test("join=NAME and reach go as far as it takes; join=true takes everything", ()
 });
 test("an arm that hangs past a thing does not carry it", () => { const q = make(BODY + "  part tool\n    c box (0,44,25,1,8,1)", "join=false"); assert.ok(looseIn(q.m()).some((l) => /tool/.test(l.text) || l.part !== undefined), measure(q.s.doc, "contacts", { a: "it" })); });
 test("what is meant to hang free stays where it is", () => { const q = make("  part t\n    a box (0,10,0,10,10,10)\n  part k float\n    b box (40,40,0,3,3,3)"); assert.doesNotMatch(q.text, /NOT JOINED|joined:/); });
+test("a cape is drawn up at its shoulders, and its hem hangs as it was made", () => {
+  const cape = "  joint c1 (-16,68,0) parent=chest\n  joint c2 (-20,50,0) parent=c1\n  joint c3 (-24,30,0) parent=c2\n  part cape\n    c cloth (c1,8) (c2,9) (c3,10)", back = (j: string) => { const q = make(BODY + cape, `join=${j}`), F = solidForms(q.m()).find((f) => f.kind === "cloth")!; return { q, F }; };
+  const was = back("false"), now = back("true"); assert.match(now.q.text, /joined: cape/); assert.equal(left(now.q), 0); assert.ok(now.F.hi[0] > was.F.hi[0] + 1, "the top came forward"); assert.ok(Math.abs(now.F.lo[0] - was.F.lo[0]) < 0.5, `the hem stayed: ${was.F.lo[0]} ${now.F.lo[0]}`);
+});

@@ -594,7 +594,7 @@ const sizesIn = (o: Shape3, p: SPoint): number => (o.kind === "fan" && o.row ? 0
 function nudged(o: Shape3, g: Nudge, s: Sculpt, side: number): void {
   const J = (n?: string) => s.joints.find((j) => j.name === n), root = s.joints[0].name, flip = (v: V3): V3 => { const w: V3 = side < 0 ? [v[0], v[1], -v[2]] : v; return o.rot ? [0, 1, 2].map((k) => o.rot![0][k] * w[0] + o.rot![1][k] * w[1] + o.rot![2][k] * w[2]) as V3 : w; };
   const by = (p: SPoint, v: V3): SPoint => { const n = sizesIn(o, p), off = p.v.slice(0, p.v.length - n), named = !!p.joint; if (!off.length && !named) return { joint: o.at ?? root, v: [...v, ...p.v] }; return { ...p, v: [...v.map((c, k) => (off[k] ?? 0) + c), ...p.v.slice(p.v.length - n)] }; };
-  if (g.v) { const v = flip(g.v); o.pts = o.pts.map((p) => by(p, v)); }
+  if (g.v) { const v = flip(g.v), n = o.pts.length - 1; o.pts = o.pts.map((p, k) => by(p, o.kind === "cloth" && n > 0 && !g.hang ? mul(v, (1 - k / n) ** 2) : v)); } // a cloth is drawn up where it is held; what hangs below stays clear of what is under it
   if (g.end && o.pts.length > 1) { const i = g.end.i < 0 ? o.pts.length - 1 : 0, v = flip(g.end.v); o.pts = o.pts.map((p, k) => (k === i ? by(p, v) : p)); }
   const K = J(g.hang); if (K) { o.pts = o.pts.map((p) => { const h = J(p.joint), q = by(p, h ? sub(h.p, K.p) : p.v.length > sizesIn(o, p) ? sub([0, 0, 0], K.p) : [0, 0, 0]); return { ...q, joint: K.name }; }); if (o.at) o.at = K.name; }
 }
