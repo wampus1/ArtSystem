@@ -630,6 +630,8 @@ SPACE   x = forward (where the nose points) · y = up, ground = 0 · z = its OWN
     LETTER cloth (JOINT,W) (JOINT,W) ... folds=N deep=N dir=(x,y,z) trim=LETTER    capes, sashes, sleeves, banners: hangs along
                                           its points, W = half the width there, dir = across it (z if left out), trim = its
                                           hem. Put it on a chain and give that chain a spring. Two to four folds, no more
+                                          On a figure the first point is the SEAM: put it near the back or the belt, and all of it is laid on
+                                          the body, bends with it, and the rest gives way to legs and arms. part NAME float = leave it alone
     LETTER hand (JOINT,R) dir=(x,y,z) grip=0..1 palm=(x,y,z) len=N    palm, four fingers, thumb. dir = where the knuckles
                                           point, palm = where the palm looks; grip=1 closes around a handle at the JOINT
     LETTER foot (JOINT,R) len=N dir=(x,y,z) form=boot|point|bare sole=LETTER    heel, instep and toe with a flat sole. JOINT is

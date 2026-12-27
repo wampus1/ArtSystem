@@ -7,6 +7,7 @@
 // Space: x = forward (where the nose points), y = up (ground = 0), z = its own left; unit = 1 pixel.
 // The result is an ordinary sprite: a letter map plus one ramp step per cell.
 
+import { over, seat } from "./drape.js";
 import { fit, FITS } from "./fittings.js";
 import { around as evenly, Bundle, clumps, COVER_FORMS, coverDabs, Dab, leafDabs, LEAF_FORMS, rag3 } from "./growth.js";
 import { hash3, textured } from "./surface.js";
@@ -701,6 +702,7 @@ function camera(s: Sculpt, pose: SPose) {
 const moves = (p: SPose) => [p.rot, p.move, p.to, p.dir ?? {}, p.size ?? {}].some((m) => Object.values(m).some((v) => (Array.isArray(v) ? v.some((q) => q) : true)));
 /** The picture moves in whole pixels: a joint that shifts by a fraction would redraw every edge on it a little differently, and things that only move would seem to change their size. */
 function steady(s: Sculpt, sk: Solved, cam: (v: V3) => V3): Solved {
+  if (s.round) return sk; // a model has no pixels to hold on to
   const E = ([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]).map(cam);
   for (const j of s.joints) { const a = sk.at.get(j.name)!, d = mul(cam(sub(a.p, j.p)), s.scale), f: V3 = [(Math.round(d[0]) - d[0]) / s.scale, (Math.round(d[1]) - d[1]) / s.scale, 0]; a.p = add(a.p, [dot(E[0], f), dot(E[1], f), dot(E[2], f)]); }
   return sk;
@@ -744,10 +746,12 @@ function ridge(q: Prim, p: V3, L: V3, wide: number): number {
 }
 export interface Wear { s: Shape3; a: V3; ax: V3; f: V3; z: V3; L: number }
 export interface Fitted { s: Shape3; c: V3; u: V3; v: V3; n: V3 }
-export interface Built { fits: Fitted[]; wears: Wear[]; sk: Solved; cam: (v: V3) => V3; solids: Solid[]; decals: { s: Shape3; pts: V3[]; /** already on the skin */ set?: boolean }[]; go: (joint: string) => { p: (v: V3) => V3; d: (v: V3) => V3; bend: number } }
+/** How tall a figure is, by its joints. */
+const tallOf = (s: Sculpt): number => { let lo = 1e9, hi = -1e9; for (const j of s.joints) { lo = Math.min(lo, j.p[1]); hi = Math.max(hi, j.p[1]); } return Math.max(10, hi - lo); };
+export interface Built { fits: Fitted[]; wears: Wear[]; sk: Solved; cam: (v: V3) => V3; solids: Solid[]; decals: { s: Shape3; pts: V3[]; /** already on the skin */ set?: boolean }[]; go: (joint: string) => { p: (v: V3) => V3; d: (v: V3) => V3; bend: number }; /** cloth: its net of points, and whether it lies on a body */ sheets: Map<number, { rows: V3[][]; worn: boolean }> }
 /** `rest`: the same body standing still, seen from the same side; rigid things take their form from it. */
 function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo, rest?: Built, bare = false): Built {
-  const cam = camera(s, pose), sk = steady(s, solveJoints(s, pose), cam), S = s.scale, root = s.joints[0], fits: Fitted[] = [], wears: Wear[] = [], solids: Solid[] = [], decals: { s: Shape3; pts: V3[]; /** already on the skin */ set?: boolean }[] = [];
+  const cam = camera(s, pose), sk = steady(s, solveJoints(s, pose), cam), S = s.scale, root = s.joints[0], fits: Fitted[] = [], wears: Wear[] = [], solids: Solid[] = [], decals: { s: Shape3; pts: V3[]; /** already on the skin */ set?: boolean }[] = [], sheets: Built["sheets"] = new Map(), hung: { id: number; row: V3[][]; lay: (row: V3[][]) => Prim[] }[] = [], figure = !s.place && s.joints.length > 3 && !s.parts.some((p) => p.piece);
   const frame = (j?: string) => { const n = j ?? root.name, J = s.joints.find((q) => q.name === n)!, a = sk.at.get(n)!; return { r: a.r, w: (v: V3): V3 => add(a.p, ap(a.r, sub(v, J.p))), o: J.p }; };
   const who = (o: Shape3, p: SPoint) => p.joint ?? o.at ?? root.name, clad = new Set<string>(), sizeOf = (j: string) => (clad.has(j) ? undefined : pose.size?.[j]), swell = (o: Shape3, p: SPoint) => { const z = sizeOf(who(o, p)); return z ? Math.cbrt(z[0] * z[1] * z[2]) : 1; };
   const place = (o: Shape3, p0: SPoint): { v: V3; rest: number[]; r: M3 } => { const z = sizeOf(who(o, p0)); let p = p0; const f = frame(p.joint ?? o.at), n = sizesIn(o, p), off0 = p.v.slice(0, p.v.length - n), off = z && p.joint ? off0.map((v, k) => v * z[k]) : off0, at: V3 = p.joint ? add(f.o, off.length ? (off as V3) : [0, 0, 0]) : (off as V3); const c0 = p.joint ? f.o : s.joints.find((q) => q.name === (o.at ?? root.name))!.p, put = o.rot ? add(c0, ap(o.rot, sub(at, c0))) : at; if (z && n && !stiff(o, info(o.letter))) { const m = Math.cbrt(z[0] * z[1] * z[2]); p = { joint: p.joint, v: p.v.map((v, i) => (i < p.v.length - n ? v : v * (n === 3 ? z[i - p.v.length + 3] : m))) }; } return { v: f.w(put), rest: p.v.slice(p.v.length - n), r: o.rot ? mm(f.r, o.rot) : f.r }; };
@@ -885,10 +889,11 @@ function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo, rest?: Bui
       } }
     } else if (o.kind === "cloth") {
       // cloth that hangs along its points: each one gives half the width there; folds start at the top edge and open downward
-      const P = o.pts.map((p) => { const q = place(o, p); return { v: V(q.v), r: q.rest[0] * S, m: q.r }; }), c = spline(P.length > 2 ? P : [P[0], { v: mul(add(P[0].v, P[1].v), 0.5), r: (P[0].r + P[1].r) / 2, m: P[0].m }, P[1]], P.length > 5 ? 2 : 3), N = c.length - 1, K = Math.max(4, Math.min(20, Math.round(o.folds * 4.5))), side = o.dirSet ? unit(o.dir) : ([0, 0, 1] as V3), wide = Math.max(...c.map((q) => q.r));
+      const cloak = figure && !over(o.pts.map((p) => { const v = p.v.slice(0, p.v.length - sizesIn(o, p)), at: V3 = v.length ? (v as V3) : [0, 0, 0]; return p.joint ? add(s.joints.find((q) => q.name === p.joint)!.p, at) : at; }));
+      const P = o.pts.map((p) => { const q = place(o, p); return { v: V(q.v), r: q.rest[0] * S, m: q.r }; }), c = spline(P.length > 2 ? P : [P[0], { v: mul(add(P[0].v, P[1].v), 0.5), r: (P[0].r + P[1].r) / 2, m: P[0].m }, P[1]], P.length > 5 ? 2 : cloak ? 5 : 3), N = c.length - 1, K = Math.max(cloak ? 10 : 4, Math.min(20, Math.round(o.folds * 4.5))), side = o.dirSet ? unit(o.dir) : ([0, 0, 1] as V3), wide = Math.max(...c.map((q) => q.r));
       const row = c.map((q, i) => { const t = i / N, m = P[Math.min(P.length - 1, Math.floor(t * P.length))].m, d = unit(sub(c[Math.min(N, i + 1)].v, c[Math.max(0, i - 1)].v)); let a = D(ap(m, side)); a = unit(sub(a, mul(d, dot(a, d)))); const n = unit(cross(a, d)); return Array.from({ length: K + 1 }, (_, k) => { const u = (k / K) * 2 - 1, g = Math.PI * o.folds * ((u + 1) / 2 + 0.09 * Math.sin(2.3 * u + o.line) + 0.05 * Math.sin(4.7 * u + 2.1 * o.line + t)), px = (2 * (s.round ? 1 : Math.hypot(a[0], a[1])) * q.r) / Math.max(1, o.folds), w = (1.9 * Math.sin(g) ** 2 - 0.95) * (0.7 + 0.3 * Math.sin(3.1 * u + 1.7 * o.line)) * o.deep * (0.12 + 0.88 * t) * Math.min(3 * S, (q.r / Math.max(1, o.folds)) * 0.5) * Math.max(0.12, Math.min(1, (px - 1.5) / 6)); return add(add(q.v, mul(a, u * q.r)), add(mul(n, o.folds ? w - 0.12 * q.r * u * u : 0), i === N && o.folds ? mul(d, w * 0.45) : [0, 0, 0])); }); });
-      const own = (i: number) => who(o, o.pts[Math.min(o.pts.length - 1, Math.floor((i / N) * (o.pts.length - 1)))]), tri = (a: V3, b: V3, q: V3, j: string, hem: [V3, V3][], N: V3) => { const n0 = cross(sub(b, a), sub(q, a)); if (len(n0) < 0.02) return; const n = unit(n0), bc = mul(add(add(a, b), q), 1 / 3); prims.push({ own: j, N, ...(hem.length ? { hem } : {}), t: 3, a, b, c: q, n, ra: Math.max(0.5, o.thick * S), rb: 0, ab: [0, 0, 0], l2: 1, L: 0, u0: 0, ax: I3, r: [0, 0, 0], round: 0, ref: n, bc, br: Math.max(len(sub(a, bc)), len(sub(b, bc)), len(sub(q, bc))) + 1 }); };
-      for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) { const flat = unit(cross(sub(row[i][K], row[i][0]), sub(row[i + 1][K >> 1], row[i][K >> 1]))) /* as if it had no folds */, hem: [V3, V3][] = o.trim ? [...(i === N - 1 ? [[row[N][k], row[N][k + 1]] as [V3, V3]] : []), ...(k < 2 ? [[row[i][0], row[i + 1][0]] as [V3, V3]] : []), ...(k > K - 3 ? [[row[i][K], row[i + 1][K]] as [V3, V3]] : [])] : []; tri(row[i][k], row[i + 1][k], row[i][k + 1], own(i), hem, flat); tri(row[i + 1][k], row[i + 1][k + 1], row[i][k + 1], own(i), hem, flat); }
+      const lay = (row: V3[][]): Prim[] => { const prims: Prim[] = [], own = (i: number) => who(o, o.pts[Math.min(o.pts.length - 1, Math.floor((i / N) * (o.pts.length - 1)))]), tri = (a: V3, b: V3, q: V3, j: string, hem: [V3, V3][], N: V3) => { const n0 = cross(sub(b, a), sub(q, a)); if (len(n0) < 0.02) return; const n = unit(n0), bc = mul(add(add(a, b), q), 1 / 3); prims.push({ own: j, N, ...(hem.length ? { hem } : {}), t: 3, a, b, c: q, n, ra: Math.max(0.5, o.thick * S), rb: 0, ab: [0, 0, 0], l2: 1, L: 0, u0: 0, ax: I3, r: [0, 0, 0], round: 0, ref: n, bc, br: Math.max(len(sub(a, bc)), len(sub(b, bc)), len(sub(q, bc))) + 1 }); };
+      for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) { const flat = unit(cross(sub(row[i][K], row[i][0]), sub(row[i + 1][K >> 1], row[i][K >> 1]))) /* as if it had no folds */, hem: [V3, V3][] = o.trim ? [...(i === N - 1 ? [[row[N][k], row[N][k + 1]] as [V3, V3]] : []), ...(k < 2 ? [[row[i][0], row[i + 1][0]] as [V3, V3]] : []), ...(k > K - 3 ? [[row[i][K], row[i + 1][K]] as [V3, V3]] : [])] : []; tri(row[i][k], row[i + 1][k], row[i][k + 1], own(i), hem, flat); tri(row[i + 1][k], row[i + 1][k + 1], row[i][k + 1], own(i), hem, flat); } return prims; }; prims.push(...lay(row)); if (cloak && !s.parts[o.part]?.float) hung.push({ id: solids.length, row, lay });
     } else if (o.kind === "blade") {
       // a flat form with a ridge along its middle: tail tips, fins, leaves, spear heads
       const P = o.pts.map((p) => { const q = place(o, p); return { v: V(q.v), r: 1, m: q.r }; }), c = spline(P.length > 2 ? P : [P[0], { v: mul(add(P[0].v, P[1].v), 0.5), r: 1 }, P[1]], o.leaf === "sword" ? 7 : 5), W = (o.w === 1 ? 5 : o.w) * S, N = c.length - 1, form = o.leaf || "leaf", up = D(ap(P[0].m, unit(o.dirSet ? o.dir : [0, 1, 0])));
@@ -925,10 +930,15 @@ function build(s: Sculpt, pose: SPose, info: (l: string) => CellInfo, rest?: Bui
     if (o.kind === "shell" && !(rest && solids[solids.length - 1].rigid)) { const me = solids[solids.length - 1], hs = me.hosts!.filter((h) => !h.s.cut), t = me.th!; me.box = [Math.max(me.box[0], Math.min(...hs.map((h) => h.box[0])) - t), Math.max(me.box[1], Math.min(...hs.map((h) => h.box[1])) - t), Math.min(me.box[2], Math.max(...hs.map((h) => h.box[2])) + t), Math.min(me.box[3], Math.max(...hs.map((h) => h.box[3])) + t)]; }
     if (o.kind !== "coat") rots.set(solids[solids.length - 1], frame(o.pts[0].joint ?? o.at).r);
   });
+  for (const h of hung) { // a cloak lies on whoever wears it
+    const me = solids[h.id]; if (!me) continue; const under = (j?: string) => { for (let k = j; k; k = s.joints.find((q) => q.name === k)?.parent) if (/^(hand|palm|grip)/.test(k)) return true; return false; }, was = rest?.sheets.get(h.id), reach = 0.11 * tallOf(s) * S; if ((was && !was.worn) || under(who(me.s, me.s.pts[0]))) continue;
+    const body = solids.filter((q) => q !== me && !q.paint && !q.cuts && !q.ghost && !["cloth", "hair", "coat", "fan", "sheet", "spikes", "digits"].includes(q.s.kind) && (!under(who(q.s, q.s.pts[0])) || ["limb", "arm"].includes(q.s.kind)) && len(sub(q.c, me.c)) < q.R + me.R + 2 * reach); if (!body.length) continue;
+    const rows = seat(h.row, (p) => field(body, ...p), { touch: 0.5 * Math.max(0.8, S), clear: Math.max(0.9, 0.028 * tallOf(s) * 0.5 * S), reach, worn: was?.worn }); sheets.set(h.id, { rows: rows ?? h.row, worn: !!rows }); if (!rows) continue;
+    const prims = h.lay(rows).map(tuned); if (!prims.length) continue; const box: [number, number, number, number] = [1e9, 1e9, -1e9, -1e9]; for (const r of rows) for (const v of r) { box[0] = Math.min(box[0], v[0] - 0.6); box[1] = Math.min(box[1], v[1] - 0.6); box[2] = Math.max(box[2], v[0] + 0.6); box[3] = Math.max(box[3], v[1] + 0.6); } Object.assign(me, { prims, box, ...ball(prims) }); }
   if (s.sunk) { const n = D([0, -1, 0]), y = V([0, 0, 0])[1]; for (const o of solids) { o.planes = [...(o.planes ?? []), { p: [0, 0, 0], n }]; const p = (s.pitch + (pose.pitch ?? 0)) * RAD; o.box[1] = Math.max(o.box[1], Math.min(o.box[3], y - Math.max(0, o.c[2] / Math.max(0.2, Math.cos(p)) + o.R) * Math.sin(p))); } }
   for (const o of solids) { o.hosts = o.hosts?.map((h) => some(h, h.prims, h.c, h.R)); }
   if (s.place) for (const o of solids) for (const q of o.prims) if (q.code === 6 || q.code === 7 || q.code === 9 || q.code === 10) q.slab = q.code === 7 ? 0.9 * q.r[2] + 1 : 2.5;
-  return { fits, sk, cam, solids, decals, go, wears };
+  return { fits, sk, cam, solids, decals, go, wears, sheets };
 }
 
 /** Along a hair to the skin of a hull, which is no tube. */

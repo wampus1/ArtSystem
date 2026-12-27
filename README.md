@@ -43,6 +43,10 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.55: capes that are worn
+
+The whole upper edge of a cape now lies on the shoulders and back it hangs from, bends with them in every pose and clip, and the rest gives way to legs and arms instead of cutting through them. Nothing has to be written for it. See DESIGN 88.
+
 ## What's new in v0.54: pieces that hold, rooms that work
 
 - **Models hold together by themselves.** The old check looked at the resting pose only, took any touch for a hold (a sword that leaned on a swinging arm passed), cried wolf over leaves and robes, and left the sums to the author. Now every sculpt is looked at in its poses and clips, small gaps are closed on the spot (a post goes on until it carries the roof, a cape slides onto the shoulders), and the answer says what was done. `join=NAME` and `reach` on a line tie the rest; `part NAME float` is for what hangs free. `help join`.

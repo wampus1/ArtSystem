@@ -1654,7 +1654,15 @@ Another AI built a town with v0.51 and its player named four faults: walking thr
 
 **Not done.** One storey, right angles, no slanted walls or stairs between plans. The furnished view has no shadows from one thing on another.
 
-## 88. Remaining gaps
+## 88. v0.55: a cape is worn
+
+A cape was a sheet between straight rows: its upper edge was a board against a round back, 2 to 4 units off it, fixed to one joint, and nothing kept the legs out. Now the sheet is solved on the body (`src/core/drape.ts`) in every pose. Each place of the seam goes on until it touches; what hangs below follows less and less, and is pushed outward where the body comes against it, softly, so a knee makes a tent and not a dent. This happens while the sculpt is built, so sprites, views and models agree.
+
+**In a model** the sheet has 25 carriers of its own (five down, five across, close together at the seam), and each clip holds where they are in every frame. They take the place of the cape's joints for the skin; those stay for springs and poses. Measured on the finished mesh over all frames of two walking figures: the seam 0.5 to 0.8 units off the body, no point inside it.
+
+**Left alone:** parts marked `float`, cloth held in a hand, cloth too far off to be worn, and cloth that goes over the body and down again (a towel on a shoulder), which has no seam to hang from. A game that turns the joints itself, outside the clips, does not get the cape solved again.
+
+## 89. Remaining gaps
 
 - When the still point follows, all close pixels are cut anew at once, about every 25 cm in the open and more often near walls; the probe fades there, this pass does not.
 - Curved ground (a hump, an arched bridge) becomes a few flat planes or stays boxes. Sculpts drawn before v0.52 have to be exported again to become solid.
