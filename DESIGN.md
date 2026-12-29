@@ -1662,7 +1662,25 @@ A cape was a sheet between straight rows: its upper edge was a board against a r
 
 **Left alone:** parts marked `float`, cloth held in a hand, cloth too far off to be worn, and cloth that goes over the body and down again (a towel on a shoulder), which has no seam to hang from. A game that turns the joints itself, outside the clips, does not get the cape solved again.
 
-## 89. Remaining gaps
+## 89. v0.56: a 3D engine for AIs
+
+**The idea.** An engine for people is an editor: one looks, drags, presses play. An AI has none of that, but it reads and writes well and never tires of a check. So everything here is text in and text out, and pictures are one answer among others. The trial games of another AI (87) showed what goes wrong otherwise: collision typed by hand, effects forgotten, nobody walking through the door.
+
+**Rules apart from picture.** `runtime/engine/engine.js` holds what decides anything (places, collision, ways, states, chance, time) and needs no screen. It steps 60 times a second and draws all chance from one seed, so Node plays the same game as the browser, a few hundred times faster than it is played. `view.js` only draws it; `play.js` plays it through the same input as keys and mouse, so what a script can't do a person can't do either.
+
+**Seeing without eyes.** `see` gives what is in view, what can be used, what was said. `map` gives letters for solid, reachable, water and things. `explore` is a player that goes everywhere and uses everything. `check` compares the world with what is always wrong: things in the air or in each other, goals without a way, events nobody hears or sends, two plays of one seed that differ, models a stand-in replaces.
+
+**Errors as help.** Every option is checked by name; a wrong one gets the nearest right ones, the line and the moment. Habits from other engines (`.position`, `.rotation`) are answered with the word used here. A game runs in a thread of its own, so an endless loop ends after ten seconds with the tick it happened in.
+
+**What is slow.** `lag` puts a clock on each callback, on finding ways and on moving, and books it by kind, by 10 m square and by moment. In the browser it tries views from where most stands, then draws the slowest one again without each kind in turn: the difference is what that kind costs, whatever the card. The list at the end is ordered by gain.
+
+**Making it fast.** Collision keeps a grid with numbers for keys and an own one for what moves. Ways are searched in slices with a budget per tick, squares are looked at once and forgotten only where something changed. Standing things are drawn by square, as instances; ground and models come in three grades. All paints share one material.
+
+**Found on the way in the pixel renderer.** Sky in the corners of the probe's cube lay beyond the far plane and was cut away, which left a blank patch in some directions. A probe exactly above the corner of a large flat face met a clipping fault in a software renderer; it now stands a few millimetres off, and large faces are cut up.
+
+**Not done.** No physics beyond falling, rolling and sliding along walls: nothing stacks, tips over or hangs on ropes. No play over a network. Sound is simple waves or files. The picture was measured only on a computer without a graphics card, so its real frame rate is not known. How a game feels in the hand no script can say.
+
+## 90. Remaining gaps
 
 - When the still point follows, all close pixels are cut anew at once, about every 25 cm in the open and more often near walls; the probe fades there, this pass does not.
 - Curved ground (a hump, an arched bridge) becomes a few flat planes or stays boxes. Sculpts drawn before v0.52 have to be exported again to become solid.

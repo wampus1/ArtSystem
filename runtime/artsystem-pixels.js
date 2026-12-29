@@ -20,7 +20,8 @@
 
 import * as THREE from "three";
 
-const T = 16, MOVES = 30, V = (x, y, z) => new THREE.Vector3(x, y, z);
+const T = 16, MOVES = 30, OFF = 0.0071, // the probe never stands exactly above the corner of a floor: some renderers clip that wrongly
+   V = (x, y, z) => new THREE.Vector3(x, y, z);
 const SIDES = [[V(1, 0, 0), V(0, 1, 0)], [V(-1, 0, 0), V(0, 1, 0)], [V(0, 1, 0), V(0, 0, 1)], [V(0, -1, 0), V(0, 0, 1)], [V(0, 0, 1), V(0, 1, 0)], [V(0, 0, -1), V(0, 1, 0)]].map(([f, u]) => ({ f, u, r: f.clone().cross(u) }));
 
 // one place decides what color a pixel gets: light in steps, dots where two tones meet, dark outlines, the palette
@@ -72,6 +73,7 @@ void main() {
   vec4 g = texelFetch(tForm, a, 0); vec2 k = (position.zw - .5) * 1.04; float q = max(g.x + dot(k, g.yz), g.x * .3); int f = int(tile.z);
   vec2 s = (vec2(a) - vec2(float(f % 3), float(f / 3)) * n + .5 + k) / n * 2.0 - 1.0;
   gl_Position = view * vec4(origin + (F[f] + R[f] * s.x + U[f] * s.y) / q, 1.0);
+  gl_Position.z = min(gl_Position.z, gl_Position.w * .9999999); // a sky in the corner of the cube lies farther than the eye reaches
   gl_Position.z -= nearer * gl_Position.w; vC = c.rgb;
 }`;
 const TILE_F = /* glsl */ `precision mediump float; flat in vec3 vC; out vec4 o; uniform float raw;
@@ -230,7 +232,7 @@ export class Pixels {
     // The probe follows in steps, and only when the player is well past the middle between two places. Near a wall the steps are smaller: from half a
     // step away its pixels would be twice too large and hide much. All sizes of steps lie on one grid.
     const cell = this.step = this.stride(this.now.close ?? 1e9, this.cell), fade = this.fade * Math.max(0.35, cell / this.cell);
-    const at = V(...["x", "y", "z"].map((k) => Math.round(E[k] / cell) * cell)), off = (l) => Math.max(...["x", "y", "z"].map((k) => Math.abs(E[k] - l.origin[k])));
+    const at = V(...["x", "y", "z"].map((k) => Math.round((E[k] - OFF) / cell) * cell + OFF)), off = (l) => Math.max(...["x", "y", "z"].map((k) => Math.abs(E[k] - l.origin[k])));
     if (this.state === "start" || off(this.now) > Math.max(cell * 2.5, this.cell)) { this.now.origin.copy(at); this.fresh(this.now); this.state = "still"; this.next.mesh.visible = false; }
     else if (this.state === "still" && off(this.now) > cell * 0.62) { this.next.origin.copy(at); this.fresh(this.next); this.state = "coming"; }
     const need = (l, max) => { const per = this.sight(l); let left = max; for (const f of [0, 1, 2, 3, 4, 5].sort((a, b) => per[b] - per[a])) if (per[f] && !l.done[f] && left > 0) { this.side(l, f, 0); left--; } return per.every((v, f) => !v || l.done[f]); };
@@ -238,7 +240,7 @@ export class Pixels {
     if (this.state === "fading") { this.shown += dt / fade; if (this.shown >= 1) { [this.now, this.next] = [this.next, this.now]; this.next.mesh.visible = false; this.state = "still"; } else need(this.next, 6); }
     const before = this.stats.sides; need(this.now, 6); if (this.refresh && before === this.stats.sides) { const seen = [0, 1, 2, 3, 4, 5].filter((f) => this.now.per[f]); for (let k = 0; k < Math.min(this.refresh, seen.length); k++) this.side(this.now, seen[(this.turn = ((this.turn ?? 0) + 1) % seen.length)], 0); }
     const M = this.mov; M.mesh.visible = false; const close = this.beside = this.dyn.length ? this.bounds(E) : 1e9; if (close < 1e9) { // they are drawn anew anyway, so whoever stands close is drawn from close to the eye
-      const s = this.stride(close / 3, this.cell); if (s >= this.cell) M.origin.copy(this.state === "fading" && this.shown > 0.5 ? this.next.origin : this.now.origin); else if (off(M) > s * 0.62) for (const k of ["x", "y", "z"]) M.origin[k] = Math.round(E[k] / s) * s;
+      const s = this.stride(close / 3, this.cell); if (s >= this.cell) M.origin.copy(this.state === "fading" && this.shown > 0.5 ? this.next.origin : this.now.origin); else if (off(M) > s * 0.62) for (const k of ["x", "y", "z"]) M.origin[k] = Math.round((E[k] - OFF) / s) * s + OFF;
       M.rt.scissorTest = false; R.setRenderTarget(M.rt); R.setClearColor(0, 0); R.clear(); this.touched(M); const per = this.sight(M); for (let f = 0; f < 6; f++) if (per[f]) this.side(M, f, MOVES, M.box.subarray(f * 4, f * 4 + 4)); }
 
     // the tiles, then behind them what the eye sees and the probe did not
@@ -252,7 +254,7 @@ export class Pixels {
   /** How far the probe may step when the nearest thing is this near. */
   stride(near, cell) { return near > cell * 2 ? cell : near > cell ? cell / 2 : near > cell * 0.45 ? cell / 4 : cell / 8; }
   /** The still point for what the eye draws: it follows in steps, small ones when something is close. */
-  anchor(E) { const H = (this.held0 ??= V(1e9, 0, 0)), s = this.stride(Math.min(this.now.close ?? 1e9, this.beside ?? 1e9), this.cell) / 2; if (Math.max(...["x", "y", "z"].map((k) => Math.abs(E[k] - H[k]))) > s * 0.62) for (const k of ["x", "y", "z"]) H[k] = Math.round(E[k] / s) * s; return H; }
+  anchor(E) { const H = (this.held0 ??= V(1e9, 0, 0)), s = this.stride(Math.min(this.now.close ?? 1e9, this.beside ?? 1e9), this.cell) / 2; if (Math.max(...["x", "y", "z"].map((k) => Math.abs(E[k] - H[k]))) > s * 0.62) for (const k of ["x", "y", "z"]) H[k] = Math.round((E[k] - OFF) / s) * s + OFF; return H; }
   /** The places that no tile covers. */
   others(target, plain, both, E, layers) {
     const R = this.renderer, c = this.camera, u = this.rest.material.uniforms, s = u.size.value, scene = this.scene, bg = scene.background; if (target) s.set(target.width, target.height); else R.getDrawingBufferSize(s);

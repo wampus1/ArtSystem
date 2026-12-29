@@ -23,7 +23,13 @@ attribute vec4 tangent;
 #endif
 uniform highp sampler2D inkMap; uniform float inkFollow;
 varying vec2 inkUv; varying vec3 inkN, inkT, inkP; flat varying vec4 inkSize; flat varying vec3 inkSide;
+#ifdef INK_TILE
+attribute float layer; flat varying float inkLayer;
+#endif
 void main() {
+  #ifdef INK_TILE
+  inkLayer = layer;
+  #endif
   vec3 objectNormal = normal, inkTan = tangent.xyz;
   #include <morphinstance_vertex>
   #include <skinbase_vertex>
@@ -58,17 +64,41 @@ const FRAGMENT = /* glsl */ `
 #include <fog_pars_fragment>
 uniform highp sampler2D inkMap; uniform sampler2D map; uniform vec2 inkGain; uniform float inkTexels, opacity;
 varying vec2 inkUv; varying vec3 inkN, inkT, inkP; flat varying vec4 inkSize; flat varying vec3 inkSide;
+#ifdef INK_TILE
+flat varying float inkLayer;
+#endif
+#ifdef INK_LAND
+uniform sampler2D inkKind, inkWander; uniform vec4 inkArea; // which paint lies where; a slow noise that lets their borders wander
+#endif
+#ifdef INK_LAND
+#define INK_SLOW slow
+#else
+#define INK_SLOW 0.0
+#endif
 float inkLum(vec3 c) { return dot(c, vec3(.3, .55, .15)); }
 void main() {
   #ifdef INK_CUT
   if (texture2D(map, inkUv).a < .5) discard;
   #endif
+  #ifdef INK_TILE
+  float cell = inkSize.x, layer = inkLayer, slow = 0.0; vec2 at = min(fract(inkUv) * cell, cell - .01);
+  #ifdef INK_LAND
+  vec2 gp = (floor(inkP.xz * 24.0) + .5) / 24.0, j1 = texture(inkWander, gp / 15.0).rg - .5, j2 = texture(inkWander, gp / 3.7).rg - .5; slow = floor((texture(inkWander, gp / 97.0).r - .5) * 6.0 + .5) / 6.0 * .16;
+  layer = floor(texture(inkKind, (gp + j1 * 1.5 + j2 * .7 - inkArea.xy) * inkArea.zw).r * 255.0 + .5);
+  #endif
+  ivec2 t = ivec2(at) + ivec2(0, int(layer) * int(cell)); vec2 soft = (inkTexels > .5 ? floor(at) + .5 : clamp(at, vec2(.5), vec2(cell - .5))) + vec2(0.0, layer * cell);
+  #else
   vec2 at = clamp(inkUv * inkSize.xy, vec2(0.0), inkSize.xy - .01); ivec2 t = ivec2(at); vec2 soft = inkTexels > .5 ? floor(at) + .5 : clamp(at, vec2(.5), inkSize.xy - .5);
+  #endif
   vec3 a = texture(inkMap, soft / vec2(textureSize(inkMap, 0))).rgb, b = floor(texelFetch(inkMap, t + ivec2(int(inkSize.x), 0), 0).rgb * 255.0 + .5);
+  #ifdef INK_TILE
+  vec2 step2 = fwidth(inkUv) * cell; float calm = 1.0 / (1.0 + .35 * pow(max(step2.x, step2.y), 1.5)); a = mix(vec3(.502, .502, .93), a, calm);
+  #else
   vec2 step2 = fwidth(inkUv * inkSize.xy); float calm = clamp(1.75 - .5 * max(step2.x, step2.y), 0.0, 1.0); // from afar one texel stands for many
+  #endif
   vec3 N = normalize(inkN) * (gl_FrontFacing ? 1.0 : -1.0), T = normalize(inkT - N * dot(inkT, N)); vec2 s = (a.xy * 255.0 - 128.0) / 127.0;
   vec3 n = normalize(T * s.x + cross(N, T) * inkSize.z * s.y + N * sqrt(max(.04, 1.0 - dot(s, s)))), V = normalize(cameraPosition - inkP);
-  float ao = a.z, kind = b.z, off = (b.y - 128.0) / 255.0 * calm, lit = 1.0, sun = 0.0; vec3 L = inkSide, sunC = vec3(0.0);
+  float ao = a.z, kind = b.z, off = (b.y - 128.0) / 255.0 * calm + INK_SLOW, lit = 1.0, sun = 0.0; vec3 L = inkSide, sunC = vec3(0.0);
   vec3 sky = ambientLightColor;
   #if NUM_HEMI_LIGHTS > 0
   for (int i = 0; i < NUM_HEMI_LIGHTS; i++) sky += mix(hemisphereLights[i].groundColor, hemisphereLights[i].skyColor, .5 + .25 * n.y);
@@ -113,8 +143,10 @@ export async function ink(gltf, o = {}) {
   const of = (m) => { const t = maps.get(m.userData.ink); if (!t) return m; let k = known.get(m); if (!k) known.set(m, (k = inkMaterial(t, m, o))); return k; };
   gltf.scene.traverse((q) => { if (q.isMesh) q.material = Array.isArray(q.material) ? q.material.map(of) : of(q.material); }); return gltf;
 }
+/** tile: the map is a stack of square patterns that repeat (engine/paint.js); the attribute "layer" says which one a face wears.
+ *  land: { kind, wander, area }: which pattern lies where is read from a small picture of the ground instead. */
 export function inkMaterial(texture, was = {}, o = {}) {
-  const { follow = 0.75, sun = 1, sky = 1, texels = true } = o, m = new THREE.ShaderMaterial({ name: was.name ?? "ink", lights: true, fog: true, toneMapped: false, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: was.side ?? THREE.FrontSide, transparent: !!was.transparent, depthWrite: was.depthWrite ?? true, defines: was.alphaTest > 0 ? { INK_CUT: 1 } : {},
+  const { follow = 0.75, sun = 1, sky = 1, texels = true, tile = false, land = null } = o, m = new THREE.ShaderMaterial({ name: was.name ?? "ink", lights: true, fog: true, toneMapped: false, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: was.side ?? THREE.FrontSide, transparent: !!was.transparent, depthWrite: was.depthWrite ?? true, defines: { ...(was.alphaTest > 0 ? { INK_CUT: 1 } : {}), ...(tile ? { INK_TILE: 1 } : {}), ...(land ? { INK_LAND: 1 } : {}) },
     uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.lights, THREE.UniformsLib.fog, { inkGain: { value: new THREE.Vector2(sun / 2.8, sky * 1.6) }, inkFollow: { value: follow }, inkTexels: { value: texels ? 1 : 0 }, opacity: { value: was.opacity ?? 1 } }]) });
-  m.uniforms.inkMap = { value: texture }; m.uniforms.map = { value: was.map ?? null }; if (was.alphaTest > 0) m.alphaTest = 0; m.isInk = true; m.shadowSide = was.shadowSide ?? null; return m;
+  m.uniforms.inkMap = { value: texture }; m.uniforms.map = { value: was.map ?? null }; if (land) Object.assign(m.uniforms, { inkKind: { value: land.kind }, inkWander: { value: land.wander }, inkArea: { value: new THREE.Vector4(...land.area) } }); if (was.alphaTest > 0) m.alphaTest = 0; m.isInk = true; m.shadowSide = was.shadowSide ?? null; return m;
 }

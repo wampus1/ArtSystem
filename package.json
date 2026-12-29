@@ -1,6 +1,6 @@
 {
   "name": "artsystem",
-  "version": "0.55.0",
+  "version": "0.56.0",
   "description": "An AI-first pixel & vector art engine: semantic scene graph, tokenizer-aware grid I/O, text-first perception, lint-driven refinement.",
   "type": "module",
   "main": "dist/src/index.js",
@@ -12,6 +12,7 @@
     },
     "./rig": "./runtime/artsystem-rig.js",
     "./pixels": "./runtime/artsystem-pixels.js",
+    "./engine": "./runtime/engine/engine.js",
     "./runtime/*": "./runtime/*",
     "./package.json": "./package.json"
   },
@@ -39,6 +40,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "three": "^0.188.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

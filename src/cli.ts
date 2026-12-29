@@ -20,9 +20,10 @@ import { TARGETS } from "./render/targets.js";
 
 async function main(argv: string[]) {
   const [cmd, ...rest] = argv;
-  if (!cmd || cmd === "help" || cmd === "--help") { console.log(cmd === "help" ? helpText(rest[0]) : USAGE); return 0; }
+  if (!cmd || cmd === "help" || cmd === "--help") { console.log(cmd === "help" ? helpText(rest[0] === "engine" ? rest.join(" ") : rest[0]) : USAGE); return 0; }
   if (cmd === "lesson") { const l = lesson(rest[0] ?? ""); if (rest[1]) writeFileSync(rest[1], l.png); console.log(l.text); return 0; }
   if (cmd === "mcp") { await (await import("./mcp/server.js")).serve(); return undefined; } // lives as long as its input
+  if (cmd === "game") return (await import("./game/cli.js")).gameCli(rest);
   if (cmd === "init" || cmd === "build" || cmd === "export" || cmd === "lineup") {
     const pos: string[] = [], o: Record<string, string | boolean> = {}, flags = ["ink", "maps", "rig", "watch", "force", "json", "strict", "collision", "split", "stepped", "pixels"], keys = ["height", "density", "texel", "tris", "lod", "light", "max", "target", "scale", "art", "out", "client", "only", "node", "dirs"];
     for (let i = 0; i < rest.length; i++) {
@@ -83,6 +84,11 @@ const USAGE = `usage:
                 one picture, no project needed
   artsystem export FILE.art --target glb [--out FOLDER] [--height METRES] [--texel N] [--tris N] [--lod N]
                 [--no-collision | --collision] [--maps] [--split] [--stepped] [--light baked] [--pixels] [--ink]     for 3D games: help 3d
+  artsystem game new DIR | play | look | check | lag | tune | serve | build      a whole 3D game: help engine
+                play|look|lag [DIR] [SCRIPT.play|-] [--script "a; b"] [--test NAME] [--seed N] [--level NAME] [--out PICTURES_DIR]
+                look [--show picture|above|map|words] [--at x,z] [--yaw D] [--pitch D] [--around x,z|NAME] [--size M] [--names]
+                check [--secs N] [--only TEST]   lag [--secs N] [--no-picture]   serve [--port N]   build [--out web]
+                tune [--set NAME=V]... [--sweep NAME=1,2,3]... [--measure EXPR]... [--seeds N]
   artsystem mcp the server for AI tools
   artsystem run FILE.art|-... [--open P.art.json] [--save P.art.json] [--png OUT.png] [--scale N]
                 [--view KIND:OUT.png]... [--budget TOKENS] [--describe] [--lint] [--critique] [--inspect NODE]

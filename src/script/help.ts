@@ -1,5 +1,6 @@
 // Help text generated from the command registry (single source of truth for syntax).
 
+import { engineHelp } from "./help-engine.js";
 import { TARGETS } from "../render/targets.js";
 import { REGISTRY } from "./commands.js";
 import { suggest } from "../core/errors.js";
@@ -1076,6 +1077,7 @@ COST         one texture and three reads per pixel, no normal, roughness or envi
              of lamps the engine allows.`;
 
 const GAME3D = `A 3D GAME: what goes wrong between good models and a good world
+There is an engine for it that does all of this by itself: help engine. What follows is for models in a program of your own.
 SOLID  Every .glb says what of it is solid, box by box, from its own form (help 3d, collision). Use that. Boxes typed by hand are
   forgotten for half of the things and wrong for the rest.
   three.js   import { Solids } from "./artsystem-solid.js"; const world = new Solids();
@@ -1233,10 +1235,11 @@ export function helpText(topic?: string): string {
       l.push(`  ${d.verb.padEnd(8)} ${d.summary.split(". ")[0].replace(/\.$/, "")}`);
       byTopic.set(d.topic, l);
     }
-    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help items: hats, clothes, armor, bags, tools from 24 px; help places: buildings, vehicles, rooms, dioramas, sets of icons; help anatomy: muscle, bone, hands and eyes that are more than tubes and dots; help groups: things made of things, armor on a body, drawers in a desk; help interiors: rooms with doors and furniture laid out by relations, checked and exported; help join: how pieces hold together; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: timing, tweens and easing, planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
+    const parts = ["ARTSCRIPT COMMANDS (help loop FIRST: how to work; help design for anything that should look good; help lessons: right and wrong side by side for light, form, texture, material, overlap, sizes, placement, color, lines, values, folds; help VERB for syntax, keys and an example; help conventions; help lint; help engine: the 3D engine, whole games you write, play and measure by tool; help items: hats, clothes, armor, bags, tools from 24 px; help places: buildings, vehicles, rooms, dioramas, sets of icons; help anatomy: muscle, bone, hands and eyes that are more than tubes and dots; help groups: things made of things, armor on a body, drawers in a desk; help interiors: rooms with doors and furniture laid out by relations, checked and exported; help join: how pieces hold together; help portrait: faces with moods for dialogs and character cards; help npc: players and villagers of 24 to 40 px in four directions; help small: items, characters, monsters and tiles at 8-48 px; help 32x32: more for 24-48 px; help 64x64: drawing sprites with contours, 32-96 px; help motion: timing, tweens and easing, planted feet, springs, gears, lamps; help export: engines and project setup; help sculpt: creatures built in space, any angle, posed and animated; help rig: drawn parts on bones; help materials)"];
     for (const [t, l] of byTopic) parts.push(`${t}:\n${l.join("\n")}`);
     return parts.join("\n");
   }
+  { const e = engineHelp(topic); if (e) return e; }
   if (["design", "idea", "concept", "boss", "bosses", "family", "variants", "silhouette", "critique-art", "pixelart", "pixel-art"].includes(topic)) return DESIGN;
   if (["loop", "start", "process", "method", "how", "review", "critique-loop", "examples"].includes(topic)) return LOOP;
   { const m = /^lessons?\b[\s:]*(.*)$/.exec(topic); if (m) return m[1] ? lesson(m[1]).text : `LESSONS: right and wrong side by side, on plain balls, boxes and sheets. help "lesson NAME" shows the picture (command line: artsystem lesson NAME out.png)\n${Object.entries(LESSONS).map(([k, l]) => `  ${k.padEnd(11)} ${l.title}`).join("\n")}`; }
@@ -1260,7 +1263,7 @@ export function helpText(topic?: string): string {
   if (["game3d", "solid", "solids", "collisions", "fire3d", "effects3d", "fx3d", "world3d", "walk3d"].includes(topic)) return GAME3D;
   if (["ink", "shader", "shaders", "shading3d", "light3d"].includes(topic)) return INK3D;
   if (["pixels3d", "3d-pixels", "3dpixels", "pixels-3d", "shadowglass", "texels"].includes(topic)) return PIXELS3D;
-  if (["export", "engine", "engines", "targets", "workflow", "setup", "init", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
+  if (["export", "engines", "targets", "workflow", "setup", "init", "godot", "unity", "phaser", "pixi", "tiled", "gamemaker"].includes(topic)) return EXPORT;
   if (["rig", "rigs", "rigging", "bones", "bone", "part", "parts", "animation", "animate", "posing", "poses", "frames"].includes(topic)) return RIG;
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {

@@ -37,36 +37,52 @@ function plane(m, s) {
   if (!(m[5] > 0) || Math.abs(m[1]) + Math.abs(m[9]) + Math.abs(m[4]) + Math.abs(m[6]) > 1e-3 * m[5]) return null; const d = m[0] * m[10] - m[8] * m[2], gx = (m[5] * (s[5] * m[10] - s[6] * m[2])) / d, gz = (m[5] * (s[6] * m[0] - s[5] * m[8])) / d;
   return { ...upright(m, [s[0], 0, s[1], s[2], 0, s[3]]), gx, gz, h: m[5] * s[4] + m[13] - gx * m[12] - gz * m[14] };
 }
+/** A square of the grid as one number. */
+const square = (i, j) => (i + 32768) * 65536 + j + 32768;
 const dataOf = (o) => { let d = o?.userData?.solid ?? o?.scene?.userData?.solid; if (!d) o?.traverse?.((q) => { d ??= q.userData?.solid; }); return d; };
 
 export class Solids {
   /** cell: size of the squares things are kept in, in metres. */
-  constructor({ cell = 3 } = {}) { this.cell = cell; this.still = new Map(); this.moving = []; this.all = new Set(); this.turn = 0; }
+  constructor({ cell = 3 } = {}) { this.cell = cell; this.still = new Map(); this.live = new Map(); this.moving = []; this.all = new Set(); this.turn = 0; /** goes up whenever something that stands still comes, goes or is moved */ this.changes = 0; /** the places of the last changes; gone: how many older ones were dropped */ this.news = []; this.gone = 0; }
   /** thing: gltf.scene, gltf, or a clone. at: a matrix, if it stands elsewhere than the thing itself. moves: it is followed. name: for messages.
    *  Without shapes in the file (an older export, or another program's) it can't be solid: returns null. */
   add(thing, { at = null, moves = false, name = thing.name } = {}) {
     const d = dataOf(thing); if (!d) return null; const root = thing.scene ?? thing; root.updateWorldMatrix?.(true, true); const h = { thing: root, name, at: at?.elements ?? at, moves, on: true, data: d, shapes: [], was: null, nodes: (d.parts ?? []).map((p) => { let n = null; root.traverse?.((q) => { if (!n && (q.name === p.node || q.userData?.name === p.node || q.name === p.node.replace(/\s/g, "_").replace(/[\[\].:/]/g, ""))) n = q; }); return n; }) };
     this.place(h); this.all.add(h); if (moves) this.moving.push(h); else this.file(h, true); return h;
   }
-  remove(h) { if (!h || !this.all.delete(h)) return; this.moving = this.moving.filter((q) => q !== h); if (!h.moves) this.file(h, false); }
+  remove(h) { if (!h || !this.all.delete(h)) return; if (h.moves) { const i = this.moving.indexOf(h); if (i >= 0) this.moving.splice(i, 1); this.roam(h, false); } else this.file(h, false); }
   /** Something that stands still was put elsewhere. */
   moved(h) { if (h.moves) return; this.file(h, false); h.thing.updateWorldMatrix?.(true, true); this.place(h); this.file(h, true); }
   /** After the animations, before anyone walks: doors, lids and people where they are now. */
-  update() { for (const h of this.moving) { h.thing.updateWorldMatrix?.(true, false); this.place(h); } }
+  update() { for (const h of this.moving) this.follow(h); }
+  /** One thing that moves, where it is now. For games that know what moved: instead of update(). */
+  follow(h) { h.thing.updateWorldMatrix?.(true, false); this.place(h); }
+  /** Something that stood still moves from now on, or came to rest for good. */
+  let(h, moves) { if (h.moves === moves) return; if (moves) { this.file(h, false); h.moves = true; this.moving.push(h); this.roam(h, true); } else { this.moving.splice(this.moving.indexOf(h), 1); this.roam(h, false); h.moves = false; this.file(h, true); } }
   place(h) {
-    const M = h.at ?? h.thing.matrixWorld.elements, d = h.data, key = [M, ...h.nodes.filter(Boolean).map((n) => (h.at ? n.matrix.elements : (n.updateWorldMatrix(true, false), n.matrixWorld.elements)))]; if (h.was && key.every((m, i) => m.every((v, k) => Math.abs(v - h.was[i][k]) < 1e-5))) return; h.was = key.map((m) => [...m]);
+    const M = h.at ?? h.thing.matrixWorld.elements, d = h.data; if (!h.nodes.length && h.was) { const w = h.was[0]; let same = true; for (let k = 0; k < 16; k++) if (Math.abs(M[k] - w[k]) >= 1e-5) { same = false; break; } if (same) return; if (d.body && !d.boxes?.length && !d.slopes) { for (let k = 0; k < 16; k++) w[k] = M[k]; const q = post(M, d.body); q.of = h; h.shapes[0] = q; const e = q.hx + q.r; h.x0 = q.x - e; h.x1 = q.x + e; h.z0 = q.z - e; h.z1 = q.z + e; if (h.moves) this.roam(h, true); return; } }
+    const key = [M, ...h.nodes.filter(Boolean).map((n) => (h.at ? n.matrix.elements : (n.updateWorldMatrix(true, false), n.matrixWorld.elements)))]; if (h.was && key.every((m, i) => m.every((v, k) => Math.abs(v - h.was[i][k]) < 1e-5))) return; h.was = key.map((m) => [...m]);
     const l = (d.boxes ?? []).map((b) => upright(M, b)); for (const s of d.slopes ?? []) { const q = plane(M, s); if (q) l.push(q); } (d.parts ?? []).forEach((p, i) => { const n = h.nodes[i], m = n && !h.at ? times(n.matrixWorld.elements, p.from) : M; for (const b of p.boxes) l.push(upright(m, b)); }); if (d.body) l.push(post(M, d.body)); for (const q of l) q.of = h; h.shapes = l;
-    h.x0 = Math.min(...l.map((q) => q.x - q.hx - q.hz - q.r)); h.x1 = Math.max(...l.map((q) => q.x + q.hx + q.hz + q.r)); h.z0 = Math.min(...l.map((q) => q.z - q.hx - q.hz - q.r)); h.z1 = Math.max(...l.map((q) => q.z + q.hx + q.hz + q.r));
+    h.x0 = Math.min(...l.map((q) => q.x - q.hx - q.hz - q.r)); h.x1 = Math.max(...l.map((q) => q.x + q.hx + q.hz + q.r)); h.z0 = Math.min(...l.map((q) => q.z - q.hx - q.hz - q.r)); h.z1 = Math.max(...l.map((q) => q.z + q.hx + q.hz + q.r)); if (h.moves) this.roam(h, true);
   }
-  file(h, into) { for (const q of h.shapes) { const w = Math.abs(q.ux) * q.hx + Math.abs(q.uz) * q.hz + q.r, e = Math.abs(q.uz) * q.hx + Math.abs(q.ux) * q.hz + q.r, C = this.cell; for (let i = Math.floor((q.x - w) / C); i <= Math.floor((q.x + w) / C); i++) for (let j = Math.floor((q.z - e) / C); j <= Math.floor((q.z + e) / C); j++) { const k = `${i},${j}`; if (into) { if (!this.still.has(k)) this.still.set(k, []); this.still.get(k).push(q); } else { const l = this.still.get(k); if (l) this.still.set(k, l.filter((v) => v !== q)); } } } }
-  /** Every shape near a place, each once. but: a thing to leave out, such as the one who walks. */
-  near(x, z, r, but = null, slopes = false) { const out = [], C = this.cell, t = ++this.turn; for (let i = Math.floor((x - r) / C); i <= Math.floor((x + r) / C); i++) for (let j = Math.floor((z - r) / C); j <= Math.floor((z + r) / C); j++) for (const q of this.still.get(`${i},${j}`) ?? []) if (q.t !== t) { q.t = t; if (q.of.on && q.of !== but && !q.h === !slopes) out.push(q); } for (const h of this.moving) if (h.on && h !== but && x + r > h.x0 && x - r < h.x1 && z + r > h.z0 && z - r < h.z1) for (const q of h.shapes) if (!q.h === !slopes) out.push(q); return out; }
+  /** Keeps what moves in the squares it is over, so that nobody has to ask everyone. */
+  roam(h, into) { const C = this.cell, c = into && h.shapes.length ? [Math.floor(h.x0 / C), Math.floor(h.x1 / C), Math.floor(h.z0 / C), Math.floor(h.z1 / C)] : null, o = h.over; if (o && c && o[0] === c[0] && o[1] === c[1] && o[2] === c[2] && o[3] === c[3]) return;
+    if (o) for (let i = o[0]; i <= o[1]; i++) for (let j = o[2]; j <= o[3]; j++) { const l = this.live.get(square(i, j)); if (l) { const k = l.indexOf(h); if (k >= 0) l.splice(k, 1); if (!l.length) this.live.delete(square(i, j)); } }
+    if (c) for (let i = c[0]; i <= c[1]; i++) for (let j = c[2]; j <= c[3]; j++) { const k = square(i, j), l = this.live.get(k); if (l) l.push(h); else this.live.set(k, [h]); } h.over = c; }
+  file(h, into) { this.changes++; this.news.push([h.x0, h.z0, h.x1, h.z1]); if (this.news.length > 256) { this.news.splice(0, 128); this.gone += 128; } for (const q of h.shapes) { const w = Math.abs(q.ux) * q.hx + Math.abs(q.uz) * q.hz + q.r, e = Math.abs(q.uz) * q.hx + Math.abs(q.ux) * q.hz + q.r, C = this.cell; for (let i = Math.floor((q.x - w) / C); i <= Math.floor((q.x + w) / C); i++) for (let j = Math.floor((q.z - e) / C); j <= Math.floor((q.z + e) / C); j++) { const k = square(i, j); if (into) { if (!this.still.has(k)) this.still.set(k, []); this.still.get(k).push(q); } else { const l = this.still.get(k); if (l) this.still.set(k, l.filter((v) => v !== q)); } } } }
+  /** Every shape near a place, each once. but: a thing to leave out, such as the one who walks. still: only what stands. */
+  near(x, z, r, but = null, slopes = false, still = false) {
+    const out = [], C = this.cell, t = ++this.turn, i1 = Math.floor((x + r) / C), j0 = Math.floor((z - r) / C), j1 = Math.floor((z + r) / C), some = !still && this.live.size > 0;
+    for (let i = Math.floor((x - r) / C); i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const k = square(i, j), l = this.still.get(k); if (l) for (let n = 0; n < l.length; n++) { const q = l[n]; if (q.t !== t) { q.t = t; if (q.of.on && q.of !== but && !q.h === !slopes) out.push(q); } }
+      const m = some ? this.live.get(k) : undefined; if (m) for (let n = 0; n < m.length; n++) { const h = m[n]; if (h.t !== t) { h.t = t; if (h.on && h !== but && x + r > h.x0 && x - r < h.x1 && z + r > h.z0 && z - r < h.z1) for (const q of h.shapes) if (!q.h === !slopes) out.push(q); } } }
+    return out; }
   /** Is there room for someone? */
-  free(x, y, z, { r = 0.3, tall = 1.7, step = 0.35, but = null } = {}) { return !this.near(x, z, r, but).some((q) => q.y1 > y + step && q.y0 < y + tall && away(q, x, z) < r); }
+  free(x, y, z, { r = 0.3, tall = 1.7, step = 0.35, but = null, still = false } = {}) { for (const q of this.near(x, z, r, but, false, still)) if (q.y1 > y + step && q.y0 < y + tall && away(q, x, z) < r) return false; return true; }
   /** The highest top a foot can reach from height y. floor: how high the ground itself lies there. */
-  ground(x, z, y, { r = 0.2, step = 0.35, floor = -Infinity, but = null } = {}) {
-    let S = -Infinity; const by = [], way = [0, 0]; for (const q of this.near(x, z, r, but, true)) { const d = away(q, x, z, way); if (d >= r) continue; const on = d < 0.01, k = on ? 0 : d, t = q.h + q.gx * (x - way[0] * k) + q.gz * (z - way[1] * k); if (t > y + step) continue; if (on && t > S) S = t; by.push([q.of, t + 0.1 + (r + 0.12) * Math.hypot(q.gx, q.gz), on]); }
-    let h = Math.max(floor, S); for (const q of this.near(x, z, r, but)) { if (q.y1 <= h || q.y1 > y + step) continue; const d = away(q, x, z); if (d < r && !by.some(([of, high, on]) => of === q.of && q.y1 < high && (on || d > 0.01))) h = q.y1; } return h; // the boxes under a slope are its stairs: the plane counts
+  ground(x, z, y, { r = 0.2, step = 0.35, floor = -Infinity, but = null, still = false } = {}) {
+    let S = -Infinity; const by = [], way = [0, 0]; for (const q of this.near(x, z, r, but, true, still)) { const d = away(q, x, z, way); if (d >= r) continue; const on = d < 0.01, k = on ? 0 : d, t = q.h + q.gx * (x - way[0] * k) + q.gz * (z - way[1] * k); if (t > y + step) continue; if (on && t > S) S = t; by.push([q.of, t + 0.1 + (r + 0.12) * Math.hypot(q.gx, q.gz), on]); }
+    let h = Math.max(floor, S); for (const q of this.near(x, z, r, but, false, still)) { if (q.y1 <= h || q.y1 > y + step) continue; const d = away(q, x, z); if (d < r && !by.some(([of, high, on]) => of === q.of && q.y1 < high && (on || d > 0.01))) h = q.y1; } return h; // the boxes under a slope are its stairs: the plane counts
   }
   /** One step of someone: from { x, y, z } by { x, z }. Slides along walls, never ends inside of one, and is pushed out by whoever walks into it. */
   move(from, by, { r = 0.3, tall = 1.7, step = 0.35, but = null } = {}) {

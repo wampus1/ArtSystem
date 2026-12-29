@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.47). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.56). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,27 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.56: a 3D engine for AIs
+
+Whole 3D games, written, played, tested, measured and tuned by an AI. There is no editor and nothing to click: a game is a folder of text, and every tool answers in words, with a picture where one helps. `help engine` explains it page by page.
+
+| Tool (MCP) | Command | What it does |
+|---|---|---|
+| `game_new` | `artsystem game new DIR` | An empty game: a bare ground and a player. No template, no sample content |
+| `game_play` | `artsystem game play --script "..."` | Plays by script, in well under a second without a browser: `go`, `use`, `expect`, `wait until`, `see`, `map`, `explore`, `shot`. The answer says what happened, second by second |
+| `game_look` | `artsystem game look` | What the player sees, any other view, the world from above with names, a map in letters, or the same in words |
+| `game_check` | `artsystem game check` | What is broken, missing, floating, overlapping, stuck, out of reach or never heard. A player that tries everything by itself, and all tests |
+| `game_lag` | `artsystem game lag` | What is slow: by whose code, in which part of the map, at which moment, by which model and in which view, then what to change first |
+| `game_tune` | `artsystem game tune` | Named values: list, set, and compare over many plays in a table |
+| `game_build` | `artsystem game build`, `serve` | A folder for any web server, or a local link to play |
+
+- **It fits the rest of ArtSystem.** Sources in `art/` build themselves into the game. Models bring their skeleton, clips, lamps, fire, solid form and lighter versions; plans of interiors come in with rooms, furniture and working doors. The picture uses the same pixels and light as the sprite.
+- **It is exact.** The same seed and script give the same game every time, in Node as in the browser. A test holds or it doesn't.
+- **Mistakes explain themselves.** A wrong name gets the line and the right name. A model that isn't there yet gets a stand-in, so the rules can be tried first. A loop without an end is stopped and named.
+- **It is fast.** 4,300 things and 300 walking people take about 1.4 ms of the 16.7 ms a tick has. Equal things are drawn together, far ones lighter.
+
+See DESIGN 89 for how it works and what it can't do.
 
 ## What's new in v0.55: capes that are worn
 

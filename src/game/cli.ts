@@ -1,0 +1,24 @@
+// artsystem game ...: the same tools as over MCP, for those who work in a shell.
+
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { ArtError, suggest } from "../core/errors.js";
+import * as G from "./tools.js";
+
+const VERBS = ["new", "play", "look", "check", "lag", "tune", "serve", "build"], KEYS = ["script", "test", "seed", "level", "out", "show", "at", "yaw", "pitch", "around", "size", "secs", "only", "port", "set", "sweep", "measure", "seeds", "most", "width", "height", "client"], FLAGS = ["names", "no-picture"];
+const num = (k: string, v?: string) => { if (v === undefined) return undefined; const n = Number(v); if (v.trim() === "" || !Number.isFinite(n)) throw new ArtError(`--${k} needs a number, not "${v}"`); return n; }, nums = (k: string, v: string) => v.split(",").map((q) => num(k, q)!);
+const pair = (k: string, v: string): [string, string] => { const i = v.indexOf("="); if (i < 1) throw new ArtError(`--${k} NAME=VALUE`); return [v.slice(0, i), v.slice(i + 1)]; };
+
+export async function gameCli(argv: string[]): Promise<number | undefined> {
+  const [verb, ...rest] = argv; if (!VERBS.includes(verb)) throw new ArtError(verb ? `there is no "game ${verb}"` : "game what?", { suggestions: verb ? suggest(verb, VERBS) : VERBS, hint: "artsystem help engine" });
+  const pos: string[] = [], o = new Map<string, string[]>(); for (let i = 0; i < rest.length; i++) { const a = rest[i]; if (!a.startsWith("--")) { pos.push(a); continue; } const [k] = a.slice(2).split("=", 1); if (FLAGS.includes(k)) { o.set(k, ["true"]); continue; } if (!KEYS.includes(k)) throw new ArtError(`unknown option ${a}`, { suggestions: suggest(k, [...KEYS, ...FLAGS]).map((q) => `--${q}`) }); const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : rest[++i]; if (v === undefined) throw new ArtError(`--${k} needs a value`); o.set(k, [...(o.get(k) ?? []), v]); }
+  const s = (k: string) => o.get(k)?.at(-1), n = (k: string) => num(k, s(k)); const file = pos.find((p) => p === "-" || p.endsWith(".play")), path = pos.find((p) => p !== file) ?? "."; const script = file ? readFileSync(file === "-" ? 0 : file, "utf8") : s("script")?.replace(/\s*;\s*/g, "\n"), base = { path, script, test: s("test"), seed: n("seed"), level: s("level"), most: n("most"), width: n("width"), height: n("height") };
+  if (verb === "new") { if (!pos.length) throw new ArtError("game new DIR"); const c = s("client"); console.log(G.create(pos[0], c ? (c === "none" ? [] : c.split(",")) : [])); return 0; }
+  if (verb === "serve") { const r = await G.serve(resolve(path), n("port") ?? 0); console.log(`${r.url}   (Ctrl+C ends it; reload the page to see a change)`); return undefined; }
+  let r: G.Out; try {
+    if (verb === "play") r = await G.play(base); else if (verb === "look") { const a = s("around"); r = await G.look({ ...base, show: s("show"), at: s("at") ? nums("at", s("at")!) : undefined, yaw: n("yaw"), pitch: n("pitch"), around: a && /^-?[\d.]+,/.test(a) ? nums("around", a) : a, size: n("size"), names: o.has("names") || undefined }); }
+    else if (verb === "check") r = await G.check({ path, seed: base.seed, secs: n("secs"), only: s("only") }); else if (verb === "lag") r = await G.lag({ ...base, secs: n("secs"), picture: !o.has("no-picture") });
+    else if (verb === "build") r = await G.web({ path, out: s("out") }); else r = await G.tune({ ...base, set: o.has("set") ? Object.fromEntries(o.get("set")!.map((q) => { const [k, v] = pair("set", q); return [k, v === "null" ? null : num("set", v)!]; })) : undefined, sweep: o.has("sweep") ? Object.fromEntries(o.get("sweep")!.map((q) => { const [k, v] = pair("sweep", q); return [k, nums("sweep", v)]; })) : undefined, measure: o.get("measure"), seeds: n("seeds") });
+  } finally { G.closeBrowser(); }
+  console.log(r.text); if (r.shots?.length) { const dir = s("out") ?? "."; mkdirSync(dir, { recursive: true }); for (const q of r.shots) { const f = join(dir, `${q.name.replace(/[^\w.-]+/g, "_")}.png`); writeFileSync(f, q.png); console.log(f); } } return r.ok ? 0 : 1;
+}

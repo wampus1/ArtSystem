@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { realpathSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Session } from "../session.js";
 import { ArtError } from "../core/errors.js";
@@ -78,10 +78,13 @@ BIGGER PICTURES: work semantically, not by coordinates:
 7. Learn from references: \`import ref file=some.png\` loads existing art (upscaling undone, palette extracted into ramps); \`analyze node=mine against=ref\` compares craft statistics and says where yours departs.
 8. Big canvases (up to 4096²): view kind=overview, inspect_region format=blocks, measure what=hotspots to find where to look; then zoom into regions.
    3D GAMES (first person too): a sculpt also leaves as a model with skeleton, clips, lamps and collision: view kind=mesh, then export target=glb (help 3d). With pixels=true the game draws the world itself as pixel art that keeps still on walls: view kind=pixels (it puts the flat sprite beside the model), help pixels3d; the light on it is that of the sprite, help ink. Building the game around the models: help game3d first (what is solid comes from the models, fire that moves, the checks before it is done).
+   WHOLE 3D GAMES: there is an engine made for you: help engine. game_new, then write game.js in small steps: game_play plays it by script and says what happened, game_look shows it, game_check finds what is broken, floating, stuck or missing, game_lag says what is slow and where, game_tune turns values and compares plays. Models made here build themselves into it.
    GAME PROJECTS: setup once, then project_save into the art folder also builds the files of the engine; or export target=godot|unity|aseprite|pixi|... (help export). apply with view=KIND draws and shows in one call.
 9. checkpoint before risky changes; revert or undo freely.
 Call help (no topic) for the command list, help conventions for coordinate/color rules.`;
 
+/** The engine is loaded when it is first asked for. */
+const game = () => import("../game/tools.js"), served = new Map<string, string>();
 const session = { s: new Session(), /** changes since the last picture */ blind: 0 };
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
@@ -95,7 +98,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.55.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "artsystem", version: "0.56.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: `ArtScript reference. No topic: command list. Topics: 'loop' (how to work: read it first), 'lesson NAME' (right and wrong side by side as a picture: ${lessonNames().join(", ")}), a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'items' (hats, clothes, armor, bags, tools: hollow, sewn, trimmed), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).`,
@@ -237,6 +240,38 @@ export function createServer(): McpServer {
     description: "Build every source of the art folder (.art, .art.json) for the project's engine, only what changed. only=NAME builds one, force=true everything.",
     inputSchema: { dir: z.string().optional(), only: z.string().optional(), force: z.boolean().optional() },
   }, guard(async (a) => { const r = await build(a.dir ?? ".", { only: a.only, force: a.force }); return text(r.text, !r.ok); }));
+
+  // whole games: help engine
+  const shown = (r: { ok: boolean; text: string; shots?: { name: string; png: Buffer }[] }) => ({ content: [...(r.shots ?? []).slice(0, 8).flatMap((q) => [{ type: "text" as const, text: q.name }, { type: "image" as const, data: q.png.toString("base64"), mimeType: "image/png" }]), { type: "text" as const, text: `${r.text}${(r.shots?.length ?? 0) > 8 ? "\nonly the first 8 pictures are shown" : ""}` }] as Content[], isError: false });
+  const where = { path: z.string().optional().describe("folder of the game; usual: here"), seed: z.number().int().optional(), level: z.string().optional() }, play = { script: z.string().optional(), test: z.string().optional().describe("NAME of tests/NAME.play") };
+  server.registerTool("game_new", {
+    description: "Make a 3D game: an empty folder for the built-in engine (game.js, tests, art sources that build themselves). Read help engine first: it says how to write, play, see, measure and tune a game without hands or eyes.",
+    inputSchema: { path: z.string() },
+  }, guard(async (a) => text((await game()).create(a.path, []))));
+  server.registerTool("game_play", {
+    description: "Play the game by script and read what happened, in under a second and without a browser. One line, one step: go NAME | use NAME | press jump | hold forward 2 | wait until EXPR | answer 1 | expect EXPR | see | map | explore 40 | set state.X = 1 | shot NAME (a picture of that moment). help \"engine play\". Without a script: what the player sees and a map.",
+    inputSchema: { ...where, ...play, most: z.number().positive().optional().describe("seconds of the game at most (1200)"), width: z.number().int().min(160).max(1920).optional(), height: z.number().int().min(120).max(1080).optional() },
+  }, guard(async (a) => shown(await (await game()).play(a))));
+  server.registerTool("game_look", {
+    description: "See the game. show=picture (what the player sees, or from at=[x,z] yaw= pitch=), above (from above with names; around= size=), map (letters: solid, reachable, where things are), words. script= first plays to a moment. map and words need no browser.",
+    inputSchema: { ...where, show: z.enum(["picture", "above", "map", "words"]).optional(), script: z.string().optional(), at: z.array(z.number()).min(2).max(3).optional(), yaw: z.number().optional().describe("0 south, 90 east, 180 north"), pitch: z.number().min(-90).max(90).optional(), around: z.union([z.string(), z.array(z.number())]).optional(), size: z.number().positive().optional(), names: z.boolean().optional(), width: z.number().int().min(160).max(1920).optional(), height: z.number().int().min(120).max(1080).optional() },
+  }, guard(async (a) => shown(await (await game()).look(a))));
+  server.registerTool("game_check", {
+    description: "Everything that is wrong with the game: errors, names that don't exist, models that are missing, things that float, sink, overlap or can't be reached, people who get stuck, events nobody hears, chance that isn't repeatable; a player that tries everything; all tests of tests/. Call it after every step.",
+    inputSchema: { path: where.path, seed: where.seed, secs: z.number().min(1).max(600).optional().describe("how long to explore (45)"), only: z.string().optional().describe("one test") },
+  }, guard(async (a) => shown(await (await game()).check(a))));
+  server.registerTool("game_lag", {
+    description: "What makes the game slow and where: milliseconds by whose code, parts of the map, slowest moments, triangles and draw calls by kind, the slowest views and what each kind costs in them, and what to change first. picture=false measures only the code (seconds instead of about a minute).",
+    inputSchema: { ...where, ...play, secs: z.number().min(1).max(300).optional(), picture: z.boolean().optional() },
+  }, guard(async (a) => shown(await (await game()).lag(a))));
+  server.registerTool("game_tune", {
+    description: "The values the game has named with game.tune: list them, set={NAME:V} writes them, sweep={NAME:[V,V]} measure=[EXPR] plays every combination seeds= times and gives a table. help \"engine tune\"",
+    inputSchema: { path: where.path, level: where.level, ...play, set: z.record(z.string(), z.number().nullable()).optional(), sweep: z.record(z.string(), z.array(z.number()).min(1)).optional(), measure: z.array(z.string()).optional(), seeds: z.number().int().min(1).max(50).optional(), most: z.number().positive().optional() },
+  }, guard(async (a) => shown(await (await game()).tune(a))));
+  server.registerTool("game_build", {
+    description: "Hand the game to people. as=folder writes web/, plain files for any web server; as=link serves it from this computer and gives the address (it follows the files: reload to see a change).",
+    inputSchema: { path: where.path, as: z.enum(["folder", "link"]).optional(), out: z.string().optional(), port: z.number().int().min(0).max(65535).optional() },
+  }, guard(async (a) => { const G = await game(); if (a.as !== "link") return shown(await G.web(a)); const dir = resolve(a.path ?? "."), old = served.get(dir); if (old) return text(`${old} (running already)`); const s = await G.serve(dir, a.port); served.set(dir, s.url); s.server.unref(); return text(`${s.url}\nruns as long as this server`); }));
 
   return server;
 }
