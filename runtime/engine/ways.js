@@ -12,7 +12,7 @@ export class Ways {
   constructor(world, floor, who, { cell = 0.5, steep = 1.2, shut = () => false } = {}) { Object.assign(this, { world, floor, who, cell, steep, shut }); this.known = new Map(); this.looked = 0; this.stamp = 0; }
   /** Where a foot would stand at x, z if it came from height y; null: no room, or too high, or too deep. */
   stand(x, z, y) {
-    const { r, tall, step, drop = 1.2 } = this.who, f = this.floor(x, z), rise = Math.max(step, this.cell * this.steep), g = this.world.ground(x, z, y, { r: r * 0.7, step, floor: f <= y + rise ? f : -Infinity, still: true });
+    const { r, tall, step, drop = 1.2 } = this.who, f = this.floor(x, z, y), rise = Math.max(step, this.cell * this.steep), g = this.world.ground(x, z, y, { r: r * 0.7, step, floor: f <= y + rise ? f : -Infinity, still: true });
     if (!Number.isFinite(g) || g < y - drop || g > y + rise) return null; if (f > g + step) return null; return this.world.free(x, g + 0.02, z, { r, tall, step, still: true }) && !this.shut(x, g, z, r) ? g : null;
   }
   /** What one finds in a square coming from height y. Asked once per square and about 0.4 m of height. */
@@ -21,7 +21,7 @@ export class Ways {
     this.looked++; let x = (i + 0.5) * this.cell, z = (j + 0.5) * this.cell, g = this.stand(x, z, y), n = null, off = false; if (g === null && this.edge(x, z, y)) { const s = this.cell * 0.32; for (const [a, b] of SIDES) { this.looked++; g = this.stand(x + a * s, z + b * s, y); if (g !== null) { x += a * s; z += b * s; off = true; break; } } /* a doorway need not lie in the grid */ } if (g !== null) { for (const o of c.node) if (o && Math.abs(o.y - g) < 0.2) { n = o; break; } n ??= { i, j, x, y: g, z, off, links: null, mark: 0, cost: 0, back: null, done: false }; } c.from.push(h); c.node.push(n); return n;
   }
   /** Is there room at least for a thinner one? */
-  edge(x, z, y) { const f = this.floor(x, z), { r, tall, step } = this.who, g = this.world.ground(x, z, y, { r: r * 0.5, step, floor: f, still: true }); return Number.isFinite(g) && Math.abs(g - y) < 1 && this.world.free(x, g + 0.02, z, { r: r * 0.35, tall, step, still: true }); }
+  edge(x, z, y) { const f = this.floor(x, z, y), { r, tall, step } = this.who, g = this.world.ground(x, z, y, { r: r * 0.5, step, floor: f, still: true }); return Number.isFinite(g) && Math.abs(g - y) < 1 && this.world.free(x, g + 0.02, z, { r: r * 0.35, tall, step, still: true }); }
   /** Something changed between these places: look there again. */
   forget(x0, z0, x1, z1) { const C = this.cell, m = this.who.r + C, i0 = Math.floor((x0 - m) / C), i1 = Math.floor((x1 + m) / C), j0 = Math.floor((z0 - m) / C), j1 = Math.floor((z1 + m) / C); if ((i1 - i0) * (j1 - j0) > 40000) { this.known.clear(); return; } for (let i = i0 - 1; i <= i1 + 1; i++) for (let j = j0 - 1; j <= j1 + 1; j++) { const k = key(i, j); if (i >= i0 && i <= i1 && j >= j0 && j <= j1) this.known.delete(k); else for (const n of this.known.get(k)?.node ?? []) if (n) n.links = null; } }
   /** All squares one step away: node, length, node, length, ... */

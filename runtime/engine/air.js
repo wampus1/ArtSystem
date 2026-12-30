@@ -25,7 +25,7 @@ export class Air {
   }
   /** The nearest surface and which way it looks. */
   facing(p, on) {
-    const g = this.g, way = [0, 0]; let best = 0.6, out = null; const h = g._ground(p.x, p.z, true), d = Math.abs(p.y - h); if ((!on || on === "ground") && d < best) { best = d; const L = g.land; let n = [0, 1, 0]; if (L?.inside(p.x, p.z)) { const [a, b] = L.slope(p.x, p.z), l = Math.hypot(a, 1, b); n = [-a / l, 1 / l, -b / l]; } out = { x: p.x, y: h, z: p.z, n, e: null }; }
+    const g = this.g, way = [0, 0]; let best = 0.6, out = null; const h = g._ground(p.x, p.z, true, p.y), d = Math.abs(p.y - h); if ((!on || on === "ground") && d < best) { best = d; const L = g.land; let n = [0, 1, 0]; if (L?.inside(p.x, p.z)) { const [a, b] = L.slope(p.x, p.z, p.y), l = Math.hypot(a, 1, b); n = [-a / l, 1 / l, -b / l]; } out = { x: p.x, y: h, z: p.z, n, e: null }; }
     for (const q of g._world.near(p.x, p.z, 0.7)) { const e = q.of.e ?? null; if (on && on !== "ground" && e !== on) continue; if (e?.def.walk && !on) continue; if (q.y0 > p.y + 0.7 || q.y1 < p.y - 0.7) continue; const a = away(q, p.x, p.z, way), top = p.y - q.y1, low = q.y0 - p.y; let k, r; if (a > Math.max(top, low) || (a > -0.02 && top < 0 && low < 0)) { k = Math.abs(a) + Math.max(0, top, low); r = { x: p.x - way[0] * a, y: Math.max(q.y0, Math.min(q.y1, p.y)), z: p.z - way[1] * a, n: [way[0], 0, way[1]] }; } else if (top > low) { k = Math.abs(top) + Math.max(0, a); r = { x: p.x, y: q.y1, z: p.z, n: [0, 1, 0] }; } else { k = Math.abs(low) + Math.max(0, a); r = { x: p.x, y: q.y0, z: p.z, n: [0, -1, 0] }; } if (k < best - 1e-3 || (k < best + 1e-3 && out && !out.e && r.n[1] === 1)) { best = k; out = { ...r, e: e && (e.def.live || e.moved || e.def.opens || on) ? e : null }; } }
     return out;
   }
