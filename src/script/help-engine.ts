@@ -141,9 +141,11 @@ const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME
   if EXPRESSION ... else ... end        while EXPRESSION [for SECS] ... end    each on a line of its own. What one does again and again, looking first:
                          that is how to play against something that moves. A kind of which there is none now counts as false
 WITH JUMPS  Where there is no way on foot, go jumps, in every view, and says how often. can(PLACE, metres, "jump"): is there one with jumps?
-IN A SIDE VIEW  go also waits for what moves to and fro, rides on it and says how many jumps, rides and falls it took. map is drawn from the side: "." is
+WITH RIDES  Where jumps do not lead either, go rides on whatever moves and can be stood on, one after another if need be, in every view: it waits, gets on, gets off
+  where it has to. It knows only courses it has seen: let the thing go round once (wait SECS) before asking. can(PLACE, metres, "ride"): with jumps and rides
+IN A SIDE VIEW  map is drawn from the side: "." is
   reached by steps and jumps, ":" only with a ride. A jump counts as possible when it works with the very steps of the game: change jump, run or air and see.
-EXPRESSIONS  plain JavaScript with: state, player, tune, time, count("KIND"), one("NAME"), has("NAME"), dist(a, b), near("NAME", metres) is it that near?, near(PLACE, metres, "KIND") the list of them, nearest first, can(place, within) on foot, can(place, within, "jump")
+EXPRESSIONS  plain JavaScript with: state, player, tune, time, count("KIND"), one("NAME"), has("NAME"), dist(a, b), near("NAME", metres) is it that near?, near(PLACE, metres, "KIND") the list of them, nearest first, can(place, within) on foot, can(place, within, "jump" or "ride")
   height(x, z)  depth(place)  lit(place, { tall })  where((x, z) => ...)  things: one("NAME").pos.x .wet .stuck .isOpen
   happened("EVENT") times, said("words"), hud("ID"), level, ended, game
 The answer lists what happened between the lines: said, events, clips, levels, falls. Read it: what you did not expect is there.
@@ -207,21 +209,25 @@ const MECHANICS = `ENGINE, BUILDING A MECHANIC      parts for games whose rule i
 A WORLD THAT CHANGES
   game.shape(at, { r, by | to, soft, paint, min, max }) → m³ that came (+) or went (-)      open ground: a round dent or heap of r metres. by: metres up or down in the
      middle; to: levels toward that height. soft: 0 a sharp rim, 1 all slope. paint also paints it. min, max: heights it never passes
-  game.carve(at, { size: [across, high, deep], but: "PAINT" }) → m³      whatever is built, walls, floors, ceilings and blocks, loses that box. at: middle of its foot
+  game.carve(at, { FORM, turn, along, of, but, inside }) → m³ that went      whatever is built, walls, floors, ceilings and blocks, loses that form. at: middle of its foot
+     FORM, one of: size: [across, high, deep]   ball: R   post: [R, LENGTH]   cone: [R, LENGTH]   ramp: [X, Y, Z]      turn: degrees; along: [x, y, z] the way its length points
+     of: a thing, a KIND, a list or "all": these are cut instead, models too, in the picture and in what is solid; the hole goes with them. At most 48 cuts to a thing
+     but: a PAINT that is spared      inside: the PAINT of what the cut lays open (usual: what is around it)
   m.set(i, j, "LETTER")  m.cellAt(at) → [i, j]  m.letter(i, j)      a cell of a game.map becomes another one (or whole again). b = game.block(...); b.set({ at, size, paint }), b.remove()
      Ways, water, shadows, the picture, saves and game_solve follow all of these
   game.slope(at)   game.painted(at) → "PAINT"
-WHAT RUNS OR LIES IN HEAPS   const w = game.water({ level, cell, size, at, soak, drag, heap, carries, deep, clear, edge, paint })      any number of them, each by itself
+WHAT RUNS OR LIES IN HEAPS   const w = game.water({ level, cell, size, at, soak, drag, heap, weight, carries, deep, clear, edge, paint })      any number of them, each by itself
      finds its own level over ground, floors and around walls; none gets lost. drag: how fast it loses its swing (thin 0.6, thick 10, creeping 40)
      heap: the slope at which it lies still, metres up per metre: sand, grain, snow. Then one walks on it (carries: true or false says otherwise)
      level: filled up to there at the start. soak: metres a second that seep away. deep: from there on nobody wades. clear: 1 is not seen through
      edge: "wall" (usual) stays on the land, "open" runs off it
+     weight: 1 like water, heaps 1.6. Where two meet, the heavier lies below and lifts the lighter
   w.source(at, m³ a second, r) → s; s.rate = N, s.remove()       w.pour(at, m³, r), below 0 it takes       w.depth(at)  w.level(at)  w.flow(at) → { x, z }  w.total  w.calm
   kind floats: true or 0..1     swims, drifts with the stream; the number: how much of its height lies under water. e.wet: metres of water where it is
 LIGHT AS A RULE   game.lit(at, { by, hour, tall, but }) → 0 to 1      how much light reaches a thing (a place; with tall: someone that high there): sun, moon (about 0.4) and
      every lamp, unless something stands between. by: "sun", "lamps", a KIND, one lamp. A lamp: kind light: { range, power, color, at }, on while e.data.lit is not false
 THE PAST          const t = game.tape(WHAT, { secs, keep })      WHAT: a thing, a KIND, a list, "all". Writes down place, turn, size and clip, tick by tick. secs: only the last ones
-     keep: true, or of "state", "life", "data", "game" (game.state and luck, on a tape of many)      timers and tweens under way are on no tape
+     keep: true, or of "state", "life", "data", "game" (game.state and luck), "world" (timers, tweens, ground, blocks, maps, cuts, what runs); the last two on a tape of many
   t.back(secs)      sets all of it back; what has gone since is there again, what came since is gone. false: no more      t.secs  t.at(second)  t.of(thing)
   t.mark("NAME", data)  t.stop()  t.cut() → what there is so far, and a new one begins
   other.follow(TAPE OF ONE, { from, rate, loop, mark(e, name, data), then(e) })      does the same again; rate below 0: backwards. zones, sees() and doors know it like anyone

@@ -10,7 +10,7 @@ export function situation(g) {
 }
 /** What was dug, cut, moved, poured and taken away, as one short word: to a quarter of a metre. */
 function shaped(g) {
-  const F = g.fluids.map((f) => f.stamp).join(), k = `${g.blockStamp}|${g.land?.stamp ?? 0}|${F}|${g.version}`, was = g._shaped; if (was?.k === k) return was.s; let h = 2166136261; const add = (v) => { h = Math.imul(h ^ (Math.round(v * 4) | 0), 16777619); }; if (g.blockStamp !== g._stamp0) for (const b of g.blocks) b.box.forEach(add); if (g.land?.stamp) for (const v of g.land.h) add(v);
+  const F = g.fluids.map((f) => f.stamp).join(), k = `${g.blockStamp}|${g.land?.stamp ?? 0}|${F}|${g.version}`, was = g._shaped; if (was?.k === k) return was.s; let h = 2166136261; const add = (v) => { h = Math.imul(h ^ (Math.round(v * 4) | 0), 16777619); }; const cut = (c) => { c.v.forEach(add); for (const v of c.m) add(v * 4); }; if (g.blockStamp !== g._stamp0) for (const b of g.blocks) { b.box.forEach(add); for (const c of b.cuts ?? []) cut(c); } for (const e of g.entities) if (e.cuts?.length) { add(e.cuts.length); for (const c of e.cuts) cut(c); } if (g.land?.stamp) for (const v of g.land.h) add(v);
   for (const f of g.fluids) for (let i = 0; i < f.d.length; i++) if (f.d[i] > 0.12) { add(i); add(f.d[i]); } let n = 0; for (const e of g.entities) if (!e.gone) { n++; add(e.id); } const s = `|${(h >>> 0).toString(36)}.${n}`; g._shaped = { k, s }; return s;
 }
 /** NAME* in a move stands for every thing of that kind. */

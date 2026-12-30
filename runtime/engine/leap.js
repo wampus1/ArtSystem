@@ -4,19 +4,20 @@
 
 import { away } from "../artsystem-solid.js";
 import { pop, push } from "./gen.js";
+import { ahead } from "./rides.js";
 
 const DT = 1 / 60, G = 14, STEP = 0.25, HOLD = [9, 0.4, 0.2];
 export class Leaps {
   constructor(game) { this.g = game; this.nodes = new Map(); this.at = -1; }
   body() { const e = this.g.player, d = this.g.playerNow ?? this.g.playerDef; return { r: e.slim, tall: e.tall, step: 0.38, but: e.handle, z: e.pos.z, walk: d.walk, run: d.run, jump: d.jump, air: d.air ?? 3, low: d.lowest ?? this.g._spawn.y - 30 }; }
   floor(x, y, b) { return this.g._world.ground(x, b.z, y, { r: b.r * 0.58, step: b.step, floor: this.g._floor(x, b.z), but: b.but }); }
-  /** How far something that moves will have gone in t seconds: from its tween, or as fast as now. null: nobody knows. */
-  ahead(e, m, t) { const w = this.g._tweens.find((q) => q.e === e && ("x" in q.to || "y" in q.to)); if (!w) return [m.vx * t, m.vy * t]; if (w.t + t > w.secs && w.then) return null; const k = w.f(Math.min(1, (w.t + t) / w.secs)), at = (n) => (n in w.to ? w.from[n] + (w.to[n] - w.from[n]) * k - e.pos[n] : 0); return [at("x"), at("y")]; }
+  /** How far something that moves will have gone in t seconds: see rides.js. */
+  ahead(e, m, t) { return ahead(this.g, e, t); }
   /** Someone in the air: { x, y, t, on, path } where the feet come down, or null. dir: the way the stick is held, for `hold` seconds. */
   fly(x, y, v, dir, { run = false, hold = 9, jump = true, live = false, see = null } = {}, b = this.body()) {
     const W = this.g._world, goal = dir * (run ? b.run : b.walk); let vy = jump ? Math.sqrt(2 * G * b.jump) + (G * DT) / 2 : 0, air = 0; const M = !live ? null : [...this.g.movers].filter(([e, m]) => !e.gone && e.handle && this.g.ticks - m.at < 3);
     for (let t = DT; t < 4; t += DT) { v += ((t <= hold ? goal : 0) - v) * Math.min(1, DT * (air++ ? b.air : 12)); const to = W.move({ x, y, z: b.z }, { x: v * DT, z: 0 }, { r: b.r, tall: b.tall, step: b.step, but: b.but }); if (Math.abs(to.x - x) < Math.abs(v * DT) * 0.6) v = (to.x - x) / DT; x = to.x; vy -= G * DT; const head = y + b.tall; y += vy * DT; if (vy > 0) { for (const q of W.near(x, b.z, b.r * 0.7, b.but)) if (!q.of.through && away(q, x, b.z) < b.r * 0.7 && q.y0 >= head - 0.02 && q.y0 < y + b.tall) { y = q.y0 - b.tall; vy = 0; } see?.(x, y); continue; } see?.(x, y); if (y < b.low) return null;
-      let f = this.floor(x, y, b), on = null; if (M) for (const [e, m] of M) for (const q of e.handle.shapes) { const go = this.ahead(e, m, t); if (!go) break; const h = q.y1 + go[1]; if (h > f && h <= y + b.step && Math.abs(x - (q.x + go[0])) < q.hx + q.r + b.r * 0.3 && Math.abs(b.z - q.z) < Math.max(q.hz, q.hx) + q.r) { f = h; on = e; } } if (y <= f) return { x, y: f, t, on }; } return null;
+      let f = this.floor(x, y, b), on = null; if (M) for (const [e, m] of M) for (const q of e.handle.shapes) { const go = this.ahead(e, m, t); const h = q.y1 + go[1]; if (h > f && h <= y + b.step && Math.abs(x - (q.x + go[0])) < q.hx + q.r + b.r * 0.3 && Math.abs(b.z - q.z) < Math.max(q.hz, q.hx) + q.r) { f = h; on = e; } } if (y <= f) return { x, y: f, t, on }; } return null;
   }
   /** While f works, everything on the move is out of the world: lifts under way, people, balls. */
   calm(f) { const off = []; for (const [e, m] of this.g.movers) if (!e.gone && e.handle?.on && this.g.ticks - m.at < 3) { e.handle.on = false; off.push(e.handle); } for (const h of this.g._world.moving) { const e = h.e; if (h.on && e && e !== this.g.player && (e.def.walk || e.def.loose)) { h.on = false; off.push(h); } } try { return f(); } finally { for (const h of off) h.on = true; } }
@@ -51,11 +52,12 @@ export class Leaps {
 export class Hops {
   constructor(game) { this.g = game; this.known = new Map(); this.at = ""; }
   /** One jump as the game itself would do it: where the feet come down, or null. */
-  fly(x, y, z, dx, dz, v, pace, b) {
+  fly(x, y, z, dx, dz, v, pace, b, { hold = 9, live = null, ahead = null } = {}) {
     const W = this.g._world, L = this.g.land; let vx = dx * v, vz = dz * v, vy = Math.sqrt(2 * G * b.jump) + (G * DT) / 2; const who = { r: b.r, tall: b.tall, step: 0.38, but: b.but };
-    for (let t = DT; t < 4; t += DT) { const k = Math.min(1, DT * (t === DT ? 12 : b.air)); vx += (dx * pace - vx) * k; vz += (dz * pace - vz) * k; const to = W.move({ x, y, z }, { x: vx * DT, z: vz * DT }, who), m = b.r + 0.02; if (L?.edge === "wall") { to.x = Math.max(L.x0 + m, Math.min(L.x0 + L.size[0] - m, to.x)); to.z = Math.max(L.z0 + m, Math.min(L.z0 + L.size[1] - m, to.z)); } if (Math.hypot(to.x - x, to.z - z) < Math.hypot(vx, vz) * DT * 0.6) { vx = (to.x - x) / DT; vz = (to.z - z) / DT; } x = to.x; z = to.z; vy -= G * DT; const head = y + b.tall; y += vy * DT;
-      if (vy > 0) { for (const q of W.near(x, z, b.r * 0.7, b.but)) if (!q.of.through && away(q, x, z) < b.r * 0.7 && q.y0 >= head - 0.02 && q.y0 < y + b.tall) { y = q.y0 - b.tall; vy = 0; } continue; } if (y < b.low) return null; const f = W.ground(x, z, y, { r: b.r * 0.7, step: 0.38, floor: this.g._floor(x, z), but: b.but }); if (y <= f) return { x, y: f, z, t }; } return null;
+    for (let t = DT; t < 4; t += DT) { const k = Math.min(1, DT * (t === DT ? 12 : b.air)); const p = t <= hold ? pace : 0; vx += (dx * p - vx) * k; vz += (dz * p - vz) * k; const to = W.move({ x, y, z }, { x: vx * DT, z: vz * DT }, who), m = b.r + 0.02; if (L?.edge === "wall") { to.x = Math.max(L.x0 + m, Math.min(L.x0 + L.size[0] - m, to.x)); to.z = Math.max(L.z0 + m, Math.min(L.z0 + L.size[1] - m, to.z)); } if (Math.hypot(to.x - x, to.z - z) < Math.hypot(vx, vz) * DT * 0.6) { vx = (to.x - x) / DT; vz = (to.z - z) / DT; } x = to.x; z = to.z; vy -= G * DT; const head = y + b.tall; y += vy * DT;
+      if (vy > 0) { for (const q of W.near(x, z, b.r * 0.7, b.but)) if (!q.of.through && away(q, x, z) < b.r * 0.7 && q.y0 >= head - 0.02 && q.y0 < y + b.tall) { y = q.y0 - b.tall; vy = 0; } continue; } if (y < b.low) return null; const f = W.ground(x, z, y, { r: b.r * 0.7, step: 0.38, floor: this.g._floor(x, z), but: b.but }); let on = null, top = f; if (live) { const o = ahead(t); for (const q of live.handle.shapes) { const h = q.y1 + o[1]; if (h > top && h <= y - vy * DT + 0.05 && h >= y - 0.02 && away({ ...q, x: q.x + o[0], z: q.z + o[2] }, x, z) < b.r * 0.3) { top = h; on = live; } } } if (y <= top) return { x, y: top, z, t, on }; } return null;
   }
+  renew(w, b) { const now = `${w.version}|${this.g._world.changes}|${b.jump}|${b.walk}|${b.run}`; if (now !== this.at) { this.known.clear(); this.at = now; } }
   /** Jumps off the edge a square lies at. */
   from(n, w, b) {
     let l = this.known.get(n); if (l) return l; this.known.set(n, (l = [])); const seen = new Set(); for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, dx = Math.sin(a), dz = Math.cos(a), q = w.node(n.i + Math.round(dx), n.j + Math.round(dz), n.y); if (q && Math.abs(q.y - n.y) < 0.4) continue; const back = [0.45, 0.9].every((s) => { const h = w.stand(n.x - dx * s, n.z - dz * s, n.y); return h !== null && Math.abs(h - n.y) < 0.35; });
@@ -63,7 +65,7 @@ export class Hops {
   }
   /** The jumps on the way to a place, or null when there is none even so. most: how many squares are looked at. */
   path(from, to, { near = 0.5, most = 6000, avoid = null } = {}) {
-    const g = this.g, e = g.player, d = g.playerNow ?? g.playerDef, w = g.ways(e), b = { r: e.slim, tall: e.tall, but: e.handle, walk: d.walk, run: d.run, jump: d.jump, air: d.air ?? 3, low: d.lowest ?? Math.min(from.y, to.y) - 12 }; if (!(b.jump > 0)) return null; const now = `${w.version}|${g._world.changes}|${b.jump}|${b.walk}|${b.run}`; if (now !== this.at) { this.known.clear(); this.at = now; }
+    const g = this.g, e = g.player, d = g.playerNow ?? g.playerDef, w = g.ways(e), b = { r: e.slim, tall: e.tall, but: e.handle, walk: d.walk, run: d.run, jump: d.jump, air: d.air ?? 3, low: d.lowest ?? Math.min(from.y, to.y) - 12 }; if (!(b.jump > 0)) return null; this.renew(w, b);
     const a = w.near(from.x, from.y, from.z); if (!a) return null; const best = new Map([[a, 0]]), back = new Map(), bad = avoid ? (n) => 15 * Math.max(0, Number(avoid(n.x, n.z, n.y)) || 0) : () => 0, far = (n) => Math.max(0, Math.hypot(n.x - to.x, n.z - to.z) - near) / w.cell, open = [[far(a), 0, a]]; let count = 0;
     while (open.length && count++ < most) { const [, c, n] = pop(open); if (c > best.get(n)) continue; if (Math.hypot(n.x - to.x, n.z - to.z) <= Math.max(near, w.cell * 0.75) && Math.abs(n.y - to.y) < 1.4) { const l = []; for (let q = n; q !== a; q = back.get(q)[0]) { const h = back.get(q)[1]; if (h) l.push(h); } return l.reverse(); }
       const go = (q, k, hop) => { const s = c + k + bad(q); if (s < (best.get(q) ?? Infinity) - 1e-9) { best.set(q, s); back.set(q, [n, hop]); push(open, [s + far(q), s, q]); } }, l = w.next(n); for (let i = 0; i < l.length; i += 2) go(l[i], l[i + 1], null); if (l.length < 16) for (const h of this.from(n, w, b)) go(h.to, h.cost, h); } return null;

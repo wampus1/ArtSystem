@@ -1728,17 +1728,47 @@ A cape was a sheet between straight rows: its upper edge was a board against a r
 
 **Jumps in every direction.** Where the ways on foot do not lead, each square at an edge tries sixteen directions with the steps the game itself makes. Only then: whoever can walk is not slowed by it.
 
-## 94. Remaining gaps
+## 94. v0.61: the four limits
+
+**Cuts.** A tool is a convex form with its planes. A solid box less such tools has no exact answer in boxes, so what is solid is halved again and again where the surface of the tool passes, down to a few centimetres, and what is whole is joined again. The picture does not use those boxes: each polygon is clipped by the planes of the tools, and the inside is the faces of the tools clipped by the model. A tool that ends flush with a wall would leave a skin of no thickness, so tools are larger by 0.6 mm. Cuts of a thing are kept in the rest space of the nearest joint and take part in its poses. The volumes of both ways are tested against the formula of the form.
+
+**Several liquids.** The lighter sees the heavier one's surface as its bed; the heavier one feels the lighter as pressure. A thin layer on top spreads slowly, as it does in life.
+
+**Rides.** Where a thing has been is noted, a quarter of a metre apart. The plan is a search over floors one can walk or jump about on and things that link them. The first version called everything within reach the floor one gets off at, the ground below the ledge included, and got off again where it had got on; a floor is what one can walk to and back from. To foresee a thing that is moved by code, its own log is searched for the last time it was here and went the same way.
+
+**Tapes of the world.** Ground, blocks and maps as differences, timers and tweens as they stand. What runs is too large for each tick: it is written down every few ticks and run on from there, which gives the same result because all of it is deterministic.
+
+**Found on the way.** Two walkers on one line pushed each other back every other tick. Their speed looked fine, so nobody took them for stuck. Now it counts what ground was gained.
+
+## 95. What the large engines have and this one has not
+
+Compared with Unity, Unreal and Godot, from general knowledge and, for bodies and clips, their manuals. Only what is of use to most games; that it is missing here was tried or looked up in the code. In the order in which it should be made:
+
+1. **Bodies with weight.** Loose things stack and roll, but do not turn over: a box with its middle past an edge stays up. A moving one does not push a resting one, nor does the player. No hinges, ropes, springs, no body that goes limp.
+2. **What surrounds the play.** `save()` gives data, but nothing keeps it when the page is closed. No pause, no title or settings, no volume, no changing of keys, no slow motion of the whole game.
+3. **Gamepad and touch.** Keys and mouse only.
+4. **Layers of movement.** Clips fade into each other, but one plays at a time: no waving while walking, no head that follows with the eyes, no feet set on steps, no events at a moment of a clip.
+5. **Interface.** Texts and bars at the edges and a question. No panels, lists, icons, slots, marks over things, small maps.
+6. **Lasting effects.** One burst at a time and beams. No emitters (rain, dust, smoke from code), trails, marks on surfaces, flashes and fades of the picture.
+7. **Sound in space.** Louder when near, but not from left or right; no groups with a volume each, no music that fades, no muffling behind walls.
+8. **Scenes that are directed.** A camera can be set; it has no paths, cuts, following of two, nor a line of time with words and movements.
+9. **Groups that move.** Each finds its own way. No formation, flock, ground that costs more to cross, hearing, looking for cover.
+10. **Large worlds.** A level is there whole. Nothing is loaded and dropped on the way.
+11. **Ground with an underside.** One height per place: no caves or overhangs in open ground (maps and blocks can have them).
+12. **Several players**, and **other languages**. Both are easier because the core is deterministic and texts are few; neither exists.
+
+Already here and not in the list: ways with jumps, rides and doors, states, levels of detail, instances, running water, light as a rule, rewinding, the same again from a seed, a profiler, tests, a solver.
+
+## 96. Remaining gaps
 
 - What sticks to a ball or moves otherwise is drawn one by one. Some hundreds are fine, thousands are not.
-- What runs has one surface per place: none under a bridge that has some on it, no pipes, no waves that break. Several kinds at once do not push each other away.
-- `carve` cuts boxes along the axes. Round holes are several boxes; things made in ArtSystem cannot be cut, only blocks and maps.
-- A tape does not hold timers, tweens, the ground or what was poured. Those are in `save`, or have to be done back by the game.
+- What runs has one surface per place: none under a bridge that has some on it, no pipes, no waves that break.
+- At most 48 cuts to a thing. Who walks keeps an upright body when cut. What is solid follows a round cut in steps of a few centimetres. Open ground is one height per place: no caves.
+- Variables of the file are on no tape and in no save; what has to come back belongs in `game.state` or `data`.
 - The solver replays from the start for each try. Saving and loading in between would be faster, but not all that a game keeps in its own variables is in a save.
 - A pointer has one finger and no gestures; there is no touch.
 
-- Lifts are ridden by script only in the side view; in the others `go` jumps, but only between things that stand still.
-- A lift that moves by its own `update` instead of a tween is foreseen as if it kept its speed; near its turning points a jump can miss.
+- Rides need a course that was seen. A thing that never moves the same way twice is foreseen as if it kept its speed, and a jump can miss.
 
 - When the still point follows, all close pixels are cut anew at once, about every 25 cm in the open and more often near walls; the probe fades there, this pass does not.
 - Curved ground (a hump, an arched bridge) becomes a few flat planes or stays boxes. Sculpts drawn before v0.52 have to be exported again to become solid.

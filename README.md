@@ -43,7 +43,19 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.60: parts for games nobody has thought of yet
+## What's new in v0.61: cuts of any form, liquids that push, rides, a fuller rewind
+
+![A round tunnel, a crater, a slanted slice, things with holes in them](examples/engine/cuts.png)
+
+- **Cuts of any form in anything**: `game.carve` takes a box, ball, post, cone or ramp, turned any way, out of walls, floors, blocks and, with `of`, out of models made here, posed ones too. The inside of the cut is closed and painted, what is solid follows, the hole goes with the thing and into saves.
+- **What runs pushes what else runs**: each has a weight; the heavier lies below and lifts the lighter, and none gets lost.
+- **`go` rides in every view**: lifts, ferries, wheels of platforms, several one after another. It learns the course by watching, also when a thing moves by its own code. `can(place, metres, "ride")` asks for it.
+- **Rewinding takes the world with it**: `keep: "world"` on a tape brings back timers, tweens, dug and painted ground, blocks, maps, cuts and what runs.
+- **Two who walk straight at each other** pass. Before, they could stand face to face for good.
+
+What the large engines have that this one has not, measured and ranked: DESIGN.md, 95.
+
+## v0.60: parts for games nobody has thought of yet
 
 Much of what v0.58 and v0.59 added fitted the games it was found with. Each of those parts was taken apart again: what is the rule behind it, and for whom does it not hold yet? The checks use other cases on purpose.
 
