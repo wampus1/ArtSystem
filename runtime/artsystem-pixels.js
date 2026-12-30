@@ -48,7 +48,7 @@ float slope(float a, float b, float q) { float s = abs(a) < abs(b) ? a : b; retu
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy) - off; vec4 c = texelFetch(tColor, p, 0); float d = texelFetch(tDepth, p, 0).r;
   if (d >= 1.0 && sky < .5 && pxLook.z > 0.0) { // beside a thing that moves: the line around it lies in the air next to it, so thin things stay as thick as they are
-    float m = 0.0; vec3 by = vec3(0.0); for (int k = 0; k < 4; k++) { ivec2 o = p + ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0); if (float(o.x) < rim.x || float(o.y) < rim.y || float(o.x) >= rim.z || float(o.y) >= rim.w) continue; if (texelFetch(tColor, o, 0).a > 1.5) { m = max(m, Q(o)); by = max(by, texelFetch(tColor, o, 0).rgb); } }
+    float m = 0.0; vec3 by = vec3(0.0); for (int k = 0; k < 4; k++) { ivec2 o = p + ivec2(k == 0 ? 1 : k == 1 ? -1 : 0, k == 2 ? 1 : k == 3 ? -1 : 0); if (float(o.x) < rim.x || float(o.y) < rim.y || float(o.x) >= rim.z || float(o.y) >= rim.w) continue; float ink = texelFetch(tColor, o, 0).a; if (ink > 1.5 && ink < 2.5) { m = max(m, Q(o)); by = max(by, texelFetch(tColor, o, 0).rgb); } }
     if (m <= 0.0) discard; oColor = vec4(pxLine * min(1.0, .12 + 1.6 * max(by.r, max(by.g, by.b))), 1.0); oForm = vec4(m * .997, 0.0, 0.0, 0.0); return; }
   if (d >= 1.0) { if (sky < .5) discard; } // nothing there; a sky still needs its pixels, or it would show between the steps of an outline
   float q = Q(p), l = Q(p - ivec2(1, 0)), r = Q(p + ivec2(1, 0)), b = Q(p - ivec2(0, 1)), t = Q(p + ivec2(0, 1));
@@ -56,8 +56,8 @@ void main() {
   s = clamp(s, -.3 * q, .3 * q);
   float far4 = d >= 1.0 ? 0.0 : max(max(q - s.x - l, q + s.x - r), max(q - s.y - b, q + s.y - t)); vec3 g;
   if (c.a > 1.5) { // ink: its tones are chosen already. What lies behind an edge goes dark, as a pixel artist draws it
-    vec4 f = vec4(l > 0.0 ? l - q + s.x : 0.0, r > 0.0 ? r - q - s.x : 0.0, b > 0.0 ? b - q + s.y : 0.0, t > 0.0 ? t - q - s.y : 0.0); float w = max(max(f.x, f.y), max(f.z, f.w)) / q * n * .5, k = w > 7.0 ? .45 : w > 3.2 ? .68 : 1.0;
-    if (sky > .5 && far4 > .1 * q) k = min(k, 1.0 - .55 * pxLook.z); k = mix(1.0, k, min(1.0, pxLook.z * 1.34)); g = srgb(c.rgb) * k + pxLine * (1.0 - k) * .6; if (pxMore.x > .5) g = texelFetch(pxLut, ivec3(g * 31.0 + .5), 0).rgb; }
+    vec4 f = vec4(l > 0.0 ? l - q + s.x : 0.0, r > 0.0 ? r - q - s.x : 0.0, b > 0.0 ? b - q + s.y : 0.0, t > 0.0 ? t - q - s.y : 0.0); float w = c.a > 2.5 ? 0.0 : max(max(f.x, f.y), max(f.z, f.w)) / q * n * .5, k = w > 7.0 ? .45 : w > 3.2 ? .68 : 1.0;
+    if (sky > .5 && far4 > .1 * q && c.a < 2.5) k = min(k, 1.0 - .55 * pxLook.z); k = mix(1.0, k, min(1.0, pxLook.z * 1.34)); g = srgb(c.rgb) * k + pxLine * (1.0 - k) * .6; if (pxMore.x > .5) g = texelFetch(pxLut, ivec3(g * 31.0 + .5), 0).rgb; }
   else g = pixelTone(c.rgb, p, d < 1.0, far4 > .1 * q);
   oColor = vec4(g, 1.0); oForm = vec4(q, s, 0.0);
 }`;
@@ -108,8 +108,8 @@ void main() {
   W = 1.0 / q;
   float l = Q(t - vec2(1, 0)), r = Q(t + vec2(1, 0)), b = Q(t - vec2(0, 1)), u = Q(t + vec2(0, 1));
   vec2 s = clamp(vec2(slope(r - q, q - l, q), slope(u - q, q - b, q)), -.3 * q, .3 * q); vec3 g; bool jump = max(max(q - s.x - l, q + s.x - r), max(q - s.y - b, q + s.y - u)) > .1 * q;
-  if (c.a > 1.5) { vec4 e = vec4(l > 0.0 ? l - q + s.x : 0.0, r > 0.0 ? r - q - s.x : 0.0, b > 0.0 ? b - q + s.y : 0.0, u > 0.0 ? u - q - s.y : 0.0); float v = max(max(e.x, e.y), max(e.z, e.w)) / q * n * .5, k = v > 7.0 ? .45 : v > 3.2 ? .68 : 1.0;
-    if (jump) k = min(k, 1.0 - .55 * pxLook.z); k = mix(1.0, k, min(1.0, pxLook.z * 1.34)); g = srgb(c.rgb) * k + pxLine * (1.0 - k) * .6; if (pxMore.x > .5) g = texelFetch(pxLut, ivec3(g * 31.0 + .5), 0).rgb; }
+  if (c.a > 1.5) { vec4 e = vec4(l > 0.0 ? l - q + s.x : 0.0, r > 0.0 ? r - q - s.x : 0.0, b > 0.0 ? b - q + s.y : 0.0, u > 0.0 ? u - q - s.y : 0.0); float v = c.a > 2.5 ? 0.0 : max(max(e.x, e.y), max(e.z, e.w)) / q * n * .5, k = v > 7.0 ? .45 : v > 3.2 ? .68 : 1.0;
+    if (jump && c.a < 2.5) k = min(k, 1.0 - .55 * pxLook.z); k = mix(1.0, k, min(1.0, pxLook.z * 1.34)); g = srgb(c.rgb) * k + pxLine * (1.0 - k) * .6; if (pxMore.x > .5) g = texelFetch(pxLut, ivec3(g * 31.0 + .5), 0).rgb; }
   else g = pixelTone(c.rgb, ivec2(t), true, jump);
   vec3 P = H + ray(t) * W; float z = 1.0; if (!(past(eye + P, fromA, colorA, formA) && (both < .5 || past(eye + P, fromB, colorB, formB)))) { vec3 G = H + (ray(t) + (R[f] * (at.x - t.x) + U[f] * (at.y - t.y)) * 2.0 / n) / max(q + dot(at - t, s), .3 * q); seen(G, z); z *= BACK; z = min(.9999999, far * (z - near) / (z * (far - near))); }
   gl_FragDepth = z; o = vec4(raw > .5 ? g : pixelLin(g), 1.0);
@@ -153,7 +153,7 @@ export class Pixels {
   adopt(root) {
     root.traverse((q) => { if (q.isLight) q.layers.enableAll(); if (!q.isMesh) return; for (const m of [q.material].flat()) { if (!m.isInk) continue; const had = TAUGHT.get(m); if (had?.own === this.own) continue; const was = had?.was ?? m.onBeforeCompile, key = had?.key ?? m.customProgramCacheKey(), mix = had?.mix ?? { blending: m.blending }; TAUGHT.set(m, { own: this.own, was, key, mix }); this.taught.add(m); m.uniforms.inkTexels.value = 0;
       if (m.transparent) Object.assign(m, { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }); // glass: what lies behind it says whether it is ink
-      m.onBeforeCompile = (s, R) => { was.call(m, s, R); if (!m.transparent) s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.a = 2.0;"); }; m.customProgramCacheKey = () => `${key}|pixels`; m.needsUpdate = true; } });
+      m.onBeforeCompile = (s, R) => { was.call(m, s, R); if (!m.transparent) s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", `#include <opaque_fragment>\ngl_FragColor.a = ${m.defines?.INK_SOFT ? "3.0" : "2.0"};`); }; m.customProgramCacheKey = () => `${key}|pixels`; m.needsUpdate = true; } });
   }
   /** Things that move, bend or play clips. Their size is followed by their bones and parts. */
   moving(obj) {
