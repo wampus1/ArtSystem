@@ -1700,7 +1700,26 @@ A cape was a sheet between straight rows: its upper edge was a board against a r
 
 **Shots** sweep their whole way in a tick against the solids, the ground, and a round body for what has life, and take the nearest. **Riding**: what moved in a tick is noted with its difference; whoever stood on top is moved by it, through the same collision as a step, so nobody is carried into a wall. **Bursts and beams** are instances of one box per paint, one draw call each; their places follow from time and a number, so they cost nothing in the rules of the game and are the same each time.
 
-## 92. Remaining gaps
+## 92. v0.59: rules that are not walking and hitting
+
+**The way.** As in v0.58, but with games whose rule is unusual on purpose: loops of time, water led by digging, shade as the only safe ground, a ball that everything sticks to. All four can be won and lost by script. None of them is in the repository.
+
+**What an AI runs into with such a game.** Not the drawing. (1) The part it needs does not exist, so it writes a poor one of its own: a water of blocks, a replay that drifts. (2) It cannot see whether a rule works: a picture shows a moment, a rule is a course. (3) It cannot know whether its puzzle has a solution. (4) An answer that is silently wrong costs more than any error. Everything below belongs to one of the four.
+
+**Parts, not games.** Ground (`land.js` change), water (`fluid.js`, columns joined by pipes; no column gives more than it has, so the volume holds to 1e-6; only the wet box is reckoned, and it sleeps when level), tapes (`tape.js`, seven numbers a tick), quaternions for what turns freely (`spin.js`), one sun for picture and rules (`sun.js`). They know of each other: water flows into what was dug and around what moves, ways avoid what is deep, zones notice who follows a tape.
+
+**A course made visible.** `graph` samples an expression and prints it as a line; `map of` prints one over the ground; `film` halves its rate whenever its twelve frames are full, so any length fits one picture.
+
+**The solver plays.** It knows no rules of the game: it runs scripts from a fresh game, breadth first, and tells situations apart by a fingerprint of places, states and data. That works because a game is the same every time. The price: each try replays from the start, some forty a second in the one with the time loops, so it is for puzzles of tens of moves with few choices. When the time runs out it says that nothing is proved.
+
+**Silent wrongs that were found.** Studs written after a garment were pushed under it by the rule that keeps a body inside its clothes; now what is small, separate and later stays on top. Water called itself calm while 7 cm out of level. `look --test` ignored the test.
+
+## 93. Remaining gaps
+
+- What sticks to a ball or moves otherwise is drawn one by one. Some hundreds are fine, thousands are not.
+- Water has one surface per place: no water under a bridge that has water on it, no pipes, no waves that break.
+- The solver replays from the start for each try. Saving and loading in between would be faster, but not all that a game keeps in its own variables is in a save.
+- A pointer has one finger and no gestures; there is no touch.
 
 - Jumping by script knows only the side view. In the other views `go` walks, and gaps have to be jumped with `hold forward jump`.
 - A lift that moves by its own `update` instead of a tween is foreseen as if it kept its speed; near its turning points a jump can miss.

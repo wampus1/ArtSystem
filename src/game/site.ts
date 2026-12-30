@@ -73,7 +73,7 @@ export async function pack(from = ".", out?: string): Promise<string> {
 const GUIDE = `# This game
 
 Made for an AI to build, with ArtSystem's engine. \`help engine\` of the \`artsystem\` MCP server says how everything works
-(without the server: \`npx artsystem help engine\`, and \`npx artsystem game play|look|check|lag|tune|build\`).
+(without the server: \`npx artsystem help engine\`, and \`npx artsystem game play|look|check|solve|lag|tune|build\`).
 
 - \`game.js\`: the game. \`export default (game) => { ... }\`. Split it into more files as it grows; import them by \`./NAME.js\`.
 - \`art/\`: sources of the models, made with ArtSystem. They become \`models/NAME.glb\` by themselves before every play, look and check.

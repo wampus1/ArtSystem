@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { ArtError, suggest } from "../core/errors.js";
 import * as G from "./tools.js";
 
-const VERBS = ["new", "play", "look", "check", "lag", "tune", "serve", "build"], KEYS = ["script", "test", "seed", "level", "out", "show", "at", "yaw", "pitch", "around", "size", "secs", "only", "port", "set", "sweep", "measure", "seeds", "most", "width", "height", "client", "focus"], FLAGS = ["no-marks", "no-picture"];
+const VERBS = ["new", "play", "look", "check", "solve", "lag", "tune", "serve", "build"], KEYS = ["script", "test", "seed", "level", "out", "show", "at", "yaw", "pitch", "around", "size", "secs", "only", "port", "set", "sweep", "measure", "seeds", "most", "width", "height", "client", "focus", "of", "moves", "goal", "same", "deep"], FLAGS = ["no-marks", "no-picture"];
 const num = (k: string, v?: string) => { if (v === undefined) return undefined; const n = Number(v); if (v.trim() === "" || !Number.isFinite(n)) throw new ArtError(`--${k} needs a number, not "${v}"`); return n; }, nums = (k: string, v: string) => v.split(",").map((q) => num(k, q)!);
 const pair = (k: string, v: string): [string, string] => { const i = v.indexOf("="); if (i < 1) throw new ArtError(`--${k} NAME=VALUE`); return [v.slice(0, i), v.slice(i + 1)]; };
 
@@ -16,7 +16,8 @@ export async function gameCli(argv: string[]): Promise<number | undefined> {
   if (verb === "new") { if (!pos.length) throw new ArtError("game new DIR"); const c = s("client"); console.log(G.create(pos[0], c ? (c === "none" ? [] : c.split(",")) : [])); return 0; }
   if (verb === "serve") { const r = await G.serve(resolve(path), n("port") ?? 0); console.log(`${r.url}   (Ctrl+C ends it; reload the page to see a change)`); return undefined; }
   let r: G.Out; try {
-    if (verb === "play") r = await G.play(base); else if (verb === "look") { const a = s("around"); r = await G.look({ ...base, show: s("show"), at: s("at") ? nums("at", s("at")!) : undefined, yaw: n("yaw"), pitch: n("pitch"), around: a && /^-?[\d.]+,/.test(a) ? nums("around", a) : a, size: n("size"), focus: s("focus") }); }
+    if (verb === "play") r = await G.play(base); else if (verb === "look") { const a = s("around"); r = await G.look({ ...base, show: s("show"), at: s("at") ? nums("at", s("at")!) : undefined, yaw: n("yaw"), pitch: n("pitch"), around: a && /^-?[\d.]+,/.test(a) ? nums("around", a) : a, size: n("size"), focus: s("focus"), of: s("of"), secs: n("secs") }); }
+    else if (verb === "solve") r = await G.solve({ path, seed: base.seed, level: base.level, script, secs: n("secs"), deep: n("deep"), goal: s("goal"), same: s("same"), moves: (o.get("moves") ?? []).flatMap((q) => q.split(/\s*\|\|\s*/)) });
     else if (verb === "check") r = await G.check({ path, seed: base.seed, secs: n("secs"), only: s("only") }); else if (verb === "lag") r = await G.lag({ ...base, secs: n("secs"), picture: !o.has("no-picture") });
     else if (verb === "build") r = await G.web({ path, out: s("out") }); else r = await G.tune({ ...base, set: o.has("set") ? Object.fromEntries(o.get("set")!.map((q) => { const [k, v] = pair("set", q); return [k, v === "null" ? null : num("set", v)!]; })) : undefined, sweep: o.has("sweep") ? Object.fromEntries(o.get("sweep")!.map((q) => { const [k, v] = pair("sweep", q); return [k, nums("sweep", v)]; })) : undefined, measure: o.get("measure"), seeds: n("seeds") });
   } finally { G.closeBrowser(); }

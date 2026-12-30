@@ -15,19 +15,24 @@ THE ROUND  game_new once, then small steps:
   3 game_look                  does it look right? show=above to see where things stand; show=models for all kinds side by side; show=map for letters
   4 game_check                 everything that is broken, missing, floating, stuck, out of reach, unheard; runs all tests
   5 game_lag                   after much was added: what costs the time, where, what to do first
+     game_solve               for anything one can get stuck in: is it possible, and where not any more
   6 make the models (help sculpt), then the next piece. A test per thing that has to work, written when it works
 MEASURES   metres; +y up; +x east, +z south, so rows of a map run from north to south. turn in degrees: 0 looks south (+z), 90 east (+x).
   A place is [x, z] (on the ground), [x, y, z], a thing, or the NAME of a thing. Time in seconds; 60 ticks a second, always.
 SAME AGAIN  The same seed and the same script give the same game, to the last digit. Chance comes from game.random, time from game.time;
   Math.random, Date and setTimeout break that, and game_check says so.
-PAGES  help "engine world"   ground, maps of letters, plans of interiors, paints, light, scatter
+PAGES  help "engine WORD" with any other word finds the lines that have it
+       help "engine world"   ground, maps of letters, plans of interiors, paints, light, scatter
        help "engine things"  kinds, what they do, doors, people that walk, states, the player, talking, levels, saving, sounds
        help "engine make"    generating: random, noise, rooms, roads, rules for where things go
        help "engine play"    the script that plays and tests
        help "engine look"    seeing: pictures, above, words, maps; how the picture is drawn
+       help "engine mechanics"  parts for unusual rules: ground that changes, running water, light and shade, tapes of the past, sticking and rolling,
+                             the hand instead of a player
+       help "engine solve"   can it be done at all, how short, where is one lost
        help "engine lag"     what makes it slow, how to keep it fast
        help "engine tune"    values to turn, sweeps over many plays
-CLI  artsystem game new|play|look|check|lag|tune|serve|build`;
+CLI  artsystem game new|play|look|check|solve|lag|tune|serve|build`;
 
 const WORLD = `ENGINE, THE WORLD
 game.paints({ NAME: { color, look, size } })     what ground, walls and blocks are painted with. color="#..." makes the ramp by itself, or
@@ -71,6 +76,7 @@ game.kind("NAME", { ... })     every key can be left out; a wrong one is named, 
         lets it fly on. e.by: who shot it
   hangs    true: it is meant to be in the air (game_check says nothing).   through: true: a ledge one jumps up through
   states   { NAME: { enter(e), update(e, dt), leave(e), on: { EVENT(e, data) } } }, state: "NAME" first      e.to("NAME"); e.stateTime
+  click(e, p), pick, floats, loose { rolls }     the hand, water, rolling: help "engine mechanics"
   clips    { idle, walk, run, jump, fall: "NAME" }  when the clips of the model are called otherwise. They play by themselves
 game.place("KIND", at, { name, turn, scale, on, y, data, state, tags, label, near, locked })  → e.   on: "NAME": it stands on that thing
 e   .pos.x .y .z  .turn  .scale  .vel  .data  .state  .shown  .solid  .gone  .tilt  .name  .kind  .walking  .isOpen  .locked  .ahead  .onGround
@@ -117,12 +123,18 @@ RULES THAT HOLD
 
 const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME (tests/NAME.play); one line, one step; # comment
   go NAME | KIND | (x, z)  [run] [within METRES] [for SECS]     walks there as a player would, around walls, through doors. Says why not
+     touch               as near as the two can stand       avoid EXPRESSION   around where it is high; x and z stand for the place: avoid lit([x, z])
+     instead of a name an expression can say which: go near(player, METRES, "KIND").find((e) => e.data.X > N)
   use [NAME]             goes there, looks at it, presses the use key           look NAME | (x, z) | left right back up down
   press ACTION [for S]   hold forward|back|left|right [run] [jump] SECS         release
   wait SECS              wait until EXPRESSION [for SECS]
   answer N or words      of what was asked
   expect EXPRESSION [ : what it means ]     a failure says both sides of the comparison
+  point NAME | (x, z)    the hand: moves over it      click ... [for SECS]      drag A to B [to C] [for SECS]     only what is in the picture and not covered
+  graph EXPRESSION [every SECS]      written down from here on, drawn as a line at the end, with lowest and highest
+  film [SECS] ... film end           moments between the two side by side in one picture: for judging movement
   see                    what is seen, said, shown, usable now, in words        map [METRES]   letters: what is solid, what can be reached
+  map of EXPRESSION      any value over the ground as digits, x and z stand for the place: map of height(x, z), of depth([x, z]), of lit([x, z])
   shot [NAME]            a picture of this moment (needs a browser; everything else does not)
   set state.NAME = V     set tune.NAME = V    do EXPRESSION     prepare a moment without playing up to it
   explore SECS           a player that goes everywhere and uses everything      restart [seed=N]      repeat N ... end
@@ -130,14 +142,16 @@ const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME
                          that is how to play against something that moves. A kind of which there is none now counts as false
 IN A SIDE VIEW  go jumps, waits for what moves to and fro, rides on it and says how many jumps, rides and falls it took. map is drawn from the side: "." is
   reached by steps and jumps, ":" only with a ride. A jump counts as possible when it works with the very steps of the game: change jump, run or air and see.
-EXPRESSIONS  plain JavaScript with: state, player, tune, time, count("KIND"), one("NAME"), has("NAME"), dist(a, b), near("NAME", metres), can(place)
+EXPRESSIONS  plain JavaScript with: state, player, tune, time, count("KIND"), one("NAME"), has("NAME"), dist(a, b), near("NAME", metres) is it that near?, near(PLACE, metres, "KIND") the list of them, nearest first, can(place, within)
+  height(x, z)  depth(place)  lit(place, { tall })  where((x, z) => ...)  things: one("NAME").pos.x .wet .stuck .isOpen
   happened("EVENT") times, said("words"), hud("ID"), level, ended, game
 The answer lists what happened between the lines: said, events, clips, levels, falls. Read it: what you did not expect is there.
 A TEST is a script with expect in tests/. Play the whole game once from start to end in one, and the ways to lose in others. Use names,
 not coordinates: then a test still holds when the world is another one. Tests run several at once, in a second or so each.`;
 
 const LOOK = `ENGINE, SEEING IT
-game_look                          what the player sees at the start, and the same in words. script="..." first plays to the moment
+game_look                          what the player sees at the start, and the same in words. script="..." or test=NAME first plays to the moment;
+                                   secs=N stops that play at second N: any moment of a test that is there already
 game_look at=[x, z] yaw=D pitch=D  from anywhere ([x, y, z]: from that height).
   EVERY PICTURE COMES TWICE  as it is, and marked. Marked: each thing outlined in a color of its own with a number and the name that go, use and
      one("NAME") take; surfaces with letters; dotted lines on the ground at 2, 5, 10 ... m (from above: x and z of the world); a ruler in pixels; what is written on the screen in
@@ -147,6 +161,7 @@ game_look at=[x, z] yaw=D pitch=D  from anywhere ([x, y, z]: from that height).
 game_look show=above [around=PLACE size=METRES]     from above: spacing, ways, empty and crowded parts
 game_look show=models [focus="KIND KIND"]           every kind side by side in one light, with its size in metres and its clips: do they belong together, is one too
      large, too detailed, turned the wrong way?
+game_look of="EXPRESSION"          a value over the whole ground as digits (as map of in a script)
 game_look show=map | words         without a picture: cheap, exact, first choice for "where is it" and "can one get there"
   shot NAME in a script of game_play gives several moments of one play; the first four come marked as well
 DARK or PALE after a picture: hardly anything can be made out, with the numbers.
@@ -187,14 +202,64 @@ HOW  Say first what is wanted, as numbers: how long until the first success, how
      Then a script that plays as someone who is neither a master nor a fool, and a sweep of one or two values, wide first, then near the best.
      A script does not feel anything: distances, speeds and waiting times are judged by game_play's times against what a person would bear.`;
 
+const MECHANICS = `ENGINE, BUILDING A MECHANIC      parts for games whose rule is not walking and hitting. Put them together; none of them decides what the game is
+GROUND THAT CHANGES
+  game.shape(at, { r, by | to, soft, paint, min, max }) → m³ that came (+) or went (-)      a round dent or heap of r metres. by: metres up or down in the middle; to:
+     levels toward that height. soft: 0 a sharp rim, 1 all slope. paint also paints it. min, max: heights it never passes. Ways, water, shadows and the picture follow
+  game.slope(at)   game.painted(at) → "PAINT"
+WATER THAT RUNS   const w = game.water({ level, cell, size, at, soak, drag, edge, paint })        finds its own level over ground, floors and around walls; none gets lost
+     level: filled up to there at the start. soak: metres a second that seep away. edge: "wall" (usual) stays on the land, "open" runs off it. drag: how fast it loses its swing
+  w.source(at, m³ a second, r) → s; s.rate = N, s.remove()       w.pour(at, m³, r)       w.depth(at)  w.level(at)  w.flow(at) → { x, z }  w.total  w.calm
+  kind floats: true or 0..1     swims, drifts with the stream; the number: how much of its height lies under water. e.wet: metres of water where it is
+LIGHT AS A RULE   game.lit(at, { hour, tall, but }) → 0 to 1      how much of a thing (a place; with tall: of someone that high there) the sun reaches. Shadows of what moves count
+THE PAST          const t = game.tape(thing, { secs })            writes down where it is and what it plays, tick by tick. secs: only the last ones
+  t.secs  t.at(second)  t.mark("NAME", data)  t.stop()  t.cut() → what there is so far, and a new one begins       t.back(secs): puts the thing back, false: no more
+  other.follow(t.cut(), { from, rate, loop, mark(e, name, data), then(e) })      does the same again. zones, sees() and doors know it like anyone: zoneFor
+STICKING, TURNING   e.stick(other, { sink })  e.unstick()  e.stuck [...]  e.stuckTo      other becomes a part of e, where it touched. sink: 0 edge to edge, 1 inside
+  e.spin([x, y, z], degrees)     about any direction, not only upright        e.roll(dx, dz)     as a ball that went so far        e.scale = N grows body, eye and reach, too
+  loose: { rolls: true } and player rolls: true       turn as they go
+THE HAND          game.pointer({ press(p), drag(p), release(p), only })      p: { thing, name, at, ground, start: where it was pressed, last }. only: "ground", or KIND(s): what it goes through everything else to
+  kind click(e, p)     pick: false      it lets the hand through             game.point: what is under it now
+THE EYE           const c = game.camera({ at, far, yaw, pitch, pan, zoom })  without a player: over a board, a table, a land. c.at = thing follows it. pan: metres one
+     may shift it, zoom: [near, far]
+ASKING            game.where((x, z) => true|false, { at, r, step }) → the nearest such place, or null     game.near(at, r, "KIND")  game.free(at, r, tall)  game.path(a, b, { avoid })
+                  e.walkTo(at, { avoid: (x, z) => 0 to 1 })       a way around what is to be avoided, as far as there is one
+
+FINDING OUT WHETHER IT WORKS AS A GAME
+  game_play  graph EXPRESSION     a value over the whole play as a line: does it rise, saw, run out?
+             map of EXPRESSION    any value over the ground, as digits: where it is deep, lit, steep, dangerous
+             go ... avoid EXPRESSION     plays it as a careful player would, and says how long it was in it
+  game_solve moves=[...]          can it be done at all, in how few moves, where is one lost without knowing it, which move is never of use. The answer has a test ready
+  game_tune  sweep over the two values that pull against each other, several seeds. One that always wins and one that never does are equally wrong
+  Write three plays: one that does it well, one that does the obvious wrong thing, one that does nothing. Each has to end differently`;
+
+const SOLVE = `ENGINE, IS IT POSSIBLE?      game_solve moves=["LINE", "LINE; LINE", ...] goal="EXPRESSION" [same="EXPRESSION"] [script="..."] [secs=N] [deep=N]
+Tries the moves in every order, in the real game, by playing. For puzzles, locks and keys, orders of doing things, anything where one can get stuck.
+  moves    what one can do, each as lines of a script (help "engine play"), ";" between lines. KIND* stands for each thing of that kind: "use KIND*"
+           a move that fails there (no way, locked, nothing to use) is not a move there. Make them whole: go and do and wait until it has happened
+  goal     usual: ended?.result === "won"
+  same     what tells two situations apart, when the usual (places, states, doors, data, state) is too fine. A list: "[state.A, one('NAME').isOpen]"
+  script   played first
+THE ANSWER  POSSIBLE with the shortest way and the same as a test · IMPOSSIBLE: all was tried · NOT FOUND: time ran out, so nothing is proved
+  dead ends: situations from which the goal can't be reached any more, and the move that leads into them. Say so in the game, or open a way back
+  never of use: a move that changes nothing anywhere
+FASTER  fewer and larger moves; same= with what matters; time that passes makes every situation new, so leave clocks out of data and state`;
+
 const PAGES: [string[], string][] = [
   [["world", "ground", "map", "paint", "paints", "plan", "light", "scatter"], WORLD], [["things", "thing", "kind", "kinds", "api", "player", "people", "code", "states", "levels", "sound", "sounds", "save"], THINGS],
   [["make", "generate", "generating", "procedural", "random", "noise", "rooms", "road"], MAKE], [["play", "script", "test", "tests", "testing", "playtest"], PLAY], [["look", "see", "picture", "view", "camera"], LOOK],
   [["lag", "speed", "fast", "slow", "performance", "optimize", "profile"], LAG], [["tune", "tuning", "balance", "sweep"], TUNE],
+  [["mechanics", "mechanic", "rules", "water", "dig", "digging", "terrain", "shadow", "shade", "tape", "replay", "time", "rewind", "pointer", "mouse", "click", "drag", "stick", "roll", "puzzle"], MECHANICS], [["solve", "solver", "possible"], SOLVE],
 ];
+/** Every line of the engine's help that has all the words, with its page. */
+function found(q: string): string | null {
+  const words = q.split(/[\s,]+/).map((w) => w.replace(/^game\.|[^\w*-]/g, "")).filter((w) => w.length > 1); if (!words.length) return null; const out: string[] = []; let n = 0;
+  for (const [names, text] of [[["overview"], OVERVIEW] as [string[], string], ...PAGES]) { const L = text.split("\n"), hit = L.filter((l) => words.every((w) => l.toLowerCase().includes(w))); if (!hit.length) continue; n += hit.length; out.push(`in help "engine ${names[0]}":`, ...hit.slice(0, 6).map((l) => `  ${l.trim()}`), ...(hit.length > 6 ? [`  and ${hit.length - 6} more`] : [])); }
+  return n ? `no page is called "${q}"; these lines have it:\n${out.join("\n")}` : null;
+}
 /** The page a topic asks for, or null when it is not about the engine. */
 export function engineHelp(topic: string): string | null {
   const m = /^(?:3d[- ]?engine|engine|gameplay|playtest|lag)\b[\s:_/-]*(.*)$/.exec(topic); if (!m) return null;
   const q = m[1] || (/^lag/.test(topic) ? "lag" : /^playtest/.test(topic) ? "play" : ""); if (!q) return OVERVIEW; if (q === "all") return [OVERVIEW, ...PAGES.map((p) => p[1])].join("\n\n");
-  return PAGES.find(([names]) => names.includes(q))?.[1] ?? `there is no page "${q}"\n\n${OVERVIEW}`;
+  return PAGES.find(([names]) => names.includes(q))?.[1] ?? found(q) ?? `there is no page "${q}", and no line in any page has it\n\n${OVERVIEW}`;
 }

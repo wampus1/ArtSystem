@@ -43,6 +43,22 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.59: rules that are not walking and hitting
+
+Four stranger games were built with the engine as it was: one with loops of time, one in which water is led by digging, one in which only the shade is safe, one with a ball that everything sticks to. What was missing became a part anyone can build other rules from.
+
+![Scenes of four test games](examples/engine/mechanics.png)
+
+- **Ground that changes**: `game.shape` digs, heaps, levels and paints. Ways, water, shadows and the picture follow.
+- **Running water** that finds its level, is held by walls and gates, breaks through when they go, carries what floats, and loses not a drop. Still water costs nothing.
+- **Light as a rule**: `game.lit(place)` says how much sun reaches it, behind moving things as well.
+- **The past**: a tape writes down what a thing does. Another one plays it, or it goes back in time.
+- **Sticking, turning about any direction, rolling, growing**, and **a hand instead of a player**: pointer, click, drag, a free camera.
+- **`game_solve`** plays every order of the moves it is given: possible and how short, impossible, or where one is lost without knowing it. The answer comes with a test ready to save.
+- **Seeing a rule work**: `graph` draws any value over the play, `map of` any value over the ground, `film` puts moments side by side, `go ... avoid` plays carefully. `game_look test=NAME secs=N` shows any second of a test.
+- **Help that searches**: `help engine WORD` finds the lines that have the word.
+- **Repaired**: studs, buttons and spots on a hollow form vanished in 3D; small forms sunk into another one are now named, with the way out; `ragged=` was refused by lathe and panel; an opened locked gate still blocked the way; `game_look` ignored `test`; `game_lag` counted far too many draw calls.
+
 ## What's new in v0.58: what three small games asked for
 
 A side-view game, a top-view one and a first-person one were built with the engine as it was. Everything that got in the way became a tool or a fix.

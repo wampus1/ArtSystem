@@ -139,3 +139,15 @@ export function joinUp(m: Sculpt, frames: { name: string; pose: SPose }[] = []):
   return { said, left };
 }
 export const hasJoinWord = (t: string) => new RegExp(JOINWORD.source, "i").test(t);
+
+/** Small forms of another color that lie (nearly) whole inside what they were meant to sit on. In the picture a dot of
+ *  them may still show; the model has only the skin of their host there. Says how far out they have to go. */
+export function sunkIn(m: Sculpt, all: FormIn[] = solidForms(m)): string[] {
+  const S = m.scale, F = all.filter((f) => usable(f) && f.kind !== "foliage"), out: string[] = [], big = Math.max(0, ...F.map((f) => f.R)), dirs: V[] = []; for (let i = 0; i < 26; i++) { const y = 1 - (2 * i + 1) / 26, r = Math.sqrt(1 - y * y), a = i * 2.39996; dirs.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
+  const said = new Set<number>(); let E: V[] | undefined;
+  for (const f of F) { if (!/^\S\s+ball\b/.test(f.text) || f.R > 0.5 * big || said.has(f.line)) continue; const by = F.filter((h) => h.letter !== f.letter && h.line !== f.line && h.R > f.R && near(f, h, 0)); if (!by.length) continue;
+    let top = -1e9, at = f.c, of = by[0]; for (const d of dirs) { let p = f.c; for (let i = 0; i < 12; i++) { const g = -f.dist(p); if (g < 0.02) break; p = add(p, mul(d, g)); } let g = 1e9, h = by[0]; for (const b of by) { const q = b.dist(p); if (q < g) { g = q; h = b; } } if (g > top) { top = g; at = p; of = h; } }
+    if (top / S >= 0.45) continue; said.add(f.line); E ??= axes(m); const d = sub(at, f.c), v = E.map((e) => (e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / (S * S)) as V, l = len(v) || 1, go = mul(v, (0.55 * l + Math.max(0, -top / S)) / l);
+    out.push(`line ${f.line} (${says(f.text)}) ${top <= 0 ? "lies wholly inside" : `stands only ${r1(top / S)} units out of`} line ${of.line} (${says(of.text)}): a model does not show it. Out by about ${pt(go)}, or put it on the skin: (JOINT@up,...)`); }
+  return out;
+}

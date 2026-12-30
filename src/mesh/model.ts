@@ -166,7 +166,7 @@ export function mesh(doc: ArtDocument, node: ArtNode, o: MeshOptions = {}): Mode
 /** What lies under a garment and breaks through it in small islands goes back under it: a shirt through a coat. An arm that comes out of it stays. */
 function tuck(l: Piece[], core: Solid[], S: number): void {
   const over = core.filter((q) => (q.s.kind === "lathe" && q.prims.some((p) => p.turn?.th)) || q.s.kind === "cloth"); if (!over.length) return; const deep = 2.6 * Math.max(1, S);
-  for (const q of l) { if (!q.dense) continue; const G = over.filter((o) => !q.solids.includes(o)); if (!G.length) continue;
+  for (const q of l) { if (!q.dense) continue; const on = q.solids.length === 1 && q.solids[0].s.kind === "ball" && !(q.solids[0].k > 0) ? q.solids[0] : null /* a button, a stud: small, by itself, written after what it sits on */, G = over.filter((o) => !q.solids.includes(o) && !(on && on.id > o.id && on.R < 0.4 * o.R)); if (!G.length) continue;
     const N = q.pos.map(() => [0, 0, 0] as V3), by = q.pos.map(() => new Set<number>()); for (const t of q.tris) { const f = faceNormal(q.pos, t); for (const v of t) { N[v] = add(N[v], f); for (const w of t) if (w !== v) by[v].add(w); } }
     // how far behind a point the garment lies: there it broke through
     const hit = (p: V3, d: V3, far: number): number => { for (let s = 0; s <= far;) { const e = Math.min(...G.map((o) => (len(sub(p, o.c)) > o.R + far + 1 ? 9 : inner3.sdPrims(o, ...add(p, mul(d, s)), 1e9)))); if (e < 0.05) return s; s += Math.max(0.2, e * 0.8); } return -1; };
