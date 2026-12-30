@@ -30,10 +30,10 @@ export const LOOK_NAMES = Object.keys(LOOKS);
 const USUAL = { plain: 1, grain: 12, tufts: 16, stones: 12, tiles: 4, bricks: 12, boards: 12, grid: 4 };
 /** { color or ramp, look, size: metres of one element, texels: per metre } → what the shader and the picture maker read. */
 export function paint(name, def, texels = 32) {
-  const d = typeof def === "string" ? { color: def } : def ?? {}; for (const k of Object.keys(d)) if (!["color", "ramp", "look", "size", "glow"].includes(k)) throw new Error(`paint "${name}" has no "${k}"; it takes color, ramp, look, size, glow`);
+  const d = typeof def === "string" ? { color: def } : def ?? {}; for (const k of Object.keys(d)) if (!["color", "ramp", "look", "size", "glow", "walk"].includes(k)) throw new Error(`paint "${name}" has no "${k}"; it takes color, ramp, look, size, glow, walk`); if (d.walk !== undefined && !(d.walk > 0)) throw new Error(`paint "${name}": walk is ${d.walk}; it is how fast one gets on there, above 0, 1 as ever`);
   const look = d.look ?? "plain"; if (!LOOKS[look]) throw new Error(`paint "${name}": there is no look "${look}"; there are ${LOOK_NAMES.join(", ")}`); if (!d.color && !d.ramp) throw new Error(`paint "${name}" needs color="#..." or ramp=[dark, ..., light]`);
   const span = N / texels; let n = d.size ? Math.max(1, Math.round(span / d.size)) : USUAL[look]; if (look === "bricks" && n & 1) n++; const cells = new Float32Array(N * N * 4), f = LOOKS[look]; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) cells.set(f((x + 0.5) / N, (y + 0.5) / N, n), (y * N + x) * 4);
-  return { name, look, span, cells, glow: !!d.glow, ramp: d.ramp ? d.ramp.map(rgb) : rampOf(d.color) };
+  return { name, look, span, cells, glow: !!d.glow, walk: d.walk, ramp: d.ramp ? d.ramp.map(rgb) : rampOf(d.color) };
 }
 const put = (px, at, right, c, row, glow) => { const l = Math.hypot(c[0], c[1], 1); px[at] = 128 + (127 * c[0]) / l; px[at + 1] = 128 + (127 * c[1]) / l; px[at + 2] = 255 * c[2]; px[right] = row; px[right + 1] = clamp(128 + 255 * c[3], 0, 255); px[right + 2] = glow ? 7 : 1; };
 /** All paints of a game as one ink map: patterns below each other, then their ramps. Everything made of paints shares it, and one material. */
