@@ -45,7 +45,7 @@ game.paints({ NAME: { color, look, size } })     what ground, walls and blocks a
 game.ground({ size: [X, Z], paint, height, water, at, cell, edge })      the land; one per level
      paint: "NAME" or (x, z) => "NAME"           height: (x, z) => metres     water: metres, the level it stands at
      edge: "wall" (default: nobody leaves it) or "open"; cell: metres between two heights (usual: 320 of them to a side, 0.5 at the least)
-const c = game.cave({ line: [[x, y, z], ...], wide, tall, paint, walls, uneven, seed })      a tunnel, a cave, an overhang under the ground. line: the middle of its floor; a place
+const c = game.cave({ line: [[x, y, z], ...], wide, tall, paint, walls, uneven, seed })      a tunnel, a cave, an overhang under the ground. line: the middle of its floor; caves that run into each other open into one another; a place
      of it can have its own width and height: [x, y, z, wide, tall]. Where the ground cuts through it, it is open: let an end lie in a slope or a pit. uneven: 0 smooth to 1
      Over and under are two floors: name places inside with their y. c.at(METRES along it, to the side) → such a place, c.inside(at), c.long. It is dark in there: lamps
 game.regions({ size, far, build({ x, z, i, j, size, random, inside(x, z) }) })      a world too large to stand all at once: squares of size metres, built when somebody is nearer than far,
@@ -65,6 +65,7 @@ game.light({ hour, sun, sky, fog, back, indoor, stars })    hour: 0 to 24, or mo
      sun and sky: strengths over those of the hour. fog: metres one sees. indoor: true = no sun and no sky, only lamps. back: the color behind all
      Lamps come with the models (light lamp in the sculpt) or with a kind's light. thing.data.lit = false puts them out
 game.height(x, z)   the ground there      game.top(x, z)  the highest thing one can stand on      game.free(at, r, tall)  is there room?
+game.sight({ far, but }) → the same along the eyes of the player, with yaw and pitch: what is looked at, aimed at, pointed at
 game.path(from, to) the way someone would walk, or null      game.ray(from, { yaw, pitch } or place, { far, but }) →
      { hit, thing, name, far, at }   hit: the thing, or the name of a wall or "ground", or null. at: where. but: a thing to look through (from a thing: itself)
 export const look = { rows, fov, outline, shadows, pixels, far }      beside the game: how it is drawn (help "engine look")`;
@@ -140,6 +141,8 @@ const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME
   go NAME | KIND | (x, z)  [run] [within METRES] [for SECS]     walks there as a player would, around walls, through doors. Says why not
      touch               as near as the two can stand       avoid EXPRESSION   around where it is high; x and z stand for the place: avoid lit([x, z])
      instead of a name an expression can say which: go near(player, METRES, "KIND").find((e) => e.data.X > N)
+  toward NAME | (x, z) | EXPRESSION [run] for SECS     only leans that way, straight, looking anew at every moment; never fails. For reacting: inside a while,
+     with a function of your own (do globalThis.F = ...) that says where one should be now
   use [NAME]             goes there, looks at it, presses the use key           look NAME | (x, z) | left right back up down
   press ACTION [for S]   hold forward|back|left|right [run] [jump] SECS         release
   wait SECS              wait until EXPRESSION [for SECS]
@@ -156,6 +159,7 @@ const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME
   press LABEL            of an open panel, too      join [NAME]  as N  leave      several players: help "engine players"
   if EXPRESSION ... else ... end        while EXPRESSION [for SECS] ... end    each on a line of its own. What one does again and again, looking first:
                          that is how to play against something that moves. A kind of which there is none now counts as false
+ON A FLOOR THAT MOVES (loose, floating, swinging) there is no map of ways: go and walkTo go straight there, around nothing
 WITH JUMPS  Where there is no way on foot, go jumps, in every view, and says how often. can(PLACE, metres, "jump"): is there one with jumps?
 WITH RIDES  Where jumps do not lead either, go rides on whatever moves and can be stood on, one after another if need be, in every view: it waits, gets on, gets off
   where it has to. It knows only courses it has seen: let the thing go round once (wait SECS) before asking. can(PLACE, metres, "ride"): with jumps and rides
@@ -285,7 +289,7 @@ WHAT IS LOOSE     kind loose: true | { bounce, roll, rolls, grip, upright }     
 TIED TOGETHER     const j = game.join(A, B or a place, { kind, ... })      at least one of the two is loose or walks. A player hangs on a rope, too
      hinge  { at, axis, min, max, speed, force, rest, stiff, damp }      a door, a wheel (speed: a motor), a lid that falls back (rest, stiff)
      ball   { at, max, stiff, damp }      a chain, a joint      fixed { at }      as one piece
-     rope   { length, ends }      only ever pulls      spring { length, ends, stiff, damp }      ends: [place on A, place on B], from its foot, or names of joints
+     rope   { length, ends }      only ever pulls      spring { length, ends, stiff, damp }      stiff: swings a second (0.3 slow, 3 firm), damp: 1 without any swing      ends: [place on A, place on B], from its foot, or names of joints
      all: breaks: newtons, then "snapped" is sent; paint, width: it is drawn; touch: true, the two also meet      j.remove()  j.angle  j.span
 ON TOP OF A CLIP  (a rigged model, help rig)
   e.play("CLIP", { on: "JOINT" or [JOINTS], once, rate, fade, moments, then })      only from that joint on, while the rest goes on walking. e.play(null, { on }) ends it
@@ -306,7 +310,7 @@ SOUND  game.sounds({ NAME: { ..., bus: "effects | music | voice", far: metres, v
 All of this is the same in a play by script; none of it changes the game. Emitters far from the eye cost nothing.`;
 
 const SCREEN = `ENGINE, PANELS, SAVES, SCENES, WORDS
-PANELS  game.panel("ID", () => [ROW, ...], { at, wide, title, key, open, pause, hold, close, back })      asked anew all the time: rows say how it is now. null instead of rows takes it away
+PANELS  game.panel("ID", () => [ROW, ...], { at, wide, title, key, open, pause, hold, close, back })      asked anew all the time: rows say how it is now. null instead of rows takes the panel away for good; a function that returns null hides it for now: no box, no keys held, no pause. Too high for the picture: drawn smaller
   at: middle, full, left, right, top, bottom, "top left" ...      key: opens and closes it      pause: the world stands still      hold: hands are off the player (usual in the middle)
   ROW  "text" · { text, size, color, align } · { press: "LABEL", do, key, off, sel, icon, count, text } · { bar, of, label, color } · { icon: "KIND", text, count }
        { slots: [{ icon: "KIND", count, sel, off, label, tip, bar, do } or null, ...], across } · { row: [ROW, ...] } · { line: true } · { gap }

@@ -136,6 +136,23 @@ cases("several players in one world", `game.ground({size:[60,60]});game.kind("k"
     `join\ndo one("player").data.x=1; const k=game.place("k",[1,1]); one("player").hold(k); game.store("s")\ndo game.go("b")\nwait .2\nexpect game.levelName==="b"&&game.players.length===2\nexpect one("player").name==="player2"&&one("player").data.x===1&&one("player").holds.length===1\nexpect dist(game.players[0])>.5\ndo game.restore("s")\nwait .2\nexpect game.levelName==="a"&&game.players.length===2&&one("player").data.x===1`],
 ]);
 
+cases("moving floors, joined caves, sight", ``, [
+  ["a branch from the middle of a tunnel opens into it", `$Bgame.ground({size:[80,80],height:(x,z)=>9*Math.max(0,Math.min(1,(-z-4)/3))});game.cave({line:[[0,0,0],[0,0,-30]],wide:4,tall:3});game.cave({line:[[0,0,-15],[14,1,-18]],wide:3,tall:2.6});game.kind("m",{model:{post:[.25,1.7]},walk:3});game.place("m",[12,1,-17.6],{name:"m"}).walkTo([0,0,2]);game.player({at:[0,5]});`,
+    `go (12,1,-17.6)\nexpect player.pos.y<2\ngo (0,0,-28)\nexpect player.pos.y<1\nwait 3\nexpect one("m").pos.z>1`],
+  ["tunnels that cross at a slope are one hall there", `$Bgame.ground({size:[80,80],height:(x,z)=>9*Math.max(0,Math.min(1,(-z-4)/3))});game.cave({line:[[-16,1,-20],[16,-1,-20]],wide:4,tall:3,uneven:.8});game.cave({line:[[0,0,0],[2,.3,-34]],wide:3.4,tall:3,uneven:.8,seed:4});game.player({at:[0,5]});`,
+    `go (-14,1,-20)\ngo (14,-1,-20)\ngo (2,.3,-32)\ngo (0,6)`],
+  ["walking on a floor that hangs and tilts", `$Bgame.ground({size:[60,60],height:()=>-9});game.kind("raft",{model:{box:[8,.4,8]},loose:true,weight:4000});game.kind("post",{model:{box:[.4,.4,.4]},solid:false,hangs:true});const r=game.place("raft",[0,5,0],{name:"raft"});game.join(r,[0,6,0],{kind:"ball",at:[0,6,0],stiff:.5,damp:.5});game.player({at:[0,5.6,0]});`,
+    `wait .5\ngo (2.5,5.4,-2) for 6\nexpect player.onGround\ngo (-2,5.4,2) for 6\nexpect player.onGround`],
+  ["toward: leans there, and lets go in time", `$Bgame.ground({size:[60,60],height:()=>-9});game.kind("raft",{model:{box:[8,.4,8]},loose:true,weight:4000});game.kind("post",{model:{box:[.4,.4,.4]},solid:false,hangs:true});const r=game.place("raft",[0,5,0],{name:"raft"});game.join(r,[0,6,0],{kind:"ball",at:[0,6,0],stiff:.5,damp:.5});game.player({at:[0,5.6,0]});game.place("post",[2,6,0],{name:"mark"});`,
+    `wait .5\ntoward mark for .5\nexpect player.pos.x>.8\ntoward (-20,0) for .3\nexpect player.pos.x<1.4\ntoward player.pos.x>0?[-3,0]:[3,0] for .4\nexpect Math.abs(player.pos.x)<2`],
+  ["sight: where the eyes look, near and far", `$Bgame.ground({size:[60,60]});game.block({at:[0,0,-8],size:[4,4,1]});game.player({at:[0,0]});`,
+    `look (0,1.6,-8)\nexpect Math.abs(game.sight({far:30}).at.z+7.5)<.05\nlook (20,1.6,0)\nexpect Math.abs(game.sight({far:9}).yaw-90)<3`],
+  ["a flock stays inside of a cave", `$Bgame.ground({size:[80,80],height:(x,z)=>9*Math.max(0,Math.min(1,(-z-4)/3))});game.cave({line:[[0,0,0],[0,0,-16],[8,0,-30]],wide:4,tall:3});game.kind("fly",{model:{ball:.1},solid:false,hangs:true});for(let i=0;i<20;i++)game.place("fly",[(i%5)*.3-.6,1.2,-6-Math.floor(i/5)*.3]);game.player({at:[0,-3]});game.group(game.all("fly"),{form:"flock",gap:.4,speed:4}).to([7,1.4,-28]);`,
+    `wait 9\nexpect game.all("fly").every(e=>e.pos.y>-.3&&e.pos.y<3.6)\nexpect game.all("fly").filter(e=>e.pos.z<-24).length>=18`],
+  ["a panel with nothing to say is not there", `$Bgame.ground({size:[20,20]});game.player({at:[0,0]});game.state.on=false;game.panel("p",()=>game.state.on?["hello",{press:"go",do:()=>{game.state.on=false;}}]:null,{open:true,pause:true,close:false});game.after(1,()=>{game.state.on=true;});`,
+    `hold forward .5\nexpect player.pos.z<-1\nwait .6\ndo state.t=time\nwait .5\nexpect time-state.t<.05\npress go\nwait .5\nexpect time-state.t>.4`],
+]);
+
 cases("timers over a save", "", [["those of the start go on where they were, none twice", `game.ground({size:[20,20]});game.player({at:[0,0]});game.state.a=0;game.state.b=0;game.after(1,()=>{game.state.a++;});game.after(4,()=>{game.state.b++;});game.every(.5,()=>{game.state.n=(game.state.n??0)+1;});`,
   `wait 2.1\nexpect state.n===4&&state.a===1\ndo game.store("x")\nwait 1\ndo game.restore("x")\nwait .2\nexpect state.n===4\nwait 1\nexpect state.n===6&&state.a===1&&state.b===0\nwait 1.2\nexpect state.b===1`]]);
 
@@ -159,4 +176,9 @@ test("over the wire: the same world on every machine, late ones too, and one tha
   const level = (X: any, Y: any) => { for (const n of [X, Y]) { n.back(); while (n.queue.length || n.half) n.play(1); } return X.tick === Y.tick ? [X.game.sum(), Y.game.sum()] : null; }, same = async (X: any, Y: any, all: any[]) => { for (let i = 0; i < 40; i++) { const l = level(X, Y); if (l) { l[0].forEach((v: number, k: number) => assert.ok(Math.abs(v - l[1][k]) < 0.1, `${l}`)); return; } await run(all, 0.03); } assert.fail("never at the same tick"); };
   try { const A = mk("ann"); await run([A], 0.6); const B = mk("bo"); await run([A, B], 0.8); assert.equal(A.state, "playing"); assert.equal(B.state, "playing"); assert.deepEqual(A.game.players.map((p: any) => p.label), ["ann", "bo"]); let most = 0, was: any = null; await run([A, B], 1.2, (n) => { n.input.move = n === A ? [0, 1] : [1, 0]; if (n === A) { if (was && n.shown) most = Math.max(most, Math.hypot(n.shown.x - was.x, n.shown.z - was.z)); was = n.shown && { ...n.shown }; } }); assert.ok(most < 0.12, `the own steps are even: ${most}`); await run([A, B], 0.3, (n) => { n.input.move = [0, 0]; }); assert.ok(A.game.players[0].pos.z < -2); await same(A, B, [A, B]); assert.equal(B.stats.repairs, 0);
     const C = mk("cy"); await run([A, B, C], 0.8); assert.equal(C.state, "playing"); await same(A, C, [A, B, C]); const D = mk("dora"); await run([A, B, C, D], 0.3); assert.equal(D.state, "full"); B.back(); B.game.state.wrong = 1; await run([A, B, C], 2.2); assert.ok(B.stats.repairs >= 1 && !("wrong" in B.game.state)); A.close(); await run([B, C], 0.5); assert.deepEqual(B.game.players.map((p: any) => p.label), ["bo", "cy"]); B.close(); C.close(); await new Promise((r) => setTimeout(r, 100)); assert.equal(hub.rooms.size, 0); } finally { hub.close(); srv.close(); }
+});
+
+test("a script with line breaks is cut at those only", async () => {
+  const { spawnSync } = await import("node:child_process"), cli = join(import.meta.dirname, "../src/cli.js"), dir = G("game.ground({size:[9,9]});game.player({at:[0,0]});"), run = (s: string) => spawnSync(process.execPath, [cli, "game", "play", dir, "--script", s], { encoding: "utf8" });
+  const a = run("do for (let i = 0; i < 2; i++) state.a = i\nexpect state.a === 1"), b = run("do state.a = 2; expect state.a === 2"); assert.equal(a.status, 0, a.stdout + a.stderr); assert.equal(b.status, 0, b.stdout + b.stderr);
 });

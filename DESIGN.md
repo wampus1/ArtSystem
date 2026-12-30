@@ -1758,7 +1758,19 @@ Found on the way: a save brought back `every` timers with all the turns they had
 
 Measured, one core: eight boxes in a stack at rest about nothing; 100 walkers in a form 0.1 ms a tick; a flock of 200 0.5 ms; 60 people around one player 0.05 ms, around eight 0.12; foreseeing eight ticks 0.02; running at 12 m/s through a world of 2 km with 2400 things 0.09 in the middle, 14 ms the slowest tick; the first picture of 2 km of ground takes no longer than that of 200 m.
 
-## 96. Remaining gaps
+## 96. v0.63: three games, and what they asked for
+
+Three small games were made with v0.62 (a dish on a joint that one's own weight tilts, a cave with a flock for a lamp, a puppet stage that plays the cards one lays). They are not in the repository; what stood in their way is mended for any game.
+
+- **Floors that move have no map of ways.** `go`, `walkTo` and `explore` gave up on a loose, hanging or floating floor. They now go straight there and look where the floor is at every step. `toward WHAT for SECS` in scripts leans one way for a moment and never fails, so that a test can react as a hand does.
+- **Caves ended at each other's walls.** Two caves now share one lattice, and where they overlap each takes the lower floor and the higher roof of both. A branch, a crossing and a hall made of several lines need nothing more. Who walks and what is drawn read the same numbers.
+- **A flock knew the height of the ground, not that of the cave**, and made for its goal through rock. It keeps between floor and roof, and whoever has hit rock looks up a way as a walker would, one of them a tick.
+- **What is looked at**: `game.sight` is the ray along the eyes with its yaw and pitch.
+- **Panels**: one with nothing to say left an empty box and held the keys. One too high for the picture is drawn smaller, to six tenths, and scrolls only after that.
+- **The first moment**: the clock starts when the models of a place have come (eight seconds at most). Before, one could fall off a ledge as somebody not yet to be seen.
+- A script given as a line broke at every ";" even inside a function; one with line breaks is now cut at those only.
+
+## 97. Remaining gaps
 
 - What sticks to a ball or moves otherwise is drawn one by one. Some hundreds are fine, thousands are not.
 - What runs has one surface per place: none under a bridge that has some on it, no pipes, no waves that break.

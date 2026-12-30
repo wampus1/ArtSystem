@@ -1,7 +1,7 @@
 // The parts of a world that are no models: hills, walls and floors from rows of letters, plain bodies. Each knows its
 // form (what is drawn) and what is solid, both from the same numbers.
 
-import { Cave, earth, level, mouths, roof } from "./cave.js";
+import { Cave, earth, level, meet, mouths, roof } from "./cave.js";
 import { paint } from "./paint.js";
 
 /** Ground as a grid of heights. at(x, z) is exactly the height of what is drawn. */
@@ -26,7 +26,7 @@ export class Land {
   at(x, z) { const u = Math.max(0, Math.min(this.nx - 1e-6, (x - this.x0) / this.dx)), v = Math.max(0, Math.min(this.nz - 1e-6, (z - this.z0) / this.dz)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, W = this.nx + 1, k = j * W + i, h = this.h; return a + b <= 1 ? h[k] + (h[k + 1] - h[k]) * a + (h[k + W] - h[k]) * b : h[k + W + 1] + (h[k + W] - h[k + W + 1]) * (1 - a) + (h[k + 1] - h[k + W + 1]) * (1 - b); }
   lowest() { let m = Infinity; for (let i = 0; i < this.h.length; i++) if (this.h[i] < m) m = this.h[i]; return m; }
   /** A tunnel or a cave under it. */
-  cave(o) { const c = new Cave(this, o); c.o = o; (this.caves ??= []).push(c); mouths(this); this.stamp2 = (this.stamp2 ?? 0) + 1; return c; }
+  cave(o) { const c = new Cave(this, o); c.o = o; for (const d of this.caves ?? []) meet(d, c); (this.caves ??= []).push(c); mouths(this); this.stamp2 = (this.stamp2 ?? 0) + 1; return c; }
   /** The floor for somebody at height y; without y the one under the sky. */
   floor(x, z, y) { return this.caves ? level(this, x, z, y) : this.at(x, z); }
   roof(x, z, y) { return this.caves ? roof(this, x, z, y) : Infinity; }
