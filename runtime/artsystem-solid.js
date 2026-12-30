@@ -14,7 +14,7 @@
 //   console.table(world.check(scene))            // things a player can see at body height and walk through. Do this in a test
 //
 // Everything is an upright shape: a box turned about the vertical or a post with round ends. Feet follow the real slope of ramps and
-// roofs, which lie beside the boxes as planes. That keeps a town of thousands
+// roofs, which lie beside the boxes as planes. That keeps a place of thousands
 // of them at a few microseconds a step.
 
 const at3 = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];

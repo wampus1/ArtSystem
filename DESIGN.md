@@ -1680,7 +1680,17 @@ A cape was a sheet between straight rows: its upper edge was a board against a r
 
 **Not done.** No physics beyond falling, rolling and sliding along walls: nothing stacks, tips over or hangs on ropes. No play over a network. Sound is simple waves or files. The picture was measured only on a computer without a graphics card, so its real frame rate is not known. How a game feels in the hand no script can say.
 
-## 90. Remaining gaps
+## 90. v0.57: every screenshot twice
+
+**The idea.** A picture tells an AI how something looks, but poorly what it is, how far away, or which of its own names it belongs to. So each picture comes a second time with that written on it. The plain one stays, because an overlay spoils any judgement of the look.
+
+**How** (`runtime/engine/marks.js`). The scene is drawn once more into floating point pixels: a number instead of a color, and the place in the world. Standing things are drawn many at once, so the number is that of the first plus the instance; bones add their own when one thing is in focus. The ground is told apart by asking the game which paint lies there. From that one pass follow outlines, sizes, distances, the lines on the ground and what hides what, all exact to the pixel and without a second scene to keep in step. Materials and settings are put back afterwards; a test compares the next picture byte by byte.
+
+**What gets a number.** Things with a name or a use always; the rest from a certain size on, and more than three of a kind share one. A room one stands in counts as a surface, or its tint would cover everything. Labels go inside a thing if there is room, else beside it with a line, never over one another or over words on the screen.
+
+**Not exact.** How much of a thing is hidden is sampled at thirty points of its box, hence "about". Fire and smoke are not marked, only the thing they belong to.
+
+## 91. Remaining gaps
 
 - When the still point follows, all close pixels are cut anew at once, about every 25 cm in the open and more often near walls; the probe fades there, this pass does not.
 - Curved ground (a hump, an arched bridge) becomes a few flat planes or stays boxes. Sculpts drawn before v0.52 have to be exported again to become solid.

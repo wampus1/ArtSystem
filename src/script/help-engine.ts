@@ -12,7 +12,7 @@ DECIDE FIRST   what the player does over and over, what makes it hard, what ends
 THE ROUND  game_new once, then small steps:
   1 write a little: the place in plain boxes, the one rule that matters. A model that is not there yet gets a stand-in
   2 game_play script="..."     does it do what it should? The answer says what happened, second by second (no browser, under a second)
-  3 game_look                  does it look right? show=above to see where things stand, with names; show=map for letters
+  3 game_look                  does it look right? show=above to see where things stand; show=map for letters
   4 game_check                 everything that is broken, missing, floating, stuck, out of reach, unheard; runs all tests
   5 game_lag                   after much was added: what costs the time, where, what to do first
   6 make the models (help sculpt), then the next piece. A test per thing that has to work, written when it works
@@ -119,10 +119,15 @@ not coordinates: then a test still holds when the world is another one. Tests ru
 
 const LOOK = `ENGINE, SEEING IT
 game_look                          what the player sees at the start, and the same in words. script="..." first plays to the moment
-game_look at=[x, z] yaw=D pitch=D  from anywhere ([x, y, z]: from that height). names=true writes names on things
-game_look show=above [around=PLACE size=METRES]     from above with names: spacing, ways, empty and crowded parts
+game_look at=[x, z] yaw=D pitch=D  from anywhere ([x, y, z]: from that height).
+  EVERY PICTURE COMES TWICE  as it is, and marked. Marked: each thing outlined in a color of its own with a number and the name that go, use and
+     one("NAME") take; surfaces with letters; dotted lines on the ground at 2, 5, 10 ... m (from above: x and z of the world); a ruler in pixels; what is written on the screen in
+     yellow boxes. A list goes with it: what each number is, how far, where in the picture, how much of it is hidden and by what, what is in
+     this direction and can't be seen. Judge the look on the plain one, find and name things on the marked one
+     focus=NAME marks the parts of one thing (its joints) instead      marks=false leaves it out
+game_look show=above [around=PLACE size=METRES]     from above: spacing, ways, empty and crowded parts
 game_look show=map | words         without a picture: cheap, exact, first choice for "where is it" and "can one get there"
-  shot NAME in a script of game_play gives several moments of one play
+  shot NAME in a script of game_play gives several moments of one play; the first four come marked as well
 LOOK AT WHAT A PLAYER SEES: at eye height, at the start, in every room, on the way, by day and by night. From each: what draws the eye, is it
 what should? Is there something near, something in the middle, something far? Is the way to go lighter, or framed?
 THE PICTURE is drawn in the pixels of the models (help pixels3d, help ink): one size on everything, still on the walls. In game.js:

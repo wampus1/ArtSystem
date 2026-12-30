@@ -43,6 +43,17 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.57: every screenshot twice
+
+`game_look`, and `shot` in `game_play`, now give two versions of a picture: as it is, and marked. The marked one tells an AI what it is looking at.
+
+- **Every thing has an outline in a color of its own, a number and a name**, the same name that `go`, `use` and `one("NAME")` take. Walls, floors and ground have letters. Many small things of a kind share one number.
+- **Where it is.** Dotted lines on the ground at 2, 5, 10 m and so on, or the world's own x and z from above; a ruler in pixels; boxes around what is written on the screen.
+- **A list goes with it**: what each number is, how far, where in the picture, how much is hidden and by what. It also names what is in this direction and can't be seen, and zones that have no form.
+- `focus=NAME` marks the parts of one thing, for example the joints of a figure. `marks=false` leaves the marked version out.
+- The names come from the scene, pixel by pixel, not from guessing at the picture.
+- The package holds no models, pictures or game content, and a test keeps it so.
+
 ## What's new in v0.56: a 3D engine for AIs
 
 Whole 3D games, written, played, tested, measured and tuned by an AI. There is no editor and nothing to click: a game is a folder of text, and every tool answers in words, with a picture where one helps. `help engine` explains it page by page.
@@ -51,7 +62,7 @@ Whole 3D games, written, played, tested, measured and tuned by an AI. There is n
 |---|---|---|
 | `game_new` | `artsystem game new DIR` | An empty game: a bare ground and a player. No template, no sample content |
 | `game_play` | `artsystem game play --script "..."` | Plays by script, in well under a second without a browser: `go`, `use`, `expect`, `wait until`, `see`, `map`, `explore`, `shot`. The answer says what happened, second by second |
-| `game_look` | `artsystem game look` | What the player sees, any other view, the world from above with names, a map in letters, or the same in words |
+| `game_look` | `artsystem game look` | What the player sees, any other view, the world from above, a map in letters, or the same in words |
 | `game_check` | `artsystem game check` | What is broken, missing, floating, overlapping, stuck, out of reach or never heard. A player that tries everything by itself, and all tests |
 | `game_lag` | `artsystem game lag` | What is slow: by whose code, in which part of the map, at which moment, by which model and in which view, then what to change first |
 | `game_tune` | `artsystem game tune` | Named values: list, set, and compare over many plays in a table |

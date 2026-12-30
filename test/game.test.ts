@@ -1,8 +1,8 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { check, closeBrowser, create, lag, look, play, serve, tune, web } from "../src/game/tools.js";
 import { findBrowser } from "../src/game/browser.js";
 import { runtime } from "../src/game/site.js";
@@ -67,7 +67,19 @@ test("a page to play: served from here only, or packed as plain files", async ()
   await web({ path: dir }); for (const f of ["index.html", "game.js", "engine/engine/engine.js"]) assert.ok(existsSync(join(dir, "web", f)), f);
 });
 test("pictures come from the same play as the words", { skip: !findBrowser() && "no browser here" }, async () => {
-  const dir = G(`game.paints({ red: { color: "#c03030" } }); ${GROUND} game.kind("b", { model: { box: [2, 2, 2], paint: "red" } }); game.place("b", [0, -5]);`); const a = await look({ path: dir, width: 320, height: 180 }); assert.ok(a.ok, a.text); assert.equal(a.shots?.length, 1); assert.equal(a.shots![0].png.toString("latin1", 1, 4), "PNG"); const p = await play({ path: dir, script: "hold forward 0.5\nshot near", width: 320, height: 180 }); assert.deepEqual(p.shots?.map((q) => q.name), ["near"]);
+  const dir = G(`game.paints({ red: { color: "#c03030" } }); ${GROUND} game.kind("b", { model: { box: [2, 2, 2], paint: "red" } }); game.place("b", [0, -5]);`); const a = await look({ path: dir, width: 320, height: 180 }); assert.ok(a.ok, a.text); assert.deepEqual(a.shots?.map((q) => q.name), ["picture", "picture marked"]); assert.equal(a.shots![0].png.toString("latin1", 1, 4), "PNG"); const p = await play({ path: dir, script: "hold forward 0.5\nshot near", width: 320, height: 180 }); assert.deepEqual(p.shots?.map((q) => q.name), ["near", "near marked"]);
+});
+test("the marked picture says what is where, how far, and what hides what", { skip: !findBrowser() && "no browser here" }, async () => {
+  const dir = G(`game.ground({ size: [30, 30] }); game.kind("b", { model: { box: [2, 2, 2] } }); game.kind("wide", { model: { box: [6, 3, 0.4] } }); game.kind("spot", { zone: [1, 1], enter() {} }); game.kind("many", { model: { box: [0.4, 0.4, 0.4] } });
+    game.place("b", [-3, 7], { name: "west" }); game.place("wide", [5, 8], { name: "screen" }); game.place("b", [5, 11], { name: "behind" }); game.place("spot", [0, 6], { name: "gate" }); for (let i = 0; i < 6; i++) game.place("many", [i * 0.6 - 1.6, 12]); game.player({ at: [0, 0], turn: 0 });`), size = { width: 480, height: 270 };
+  const [a, bare, two] = await Promise.all([look({ path: dir, ...size }), look({ path: dir, ...size, marks: false }), play({ path: dir, script: "shot one\nshot two", ...size })]); assert.ok(a.ok, a.text); const text = a.shots![1].text!, row = (n: string) => text.split("\n").find((l) => new RegExp(`^\\s+\\d+ ${n}\\b`).test(l));
+  assert.match(text, /Looking south/); const east = row("screen"), west = row("west"); assert.ok(east && west, text); const x = (l: string) => l.match(/x (\d+)-(\d+)/)!.slice(1).map(Number); assert.ok(x(east!)[1] < 240 && x(west!)[0] > 240, "looking south, east lies left"); const far = Number(west!.match(/: ([\d.]+) m/)![1]); assert.ok(Math.abs(far - Math.hypot(6, 2)) < 0.8, west);
+  assert.match(text, /hidden: .*behind behind screen/); assert.match(text, /without a form: gate/); assert.match(text, /many x6/);
+  assert.deepEqual(bare.shots!.map((q) => q.name), ["picture"]); assert.ok(!a.shots![0].png.equals(a.shots![1].png)); assert.deepEqual(two.shots!.map((q) => q.name), ["one", "one marked", "two", "two marked"]); assert.ok(two.shots![0].png.equals(two.shots![2].png), "marking leaves nothing behind in the next picture");
+});
+test("the engine ships without any model, picture, sound or art of a game", () => {
+  const all = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? all(join(d, f.name)) : [join(d, f.name)])); const root = resolve(import.meta.dirname, "../.."), files = all(join(root, "runtime")); assert.ok(files.length > 10); assert.deepEqual(files.filter((f) => !/\.(js|gd|cs)$/.test(f)), []); for (const f of files) assert.doesNotMatch(readFileSync(f, "utf8"), /data:(image|model|audio)|base64,[A-Za-z0-9+/]{40}|tessera/i, f);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).files, ["dist/src", "runtime", "docs/artscript.md", "README.md"]); assert.deepEqual(all(join(root, "dist/src")).filter((f) => !/\.(js|ts|map)$/.test(f)), []);
 });
 test("help covers the engine page by page, without a recipe", () => {
   for (const [t, re] of [["engine", /THE ROUND/], ["engine world", /game\.scatter/], ["engine things", /walkTo/], ["engine make", /game\.rooms/], ["engine play", /expect EXPRESSION/], ["engine look", /show=above/], ["engine lag", /DO FIRST/], ["engine tune", /sweep/]] as const) { const h = helpText(t); assert.match(h, re, t); assert.doesNotMatch(h, /#[0-9a-f]{3,6}\b|\[\s*-?\d+\s*,\s*-?\d+/i, t); }
