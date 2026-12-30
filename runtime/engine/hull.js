@@ -1,0 +1,71 @@
+// Convex bodies touching each other: where, how deep and in which direction. No library; numbers in flat lists, so that a
+// pile of things costs little. Used by bodies.js.
+
+/** A body without a hollow. pts: [[x, y, z], ...]; faces: lists of corners, each seen from outside. */
+export class Hull {
+  constructor(pts, faces, soft = false) {
+    this.n = pts.length; this.L = new Float64Array(this.n * 3); pts.forEach((p, i) => this.L.set(p, i * 3)); this.W = new Float64Array(this.L); this.faces = faces; this.m = faces.length; this.NL = new Float64Array(this.m * 3); this.N = new Float64Array(this.m * 3); this.D = new Float64Array(this.m); this.soft = soft; // soft: round all about, so its many edges say nothing new
+    faces.forEach((f, i) => { let x = 0, y = 0, z = 0; for (let k = 0; k < f.length; k++) { const a = pts[f[k]], b = pts[f[(k + 1) % f.length]]; x += (a[1] - b[1]) * (a[2] + b[2]); y += (a[2] - b[2]) * (a[0] + b[0]); z += (a[0] - b[0]) * (a[1] + b[1]); } const l = Math.hypot(x, y, z) || 1; this.NL[i * 3] = x / l; this.NL[i * 3 + 1] = y / l; this.NL[i * 3 + 2] = z / l; });
+    // edges, sorted by direction: for a box that is three of them
+    const seen = new Set(), dirs = []; for (const f of faces) for (let k = 0; k < f.length; k++) { const a = Math.min(f[k], f[(k + 1) % f.length]), b = Math.max(f[k], f[(k + 1) % f.length]), key = a * 1000 + b; if (seen.has(key)) continue; seen.add(key); const d = [0, 1, 2].map((c) => pts[b][c] - pts[a][c]), l = Math.hypot(...d); if (l < 1e-9) continue; for (let c = 0; c < 3; c++) d[c] /= l; let o = dirs.find((q) => Math.abs(q.d[0] * d[0] + q.d[1] * d[1] + q.d[2] * d[2]) > 0.9995); if (!o) dirs.push((o = { d, e: [] })); o.e.push(a, b); }
+    this.dirs = dirs; this.EL = new Float64Array(dirs.length * 3); dirs.forEach((q, i) => this.EL.set(q.d, i * 3)); this.E = new Float64Array(this.EL); this.cx = this.cy = this.cz = 0; this.R = 0; for (const p of pts) this.R = Math.max(this.R, Math.hypot(...p)); this.c = [0, 1, 2].map((k) => pts.reduce((s, p) => s + p[k], 0) / pts.length); this.lo = new Float64Array(3); this.hi = new Float64Array(3);
+  }
+  /** Puts it into the world: turned by the rows r (3 x 3, by columns) and moved. */
+  put(r, x, y, z) {
+    const { L, W, NL, N, D, EL, E, c, lo, hi } = this; lo[0] = lo[1] = lo[2] = Infinity; hi[0] = hi[1] = hi[2] = -Infinity;
+    for (let i = 0; i < L.length; i += 3) { const a = L[i], b = L[i + 1], d = L[i + 2], u = r[0] * a + r[3] * b + r[6] * d + x, v = r[1] * a + r[4] * b + r[7] * d + y, w = r[2] * a + r[5] * b + r[8] * d + z; W[i] = u; W[i + 1] = v; W[i + 2] = w; if (u < lo[0]) lo[0] = u; if (u > hi[0]) hi[0] = u; if (v < lo[1]) lo[1] = v; if (v > hi[1]) hi[1] = v; if (w < lo[2]) lo[2] = w; if (w > hi[2]) hi[2] = w; }
+    for (let i = 0; i < NL.length; i += 3) { const a = NL[i], b = NL[i + 1], d = NL[i + 2], u = (N[i] = r[0] * a + r[3] * b + r[6] * d), v = (N[i + 1] = r[1] * a + r[4] * b + r[7] * d), w = (N[i + 2] = r[2] * a + r[5] * b + r[8] * d), q = this.faces[i / 3][0] * 3; D[i / 3] = u * W[q] + v * W[q + 1] + w * W[q + 2]; }
+    for (let i = 0; i < EL.length; i += 3) { const a = EL[i], b = EL[i + 1], d = EL[i + 2]; E[i] = r[0] * a + r[3] * b + r[6] * d; E[i + 1] = r[1] * a + r[4] * b + r[7] * d; E[i + 2] = r[2] * a + r[5] * b + r[8] * d; }
+    this.cx = r[0] * c[0] + r[3] * c[1] + r[6] * c[2] + x; this.cy = r[1] * c[0] + r[4] * c[1] + r[7] * c[2] + y; this.cz = r[2] * c[0] + r[5] * c[1] + r[8] * c[2] + z; return this;
+  }
+}
+const ONE = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+const BOX = [[0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5], [0, 2, 3, 1], [4, 5, 7, 6]]; // corners counted x + 2 y + 4 z
+export const boxHull = (x0, y0, z0, x1, y1, z1) => new Hull(Array.from({ length: 8 }, (_, i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0]), BOX);
+/** An upright post, or one that narrows: rings of n corners. */
+export function roundHull(r, y0, y1, n = 14, top = r, x = 0, z = 0) { const pts = [], bottom = [], up = []; for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * 2 * Math.PI; bottom.push(pts.push([x + Math.sin(a) * r, y0, z + Math.cos(a) * r]) - 1); } if (top > 0) for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * 2 * Math.PI; up.push(pts.push([x + Math.sin(a) * top, y1, z + Math.cos(a) * top]) - 1); } else pts.push([x, y1, z]); const F = [[...bottom].reverse()]; if (top > 0) F.push(up); for (let i = 0; i < n; i++) { const j = (i + 1) % n; F.push(top > 0 ? [bottom[i], bottom[j], up[j], up[i]] : [bottom[i], bottom[j], n]); } return new Hull(pts, F); }
+/** A standing shape of Solids as such a body. A plane one walks up becomes a slab under it. */
+export function still(q) {
+  if (q.hull) return q.hull; let H; const w = (a, c) => [q.x + a * q.ux - c * q.uz, q.z + a * q.uz + c * q.ux];
+  if (q.h !== undefined) { const pts = []; for (const y of [0, 1]) for (const c of [-1, 1]) for (const a of [-1, 1]) { const [x, z] = w(a * q.hx, c * q.hz), t = q.h + q.gx * x + q.gz * z; pts.push([x, y ? t : t - 0.4, z]); } H = new Hull([0, 1, 4, 5, 2, 3, 6, 7].map((i) => pts[i]), BOX); }
+  else if (q.r > 0) { if (q.hx < 1e-6) H = roundHull(q.r, q.y0, q.y1, 12, q.r, q.x, q.z); else { const n = 6, ring = []; for (const s of [1, -1]) for (let i = 0; i <= n; i++) { const a = Math.PI * (i / n) - Math.PI / 2; ring.push(w(s * (q.hx + Math.cos(a) * q.r), s * Math.sin(a) * q.r)); } const pts = [...ring.map(([x, z]) => [x, q.y0, z]), ...ring.map(([x, z]) => [x, q.y1, z])], m = ring.length, F = [ring.map((_, i) => i), ring.map((_, i) => m + m - 1 - i)]; for (let i = 0; i < m; i++) { const j = (i + 1) % m; F.push([i, i + m, j + m, j]); } H = new Hull(pts, F); } }
+  else { const pts = []; for (let i = 0; i < 8; i++) { const [x, z] = w(i & 1 ? q.hx : -q.hx, i & 4 ? q.hz : -q.hz); pts.push([x, i & 2 ? q.y1 : q.y0, z]); } H = new Hull(pts, BOX); }
+  return (q.hull = H.put(ONE, 0, 0, 0));
+}
+
+/** What two bodies touch in: up to four places, the way from the first to the second, and how far apart they are there (below zero: inside). */
+export class Touch { constructor() { this.n = 0; this.x = 0; this.y = 0; this.z = 0; this.P = new Float64Array(12); this.S = new Float64Array(4); this.axis = -1; } }
+const POLY = new Float64Array(96), POLY2 = new Float64Array(96), DEEP = new Float64Array(32);
+function least(H, x, y, z) { const W = H.W; let m = Infinity; for (let i = 0; i < W.length; i += 3) { const d = W[i] * x + W[i + 1] * y + W[i + 2] * z; if (d < m) m = d; } return m; }
+/** Both convex. margin: from how far apart on it counts. The last way in which they were apart is asked first: mostly it still holds. */
+export function touch(A, B, T, margin) {
+  T.n = 0; const NA = A.N, NB = B.N; let sa = -Infinity, fa = 0, sb = -Infinity, fb = 0;
+  if (T.axis >= 0) { const k = T.axis; if (k < A.m) { if (least(B, NA[k * 3], NA[k * 3 + 1], NA[k * 3 + 2]) - A.D[k] > margin) return; } else if (k < A.m + B.m) { const j = k - A.m; if (least(A, NB[j * 3], NB[j * 3 + 1], NB[j * 3 + 2]) - B.D[j] > margin) return; } }
+  const dx = B.cx - A.cx, dy = B.cy - A.cy, dz = B.cz - A.cz; T.axis = -1;
+  for (let i = 0; i < A.m; i++) { const x = NA[i * 3], y = NA[i * 3 + 1], z = NA[i * 3 + 2], s = least(B, x, y, z) - A.D[i]; if (s > sa) { sa = s; fa = i; if (s > margin) { T.axis = i; return; } } }
+  for (let i = 0; i < B.m; i++) { const x = NB[i * 3], y = NB[i * 3 + 1], z = NB[i * 3 + 2], s = least(A, x, y, z) - B.D[i]; if (s > sb) { sb = s; fb = i; if (s > margin) { T.axis = A.m + i; return; } } }
+  // edge against edge, only where the faces leave a doubt
+  let se = -Infinity, ea = -1, eb = -1, ex = 0, ey = 0, ez = 0; const face = Math.max(sa, sb), few = A.dirs.length * B.dirs.length <= 80; if (few) for (let i = 0; i < A.dirs.length; i++) { const a = A.E[i * 3], b = A.E[i * 3 + 1], c = A.E[i * 3 + 2]; for (let j = 0; j < B.dirs.length; j++) { const u = B.E[j * 3], v = B.E[j * 3 + 1], w = B.E[j * 3 + 2]; let x = b * w - c * v, y = c * u - a * w, z = a * v - b * u; const l = Math.sqrt(x * x + y * y + z * z); if (l < 0.05) continue; x /= l; y /= l; z /= l; if (x * dx + y * dy + z * dz < 0) { x = -x; y = -y; z = -z; } const s = least(B, x, y, z) + least(A, -x, -y, -z); if (s > margin) return; if (s > se) { se = s; ea = i; eb = j; ex = x; ey = y; ez = z; } } }
+  if (ea >= 0 && se > face + 0.004 && se > 0.9 * face + 0.002) { const p = reach(A, ea, ex, ey, ez), q = reach(B, eb, -ex, -ey, -ez), ua = ea * 3, ub = eb * 3; // the closest points of two lines
+    const a1 = A.E[ua], a2 = A.E[ua + 1], a3 = A.E[ua + 2], b1 = B.E[ub], b2 = B.E[ub + 1], b3 = B.E[ub + 2], rx = p[0] - q[0], ry = p[1] - q[1], rz = p[2] - q[2], b = a1 * b1 + a2 * b2 + a3 * b3, c = a1 * rx + a2 * ry + a3 * rz, f = b1 * rx + b2 * ry + b3 * rz, d = 1 - b * b, s = Math.max(-p[3], Math.min(p[3], (b * f - c) / d)), t = Math.max(-q[3], Math.min(q[3], b * s + f)); T.n = 1; T.x = ex; T.y = ey; T.z = ez; T.S[0] = se; T.P[0] = (p[0] + a1 * s + q[0] + b1 * t) / 2; T.P[1] = (p[1] + a2 * s + q[1] + b2 * t) / 2; T.P[2] = (p[2] + a3 * s + q[2] + b3 * t) / 2; return; }
+  const flip = sb > sa + 0.002, R = flip ? B : A, I = flip ? A : B, f = flip ? fb : fa, x = R.N[f * 3], y = R.N[f * 3 + 1], z = R.N[f * 3 + 2], D = R.D[f]; let g = 0, m = Infinity; for (let i = 0; i < I.m; i++) { const d = I.N[i * 3] * x + I.N[i * 3 + 1] * y + I.N[i * 3 + 2] * z; if (d < m - 1e-9) { m = d; g = i; } }
+  // the other face, clipped by the sides of this one
+  let p = POLY, o = POLY2, n = 0; for (const k of I.faces[g]) { p[n * 3] = I.W[k * 3]; p[n * 3 + 1] = I.W[k * 3 + 1]; p[n * 3 + 2] = I.W[k * 3 + 2]; n++; } const F = R.faces[f], W = R.W;
+  for (let k = 0; k < F.length && n; k++) { const a = F[k] * 3, b = F[(k + 1) % F.length] * 3, u = W[b] - W[a], v = W[b + 1] - W[a + 1], w = W[b + 2] - W[a + 2]; let sx = v * z - w * y, sy = w * x - u * z, sz = u * y - v * x; const l = Math.sqrt(sx * sx + sy * sy + sz * sz); if (l < 1e-9) continue; sx /= l; sy /= l; sz /= l; const e = sx * W[a] + sy * W[a + 1] + sz * W[a + 2]; let c = 0, px = p[n * 3 - 3], py = p[n * 3 - 2], pz = p[n * 3 - 1], pd = sx * px + sy * py + sz * pz - e; for (let i = 0; i < n; i++) { const qx = p[i * 3], qy = p[i * 3 + 1], qz = p[i * 3 + 2], qd = sx * qx + sy * qy + sz * qz - e; if (pd <= 0 !== qd <= 0) { const t = pd / (pd - qd); o[c * 3] = px + (qx - px) * t; o[c * 3 + 1] = py + (qy - py) * t; o[c * 3 + 2] = pz + (qz - pz) * t; c++; } if (qd <= 0) { o[c * 3] = qx; o[c * 3 + 1] = qy; o[c * 3 + 2] = qz; c++; } px = qx; py = qy; pz = qz; pd = qd; } [p, o] = [o, p]; n = c; if (n > 30) n = 30; }
+  let c = 0; for (let i = 0; i < n; i++) { const s = p[i * 3] * x + p[i * 3 + 1] * y + p[i * 3 + 2] * z - D; if (s > margin) continue; DEEP[c] = s; p[c * 3] = p[i * 3] - x * s * 0.5; p[c * 3 + 1] = p[i * 3 + 1] - y * s * 0.5; p[c * 3 + 2] = p[i * 3 + 2] - z * s * 0.5; c++; } const s = flip ? -1 : 1; T.x = x * s; T.y = y * s; T.z = z * s; four(p, DEEP, c, T);
+}
+/** Of the edges in one direction the one furthest along: its middle and half its length. */
+function reach(H, i, x, y, z) { const e = H.dirs[i].e, W = H.W; let m = -Infinity, k = 0; for (let j = 0; j < e.length; j += 2) { const a = e[j] * 3, b = e[j + 1] * 3, d = (W[a] + W[b]) * x + (W[a + 1] + W[b + 1]) * y + (W[a + 2] + W[b + 2]) * z; if (d > m) { m = d; k = j; } } const a = e[k] * 3, b = e[k + 1] * 3; return [(W[a] + W[b]) / 2, (W[a + 1] + W[b + 1]) / 2, (W[a + 2] + W[b + 2]) / 2, Math.hypot(W[a] - W[b], W[a + 1] - W[b + 1], W[a + 2] - W[b + 2]) / 2]; }
+/** Four of many places: the deepest, the one furthest from it, and those that span most with them. */
+export function four(p, s, n, T) {
+  const put = (k, i) => { T.P[k * 3] = p[i * 3]; T.P[k * 3 + 1] = p[i * 3 + 1]; T.P[k * 3 + 2] = p[i * 3 + 2]; T.S[k] = s[i]; }; if (n <= 4) { for (let i = 0; i < n; i++) put(i, i); T.n = n; return; }
+  let a = 0; for (let i = 1; i < n; i++) if (s[i] < s[a] - 1e-5) a = i; let b = 0, m = -1; for (let i = 0; i < n; i++) { const d = (p[i * 3] - p[a * 3]) ** 2 + (p[i * 3 + 1] - p[a * 3 + 1]) ** 2 + (p[i * 3 + 2] - p[a * 3 + 2]) ** 2; if (d > m) { m = d; b = i; } } const ux = p[b * 3] - p[a * 3], uy = p[b * 3 + 1] - p[a * 3 + 1], uz = p[b * 3 + 2] - p[a * 3 + 2]; let c = -1, d = -1, hi = 1e-6, lo = -1e-6;
+  for (let i = 0; i < n; i++) { if (i === a || i === b) continue; const vx = p[i * 3] - p[a * 3], vy = p[i * 3 + 1] - p[a * 3 + 1], vz = p[i * 3 + 2] - p[a * 3 + 2], q = (uy * vz - uz * vy) * T.x + (uz * vx - ux * vz) * T.y + (ux * vy - uy * vx) * T.z; if (q > hi) { hi = q; c = i; } if (q < lo) { lo = q; d = i; } } let k = 0; put(k++, a); if (b !== a) put(k++, b); if (c >= 0) put(k++, c); if (d >= 0) put(k++, d); T.n = k;
+}
+/** A ball against a body: the nearest place of it. */
+export function ballTouch(x, y, z, r, B, T, margin) {
+  T.n = 0; let s = -Infinity, f = 0; for (let i = 0; i < B.m; i++) { const d = B.N[i * 3] * x + B.N[i * 3 + 1] * y + B.N[i * 3 + 2] * z - B.D[i]; if (d > s) { s = d; f = i; if (d > r + margin) return; } } let px, py, pz, d;
+  if (s <= 0) { px = x - B.N[f * 3] * s; py = y - B.N[f * 3 + 1] * s; pz = z - B.N[f * 3 + 2] * s; T.x = -B.N[f * 3]; T.y = -B.N[f * 3 + 1]; T.z = -B.N[f * 3 + 2]; d = s; }
+  else { let m = Infinity; for (let i = 0; i < B.m; i++) { const nx = B.N[i * 3], ny = B.N[i * 3 + 1], nz = B.N[i * 3 + 2], h = nx * x + ny * y + nz * z - B.D[i]; if (h <= 0) continue; const F = B.faces[i], W = B.W; let qx = x - nx * h, qy = y - ny * h, qz = z - nz * h, in_ = true; let bx = 0, by = 0, bz = 0, bd = Infinity; for (let k = 0; k < F.length; k++) { const a = F[k] * 3, b = F[(k + 1) % F.length] * 3, u = W[b] - W[a], v = W[b + 1] - W[a + 1], w = W[b + 2] - W[a + 2], gx = qx - W[a], gy = qy - W[a + 1], gz = qz - W[a + 2]; if ((v * nz - w * ny) * gx + (w * nx - u * nz) * gy + (u * ny - v * nx) * gz > 0) { in_ = false; const t = Math.max(0, Math.min(1, (gx * u + gy * v + gz * w) / (u * u + v * v + w * w))), ax = W[a] + u * t, ay = W[a + 1] + v * t, az = W[a + 2] + w * t, e = (ax - x) ** 2 + (ay - y) ** 2 + (az - z) ** 2; if (e < bd) { bd = e; bx = ax; by = ay; bz = az; } } } if (in_) bd = h * h; else { qx = bx; qy = by; qz = bz; } if (bd < m) { m = bd; px = qx; py = qy; pz = qz; } } d = Math.sqrt(m); if (d > r + margin || d < 1e-9) return; T.x = (px - x) / d; T.y = (py - y) / d; T.z = (pz - z) / d; }
+  T.n = 1; T.P[0] = px; T.P[1] = py; T.P[2] = pz; T.S[0] = d - r;
+}
