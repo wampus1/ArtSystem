@@ -43,7 +43,23 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.59: rules that are not walking and hitting
+## What's new in v0.60: parts for games nobody has thought of yet
+
+Much of what v0.58 and v0.59 added fitted the games it was found with. Each of those parts was taken apart again: what is the rule behind it, and for whom does it not hold yet? The checks use other cases on purpose.
+
+![Sand in heaps, a creeping mass held by a wall, a lamp](examples/engine/general.png)
+
+- **Everything built can change**, not only open ground: `game.carve` cuts into walls, floors, ceilings and blocks, `map.set` makes a cell another one, a block can be moved, resized and taken away. Ways, water, picture, saves and the solver follow.
+- **Whatever runs or heaps up**, not only water: thin, thick or creeping, or sand, grain and snow that lie at a slope and carry who walks on them. As many kinds at once as wanted.
+- **All light counts**, not only the sun: lamps, by range and strength, with what stands between; the moon less than the day.
+- **Tapes of one thing, a kind, a list or everything**, with size, turn, state, life, data and the state of the game. `back` brings back who has gone. Following works backwards, too.
+- **Sticking to a joint** that moves in a clip, and to forms of any proportion. What is held in a hand now follows that hand through every clip; before it hung where the hand is at rest. The core also read the clips of models from the wrong place, so that a door opened by a clip was solid in the wrong spot.
+- **`go` jumps in every view**, over gaps and up ledges, with the physics of the game; `can(place, metres, "jump")` asks for it.
+- **Zones that take `"all"`** notice what rolls, swims or is moved as well. A kind can always `avoid` something.
+- **Small details of any form** (not only balls) stay on what they are put on in 3D, and are named when they are sunk into it.
+- **Help searches every page** for a word that is no topic, not only the engine's.
+
+## v0.59: rules that are not walking and hitting
 
 Four stranger games were built with the engine as it was: one with loops of time, one in which water is led by digging, one in which only the shade is safe, one with a ball that everything sticks to. What was missing became a part anyone can build other rules from.
 

@@ -1,6 +1,6 @@
 // Help text generated from the command registry (single source of truth for syntax).
 
-import { engineHelp } from "./help-engine.js";
+import { engineHelp, enginePages, searchPages } from "./help-engine.js";
 import { TARGETS } from "../render/targets.js";
 import { REGISTRY } from "./commands.js";
 import { suggest } from "../core/errors.js";
@@ -328,7 +328,7 @@ and held by fittings. Balls and discs make neither. Three forms do:
 
   LETTER lathe (JOINT,dx,dy,dz) profile=[(RADIUS,HEIGHT),...]    ONE LINE TURNED AROUND THE UPRIGHT AXIS. From the middle of the top to
                               the rim: crown, side, brim, all in one. Points are joined smoothly; the same point twice is a corner.
-      thick=N                 the wall; 0 = solid. The underside and the inside are really open
+      thick=N                 the wall, half of it outward of the profile, half inward; 0 = solid. The underside and the inside are really open
       lining=LETTER           the inside; darker and of another material than the outside
       trim=LETTER w=N         a binding along every edge, of the rim and of each opening
       band=[(LETTER,TOP,LOW),...]    ribbons and hoops around it between two heights
@@ -1268,6 +1268,7 @@ export function helpText(topic?: string): string {
   if (["materials", "material", "finish", "finishes"].includes(topic)) return materialsText();
   if (!REGISTRY.get(topic)) {
     const s = suggest(topic, [...REGISTRY.keys(), "conventions", "lint", "npc", "items", "portrait", "small", "32x32", "64x64", "sculpt", "groups", "space", "anatomy", "rig", "motion", "export", "3d", "pixels3d", "ink", "materials", "design"]);
+    const near = s.length ? null : searchPages(topic, [["loop", LOOP], ["design", DESIGN], ["conventions", CONVENTIONS], ["small", SMALL], ["32x32", MEDIUM], ["64x64", DRAWN], ["items", ITEMS], ["space", SPACE], ["anatomy", ANATOMY], ["joins", JOINS], ["interiors", INTERIORS], ["groups", GROUPS], ["places", PLACES], ["npc", NPC], ["portrait", PORTRAIT], ["sculpt", SCULPT], ["rig", RIG], ["motion", MOTION], ["3d", MESH], ["game3d", GAME3D], ["ink", INK3D], ["pixels3d", PIXELS3D], ["export", EXPORT], ["materials", materialsText()], ["lint", Object.entries(RULES).map(([k, v]) => `${k}  ${v}`).join("\n")], ...[...REGISTRY.keys()].map((v) => [v, verbText(v)] as [string, string]), ...enginePages()]); if (near) return near;
     return `no help for "${topic}"${s.length ? ` — did you mean ${s.join(" or ")}?` : ""}\n\n${helpText()}`;
   }
   return verbText(topic);

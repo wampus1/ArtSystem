@@ -8,7 +8,7 @@ export function compose([x, y, z], [a, b, c, d], [u, v, w]) { return [(1 - 2 * (
 
 /** The parts of a .glb file: { json, data(accessor) → array, image(index) → bytes }. */
 export function open(bytes) {
-  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), v = new DataView(u.buffer, u.byteOffset, u.byteLength); if (u.byteLength < 20 || v.getUint32(0, true) !== 0x46546c67) throw new Error("not a .glb file");
+  const u = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) /* never a Buffer: its slice() is no copy */ : new Uint8Array(bytes), v = new DataView(u.buffer, u.byteOffset, u.byteLength); if (u.byteLength < 20 || v.getUint32(0, true) !== 0x46546c67) throw new Error("not a .glb file");
   const n = v.getUint32(12, true), json = JSON.parse(new TextDecoder().decode(u.subarray(20, 20 + n))), bin = u.subarray(28 + n);
   const data = (i) => { const a = json.accessors[i], w = KINDS[a.type], T = ARRAYS[a.componentType], out = new T(a.count * w); if (a.bufferView === undefined) return out; const b = json.bufferViews[a.bufferView], from = (b.byteOffset ?? 0) + (a.byteOffset ?? 0), step = b.byteStride ?? w * T.BYTES_PER_ELEMENT;
     if (step === w * T.BYTES_PER_ELEMENT) return new T(bin.slice(from, from + out.byteLength).buffer); for (let k = 0; k < a.count; k++) out.set(new T(bin.slice(from + k * step, from + k * step + w * T.BYTES_PER_ELEMENT).buffer), k * w); return out; };
@@ -16,13 +16,13 @@ export function open(bytes) {
 }
 
 const near = (v) => Math.round(v * 1e4) / 1e4;
-/** The sheet of facts about a model that the game runs on. tracks: only of joints that carry something solid (a lid, a door leaf). */
+/** The sheet of facts about a model that the game runs on. tracks: how each joint goes in each clip, for what is solid on it, held by it or stuck to it. */
 export function digest(bytes) {
   const g = open(bytes), J = g.json, N = J.nodes ?? [], up = new Array(N.length).fill(-1); N.forEach((q, i) => { for (const c of q.children ?? []) up[c] = i; });
   const nodes = N.map((q, i) => ({ name: q.name ?? `node${i}`, up: up[i], t: q.translation ?? [0, 0, 0], r: q.rotation ?? [0, 0, 0, 1], s: q.scale ?? [1, 1, 1] })), rest = world(nodes), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
   let tris = 0, calls = 0; N.forEach((q, i) => { if (q.mesh === undefined) return; for (const p of J.meshes[q.mesh].primitives) { const a = J.accessors[p.attributes.POSITION]; tris += (p.indices !== undefined ? J.accessors[p.indices].count : a.count) / 3; calls++; for (let k = 0; k < 8; k++) { const v = [0, 1, 2].map((c) => ((k >> c) & 1 ? a.max[c] : a.min[c])), w = q.skin !== undefined ? v : at3(rest[i], ...v); for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], w[c]); hi[c] = Math.max(hi[c], w[c]); } } } });
   const solid = J.scenes?.[J.scene ?? 0]?.extras?.solid ?? null, parts = new Set((solid?.parts ?? []).map((p) => p.node)); for (const [i, q] of nodes.entries()) if (parts.has(q.name)) for (let k = up[i]; k >= 0; k = up[k]) parts.add(nodes[k].name);
-  const clips = (J.animations ?? []).map((a) => { const secs = Math.max(0, ...a.samplers.map((s) => J.accessors[s.input].max?.[0] ?? 0)); return { name: a.name, secs: near(secs), loop: !!a.extras?.loop, ...(a.extras?.groundSpeed ? { speed: a.extras.groundSpeed } : {}), ...(parts.size ? { tracks: tracks(g, a, (n) => parts.has(nodes[n].name)) } : {}) }; });
+  const clips = (J.animations ?? []).map((a) => { const secs = Math.max(0, ...a.samplers.map((s) => J.accessors[s.input].max?.[0] ?? 0)); return { name: a.name, secs: near(secs), loop: !!a.extras?.loop, ...(a.extras?.groundSpeed ? { speed: a.extras.groundSpeed } : {}), tracks: tracks(g, a).map((t) => ({ ...t, times: t.times.map(near), values: t.values.map(near) })) }; });
   const lights = J.extensions?.KHR_lights_punctual?.lights ?? [], lamps = N.flatMap((q, i) => { const l = q.extensions?.KHR_lights_punctual; return l ? [{ at: [12, 13, 14].map((k) => near(rest[i][k])), color: lights[l.light].color ?? [1, 1, 1], power: lights[l.light].intensity ?? 1, reach: lights[l.light].range ?? 8 }] : []; });
   return { lo: lo.map(near), hi: hi.map(near), tris, calls, clips, solid, lamps, fx: N.filter((q) => q.extras?.fx).map((q) => ({ name: q.name, kind: q.extras.fx.kind })), ink: (J.materials ?? []).some((m) => m.extras?.ink !== undefined), nodes: nodes.map((q) => ({ name: q.name, up: q.up, t: q.t, r: q.r, s: q.s })) };
 }

@@ -1714,14 +1714,30 @@ A cape was a sheet between straight rows: its upper edge was a board against a r
 
 **Silent wrongs that were found.** Studs written after a garment were pushed under it by the rule that keeps a body inside its clothes; now what is small, separate and later stays on top. Water called itself calm while 7 cm out of level. `look --test` ignored the test.
 
-## 93. Remaining gaps
+## 93. v0.60: the rule behind the fix
+
+**What was wrong.** Making games to find what is missing works, but the fix then has the shape of the game. A list of what v0.58 and v0.59 left behind: studs were saved if they were balls; light meant the sun; a tape knew a place and a clip because the past self needed no more; what runs was water; only open ground could be dug; jumping was planned only where the platform game was seen from; the zone for "all" listed walkers and, as a special case, who follows a tape; help searched the pages the last games had asked for.
+
+**The way of working from here on.** (1) Say the fix without the noun of the game: not "a button on a hat" but "small, separate, written later, on something larger". (2) Ask for each word in it whether it has to be there. (3) Try it as a table: every kind of form on every kind of host, every view, every sort of mover, and not the case that asked for it. The table found what thinking had not: a detail that is hollow has no middle to start from; the boxes of forms lie in the axes of the model while distances are asked in those of the eye; a doorway cut into the wall of a map had no floor; the core threw away the tracks of all joints that carry nothing solid, so everything held in a moving hand hung beside it.
+
+**Heaps.** The same pipes as for water, but a face only passes what is above the slope at which the stuff lies. Taken per axis, that makes pyramids; the slope has to be the real one, of both directions together, and then a poured heap is a cone. A little more is needed to start it than to keep it going, or it would creep for minutes and never sleep.
+
+**Cutting.** Everything built is boxes, so a cut leaves up to six of them. The picture keeps a mesh per square and makes only those anew whose boxes are others.
+
+**Tapes.** Thirteen numbers, written only when one of them is another than before. A tape of many is a list of such tapes on one clock; who is born later or goes earlier is known by the length of its own. 300 bouncing balls cost 0.2 ms a tick to write down, state and data included 0.3.
+
+**Jumps in every direction.** Where the ways on foot do not lead, each square at an edge tries sixteen directions with the steps the game itself makes. Only then: whoever can walk is not slowed by it.
+
+## 94. Remaining gaps
 
 - What sticks to a ball or moves otherwise is drawn one by one. Some hundreds are fine, thousands are not.
-- Water has one surface per place: no water under a bridge that has water on it, no pipes, no waves that break.
+- What runs has one surface per place: none under a bridge that has some on it, no pipes, no waves that break. Several kinds at once do not push each other away.
+- `carve` cuts boxes along the axes. Round holes are several boxes; things made in ArtSystem cannot be cut, only blocks and maps.
+- A tape does not hold timers, tweens, the ground or what was poured. Those are in `save`, or have to be done back by the game.
 - The solver replays from the start for each try. Saving and loading in between would be faster, but not all that a game keeps in its own variables is in a save.
 - A pointer has one finger and no gestures; there is no touch.
 
-- Jumping by script knows only the side view. In the other views `go` walks, and gaps have to be jumped with `hold forward jump`.
+- Lifts are ridden by script only in the side view; in the others `go` jumps, but only between things that stand still.
 - A lift that moves by its own `update` instead of a tween is foreseen as if it kept its speed; near its turning points a jump can miss.
 
 - When the still point follows, all close pixels are cut anew at once, about every 25 cm in the open and more often near walls; the probe fades there, this pass does not.

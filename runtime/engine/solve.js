@@ -6,7 +6,12 @@ import { Entity } from "./engine.js";
 /** All that tells one situation from another: places to half a metre, states, doors, data, what the game knows. No clocks. */
 export function situation(g) {
   const r = (v) => Math.round(v * 2) / 2, plain = (o) => JSON.stringify(o, (k, v) => (v instanceof Entity ? v.name : typeof v === "number" ? Math.round(v * 100) / 100 : typeof v === "function" || (Array.isArray(v) && v.length > 60) ? undefined : v)); let s = `${g.levelName}|${plain(g.state)}`;
-  for (const e of g.entities) { if (e.gone || !(e === g.player || e.moved || e.def.live || e._door || Object.keys(e.data).length || e.state)) continue; s += `|${e.name}:${r(e.pos.x)},${r(e.pos.y)},${r(e.pos.z)}${e.state ?? ""}${e._door ? e._door.want + (e._locked ? "L" : "") : ""}${e.def.life !== undefined ? `h${Math.round(e.life)}` : ""}${e._stuck ? `>${e._stuck.to.name}` : e._held ? `^${e._held.by.name}` : ""}${Object.keys(e.data).length ? plain(e.data) : ""}`; } if (g.fluid) s += `|w${Math.round(g.fluid.total)}`; return s;
+  for (const e of g.entities) { if (e.gone || !(e === g.player || e.moved || e.def.live || e._door || Object.keys(e.data).length || e.state)) continue; s += `|${e.name}:${r(e.pos.x)},${r(e.pos.y)},${r(e.pos.z)}${e.state ?? ""}${e._door ? e._door.want + (e._locked ? "L" : "") : ""}${e.def.life !== undefined ? `h${Math.round(e.life)}` : ""}${e._stuck ? `>${e._stuck.to.name}` : e._held ? `^${e._held.by.name}` : ""}${Object.keys(e.data).length ? plain(e.data) : ""}`; } return s + shaped(g);
+}
+/** What was dug, cut, moved, poured and taken away, as one short word: to a quarter of a metre. */
+function shaped(g) {
+  const F = g.fluids.map((f) => f.stamp).join(), k = `${g.blockStamp}|${g.land?.stamp ?? 0}|${F}|${g.version}`, was = g._shaped; if (was?.k === k) return was.s; let h = 2166136261; const add = (v) => { h = Math.imul(h ^ (Math.round(v * 4) | 0), 16777619); }; if (g.blockStamp !== g._stamp0) for (const b of g.blocks) b.box.forEach(add); if (g.land?.stamp) for (const v of g.land.h) add(v);
+  for (const f of g.fluids) for (let i = 0; i < f.d.length; i++) if (f.d[i] > 0.12) { add(i); add(f.d[i]); } let n = 0; for (const e of g.entities) if (!e.gone) { n++; add(e.id); } const s = `|${(h >>> 0).toString(36)}.${n}`; g._shaped = { k, s }; return s;
 }
 /** NAME* in a move stands for every thing of that kind. */
 export function spreadMoves(g, moves) { return moves.flatMap((m) => { const q = /\b([A-Za-z_][\w-]*)\*/.exec(m); if (!q) return [m]; return (g.byKind.get(q[1]) ?? []).filter((e) => !e.gone).map((e) => m.replace(q[0], e.name)); }); }

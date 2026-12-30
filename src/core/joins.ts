@@ -144,10 +144,12 @@ export const hasJoinWord = (t: string) => new RegExp(JOINWORD.source, "i").test(
  *  them may still show; the model has only the skin of their host there. Says how far out they have to go. */
 export function sunkIn(m: Sculpt, all: FormIn[] = solidForms(m)): string[] {
   const S = m.scale, F = all.filter((f) => usable(f) && f.kind !== "foliage"), out: string[] = [], big = Math.max(0, ...F.map((f) => f.R)), dirs: V[] = []; for (let i = 0; i < 26; i++) { const y = 1 - (2 * i + 1) / 26, r = Math.sqrt(1 - y * y), a = i * 2.39996; dirs.push([Math.cos(a) * r, y, Math.sin(a) * r]); }
-  const said = new Set<number>(); let E: V[] | undefined;
-  for (const f of F) { if (!/^\S\s+ball\b/.test(f.text) || f.R > 0.5 * big || said.has(f.line)) continue; const by = F.filter((h) => h.letter !== f.letter && h.line !== f.line && h.R > f.R && near(f, h, 0)); if (!by.length) continue;
-    let top = -1e9, at = f.c, of = by[0]; for (const d of dirs) { let p = f.c; for (let i = 0; i < 12; i++) { const g = -f.dist(p); if (g < 0.02) break; p = add(p, mul(d, g)); } let g = 1e9, h = by[0]; for (const b of by) { const q = b.dist(p); if (q < g) { g = q; h = b; } } if (g > top) { top = g; at = p; of = h; } }
-    if (top / S >= 0.45) continue; said.add(f.line); E ??= axes(m); const d = sub(at, f.c), v = E.map((e) => (e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / (S * S)) as V, l = len(v) || 1, go = mul(v, (0.55 * l + Math.max(0, -top / S)) / l);
+  const said = new Set<number>(), E = axes(m); // boxes lie along the axes of the model, distances are asked in those of the eye
+  // points of its skin whatever its form: from all around its box to the nearest skin
+  const skin = (f: FormIn): V[] => { const h = [0, 1, 2].map((k) => (f.hi[k] - f.lo[k]) * 0.6 + 0.2) as V, e = 0.05 * S; return dirs.map((d) => { let p = f.c; E.forEach((a, k) => { p = add(p, mul(a, (d[k] * h[k]) / S)); }); for (let i = 0; i < 6; i++) { const g = f.dist(p); if (Math.abs(g) < 0.05 * S) break; const n = [0, 1, 2].map((k) => { const q = [...p] as V; q[k] += e; return (f.dist(q) - g) / e; }) as V, l = len(n); if (l < 1e-6) break; p = add(p, mul(n, -g / l)); } return p; }); };
+  for (const f of F) { if (f.R > 0.5 * big || said.has(f.line)) continue; const by = F.filter((h) => h.letter !== f.letter && h.line < f.line && h.R > 2 * f.R && near(f, h, 0)); if (!by.length) continue; // written after its host: a detail put on it; before it: a filling
+    let top = -1e9, at = f.c, of = by[0]; for (const p of skin(f)) { let g = 1e9, h = by[0]; for (const b of by) { const q = b.dist(p); if (q < g) { g = q; h = b; } } if (g > top) { top = g; at = p; of = h; if (top / S >= 0.45) break; } }
+    if (top / S >= 0.45) continue; said.add(f.line); const d = sub(at, f.c), v = E.map((e) => (e[0] * d[0] + e[1] * d[1] + e[2] * d[2]) / (S * S)) as V, l = len(v) || 1, go = mul(v, (0.55 * l + Math.max(0, -top / S)) / l);
     out.push(`line ${f.line} (${says(f.text)}) ${top <= 0 ? "lies wholly inside" : `stands only ${r1(top / S)} units out of`} line ${of.line} (${says(of.text)}): a model does not show it. Out by about ${pt(go)}, or put it on the skin: (JOINT@up,...)`); }
   return out;
 }

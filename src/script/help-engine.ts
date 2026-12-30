@@ -44,7 +44,7 @@ game.map({ rows, legend, cell, high, wall, floor, ceiling, at })         rooms f
      rows: a text or a list of lines. "#" wall, "." and "+" floor, blank: nothing. legend: { LETTER: "KIND" } puts a thing there on the
      floor; { LETTER: { place: "KIND", turn, with: { name, data, ... } } }; { LETTER: { paint } } another floor; { LETTER: { wall: METRES, paint } }
      cell: metres per letter. wall, floor, ceiling: paints. A door between two walls turns by itself. → m: m.things (thing.cell = [column, row]), m.at(column, row) → the place of a cell
-game.block({ at, size: [X, Y, Z], paint, through })     a box: a step, a ledge, a wall. at is the middle of its FOOT.   through: true = one jumps up through it and lands on it
+game.block({ at, size: [X, Y, Z], paint, through }) → { set, remove }     a box: a step, a ledge, a wall. at is the middle of its FOOT.   through: true = one jumps up through it and lands on it
 game.plan("NAME", { at, turn, kinds, paint })    an interior made with plan and exported with target=plan (help interiors): walls, furniture, doors that
      open. kinds: { THING: "KIND" } gives things of the plan a kind of yours, by their name or their sort. → { rooms: { NAME: { at, size } }, things: { NAME } }
 game.scatter("KIND" | ["KIND", ...] | { KIND: weight }, { apart, n, at, size, paint, slope, keep, ok, scale, turn })
@@ -66,7 +66,7 @@ game.kind("NAME", { ... })     every key can be left out; a wrong one is named, 
   solid    false: walk through it. Otherwise it is as solid as its model says      body   { r, tall } one upright round body instead
   start(e)  update(e, dt)  end(e)              on: { EVENT(e, data) }             light  { color, power, reach, at }
   use      { label, do(e, player), reach }     what the use key does; label may be a function
-  zone     metres, or [X, Z], or [X, Y, Z]     enter(zone, who), leave(zone, who); zoneFor: "KIND" or "all" (usual: the player)
+  zone     metres, or [X, Z], or [X, Y, Z]     enter(zone, who), leave(zone, who); zoneFor: "KIND", [KINDS] or "all": whoever walks, rolls, swims or is moved (usual: the player)
   walk, run   metres a second: it can walkTo.  fly: metres above the goal.   turnSpeed, climb
   opens    { turn: degrees, secs } | { lift: metres } | { clip: "NAME" }          a door, a lid, a gate: the use key opens it, people do too
   loose    { bounce, roll }  it falls, rolls, lies still. Give it speed: e.vel.x
@@ -140,9 +140,10 @@ const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME
   explore SECS           a player that goes everywhere and uses everything      restart [seed=N]      repeat N ... end
   if EXPRESSION ... else ... end        while EXPRESSION [for SECS] ... end    each on a line of its own. What one does again and again, looking first:
                          that is how to play against something that moves. A kind of which there is none now counts as false
-IN A SIDE VIEW  go jumps, waits for what moves to and fro, rides on it and says how many jumps, rides and falls it took. map is drawn from the side: "." is
+WITH JUMPS  Where there is no way on foot, go jumps, in every view, and says how often. can(PLACE, metres, "jump"): is there one with jumps?
+IN A SIDE VIEW  go also waits for what moves to and fro, rides on it and says how many jumps, rides and falls it took. map is drawn from the side: "." is
   reached by steps and jumps, ":" only with a ride. A jump counts as possible when it works with the very steps of the game: change jump, run or air and see.
-EXPRESSIONS  plain JavaScript with: state, player, tune, time, count("KIND"), one("NAME"), has("NAME"), dist(a, b), near("NAME", metres) is it that near?, near(PLACE, metres, "KIND") the list of them, nearest first, can(place, within)
+EXPRESSIONS  plain JavaScript with: state, player, tune, time, count("KIND"), one("NAME"), has("NAME"), dist(a, b), near("NAME", metres) is it that near?, near(PLACE, metres, "KIND") the list of them, nearest first, can(place, within) on foot, can(place, within, "jump")
   height(x, z)  depth(place)  lit(place, { tall })  where((x, z) => ...)  things: one("NAME").pos.x .wet .stuck .isOpen
   happened("EVENT") times, said("words"), hud("ID"), level, ended, game
 The answer lists what happened between the lines: said, events, clips, levels, falls. Read it: what you did not expect is there.
@@ -203,27 +204,37 @@ HOW  Say first what is wanted, as numbers: how long until the first success, how
      A script does not feel anything: distances, speeds and waiting times are judged by game_play's times against what a person would bear.`;
 
 const MECHANICS = `ENGINE, BUILDING A MECHANIC      parts for games whose rule is not walking and hitting. Put them together; none of them decides what the game is
-GROUND THAT CHANGES
-  game.shape(at, { r, by | to, soft, paint, min, max }) → m³ that came (+) or went (-)      a round dent or heap of r metres. by: metres up or down in the middle; to:
-     levels toward that height. soft: 0 a sharp rim, 1 all slope. paint also paints it. min, max: heights it never passes. Ways, water, shadows and the picture follow
+A WORLD THAT CHANGES
+  game.shape(at, { r, by | to, soft, paint, min, max }) → m³ that came (+) or went (-)      open ground: a round dent or heap of r metres. by: metres up or down in the
+     middle; to: levels toward that height. soft: 0 a sharp rim, 1 all slope. paint also paints it. min, max: heights it never passes
+  game.carve(at, { size: [across, high, deep], but: "PAINT" }) → m³      whatever is built, walls, floors, ceilings and blocks, loses that box. at: middle of its foot
+  m.set(i, j, "LETTER")  m.cellAt(at) → [i, j]  m.letter(i, j)      a cell of a game.map becomes another one (or whole again). b = game.block(...); b.set({ at, size, paint }), b.remove()
+     Ways, water, shadows, the picture, saves and game_solve follow all of these
   game.slope(at)   game.painted(at) → "PAINT"
-WATER THAT RUNS   const w = game.water({ level, cell, size, at, soak, drag, edge, paint })        finds its own level over ground, floors and around walls; none gets lost
-     level: filled up to there at the start. soak: metres a second that seep away. edge: "wall" (usual) stays on the land, "open" runs off it. drag: how fast it loses its swing
-  w.source(at, m³ a second, r) → s; s.rate = N, s.remove()       w.pour(at, m³, r)       w.depth(at)  w.level(at)  w.flow(at) → { x, z }  w.total  w.calm
+WHAT RUNS OR LIES IN HEAPS   const w = game.water({ level, cell, size, at, soak, drag, heap, carries, deep, clear, edge, paint })      any number of them, each by itself
+     finds its own level over ground, floors and around walls; none gets lost. drag: how fast it loses its swing (thin 0.6, thick 10, creeping 40)
+     heap: the slope at which it lies still, metres up per metre: sand, grain, snow. Then one walks on it (carries: true or false says otherwise)
+     level: filled up to there at the start. soak: metres a second that seep away. deep: from there on nobody wades. clear: 1 is not seen through
+     edge: "wall" (usual) stays on the land, "open" runs off it
+  w.source(at, m³ a second, r) → s; s.rate = N, s.remove()       w.pour(at, m³, r), below 0 it takes       w.depth(at)  w.level(at)  w.flow(at) → { x, z }  w.total  w.calm
   kind floats: true or 0..1     swims, drifts with the stream; the number: how much of its height lies under water. e.wet: metres of water where it is
-LIGHT AS A RULE   game.lit(at, { hour, tall, but }) → 0 to 1      how much of a thing (a place; with tall: of someone that high there) the sun reaches. Shadows of what moves count
-THE PAST          const t = game.tape(thing, { secs })            writes down where it is and what it plays, tick by tick. secs: only the last ones
-  t.secs  t.at(second)  t.mark("NAME", data)  t.stop()  t.cut() → what there is so far, and a new one begins       t.back(secs): puts the thing back, false: no more
-  other.follow(t.cut(), { from, rate, loop, mark(e, name, data), then(e) })      does the same again. zones, sees() and doors know it like anyone: zoneFor
-STICKING, TURNING   e.stick(other, { sink })  e.unstick()  e.stuck [...]  e.stuckTo      other becomes a part of e, where it touched. sink: 0 edge to edge, 1 inside
-  e.spin([x, y, z], degrees)     about any direction, not only upright        e.roll(dx, dz)     as a ball that went so far        e.scale = N grows body, eye and reach, too
+LIGHT AS A RULE   game.lit(at, { by, hour, tall, but }) → 0 to 1      how much light reaches a thing (a place; with tall: someone that high there): sun, moon (about 0.4) and
+     every lamp, unless something stands between. by: "sun", "lamps", a KIND, one lamp. A lamp: kind light: { range, power, color, at }, on while e.data.lit is not false
+THE PAST          const t = game.tape(WHAT, { secs, keep })      WHAT: a thing, a KIND, a list, "all". Writes down place, turn, size and clip, tick by tick. secs: only the last ones
+     keep: true, or of "state", "life", "data", "game" (game.state and luck, on a tape of many)      timers and tweens under way are on no tape
+  t.back(secs)      sets all of it back; what has gone since is there again, what came since is gone. false: no more      t.secs  t.at(second)  t.of(thing)
+  t.mark("NAME", data)  t.stop()  t.cut() → what there is so far, and a new one begins
+  other.follow(TAPE OF ONE, { from, rate, loop, mark(e, name, data), then(e) })      does the same again; rate below 0: backwards. zones, sees() and doors know it like anyone
+PARTS OF EACH OTHER, TURNING   e.stick(other, { sink, joint, at })  e.unstick()  e.stuck [...]  e.stuckTo      other becomes a part of e, where it is. joint: "NAME" of e's model:
+     it goes and turns with it in every clip; at: true puts it on the joint. sink: 0 edge to edge, 1 inside. (hold: in the hand, but upright)
+  e.spin([x, y, z], degrees)     about any direction, not only upright        e.roll(dx, dz, r)     as something round that went so far        e.scale = N grows body, eye and reach, too
   loose: { rolls: true } and player rolls: true       turn as they go
 THE HAND          game.pointer({ press(p), drag(p), release(p), only })      p: { thing, name, at, ground, start: where it was pressed, last }. only: "ground", or KIND(s): what it goes through everything else to
   kind click(e, p)     pick: false      it lets the hand through             game.point: what is under it now
 THE EYE           const c = game.camera({ at, far, yaw, pitch, pan, zoom })  without a player: over a board, a table, a land. c.at = thing follows it. pan: metres one
      may shift it, zoom: [near, far]
 ASKING            game.where((x, z) => true|false, { at, r, step }) → the nearest such place, or null     game.near(at, r, "KIND")  game.free(at, r, tall)  game.path(a, b, { avoid })
-                  e.walkTo(at, { avoid: (x, z) => 0 to 1 })       a way around what is to be avoided, as far as there is one
+                  e.walkTo(at, { avoid: (x, z) => 0 to 1 })       a way around what is to be avoided, as far as there is one. kind avoid(x, z, e): always
 
 FINDING OUT WHETHER IT WORKS AS A GAME
   game_play  graph EXPRESSION     a value over the whole play as a line: does it rise, saw, run out?
@@ -251,15 +262,18 @@ const PAGES: [string[], string][] = [
   [["lag", "speed", "fast", "slow", "performance", "optimize", "profile"], LAG], [["tune", "tuning", "balance", "sweep"], TUNE],
   [["mechanics", "mechanic", "rules", "water", "dig", "digging", "terrain", "shadow", "shade", "tape", "replay", "time", "rewind", "pointer", "mouse", "click", "drag", "stick", "roll", "puzzle"], MECHANICS], [["solve", "solver", "possible"], SOLVE],
 ];
-/** Every line of the engine's help that has all the words, with its page. */
-function found(q: string): string | null {
-  const words = q.split(/[\s,]+/).map((w) => w.replace(/^game\.|[^\w*-]/g, "")).filter((w) => w.length > 1); if (!words.length) return null; const out: string[] = []; let n = 0;
-  for (const [names, text] of [[["overview"], OVERVIEW] as [string[], string], ...PAGES]) { const L = text.split("\n"), hit = L.filter((l) => words.every((w) => l.toLowerCase().includes(w))); if (!hit.length) continue; n += hit.length; out.push(`in help "engine ${names[0]}":`, ...hit.slice(0, 6).map((l) => `  ${l.trim()}`), ...(hit.length > 6 ? [`  and ${hit.length - 6} more`] : [])); }
-  return n ? `no page is called "${q}"; these lines have it:\n${out.join("\n")}` : null;
+/** Every page of the engine with its topic, for searches. */
+export const enginePages = (): [string, string][] => [["engine", OVERVIEW], ...PAGES.map(([n, t]) => [`engine ${n[0]}`, t] as [string, string])];
+/** The lines of any pages that have all the words, the pages that say most about them first. */
+export function searchPages(q: string, pages: [string, string][], most = 10): string | null {
+  const words = q.toLowerCase().split(/[\s,]+/).map((w) => w.replace(/^game\.|[^\w*-]/g, "")).filter((w) => w.length > 1); if (!words.length) return null;
+  const at = words.map((w) => new RegExp(`(?<![a-z0-9])${w.replace(/[*-]/g, "\\$&")}`)), P = pages.map(([name, text]) => ({ name, hit: text.split("\n").filter((l) => { const s = l.toLowerCase(); return at.every((r) => r.test(s)); }) })).filter((p) => p.hit.length).sort((a, b) => b.hit.length - a.hit.length); if (!P.length) return null;
+  const cut = (l: string): string => { const s = l.trim(); if (s.length <= 400) return s; const i = Math.max(0, s.toLowerCase().search(at[0]) - 150); return `${i ? "..." : ""}${s.slice(i, i + 400)}...`; };
+  return `no page is called "${q}"; these lines have it:\n${P.slice(0, most).flatMap((p) => [`in help "${p.name}":`, ...p.hit.slice(0, 5).map((l) => `  ${cut(l)}`), ...(p.hit.length > 5 ? [`  and ${p.hit.length - 5} more`] : [])]).join("\n")}${P.length > most ? `\nalso in: ${P.slice(most).map((p) => p.name).join(", ")}` : ""}`;
 }
 /** The page a topic asks for, or null when it is not about the engine. */
 export function engineHelp(topic: string): string | null {
   const m = /^(?:3d[- ]?engine|engine|gameplay|playtest|lag)\b[\s:_/-]*(.*)$/.exec(topic); if (!m) return null;
   const q = m[1] || (/^lag/.test(topic) ? "lag" : /^playtest/.test(topic) ? "play" : ""); if (!q) return OVERVIEW; if (q === "all") return [OVERVIEW, ...PAGES.map((p) => p[1])].join("\n\n");
-  return PAGES.find(([names]) => names.includes(q))?.[1] ?? found(q) ?? `there is no page "${q}", and no line in any page has it\n\n${OVERVIEW}`;
+  return PAGES.find(([names]) => names.includes(q))?.[1] ?? searchPages(q, enginePages()) ?? `there is no page "${q}", and no line in any page has it\n\n${OVERVIEW}`;
 }

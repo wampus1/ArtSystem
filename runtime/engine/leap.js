@@ -46,3 +46,26 @@ export class Leaps {
   land(p, ok) { return this.calm(() => this._land(p, ok)); }
   _land(p, ok) { const b = this.body(); for (const d of [1, -1]) for (const run of b.run > b.walk * 1.05 ? [false, true] : [false]) for (const hold of [9, 0.6, 0.4, 0.25, 0.12]) { const e = this.fly(p.x, p.y, 0, d, { run, hold, live: true }, b); if (e && ok(e)) return { d, v: 0, run, hold, jump: true, to: e }; } return null; }
 }
+
+/** The same for every other view: ways on foot over the squares of Ways, joined by jumps off their edges in any direction. */
+export class Hops {
+  constructor(game) { this.g = game; this.known = new Map(); this.at = ""; }
+  /** One jump as the game itself would do it: where the feet come down, or null. */
+  fly(x, y, z, dx, dz, v, pace, b) {
+    const W = this.g._world, L = this.g.land; let vx = dx * v, vz = dz * v, vy = Math.sqrt(2 * G * b.jump) + (G * DT) / 2; const who = { r: b.r, tall: b.tall, step: 0.38, but: b.but };
+    for (let t = DT; t < 4; t += DT) { const k = Math.min(1, DT * (t === DT ? 12 : b.air)); vx += (dx * pace - vx) * k; vz += (dz * pace - vz) * k; const to = W.move({ x, y, z }, { x: vx * DT, z: vz * DT }, who), m = b.r + 0.02; if (L?.edge === "wall") { to.x = Math.max(L.x0 + m, Math.min(L.x0 + L.size[0] - m, to.x)); to.z = Math.max(L.z0 + m, Math.min(L.z0 + L.size[1] - m, to.z)); } if (Math.hypot(to.x - x, to.z - z) < Math.hypot(vx, vz) * DT * 0.6) { vx = (to.x - x) / DT; vz = (to.z - z) / DT; } x = to.x; z = to.z; vy -= G * DT; const head = y + b.tall; y += vy * DT;
+      if (vy > 0) { for (const q of W.near(x, z, b.r * 0.7, b.but)) if (!q.of.through && away(q, x, z) < b.r * 0.7 && q.y0 >= head - 0.02 && q.y0 < y + b.tall) { y = q.y0 - b.tall; vy = 0; } continue; } if (y < b.low) return null; const f = W.ground(x, z, y, { r: b.r * 0.7, step: 0.38, floor: this.g._floor(x, z), but: b.but }); if (y <= f) return { x, y: f, z, t }; } return null;
+  }
+  /** Jumps off the edge a square lies at. */
+  from(n, w, b) {
+    let l = this.known.get(n); if (l) return l; this.known.set(n, (l = [])); const seen = new Set(); for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8, dx = Math.sin(a), dz = Math.cos(a), q = w.node(n.i + Math.round(dx), n.j + Math.round(dz), n.y); if (q && Math.abs(q.y - n.y) < 0.4) continue; const back = [0.45, 0.9].every((s) => { const h = w.stand(n.x - dx * s, n.z - dz * s, n.y); return h !== null && Math.abs(h - n.y) < 0.35; });
+      for (const run of b.run > b.walk * 1.05 ? [false, true] : [false]) { const pace = run ? b.run : b.walk; if (!back && run) continue; const e = this.fly(n.x, n.y, n.z, dx, dz, back ? pace : 0, pace, b); if (!e || Math.hypot(e.x - n.x, e.z - n.z) < 0.5) continue; const to = w.near(e.x, e.y, e.z, 0.7); if (!to || Math.abs(to.y - e.y) > 0.4 || seen.has(to)) continue; seen.add(to); l.push({ to, x: n.x, z: n.z, dx, dz, run, back, cost: Math.hypot(e.x - n.x, e.z - n.z) / w.cell + 6 + (run ? 1 : 0) + (back ? 0 : 1) }); } } return l;
+  }
+  /** The jumps on the way to a place, or null when there is none even so. most: how many squares are looked at. */
+  path(from, to, { near = 0.5, most = 6000, avoid = null } = {}) {
+    const g = this.g, e = g.player, d = g.playerNow ?? g.playerDef, w = g.ways(e), b = { r: e.slim, tall: e.tall, but: e.handle, walk: d.walk, run: d.run, jump: d.jump, air: d.air ?? 3, low: d.lowest ?? Math.min(from.y, to.y) - 12 }; if (!(b.jump > 0)) return null; const now = `${w.version}|${g._world.changes}|${b.jump}|${b.walk}|${b.run}`; if (now !== this.at) { this.known.clear(); this.at = now; }
+    const a = w.near(from.x, from.y, from.z); if (!a) return null; const best = new Map([[a, 0]]), back = new Map(), bad = avoid ? (n) => 15 * Math.max(0, Number(avoid(n.x, n.z, n.y)) || 0) : () => 0, far = (n) => Math.max(0, Math.hypot(n.x - to.x, n.z - to.z) - near) / w.cell, open = [[far(a), 0, a]]; let count = 0;
+    while (open.length && count++ < most) { const [, c, n] = pop(open); if (c > best.get(n)) continue; if (Math.hypot(n.x - to.x, n.z - to.z) <= Math.max(near, w.cell * 0.75) && Math.abs(n.y - to.y) < 1.4) { const l = []; for (let q = n; q !== a; q = back.get(q)[0]) { const h = back.get(q)[1]; if (h) l.push(h); } return l.reverse(); }
+      const go = (q, k, hop) => { const s = c + k + bad(q); if (s < (best.get(q) ?? Infinity) - 1e-9) { best.set(q, s); back.set(q, [n, hop]); push(open, [s + far(q), s, q]); } }, l = w.next(n); for (let i = 0; i < l.length; i += 2) go(l[i], l[i + 1], null); if (l.length < 16) for (const h of this.from(n, w, b)) go(h.to, h.cost, h); } return null;
+  }
+}
