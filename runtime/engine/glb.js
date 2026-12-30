@@ -29,8 +29,11 @@ export function digest(bytes) {
 /** Keys of a clip: [{ node, what: "t"|"r"|"s", times, values, step }]. */
 export function tracks(g, clip, want = () => true) { return clip.channels.filter((c) => want(c.target.node) && c.target.path !== "weights").map((c) => { const s = clip.samplers[c.sampler]; return { node: c.target.node, what: c.target.path[0], times: [...g.data(s.input)], values: [...g.data(s.output)], step: s.interpolation === "STEP" }; }); }
 /** The joints of a model at a second of a clip, in the space of the model: a matrix each. */
-export function posed(nodes, list, at) {
-  const now = nodes.map((q) => ({ ...q })); for (const k of list ?? []) { const w = k.what === "r" ? 4 : 3, n = k.times.length; let i = 0; while (i < n - 1 && k.times[i + 1] <= at) i++; const a = k.values.slice(i * w, i * w + w); if (i < n - 1 && !k.step && at > k.times[i]) { const b = k.values.slice(i * w + w, i * w + 2 * w), f = (at - k.times[i]) / (k.times[i + 1] - k.times[i]), sign = w === 4 && a.reduce((s, v, c) => s + v * b[c], 0) < 0 ? -1 : 1; for (let c = 0; c < w; c++) a[c] += (sign * b[c] - a[c]) * f; if (w === 4) { const l = Math.hypot(...a); for (let c = 0; c < 4; c++) a[c] /= l; } } now[k.node][k.what] = a; }
-  return world(now);
+export function posed(nodes, list, at) { return world(locals(nodes, list, at)); }
+/** The same, each joint seen from the one it hangs on: [{ up, t, r, s }]. */
+export function locals(nodes, list, at) { const now = nodes.map((q) => ({ ...q })); for (const k of list ?? []) now[k.node][k.what] = sample(k, at); return now; }
+/** One track at a second. */
+export function sample(k, at) {
+  const w = k.what === "r" ? 4 : 3, n = k.times.length; let i = 0; while (i < n - 1 && k.times[i + 1] <= at) i++; const a = k.values.slice(i * w, i * w + w); if (i < n - 1 && !k.step && at > k.times[i]) { const b = k.values.slice(i * w + w, i * w + 2 * w), f = (at - k.times[i]) / (k.times[i + 1] - k.times[i]), sign = w === 4 && a.reduce((s, v, c) => s + v * b[c], 0) < 0 ? -1 : 1; for (let c = 0; c < w; c++) a[c] += (sign * b[c] - a[c]) * f; if (w === 4) { const l = Math.hypot(...a); for (let c = 0; c < 4; c++) a[c] /= l; } } return a;
 }
-function world(nodes) { const out = new Array(nodes.length), get = (i) => (out[i] ??= nodes[i].up < 0 ? compose(nodes[i].t, nodes[i].r, nodes[i].s) : mul4(get(nodes[i].up), compose(nodes[i].t, nodes[i].r, nodes[i].s))); nodes.forEach((_, i) => get(i)); return out; }
+export function world(nodes) { const out = new Array(nodes.length), get = (i) => (out[i] ??= nodes[i].up < 0 ? compose(nodes[i].t, nodes[i].r, nodes[i].s) : mul4(get(nodes[i].up), compose(nodes[i].t, nodes[i].r, nodes[i].s))); nodes.forEach((_, i) => get(i)); return out; }
