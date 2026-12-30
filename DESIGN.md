@@ -1768,6 +1768,7 @@ Three small games were made with v0.62 (a dish on a joint that one's own weight 
 - **What is looked at**: `game.sight` is the ray along the eyes with its yaw and pitch.
 - **Panels**: one with nothing to say left an empty box and held the keys. One too high for the picture is drawn smaller, to six tenths, and scrolls only after that.
 - **The first moment**: the clock starts when the models of a place have come (eight seconds at most). Before, one could fall off a ledge as somebody not yet to be seen.
+- Textures inside of models were unpacked by fetching from memory, which pages with strict rules forbid; they are read as plain images now.
 - A script given as a line broke at every ";" even inside a function; one with line breaks is now cut at those only.
 
 ## 97. Remaining gaps
