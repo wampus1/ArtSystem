@@ -63,7 +63,7 @@ You need Node.js 20 or later. Pictures of 3D games also need Chrome, Chromium or
 **In a game or app project.** This finds your engine, makes an `art/` folder and adds the MCP server for Claude Code:
 
 ```bash
-npm install github:wampus1/ai-game-toolkit
+npm install github:wampus1/ArtSystem
 ```
 
 ```bash
@@ -75,7 +75,7 @@ For Cursor, VS Code or Gemini, add `--client cursor`, `--client vscode` or `--cl
 **As a server for all projects:**
 
 ```bash
-git clone https://github.com/wampus1/ai-game-toolkit.git
+git clone https://github.com/wampus1/ArtSystem.git ai-game-toolkit
 ```
 
 ```bash
