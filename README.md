@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.63). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.64). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -54,7 +54,7 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Directed scenes**: cameras with paths, two people in one shot, words and walks one after another or at once. Skipping puts everybody where they would have ended.
 - **Effects that last**: emitters, trails, marks on surfaces, weather that stops at roofs, fades. **Sound** from its side, dull behind walls, music that goes over.
 - **Groups**: forms and flocks with one search for a way, ground that slows, hearing, cover.
-- **Caves and overhangs** in open ground, with two floors at one place for feet, ways, bodies, rays and the camera.
+- **Caves and overhangs** in open ground, drawn as one shut surface, with two floors at one place for feet, ways, bodies, rays and the camera.
 - **Large worlds**: squares that are built when somebody comes near and remember what happened there.
 - **Several players**: every machine runs the same game, only what is pressed goes over the net. What was written for one player works for eight. `game host DIR` hands it out; scripts play it with `join` and `as`.
 

@@ -1771,12 +1771,26 @@ Three small games were made with v0.62 (a dish on a joint that one's own weight 
 - Textures inside of models were unpacked by fetching from memory, which pages with strict rules forbid; they are read as plain images now.
 - A script given as a line broke at every ";" even inside a function; one with line breaks is now cut at those only.
 
-## 97. Remaining gaps
+## 97. v0.64: caves without a seam
+
+A cave showed a line along both walls at the height of the chest, and here and there a triangle one could look through. Both came from how it was put together: a sheet for the floor, a sheet for the roof, a third for the ground around the mouth, each deciding for itself by the middle of a cell where it ends.
+
+- **One skin.** `form` now draws the border between earth and air of one solid shape: the ground, less all hollows. It is cut out of a lattice cube by cube, with one table for all 256 cases that cuts a face the same way from both of its sides. Floor, wall, roof, rim, branches and mouths are the same surface with slopes that run on. The lattice lies along the cells of the ground, and the ground beside a mouth takes over the corners the skin has there (`L.seam`), so not even a hair's breadth is left.
+- **The form of a hollow** is flat below with walls that rise steeply and an arch above, and both are upright where they meet. Before, the floor ran out level at the wall, which made the line. Feet, ways, bodies and rays read the same numbers.
+- **Paint without a layout** (`wrap` of `inkMaterial`): a pattern is laid on from above and from both sides, and of the two that fit a slope the lighter texel wins. A change of side runs along the joints of the stones and not through them. Daylight fades along the way in, corner by corner, not in three steps.
+- **Dug from above**, only the squares around the place are made anew, and none when there is no cave near.
+- Who looks for a way keeps a hand's breadth from where the head would touch; what flies turns back where floor and roof run together, and was caught there before.
+- One cave may lie right above another.
+- **A second straight edge** came from the picture itself: of the cube of views around the eye one side was drawn anew per frame, so a lamp that moves stood at another place on each side. All sides in sight are drawn in one frame now, every few frames, for the same work on average.
+
+Measured over nine unlike landscapes (bends, crossings, three that meet, one above the other, a hole in level ground, thin roofs, roofs broken from above, cells of 0.5 to 1.3 m): sides of triangles without a neighbor were 250 to 840 in each of the four tried before, now 0 in all, with corners equal to the last bit. Of 30 000 rays from inside, up to 304 met the back of a surface before, now none. A system of 150 m is made in about 0.2 s once; a change of the ground there costs about half of that. The skin has 2.4 times as many triangles as the sheets had. `test/caves.test.ts` holds it.
+
+## 98. Remaining gaps
 
 - What sticks to a ball or moves otherwise is drawn one by one. Some hundreds are fine, thousands are not.
 - What runs has one surface per place: none under a bridge that has some on it, no pipes, no waves that break.
 - At most 48 cuts to a thing. Who walks keeps an upright body when cut. What is solid follows a round cut in steps of a few centimetres.
-- Caves are floor and roof: no shaft with a ledge half way, no cave right above another one. Tapes and digging inside of them: the ground above can be dug, their own floor not.
+- Each cave is one floor and one roof: no shaft with a ledge half way. The ground above can be dug, their own floor not. Near a mouth what is drawn is a little rounder than what is solid.
 - A save does not hold timers set in the middle of play, nor a scene that runs. Of somebody who comes late nothing is lost up to ten minutes of play, since it is played through; later he gets a save.
 - Several players were tried with four machines and 120 ms of delay on one computer, not over the real internet and not between different browsers. The clock does not wait: on a computer too slow for the game the world runs behind.
 - Panels are drawn by the page, so a picture of them costs a browser; their words do not.

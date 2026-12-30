@@ -128,7 +128,7 @@ function lutOf(colors) {
 
 export class Pixels {
   /** rows: pixels over the height of the screen. cell: how far the probe steps, in metres. refresh: sides of the cube with
-   *  standing things drawn again per frame (0: only when px.touch() says that something changed). steps: levels of light.
+   *  standing things drawn again per frame, on average: all in sight at once, every few frames (0: only when px.touch() says that something changed). steps: levels of light.
    *  grain: how much finer than the pixels the picture for places the probe did not see is taken. dither 0..1, outline 0..1, palette: ["#rrggbb", ...] keeps every pixel to these colors. */
   constructor(renderer, scene, camera, o = {}) {
     Object.assign(this, { renderer, scene, camera, rows: 180, cell: 0.8, fade: 0.18, refresh: 1, steps: 14, dither: 0, outline: 0.75, exposure: 1, shadows: 1, near: 0.04, far: 400, fill: true, grain: 2, hand: null, line: "#1c1426", ...o });
@@ -237,8 +237,8 @@ export class Pixels {
     else if (this.state === "still" && off(this.now) > cell * 0.62) { this.next.origin.copy(at); this.fresh(this.next); this.state = "coming"; }
     const need = (l, max) => { const per = this.sight(l); let left = max; for (const f of [0, 1, 2, 3, 4, 5].sort((a, b) => per[b] - per[a])) if (per[f] && !l.done[f] && left > 0) { this.side(l, f, 0); left--; } return per.every((v, f) => !v || l.done[f]); };
     if (this.state === "coming") { this.stats.tiles = 0; if (need(this.next, 1)) { this.state = "fading"; this.shown = 0; } else this.next.mesh.visible = false; }
-    if (this.state === "fading") { this.shown += dt / fade; if (this.shown >= 1) { [this.now, this.next] = [this.next, this.now]; this.next.mesh.visible = false; this.state = "still"; } else need(this.next, 6); }
-    const before = this.stats.sides; need(this.now, 6); if (this.refresh && before === this.stats.sides) { const seen = [0, 1, 2, 3, 4, 5].filter((f) => this.now.per[f]); for (let k = 0; k < Math.min(this.refresh, seen.length); k++) this.side(this.now, seen[(this.turn = ((this.turn ?? 0) + 1) % seen.length)], 0); }
+    if (this.state === "fading") { this.shown += dt / fade; if (this.shown >= 1) { [this.now, this.next] = [this.next, this.now]; this.next.mesh.visible = false; this.state = "still"; this.due = 6; } else need(this.next, 6); }
+    const before = this.stats.sides; need(this.now, 6); if (this.refresh && before === this.stats.sides) { const seen = [0, 1, 2, 3, 4, 5].filter((f) => this.now.per[f]); this.due = (this.due ?? 0) + this.refresh; if (this.due >= seen.length) { this.due = 0; for (const f of seen) this.side(this.now, f, 0); } } // all in one frame, every few frames: drawn one after the other they would show a lamp that moves at different places, with a straight edge between them
     const M = this.mov; M.mesh.visible = false; const close = this.beside = this.dyn.length ? this.bounds(E) : 1e9; if (close < 1e9) { // they are drawn anew anyway, so whoever stands close is drawn from close to the eye
       const s = this.stride(close / 3, this.cell); if (s >= this.cell) M.origin.copy(this.state === "fading" && this.shown > 0.5 ? this.next.origin : this.now.origin); else if (off(M) > s * 0.62) for (const k of ["x", "y", "z"]) M.origin[k] = Math.round((E[k] - OFF) / s) * s + OFF;
       M.rt.scissorTest = false; R.setRenderTarget(M.rt); R.setClearColor(0, 0); R.clear(); this.touched(M); const per = this.sight(M); for (let f = 0; f < 6; f++) if (per[f]) this.side(M, f, MOVES, M.box.subarray(f * 4, f * 4 + 4)); }

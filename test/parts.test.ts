@@ -113,6 +113,8 @@ game.kind("m",{model:{post:[.28,1.7]},walk:2.5});game.kind("bx",{model:{box:[.5,
     `wait 14\nexpect one("m").distance([0,6])<.4`],
   ["loose things lie in it", `$Bgame.player({at:[20,20]});const [x,y,z]=C.at(14);game.place("bx",[x,y+1.5,z],{name:"b"});const q=C.at(14);game.place("bx",[q[0],8,q[2]],{name:"top"});`,
     `wait 3\nexpect one("b").pos.y<0&&one("b").pos.y>-1.6\nexpect one("top").pos.y>6.8`],
+  ["one cave right above another", `game.paints({a:{color:"#7a8a5f"},b:{color:"#c08040"}});game.ground({size:[80,80],paint:"a",height:(x,z)=>14*Math.max(0,Math.min(1,(34-Math.hypot(x,z))/4))});globalThis.A=game.cave({line:[[-37,0,0],[37,0,0]],wide:4,tall:3});globalThis.B=game.cave({line:[[0,6,-36],[0,6,36]],wide:4,tall:3,seed:3});game.kind("m",{model:{post:[.28,1.7]},walk:3});game.kind("bx",{model:{box:[.5,.5,.5],paint:"b"},loose:true});game.player({at:[-10,0,0]});game.place("bx",[0,1.5,.4],{name:"low"});game.place("bx",[.2,7.5,.4],{name:"high"});const m=game.place("m",[0,6,-12],{name:"m"});game.after(.2,()=>m.walkTo([0,6,12]));`,
+    `look right\nhold forward run 5\nexpect one("player").pos.x>8\nexpect Math.abs(one("player").pos.y)<.8\nwait 6\nexpect one("m").pos.z>11&&Math.abs(one("m").pos.y-6)<.8\nexpect one("low").pos.y<.8\nexpect Math.abs(one("high").pos.y-6.1)<.6`],
   ["not seen or shot through rock", `$Bgame.player({at:[0,2]});const [x,y,z]=C.at(24);game.place("m",[x,y,z],{name:"m"});`,
     `expect !one("m").sees("player",{far:60,wide:360})\nexpect game.ray([0,1.5,2],[0,1.5,-30]).name==="ground"`],
 ]);
