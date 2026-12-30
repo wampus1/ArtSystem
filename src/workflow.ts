@@ -1,5 +1,5 @@
-// From an idea to the game in one step: `artsystem init` looks at the project, writes down where art
-// lives and what the engine wants, and tells AI tools how to reach the server; `artsystem build` turns
+// From an idea to the game in one step: `ai-game-toolkit init` looks at the project, writes down where art
+// lives and what the engine wants, and tells AI tools how to reach the server; `ai-game-toolkit build` turns
 // every source in the art folder into the files that engine reads, again only when it changed.
 
 import { createHash } from "node:crypto";
@@ -16,6 +16,8 @@ import { lineupSheet } from "./render/views.js";
 import { render } from "./core/render.js";
 import { Session } from "./session.js";
 
+/** What the package, its command and its server are called. Up to v0.65 it was "artsystem": that command, the config file and the names of the runtime files are still so, for projects that use them. */
+export const NAME = "ai-game-toolkit";
 export const CONFIG = "artsystem.json";
 export type Options = Omit<BundleOptions, "dir" | "name">;
 /** artsystem.json. Folders are relative to it; `files` changes options for single sources by name. */
@@ -49,15 +51,15 @@ export function config(from = "."): { dir: string; cfg: Config } | null {
 
 const CLI = () => fileURLToPath(new URL("./cli.js", import.meta.url));
 /** How to start the server from a project: by name when it is installed there, else by path. */
-export const serverEntry = (dir: string) => (existsSync(join(dir, "node_modules", "artsystem")) ? { command: "npx", args: ["artsystem", "mcp"] } : { command: "node", args: [CLI(), "mcp"] });
+export const serverEntry = (dir: string) => (existsSync(join(dir, "node_modules", NAME)) ? { command: "npx", args: [NAME, "mcp"] } : { command: "node", args: [CLI(), "mcp"] });
 export const CLIENTS: Record<string, { file: string; key: string }> = { claude: { file: ".mcp.json", key: "mcpServers" }, cursor: { file: ".cursor/mcp.json", key: "mcpServers" }, vscode: { file: ".vscode/mcp.json", key: "servers" }, gemini: { file: ".gemini/settings.json", key: "mcpServers" } };
 
 const GUIDE = (c: Config) => `# Art in this project
 
 Sources live in this folder, one per picture: \`NAME.art\` (ArtScript) or \`NAME.art.json\` (a saved
-project). \`artsystem build\` turns them into ${c.target} files in \`${c.out}/\`. Never edit files there by hand.
+project). \`ai-game-toolkit build\` turns them into ${c.target} files in \`${c.out}/\`. Never edit files there by hand.
 
-With the \`artsystem\` MCP server:
+With the \`ai-game-toolkit\` MCP server:
 
 0. \`help design\` before every creature, character or set, and \`lineup\` to see what exists already. Write the idea
    down (\`spec idea= shape= focus= values=\`). A new creature gets a new skeleton and stance, never a recolored old one.
@@ -66,8 +68,8 @@ With the \`artsystem\` MCP server:
 3. \`critique\`, and \`view kind=anim\` for everything that moves (frames=4 for a quick look).
 4. \`project_save path=${c.art}/NAME.art.json\`. Saving here also builds the game's files.
 
-Without it: write \`${c.art}/NAME.art\`, then \`artsystem run ${c.art}/NAME.art --view zoom:look.png\` and \`artsystem build\`;
-\`artsystem help design\`, \`--view read:look.png\` and \`artsystem lineup\` show the same as above.
+Without it: write \`${c.art}/NAME.art\`, then \`ai-game-toolkit run ${c.art}/NAME.art --view zoom:look.png\` and \`ai-game-toolkit build\`;
+\`ai-game-toolkit help design\`, \`--view read:look.png\` and \`ai-game-toolkit lineup\` show the same as above.
 Both print advice on what still looks unfinished although nothing failed. Read it before you call a picture done.
 `;
 export function init(dir: string, o: Options & { art?: string; out?: string; clients?: string[] } = {}): string {
@@ -78,10 +80,10 @@ export function init(dir: string, o: Options & { art?: string; out?: string; cli
   const art = join(root, cfg.art), guide = join(art, "AGENTS.md"); mkdirSync(art, { recursive: true }); if (!existsSync(guide)) { writeFileSync(guide, GUIDE(cfg)); say.push(`${cfg.art}/AGENTS.md: how to make art here, for any AI agent`); }
   if (cfg.target === "godot" && !existsSync(join(art, ".gdignore"))) writeFileSync(join(art, ".gdignore"), ""); // Godot leaves the sources alone
   for (const k of o.clients ?? ["claude"]) {
-    const c = CLIENTS[k], p = join(root, c.file); let j: Record<string, any> = {}; if (existsSync(p)) try { j = JSON.parse(readFileSync(p, "utf8")); } catch { say.push(`${c.file} has comments or errors in it, so it was left alone; add under "${c.key}": "artsystem": ${JSON.stringify(serverEntry(root))}`); continue; }
-    if (j[c.key]?.artsystem) { say.push(`${c.file} already knows artsystem`); continue; } j[c.key] = { ...j[c.key], artsystem: serverEntry(root) }; mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, JSON.stringify(j, null, 2) + "\n"); say.push(`${c.file}: the artsystem MCP server (restart the AI tool to load it)`);
+    const c = CLIENTS[k], p = join(root, c.file); let j: Record<string, any> = {}; if (existsSync(p)) try { j = JSON.parse(readFileSync(p, "utf8")); } catch { say.push(`${c.file} has comments or errors in it, so it was left alone; add under "${c.key}": "${NAME}": ${JSON.stringify(serverEntry(root))}`); continue; }
+    const known = [NAME, "artsystem"].find((n) => j[c.key]?.[n]); if (known) { say.push(`${c.file} already knows ${known}`); continue; } j[c.key] = { ...j[c.key], [NAME]: serverEntry(root) }; mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, JSON.stringify(j, null, 2) + "\n"); say.push(`${c.file}: the ${NAME} MCP server (restart the AI tool to load it)`);
   }
-  return `${say.join("\n")}\nnext: make ${cfg.art}/NAME.art or ask the AI to; artsystem build [--watch]`;
+  return `${say.join("\n")}\nnext: make ${cfg.art}/NAME.art or ask the AI to; ai-game-toolkit build [--watch]`;
 }
 
 const SOURCE = /\.art(\.json)?$/i, nameOf = (f: string) => basename(f).replace(SOURCE, "");
@@ -100,7 +102,7 @@ export const adviceText = (l?: string[]) => (l?.length ? `\n     works, but stil
 const MAN = ".artsystem-build.json";
 /** Build everything that changed. only = one source (path or name). */
 export async function build(from = ".", o: { only?: string; force?: boolean } & Options = {}): Promise<{ ok: boolean; text: string; built: Built[] }> {
-  const at = config(from); if (!at) throw new ArtError(`no ${CONFIG} here or above`, { hint: "artsystem init" });
+  const at = config(from); if (!at) throw new ArtError(`no ${CONFIG} here or above`, { hint: "ai-game-toolkit init" });
   const { dir, cfg } = at, art = resolve(dir, cfg.art), out = resolve(dir, cfg.out), { only, force, ...over } = o; let all = sources(art); const seen = new Map<string, string>();
   for (const f of all) { const k = relative(art, f).replace(SOURCE, ""); if (seen.has(k)) throw new ArtError(`${relative(dir, seen.get(k)!)} and ${relative(dir, f)} would write the same files`, { hint: "keep one of them" }); seen.set(k, f); }
   if (only) { all = all.filter((f) => resolve(only) === f || nameOf(f) === only); if (!all.length) throw new ArtError(`"${only}" is not a source in ${cfg.art}/`, { suggestions: sources(art).map(nameOf) }); }
@@ -126,7 +128,7 @@ export async function build(from = ".", o: { only?: string; force?: boolean } & 
 }
 /** All creatures and characters of a project side by side, in color and in black. all = every picture, not only sculpts. */
 export function lineup(from = ".", o: { only?: string[]; all?: boolean } = {}): { png: Buffer; text: string } {
-  const at = config(from); if (!at) throw new ArtError(`no ${CONFIG} here or above`, { hint: "artsystem init, or view kind=read for one picture" }); const art = resolve(at.dir, at.cfg.art), files = sources(art).filter((f) => !o.only?.length || o.only.includes(nameOf(f))), items: Parameters<typeof lineupSheet>[0] = [], bodies: { body: Body; variant?: string }[] = [];
+  const at = config(from); if (!at) throw new ArtError(`no ${CONFIG} here or above`, { hint: "ai-game-toolkit init, or view kind=read for one picture" }); const art = resolve(at.dir, at.cfg.art), files = sources(art).filter((f) => !o.only?.length || o.only.includes(nameOf(f))), items: Parameters<typeof lineupSheet>[0] = [], bodies: { body: Body; variant?: string }[] = [];
   for (const f of files) { let d; try { if (/\.json$/i.test(f)) d = Session.open(f).doc; else { const s = new Session(); if (s.apply(readFileSync(f, "utf8"), { label: f }).failed) continue; d = s.doc; } } catch { continue; } const B = bodiesOf(d); if (!B.length && !o.all && !o.only?.length) continue;
     const c = render(d).canvas, lut = d.palette.lut(), W = d.canvas.w, H = d.canvas.h, rgba = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i++) if (c.data[i]) rgba.set(lut.subarray(c.data[i] * 4, c.data[i] * 4 + 4), i * 4); items.push({ name: nameOf(f), w: W, h: H, rgba }); for (const b of B) bodies.push({ body: { ...b, name: b.name === nameOf(f) ? b.name : `${nameOf(f)}/${b.name}` }, variant: d.spec.variant_of as string | undefined }); }
   if (!items.length) throw new ArtError(`no creatures in ${at.cfg.art}/ yet`, { hint: "project_save NAME.art.json there first; all=true takes every picture" });
@@ -134,7 +136,7 @@ export function lineup(from = ".", o: { only?: string[]; all?: boolean } = {}): 
 }
 /** Build now and after every save until stopped. */
 export async function watchBuild(from: string, say: (t: string) => void, o: Options = {}): Promise<never> {
-  const at = config(from); if (!at) throw new ArtError(`no ${CONFIG} here or above`, { hint: "artsystem init" }); const art = resolve(at.dir, at.cfg.art); mkdirSync(art, { recursive: true });
+  const at = config(from); if (!at) throw new ArtError(`no ${CONFIG} here or above`, { hint: "ai-game-toolkit init" }); const art = resolve(at.dir, at.cfg.art); mkdirSync(art, { recursive: true });
   let busy = false, again = false, timer: NodeJS.Timeout | undefined; const go = async () => { if (busy) { again = true; return; } busy = true; try { say((await build(from, o)).text); } catch (e) { say(e instanceof ArtError ? e.format() : String(e)); } busy = false; if (again) { again = false; void go(); } };
   watch(art, { recursive: true }, (_, f) => { if (f && !SOURCE.test(String(f))) return; clearTimeout(timer); timer = setTimeout(go, 120); }); watch(join(at.dir, CONFIG), () => { clearTimeout(timer); timer = setTimeout(go, 120); });
   await go(); say(`watching ${at.cfg.art}/ (Ctrl+C stops)`); return new Promise(() => {});

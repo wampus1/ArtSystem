@@ -2,7 +2,7 @@
 
 export interface Accessor { data: Float32Array | Uint16Array | Uint32Array | Uint8Array; type: "SCALAR" | "VEC2" | "VEC3" | "VEC4" | "MAT4"; normalized?: boolean; target?: number; bounds?: boolean }
 export class Glb {
-  json: Record<string, any> = { asset: { version: "2.0", generator: "ArtSystem" }, scene: 0, scenes: [{ nodes: [] }], nodes: [] };
+  json: Record<string, any> = { asset: { version: "2.0", generator: "AI Game Toolkit" }, scene: 0, scenes: [{ nodes: [] }], nodes: [] };
   private parts: Uint8Array[] = []; private size = 0; private known = new Map<string, number>();
   private view(data: Uint8Array, target?: number): number { while (this.size % 4) { this.parts.push(new Uint8Array(1)); this.size++; } const l = (this.json.bufferViews ??= []); l.push({ buffer: 0, byteOffset: this.size, byteLength: data.byteLength, ...(target ? { target } : {}) }); this.parts.push(data); this.size += data.byteLength; return l.length - 1; }
   add(a: Accessor): number {

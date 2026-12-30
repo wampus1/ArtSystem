@@ -45,7 +45,7 @@ PAGES OF SYNTAX  help "engine WORD" with any other word finds the lines that hav
        help "engine solve"   can it be done at all, how short, where is one lost
        help "engine lag"     what makes it slow, how to keep it fast
        help "engine tune"    values to turn, sweeps over many plays
-CLI  artsystem game new|play|look|check|solve|lag|tune|serve|host|build`;
+CLI  ai-game-toolkit game new|play|look|check|solve|lag|tune|serve|host|build`;
 
 const WORLD = `ENGINE, THE WORLD
 game.paints({ NAME: { color, look, size } })     what ground, walls and blocks are painted with. color="#..." makes the ramp by itself, or

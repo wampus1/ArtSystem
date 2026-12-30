@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// ArtSystem MCP server (stdio). One open project per server process.
+// AI Game Toolkit MCP server (stdio). One open project per server process.
 // Tool count is deliberately small; breadth lives in ArtScript (sent through `apply`).
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -22,7 +22,7 @@ import { lesson, lessonNames } from "../render/lessons.js";
 import { bundle, TARGETS } from "../render/targets.js";
 import { build, builtBySave, init, lineup } from "../workflow.js";
 
-const INSTRUCTIONS = `ArtSystem is a pixel-art engine built for you (an LLM). It has no templates: subject, silhouette, proportions, palette and style are yours to decide from the brief.
+const INSTRUCTIONS = `AI Game Toolkit is made for you (an LLM): pixel art, 3D models with skeletons and clips, and a 3D engine for whole games that you write, play, see and measure as text. It has no templates: subject, silhouette, proportions, palette and style are yours to decide from the brief.
 THE LOOP, for everything you draw (help loop has a worked round). You are good at saying what a thing should be, poor at seeing that it is not. So say it first and let the engine measure:
    1. SAY    spec idea="..." focus=PART, then 3 to 6 lines of expect: expect hat wider than head by 1.2 · expect hair darker than face by 0.15 · expect lamp lightest. No drawing yet.
    2. BLOCK  the big masses only, by relation (above=, on=, joints), never by guessed coordinates. measure what=layout gives every size and place in pixels and words.
@@ -98,7 +98,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "artsystem", version: "0.65.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "ai-game-toolkit", version: "0.66.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: `ArtScript reference. No topic: command list. Topics: 'loop' (how to work: read it first), 'lesson NAME' (right and wrong side by side as a picture: ${lessonNames().join(", ")}), a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'items' (hats, clothes, armor, bags, tools: hollow, sewn, trimmed), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).`,

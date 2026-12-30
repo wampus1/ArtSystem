@@ -309,7 +309,7 @@ export class ArtDocument {
   }
 
   static fromJSON(j: any): ArtDocument {
-    if (j?.format !== "artsystem") throw new ArtError("not an ArtSystem project file");
+    if (j?.format !== "artsystem") throw new ArtError("not an AI Game Toolkit project file");
     const d = new ArtDocument();
     d.canvas = j.canvas;
     d.palette = Palette.fromJSON(j.palette);

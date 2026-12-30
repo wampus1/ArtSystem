@@ -1,4 +1,4 @@
-// artsystem game ...: the same tools as over MCP, for those who work in a shell.
+// ai-game-toolkit game ...: the same tools as over MCP, for those who work in a shell.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -10,7 +10,7 @@ const num = (k: string, v?: string) => { if (v === undefined) return undefined; 
 const pair = (k: string, v: string): [string, string] => { const i = v.indexOf("="); if (i < 1) throw new ArtError(`--${k} NAME=VALUE`); return [v.slice(0, i), v.slice(i + 1)]; };
 
 export async function gameCli(argv: string[]): Promise<number | undefined> {
-  const [verb, ...rest] = argv; if (!VERBS.includes(verb)) throw new ArtError(verb ? `there is no "game ${verb}"` : "game what?", { suggestions: verb ? suggest(verb, VERBS) : VERBS, hint: "artsystem help engine" });
+  const [verb, ...rest] = argv; if (!VERBS.includes(verb)) throw new ArtError(verb ? `there is no "game ${verb}"` : "game what?", { suggestions: verb ? suggest(verb, VERBS) : VERBS, hint: "ai-game-toolkit help engine" });
   const pos: string[] = [], o = new Map<string, string[]>(); for (let i = 0; i < rest.length; i++) { const a = rest[i]; if (!a.startsWith("--")) { pos.push(a); continue; } const [k] = a.slice(2).split("=", 1); if (FLAGS.includes(k)) { o.set(k, ["true"]); continue; } if (!KEYS.includes(k)) throw new ArtError(`unknown option ${a}`, { suggestions: suggest(k, [...KEYS, ...FLAGS]).map((q) => `--${q}`) }); const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : rest[++i]; if (v === undefined) throw new ArtError(`--${k} needs a value`); o.set(k, [...(o.get(k) ?? []), v]); }
   const s = (k: string) => o.get(k)?.at(-1), n = (k: string) => num(k, s(k)); const file = pos.find((p) => p === "-" || p.endsWith(".play")), path = pos.find((p) => p !== file) ?? "."; const script = file ? readFileSync(file === "-" ? 0 : file, "utf8") : (s("script")?.includes("\n") ? s("script") : s("script")?.replace(/\s*;\s*/g, "\n")), base = { path, script, test: s("test"), seed: n("seed"), level: s("level"), most: n("most"), width: n("width"), height: n("height"), marks: !o.has("no-marks") };
   if (verb === "new") { if (!pos.length) throw new ArtError("game new DIR"); const c = s("client"); console.log(G.create(pos[0], c ? (c === "none" ? [] : c.split(",")) : [])); return 0; }

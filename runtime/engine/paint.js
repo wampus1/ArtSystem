@@ -1,4 +1,4 @@
-// Surfaces for ground, walls and plain bodies, made of the same stuff as ArtSystem's models: a ramp of colors, and per
+// Surfaces for ground, walls and plain bodies, made of the same stuff as AI Game Toolkit's models: a ramp of colors, and per
 // texel a slope, how open the place is and a step lighter or darker. The ink shader lights them like everything else.
 
 import { hash } from "./gen.js";

@@ -69,11 +69,11 @@ test("every target writes files that agree with each other", () => {
 });
 test("init finds the engine, keeps what is there, and build is incremental", async () => {
   const d = mkdtempSync(join(tmpdir(), "art-")); writeFileSync(join(d, "project.godot"), ""); writeFileSync(join(d, ".mcp.json"), '{"mcpServers":{"x":{"command":"y"}}}'); assert.equal(detect(d).target, "godot"); init(d); init(d);
-  const m = JSON.parse(readFileSync(join(d, ".mcp.json"), "utf8")); assert.deepEqual(Object.keys(m.mcpServers), ["x", "artsystem"]);
+  const m = JSON.parse(readFileSync(join(d, ".mcp.json"), "utf8")); assert.deepEqual(Object.keys(m.mcpServers), ["x", "ai-game-toolkit"]);
   writeFileSync(join(d, "art/dot.art"), "canvas 8x8\npalette color red #ff0000\nshape a rect size=4x4 at=(2,2) fill=red\n"); mkdirSync(join(d, "art/sub")); writeFileSync(join(d, "art/sub/bad.art"), "shape nonsense\n");
   let r = await build(d); assert.equal(r.ok, false); assert.ok(existsSync(join(d, "art_out/dot.tres")), r.text); assert.ok(!existsSync(join(d, "art_out/sub/bad.tres"))); writeFileSync(join(d, "art/sub/bad.art"), "canvas 8x8\npalette color red #ff0000\nshape a rect size=3x3 at=(2,2) fill=red\n"); r = await build(d); assert.equal(r.ok, true, r.text); assert.match(r.text, /1 built, 1 unchanged/); assert.match(readFileSync(join(d, "art_out/sub/bad.tscn"), "utf8"), /res:\/\/art_out\/sub\/bad\.tres/);
 });
 test("the server starts through a link, as npx starts it", () => {
   const d = mkdtempSync(join(tmpdir(), "art-")), l = join(d, "artsystem-mcp"); symlinkSync(resolve("dist/src/mcp/server.js"), l); const ask = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "t", version: "1" } } }) + "\n";
-  for (const a of [[l], [resolve("dist/src/cli.js"), "mcp"]]) { const r = spawnSync(process.execPath, a, { input: ask, encoding: "utf8", timeout: 20000 }); assert.match(r.stdout, /"name":"artsystem"/); }
+  for (const a of [[l], [resolve("dist/src/cli.js"), "mcp"]]) { const r = spawnSync(process.execPath, a, { input: ask, encoding: "utf8", timeout: 20000 }); assert.match(r.stdout, /"name":"ai-game-toolkit"/); }
 });

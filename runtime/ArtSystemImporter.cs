@@ -1,4 +1,4 @@
-// Slices sheets exported by ArtSystem (NAME.png with NAME.json beside it) and makes one AnimationClip per
+// Slices sheets exported by AI Game Toolkit (NAME.png with NAME.json beside it) and makes one AnimationClip per
 // animation, whenever such a sheet is imported. Needs the package "2D Sprite" (part of every 2D project).
 #if UNITY_EDITOR
 using System;

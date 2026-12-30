@@ -1,4 +1,4 @@
-// Moves a cut-out rig exported by ArtSystem (NAME.rig.json + NAME.rig.png). No dependencies; works in
+// Moves a cut-out rig exported by AI Game Toolkit (NAME.rig.json + NAME.rig.png). No dependencies; works in
 // a browser, in Node, and next to any engine: ask for pieces() and draw them your way, or call draw()
 // with a 2D canvas context. Pixels, y down, degrees clockwise, origin on the ground under the creature.
 //
@@ -12,7 +12,7 @@ const RAD = Math.PI / 180;
 
 export class ArtRig {
   constructor(data) {
-    if (data?.format !== "artsystem-rig") throw new Error("not an ArtSystem rig");
+    if (data?.format !== "artsystem-rig") throw new Error("not an AI Game Toolkit rig");
     this.data = data; this.time = 0; this.name = null; this.done = false; this.bones = {}; this.kids = {}; this.springs = new Map(); this.walk = 0; this.fade = null;
     for (const b of data.bones) { this.kids[b.name] = []; if (b.parent) this.kids[b.parent].push(b.name); }
     this.rest();

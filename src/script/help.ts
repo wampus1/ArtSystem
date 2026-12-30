@@ -533,7 +533,7 @@ A FAMILY (several bosses, a set of monsters, variants)
    - Before the second one, list for each: stance (upright, on all fours, crawling, hanging, coiled, rooted, floating), how many limbs,
      where the head is, the largest mass, how it attacks. Any two must differ in at least three of these.
    - Never start from the file of the last one. New joints, new parts, from the idea of this one.
-   - lineup (tool, or artsystem lineup) puts all of them side by side in black and names pairs that are one body in two colors.
+   - lineup (tool, or ai-game-toolkit lineup) puts all of them side by side in black and names pairs that are one body in two colors.
    - A real recolor of one creature (rank, season) is fine when it is meant: spec variant_of=NAME.`;
 
 export const SCULPT = `SCULPT: creatures and characters built in space (24 to 256 px)
@@ -1039,7 +1039,7 @@ WHAT IS WORN TOUCHES  the export looks at every clip: a blade, a bag or a cape t
             it, one that is too far off is named. Read these notes and put it right in the sculpt.
 Making the whole game: help game3d (what is solid, what burns, what to look at before it is done).
 view kind=mesh shows it in coarse pixels, as the game does, from four sides, its triangles, and as a player sees it; anim=NAME picks the clip. Its text says
-what it costs. For a whole game in one go: artsystem init --target glb, then build.`;
+what it costs. For a whole game in one go: ai-game-toolkit init --target glb, then build.`;
 
 const INK3D = `INK: a 3D model with the light of its sprite
 Usual materials take a color and darken it by the light that is missing: shadows turn grey, edges soft, metal looks like paint.
@@ -1148,7 +1148,7 @@ LIMITS  what the point could not see (through a window, behind a post, at arm's 
 
 const EXPORT = `INTO ANY PROGRAM
 export PATH target=T [scale=N] [maps=true] [rig=true] [node=NAME] writes ALL animations and poses at once.
-(CLI: artsystem export FILE.art --target T --out FOLDER --maps --rig)   3D and first person games: target=glb, help 3d
+(CLI: ai-game-toolkit export FILE.art --target T --out FOLDER --maps --rig)   3D and first person games: target=glb, help 3d
 ${Object.entries(TARGETS).map(([k, v]) => `  ${k.padEnd(10)} ${v}`).join("\n")}
 All frames have one size, cut to what is ever drawn, with a pivot on the ground under the creature, so
 nothing jumps between animations. groundSpeed in the JSON = pixels per second at which feet don't slide.
@@ -1163,9 +1163,9 @@ rig=true    NAME.rig.png + NAME.rig.json: a sculpt cut into one piece per joint.
             rig only turn, so wide bends show their joints.
 
 SET UP A PROJECT ONCE
-  artsystem init [DIR]    recognizes the engine; writes artsystem.json, an art folder with notes for AI
+  ai-game-toolkit init [DIR]    recognizes the engine; writes artsystem.json, an art folder with notes for AI
                           agents, and the MCP server's entry (--client cursor|vscode|gemini|all)
-  artsystem build [DIR] [--watch]    every NAME.art / NAME.art.json in the art folder → files for the engine
+  ai-game-toolkit build [DIR] [--watch]    every NAME.art / NAME.art.json in the art folder → files for the engine
 In artsystem.json, "files": {"NAME": {"scale": 2, "rig": true}} changes options for one source.
 Through MCP: setup, then project_save into the art folder builds as well; build does all of it.`;
 
@@ -1242,7 +1242,7 @@ export function helpText(topic?: string): string {
   { const e = engineHelp(topic); if (e) return e; }
   if (["design", "idea", "concept", "boss", "bosses", "family", "variants", "silhouette", "critique-art", "pixelart", "pixel-art"].includes(topic)) return DESIGN;
   if (["loop", "start", "process", "method", "how", "review", "critique-loop", "examples"].includes(topic)) return LOOP;
-  { const m = /^lessons?\b[\s:]*(.*)$/.exec(topic); if (m) return m[1] ? lesson(m[1]).text : `LESSONS: right and wrong side by side, on plain balls, boxes and sheets. help "lesson NAME" shows the picture (command line: artsystem lesson NAME out.png)\n${Object.entries(LESSONS).map(([k, l]) => `  ${k.padEnd(11)} ${l.title}`).join("\n")}`; }
+  { const m = /^lessons?\b[\s:]*(.*)$/.exec(topic); if (m) return m[1] ? lesson(m[1]).text : `LESSONS: right and wrong side by side, on plain balls, boxes and sheets. help "lesson NAME" shows the picture (command line: ai-game-toolkit lesson NAME out.png)\n${Object.entries(LESSONS).map(([k, l]) => `  ${k.padEnd(11)} ${l.title}`).join("\n")}`; }
   if (topic === "conventions") return CONVENTIONS;
   if (topic === "lint") return "LINT RULES\n" + Object.entries(RULES).map(([k, v]) => `  ${k.padEnd(22)} ${v}`).join("\n");
   if (["small", "sprites", "16x16", "characters", "monsters", "tiles"].includes(topic)) return SMALL;

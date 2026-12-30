@@ -1,4 +1,6 @@
-# ArtSystem: a drawing tool built for AI agents
+# AI Game Toolkit: design notes
+
+Called ArtSystem up to v0.65. It began as a drawing tool for AI agents, which is what Part I describes; 3D models came with v0.45, the 3D engine with v0.56. The sections of Part II follow the versions.
 
 **Status:** v0.1 implemented (pixel mode) · design draft for v0.2+ · **Date:** 2026-12-12
 
@@ -8,7 +10,7 @@ Part I is the research and the original design. Part II records how v0.1 was act
 
 > ArtScript snippets in Part I are the original sketches. The implemented syntax is in [docs/artscript.md](docs/artscript.md), which is generated from the command registry.
 
-ArtSystem is a headless art engine for LLM agents to make professional pixel art and vector art. People can use it too, but every choice here is made for a model working through text tokens, tool calls and a weak visual sense. It is not a GUI with an API added on.
+AI Game Toolkit is a headless art engine for LLM agents to make professional pixel art and vector art. People can use it too, but every choice here is made for a model working through text tokens, tool calls and a weak visual sense. It is not a GUI with an API added on.
 
 ---
 
@@ -381,7 +383,7 @@ Every stage ends with a checkpoint, so a bad idea costs one `revert`.
 
 ## 12. Evaluation plan
 
-To show the tool helps, compare **raw generation** (the model writes SVG or grids directly) with **ArtSystem** on the same briefs:
+To show the tool helps, compare **raw generation** (the model writes SVG or grids directly) with **AI Game Toolkit** on the same briefs:
 
 - **Correctness:** rate of malformed output, constraint satisfaction, palette compliance (the engine should make all three near-perfect).
 - **Quality:** lint findings per 1,000 px; human ratings of pass or fail on readability and appeal; pairwise preference.
@@ -629,7 +631,7 @@ The model answers in its next `apply` with `note second_look "1 yes, 2 no: helme
 
 ## 27. Evaluation harness (v0.4)
 
-- **Brief suite** (YAML): subject, size, palette budget, required parts, constraints. Each brief runs under (A) raw generation (grid text or SVG) and (B) ArtSystem through MCP.
+- **Brief suite** (YAML): subject, size, palette budget, required parts, constraints. Each brief runs under (A) raw generation (grid text or SVG) and (B) AI Game Toolkit through MCP.
 - **Metrics:** validity; lint findings per 1,000 px; critique blockers; tool calls and tokens to reach a clean critique; and human pairwise preference (collected later).
 - **Deterministic replay:** every transaction stores its script, so recorded agent sessions replay exactly. They become regression tests for engine changes ("does the new shading make old pieces worse?").
 - **Goodhart guardrail:** "lint clean" is necessary, not sufficient. Human ratings are tracked next to the lint metrics, so we don't optimize the tool, or the agents, toward pleasing the linter.

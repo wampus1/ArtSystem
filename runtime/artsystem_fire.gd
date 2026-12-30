@@ -1,5 +1,5 @@
 class_name ArtSystemFire extends RefCounted
-## Fire, smoke, sparks and other effects of ArtSystem in a Godot 4 world, moving, in flat pixels.
+## Fire, smoke, sparks and other effects of AI Game Toolkit in a Godot 4 world, moving, in flat pixels.
 ##
 ## An effect that hangs on a joint of a sculpt (fx NAME fire ... follow=SCULPT.JOINT) is exported with the model:
 ## NAME.glb holds a node where it burns, NAME_fx.gd its pictures. This lights them:

@@ -1,4 +1,4 @@
-# Moves a cut-out rig exported by ArtSystem (NAME.rig.json + NAME.rig.png) in Godot 4.
+# Moves a cut-out rig exported by AI Game Toolkit (NAME.rig.json + NAME.rig.png) in Godot 4.
 # Add a Node2D with this script and set "rig", or use the exported NAME_rig.tscn.
 # In _process: call play("walk") and set auto = true, or advance(delta) and then your own rules.
 class_name ArtSystemRig

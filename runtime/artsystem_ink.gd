@@ -1,5 +1,5 @@
 class_name ArtSystemInk
-## The ink shader for Godot 4.3 and later: models of ArtSystem lit the way its sprites are.
+## The ink shader for Godot 4.3 and later: models of AI Game Toolkit lit the way its sprites are.
 ##
 ## Usual materials darken a color by the light that is missing, which makes shadows muddy. Here the light of a pixel is
 ## summed up as one number and looked up in the ramp of the material, so shadows, lit sides and glints are the colors the

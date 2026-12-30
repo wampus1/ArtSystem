@@ -1,4 +1,4 @@
-// The picture of a game: three.js with ArtSystem's ink shader, 3D pixels, effects and collision. It decides nothing. What
+// The picture of a game: three.js with AI Game Toolkit's ink shader, 3D pixels, effects and collision. It decides nothing. What
 // engine.js says is there gets drawn, what the hands do goes into game.input, so a game plays the same with and without it.
 //
 // What keeps it cheap: things that stand still are copies in one draw call per model and square of the map, walls and

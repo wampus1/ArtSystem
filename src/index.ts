@@ -1,4 +1,4 @@
-// ArtSystem as a library: `import { Session, bundle } from "artsystem"`.
+// AI Game Toolkit as a library: `import { Session, bundle } from "ai-game-toolkit"`.
 export { Session } from "./session.js";
 export { ArtDocument } from "./core/document.js";
 export { ArtError } from "./core/errors.js";

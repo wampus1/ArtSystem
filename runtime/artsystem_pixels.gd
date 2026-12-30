@@ -10,7 +10,7 @@ class_name ArtSystemPixels extends Node
 ## Add this node to the running scene. Bodies that move (CharacterBody3D, RigidBody3D, AnimatableBody3D), scenes with an
 ## AnimationPlayer and everything in the group "moving" are drawn anew every frame; all else counts as standing still
 ## and only one side of its cube is drawn per frame. Call refresh_scene() after adding or removing things.
-## Models of ArtSystem with an ink map beside them (NAME.glb, NAME_ink.png) are lit by artsystem_ink.gd: like the sprite,
+## Models of AI Game Toolkit with an ink map beside them (NAME.glb, NAME_ink.png) are lit by artsystem_ink.gd: like the sprite,
 ## in the exact colors of their ramps, with a drawn line around them. Then nothing in the scene is cut to steps of light.
 ## It uses the render layers 16 to 20. Keep the tonemapper of the environment on Linear.
 

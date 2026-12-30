@@ -1,7 +1,7 @@
 {
-  "name": "artsystem",
-  "version": "0.65.0",
-  "description": "An AI-first pixel & vector art engine: semantic scene graph, tokenizer-aware grid I/O, text-first perception, lint-driven refinement.",
+  "name": "ai-game-toolkit",
+  "version": "0.66.0",
+  "description": "Tools for AI agents that make games: pixel art, 3D models with skeletons and clips, and a 3D engine that is written, played, tested and measured as text.",
   "type": "module",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
@@ -24,6 +24,8 @@
   ],
   "license": "MIT",
   "bin": {
+    "ai-game-toolkit": "dist/src/cli.js",
+    "ai-game-toolkit-mcp": "dist/src/mcp/server.js",
     "artsystem": "dist/src/cli.js",
     "artsystem-mcp": "dist/src/mcp/server.js"
   },

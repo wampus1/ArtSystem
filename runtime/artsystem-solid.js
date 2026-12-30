@@ -1,4 +1,4 @@
-// What a player bumps into, for models of ArtSystem in any engine that keeps glTF extras (written for three.js, which it
+// What a player bumps into, for models of AI Game Toolkit in any engine that keeps glTF extras (written for three.js, which it
 // does not import). The shapes come out of the model's own form at export, so nobody types boxes in by hand: they turn with
 // the thing, open with its door and walk with its owner.
 //

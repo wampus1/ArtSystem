@@ -2,9 +2,9 @@
 // CLI: run ArtScript files, inspect and export. Mirrors the MCP tools so anything an agent did
 // can be reproduced from a script.
 //
-//   artsystem run sprite.art [--open p.art.json] [--save p.art.json] [--png out.png] [--scale 4]
+//   ai-game-toolkit run sprite.art [--open p.art.json] [--save p.art.json] [--png out.png] [--scale 4]
 //                 [--view zoom:out.png ...] [--describe] [--lint] [--critique] [--inspect NODE]
-//   artsystem help [topic]
+//   ai-game-toolkit help [topic]
 
 import { readFileSync, writeFileSync } from "node:fs";
 import { Session } from "./session.js";
@@ -33,7 +33,7 @@ async function main(argv: string[]) {
     const scale = o.scale !== undefined ? Number(o.scale) : undefined; if (scale !== undefined && !(scale >= 1 && scale <= 16)) throw new ArtError("--scale is a whole number from 1 to 16");
     const opt = { ...(o.target ? { target: String(o.target) } : {}), ...(scale ? { scale } : {}), ...(o.ink ? { ink: true } : {}), ...(o.maps ? { maps: true } : {}), ...(o.rig ? { rig: true } : {}), ...(o.node ? { node: String(o.node) } : {}), ...(o.dirs ? { dirs: String(o.dirs) } : {}), ...Object.fromEntries(["collision", "split", "stepped", "pixels"].filter((k) => o[k]).map((k) => [k, o[k] !== "no"])), ...Object.fromEntries(["height", "density", "texel", "tris", "lod", "max"].filter((k) => o[k] !== undefined).map((k) => { const v = Number(o[k]); if (!(v > 0 && v < 1e7)) throw new ArtError(`--${k} is a number above 0`); return [k, v]; })), ...(o.light ? { light: o.light as "soft" | "baked" } : {}) }, w = await import("./workflow.js");
     if (cmd === "init") { console.log(w.init(pos[0] ?? ".", { ...opt, ...(o.art ? { art: String(o.art) } : {}), ...(o.out ? { out: String(o.out) } : {}), ...(o.client ? { clients: o.client === "none" ? [] : o.client === "all" ? Object.keys(w.CLIENTS) : String(o.client).split(",") } : {}) })); return 0; }
-    if (cmd === "export") { if (!pos.length) throw new ArtError("export needs a source", { hint: "artsystem export FILE.art --target T --out FOLDER" }); let bad = 0; for (const f of pos) { const r = w.buildOne({ file: f, dir: String(o.out ?? "."), name: f.split(/[\\/]/).pop()!.replace(/\.art(\.json)?$/i, ""), opt }); console.log(o.json ? JSON.stringify(r) : r.text + w.adviceText(r.advice)); if (!r.ok || (o.strict && r.advice?.length)) bad++; } return bad ? 1 : 0; }
+    if (cmd === "export") { if (!pos.length) throw new ArtError("export needs a source", { hint: "ai-game-toolkit export FILE.art --target T --out FOLDER" }); let bad = 0; for (const f of pos) { const r = w.buildOne({ file: f, dir: String(o.out ?? "."), name: f.split(/[\\/]/).pop()!.replace(/\.art(\.json)?$/i, ""), opt }); console.log(o.json ? JSON.stringify(r) : r.text + w.adviceText(r.advice)); if (!r.ok || (o.strict && r.advice?.length)) bad++; } return bad ? 1 : 0; }
     if (cmd === "lineup") { const r = w.lineup(pos[0] ?? "."), f = String(o.out ?? "lineup.png"); (await import("node:fs")).writeFileSync(f, r.png); console.log(`${f}: ${r.text}`); return 0; }
     if (o.watch) return w.watchBuild(pos[0] ?? ".", (t) => console.log(t), opt);
     const r = await w.build(pos[0] ?? ".", { ...opt, only: o.only as string | undefined, force: !!o.force }); console.log(o.json ? JSON.stringify(r) : r.text); return r.ok && !(o.strict && r.built.some((b) => b.advice?.length)) ? 0 : 1;
@@ -73,29 +73,29 @@ async function main(argv: string[]) {
 }
 
 const USAGE = `usage:
-  artsystem init [DIR] [--target T] [--maps] [--rig] [--client claude|cursor|vscode|gemini|all|none]
+  ai-game-toolkit init [DIR] [--target T] [--maps] [--rig] [--client claude|cursor|vscode|gemini|all|none]
                 prepare a project: finds its engine, writes artsystem.json, the art folder and the MCP entry
-  artsystem build [DIR] [--watch] [--only NAME] [--force] [--json] [--strict]
+  ai-game-toolkit build [DIR] [--watch] [--only NAME] [--force] [--json] [--strict]
                 art folder → files for the engine, only what changed. Prints what still looks unfinished
                 (advice in --json); --strict turns that into exit code 1
-  artsystem lineup [DIR] [--out OUT.png]
+  ai-game-toolkit lineup [DIR] [--out OUT.png]
                 all creatures side by side, in color and in black; names pairs that are one body in two colors
-  artsystem export FILE.art --target T [--out FOLDER] [--scale N] [--maps] [--rig] [--dirs 4]
+  ai-game-toolkit export FILE.art --target T [--out FOLDER] [--scale N] [--maps] [--rig] [--dirs 4]
                 one picture, no project needed
-  artsystem export FILE.art --target glb [--out FOLDER] [--height METRES] [--texel N] [--tris N] [--lod N]
+  ai-game-toolkit export FILE.art --target glb [--out FOLDER] [--height METRES] [--texel N] [--tris N] [--lod N]
                 [--no-collision | --collision] [--maps] [--split] [--stepped] [--light baked] [--pixels] [--ink]     for 3D games: help 3d
-  artsystem game new DIR | play | look | check | solve | lag | tune | serve | build      a whole 3D game: help engine
+  ai-game-toolkit game new DIR | play | look | check | solve | lag | tune | serve | build      a whole 3D game: help engine
                 play|look|lag [DIR] [SCRIPT.play|-] [--script "a; b"] [--test NAME] [--seed N] [--level NAME] [--out PICTURES_DIR]
                 look [--show picture|above|map|words] [--of EXPR] [--secs N] [--at x,z] [--yaw D] [--pitch D] [--around x,z|NAME] [--size M] [--focus NAME] [--no-marks]
                 check [--secs N] [--only TEST]   lag [--secs N] [--no-picture]   serve [--port N]   build [--out web]
                 solve --moves "A || B" [--goal EXPR] [--same EXPR] [--secs N] [--deep N]
                 tune [--set NAME=V]... [--sweep NAME=1,2,3]... [--measure EXPR]... [--seeds N]
-  artsystem mcp the server for AI tools
-  artsystem run FILE.art|-... [--open P.art.json] [--save P.art.json] [--png OUT.png] [--scale N]
+  ai-game-toolkit mcp the server for AI tools
+  ai-game-toolkit run FILE.art|-... [--open P.art.json] [--save P.art.json] [--png OUT.png] [--scale N]
                 [--view KIND:OUT.png]... [--budget TOKENS] [--describe] [--lint] [--critique] [--inspect NODE]
                 [--anim NAME] [--frames N] [--gif OUT.gif]     --frames 4 = a quick look at 4 frames
-  artsystem help [loop|lessons|verb|conventions|lint]
-  artsystem lesson NAME [out.png]      right and wrong side by side
+  ai-game-toolkit help [loop|lessons|verb|conventions|lint]
+  ai-game-toolkit lesson NAME [out.png]      right and wrong side by side
 targets: ${Object.keys(TARGETS).join(", ")}
 view kinds: ${VIEW_KINDS.join(", ")}`;
 

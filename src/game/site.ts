@@ -75,11 +75,11 @@ export async function pack(from = ".", out?: string): Promise<string> {
 
 const GUIDE = `# This game
 
-Made for an AI to build, with ArtSystem's engine. \`help engine\` of the \`artsystem\` MCP server says how everything works
-(without the server: \`npx artsystem help engine\`, and \`npx artsystem game play|look|check|solve|lag|tune|build\`).
+Made for an AI to build, with the engine of AI Game Toolkit. \`help engine\` of the \`ai-game-toolkit\` MCP server says how everything works
+(without the server: \`npx ai-game-toolkit help engine\`, and \`npx ai-game-toolkit game play|look|check|solve|lag|tune|build\`).
 
 - \`game.js\`: the game. \`export default (game) => { ... }\`. Split it into more files as it grows; import them by \`./NAME.js\`.
-- \`art/\`: sources of the models, made with ArtSystem. They become \`models/NAME.glb\` by themselves before every play, look and check.
+- \`art/\`: sources of the models, made with AI Game Toolkit. They become \`models/NAME.glb\` by themselves before every play, look and check.
   Never edit files in \`models/\`.
 - \`tests/*.play\`: scripts that play the game. \`game_check\` runs them all. Each thing that has to work gets one.
 - \`tune.json\`: values that \`game_tune\` has set over those in the code.

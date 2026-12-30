@@ -1,4 +1,4 @@
-// Fire, smoke, sparks and other effects of ArtSystem in a three.js world (r160 and later, WebGL2), moving, in flat pixels.
+// Fire, smoke, sparks and other effects of AI Game Toolkit in a three.js world (r160 and later, WebGL2), moving, in flat pixels.
 //
 // An effect that hangs on a joint of a sculpt (fx NAME fire ... follow=SCULPT.JOINT) travels inside the .glb. This draws
 // them: upright pictures that turn to the player, in the steps of their own ramp, hidden by what stands in front of them.

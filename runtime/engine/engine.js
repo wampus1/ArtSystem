@@ -1,4 +1,4 @@
-// The engine of ArtSystem: a game as plain text, played without a screen.
+// The engine of AI Game Toolkit: a game as plain text, played without a screen.
 //
 // Everything that decides something lives here: who is where, what is solid, what was said, what the time is. It needs no
 // graphics and no browser, and with the same seed and the same input it does the same thing every time, in Node as in the
@@ -353,7 +353,7 @@ export class Game {
     only("block", o, ["at", "size", "paint", "through"]); if (!Array.isArray(o.size)) throw new GameError("a block needs a size", "size: [across, high, deep]"); const own = (this._ownNo = (this._ownNo ?? 0) + 1), now = { through: false, ...o }, lay = () => { const p = this._point(now.at), [w, h, d] = now.size; [w, h, d].forEach((v) => num(v, "size of a block")); this._block([p.x - w / 2, p.y, p.z - d / 2, p.x + w / 2, p.y + h, p.z + d / 2], now.paint, "", !!now.through, { own }); }, clear = () => { const n = this.blocks.length; this.blocks = this.blocks.filter((b) => { if (b.own !== own) return true; if (b.handle) this._world.remove(b.handle); return false; }); if (n !== this.blocks.length) this._built_(); return n !== this.blocks.length; }; lay();
     const api = { set: (q) => { only("set of a block", q, ["at", "size", "paint", "through"]); clear(); Object.assign(now, q); lay(); return api; }, remove: () => clear() }; Object.defineProperty(api, "there", { get: () => this.blocks.some((b) => b.own === own) }); return api;
   }
-  /** An interior made with `plan` in ArtSystem (export target=plan). kinds: { thing of the plan: kind of the game }. */
+  /** An interior made with `plan` in AI Game Toolkit (export target=plan). kinds: { thing of the plan: kind of the game }. */
   plan(name, { at = [0, 0], turn = 0, kinds = {}, paint } = {}) {
     const P = this.plans[name]; if (!P) throw new GameError(`there is no plan "${name}"`, hintFor(name, Object.keys(this.plans))); const o = this._point(at), base = { pos: { x: o.x, z: o.z }, turn }, y0 = o.y + (this.land && !o.given ? 0.04 : 0), where = ([x, y, z]) => { const q = this._shift(base, x, z); return [q.x, y0 + y, q.z]; }, kindFor = (key, def) => { const k = `${name}_${key}`.replace(/[^\w-]/g, "_"); if (!this.kinds.has(k)) this.kind(k, def); return k; }, free = (n) => (this.byName.has(n) ? `${name}.${n}` : n), out = {};
     if (P.shell) this.place(kindFor("shell", { model: P.shell, label: name }), where([0, 0, 0]), { turn, name: free(`${name}_shell`) }); else for (const w of P.walls) { const c = [0, 1, 2].map((k) => (w.min[k] + w.max[k]) / 2), s = [0, 1, 2].map((k) => w.max[k] - w.min[k]); this.place(kindFor(`wall_${s.map((v) => v.toFixed(2)).join("x")}`, { model: { box: s, paint }, label: "wall" }), where([c[0], w.min[1], c[2]]), { turn }); }
