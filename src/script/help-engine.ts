@@ -1,4 +1,7 @@
-// help engine: the 3D engine, page by page. Syntax only: what the game is, looks like and plays like is for its maker to decide.
+// help engine: the 3D engine, page by page. This file: syntax. help-making.ts: the way from a request to a finished game, step by step.
+// What the game is, looks like and plays like is for its maker to decide: neither holds an example game.
+
+import { ARTING, DESIGNING, FEEL, LEVELS, POLISH, PROCESS } from "./help-making.js";
 
 const OVERVIEW = `THE 3D ENGINE: games written, played, tested, measured and tuned by you, with models made here
 A game is a folder of text. You never have to click or watch: scripts play it, words and maps say what a player sees, checks find what is
@@ -8,12 +11,18 @@ broken, one report says what is slow and where.
   tests/*.play   scripts that play it (help "engine play")
   tune.json      values set by game_tune over those in the code
 
-DECIDE FIRST   what the player does over and over, what makes it hard, what ends it, what the place is like. The engine has no answer to that and no example.
-THE ROUND  game_new once, then small steps:
-  1 write a little: the place in plain boxes, the one rule that matters. A model that is not there yet gets a stand-in
+HOW TO MAKE A GAME WITH IT      steps with a tool and a condition for each. Read a page when its stage begins, not all at once
+       help "engine process"  FIRST, for every new game: eight stages from the request to the end, a list to copy, what games made by an AI get wrong
+       help "engine design"   the sentence, verbs, a choice with a price, rules as a table, losing, teaching, difficulty
+       help "engine level"    beats, plan, plain boxes, leading the eye, measuring the pace, breaking it, dressing it
+       help "engine feel"     what answers an action, how strongly, in which order; movement, camera, sound
+       help "engine art"      style rules, values, the order of models, one model to the end, the set, the place
+       help "engine polish"   the list of checks before it is done, the first minute, rounds on the weakest point
+THE ROUND  game_new once, then within every stage small steps:
+  1 write one thing: a place in plain boxes, one rule. A model that is not there yet gets a stand-in
   2 game_play script="..."     does it do what it should? The answer says what happened, second by second (no browser, under a second)
   3 game_look                  does it look right? show=above to see where things stand; show=models for all kinds side by side; show=map for letters
-  4 game_check                 everything that is broken, missing, floating, stuck, out of reach, unheard; runs all tests
+  4 game_check                 everything that is broken, missing, floating, stuck, out of reach, unheard; runs all tests; lists under NOT FINISHED what a player would miss
   5 game_lag                   after much was added: what costs the time, where, what to do first
      game_solve               for anything one can get stuck in: is it possible, and where not any more
   6 make the models (help sculpt), then the next piece. A test per thing that has to work, written when it works
@@ -21,7 +30,7 @@ MEASURES   metres; +y up; +x east, +z south, so rows of a map run from north to 
   A place is [x, z] (on the ground), [x, y, z], a thing, or the NAME of a thing. Time in seconds; 60 ticks a second, always.
 SAME AGAIN  The same seed and the same script give the same game, to the last digit. Chance comes from game.random, time from game.time;
   Math.random, Date and setTimeout break that, and game_check says so.
-PAGES  help "engine WORD" with any other word finds the lines that have it
+PAGES OF SYNTAX  help "engine WORD" with any other word finds the lines that have it
        help "engine world"   ground, maps of letters, plans of interiors, paints, light, scatter
        help "engine things"  kinds, what they do, doors, people that walk, states, the player, talking, levels, saving, sounds
        help "engine make"    generating: random, noise, rooms, roads, rules for where things go
@@ -54,7 +63,7 @@ game.regions({ size, far, build({ x, z, i, j, size, random, inside(x, z) }) })  
 game.map({ rows, legend, cell, high, wall, floor, ceiling, at })         rooms from letters, north first
      rows: a text or a list of lines. "#" wall, "." and "+" floor, blank: nothing. legend: { LETTER: "KIND" } puts a thing there on the
      floor; { LETTER: { place: "KIND", turn, with: { name, data, ... } } }; { LETTER: { paint } } another floor; { LETTER: { wall: METRES, paint } }
-     cell: metres per letter. wall, floor, ceiling: paints. A door between two walls turns by itself. → m: m.things (thing.cell = [column, row]), m.at(column, row) → the place of a cell
+     cell: metres per letter. wall, floor, ceiling: paints. A door between two walls turns by itself. → m: m.things (thing.cell = [column, row]), m.at(column, row) → the middle of a cell on its floor, a list: x, y, z
 game.block({ at, size: [X, Y, Z], paint, through }) → { set, remove }     a box: a step, a ledge, a wall. at is the middle of its FOOT.   through: true = one jumps up through it and lands on it
 game.plan("NAME", { at, turn, kinds, paint })    an interior made with plan and exported with target=plan (help interiors): walls, furniture, doors that
      open. kinds: { THING: "KIND" } gives things of the plan a kind of yours, by their name or their sort. → { rooms: { NAME: { at, size } }, things: { NAME } }
@@ -133,8 +142,8 @@ RULES THAT HOLD
   - generate from few values with names (game.tune): then game_tune can show the ten worlds they make
   - after generating, state what has to be true, in a test: that the goal can be reached, how many there are, how far apart
       wait until / expect can(one("NAME")) · expect count("KIND") >= N · expect dist("A", "B") > N
-  - look at several seeds: game_look show=map seed=N, and game_check seed=N. A world that is good once is luck
-  - what is scattered evenly looks sprinkled. Let a noise decide where it is thick, thin and empty; put big, middle and small together
+  - look at several seeds: game_look show=map seed=N, and game_check seed=N. One seed that passes proves nothing about the others
+  - scatter evenly and it looks sprinkled. game.noise in ok: decides where it is thick, thin and empty (a third stays empty); three sizes side by side
   - a way needs an end that is seen from its start, and a place needs one thing that no other place has`;
 
 const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME (tests/NAME.play); one line, one step; # comment
@@ -149,6 +158,9 @@ const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME
   answer N or words      of what was asked
   expect EXPRESSION [ : what it means ]     a failure says both sides of the comparison
   point NAME | (x, z)    the hand: moves over it      click ... [for SECS]      drag A to B [to C] [for SECS]     only what is in the picture and not covered
+  metrics                what the body of the player can do, in metres and seconds, and how wide, high and far to build for it
+  pace                   from here on: how much happens when, when something is new, the longest stretches without anything and where. Told at the end
+  feedback               from here on: which act of the player is answered within 0.1 s, by sound, motion, picture or words, and which by nothing. Told at the end
   graph EXPRESSION [every SECS]      written down from here on, drawn as a line at the end, with lowest and highest
   film [SECS] ... film end           moments between the two side by side in one picture: for judging movement
   see                    what is seen, said, shown, usable now, in words        map [METRES]   letters: what is solid, what can be reached
@@ -179,7 +191,7 @@ game_look at=[x, z] yaw=D pitch=D  from anywhere ([x, y, z]: from that height).
   EVERY PICTURE COMES TWICE  as it is, and marked. Marked: each thing outlined in a color of its own with a number and the name that go, use and
      one("NAME") take; surfaces with letters; dotted lines on the ground at 2, 5, 10 ... m (from above: x and z of the world); a ruler in pixels; what is written on the screen in
      yellow boxes. A list goes with it: what each number is, how far, where in the picture, how much of it is hidden and by what, what is in
-     this direction and can't be seen. Judge the look on the plain one, find and name things on the marked one
+     this direction and can't be seen. Judge the look on the plain one first, find and name things on the marked one
      focus=NAME marks the parts of one thing (its joints) instead      marks=false leaves it out
 game_look show=above [around=PLACE size=METRES]     from above: spacing, ways, empty and crowded parts
 game_look show=models [focus="KIND KIND"]           every kind side by side in one light, with its size in metres and its clips: do they belong together, is one too
@@ -189,7 +201,7 @@ game_look show=map | words         without a picture: cheap, exact, first choice
   shot NAME in a script of game_play gives several moments of one play; the first four come marked as well
 DARK or PALE after a picture: hardly anything can be made out, with the numbers.
 LOOK AT WHAT A PLAYER SEES: at eye height, at the start, in every room, on the way, by day and by night. From each: what draws the eye, is it
-what should? Is there something near, something in the middle, something far? Is the way to go lighter, or framed?
+what should? Is there something near, something in the middle, something far? Is the way to go lighter, or framed? (step by step: help "engine level", 6, and help "engine art", 10)
 THE PICTURE is drawn in the pixels of the models (help pixels3d, help ink): one size on everything, still on the walls. In game.js:
   export const look = { rows, fov, outline, shadows, pixels, far }
      rows: how many pixels high the picture is (fewer: larger pixels, faster)    far: metres that are drawn, behind them haze
@@ -222,8 +234,8 @@ game_tune set={ NAME: V }                 writes tune.json, over the code. null:
 game_tune sweep={ NAME: [V, V, V], ... } measure=["EXPRESSION", ...] script="..." or test=NAME  seeds=N
      plays every combination N times and gives a table: mean, smallest, largest, how it ended. Expressions as in help "engine play"
 HOW  Say first what is wanted, as numbers: how long until the first success, how often it is lost, how much is left at the end.
-     Then a script that plays as someone who is neither a master nor a fool, and a sweep of one or two values, wide first, then near the best.
-     A script does not feel anything: distances, speeds and waiting times are judged by game_play's times against what a person would bear.`;
+     Then a script that reacts 0.3 s late and does not aim exactly, and a sweep of one or two values: half and double first, then steps of a tenth around the one that came nearest.
+     A script does not feel anything: nothing quiet for more than 20 s, no way without a decision longer than 10 s (pace), every act answered within 0.1 s (feedback).`;
 
 const MECHANICS = `ENGINE, BUILDING A MECHANIC      parts for games whose rule is not walking and hitting. Put them together; none of them decides what the game is
 A WORLD THAT CHANGES
@@ -304,6 +316,7 @@ const EFFECTS = `ENGINE, WHAT IS ONLY SEEN AND HEARD
   game.mark(place, { paint, size, turn, secs, round, on })      a spot on the nearest surface: ground, wall, ceiling, or a thing, with which it then goes along
   game.weather({ paint, much, speed, size, drift, sway, wide } or null)      falls around the eye, stops at roofs
   game.fade(0 to 1, secs, { color, then })   game.flash(color, secs, much)   game.tint(color, much)   game.shake(metres, secs)      over the whole picture
+  game.freeze(secs)      everything stands still for that moment (0.03 to 0.1), then goes on: the weight of a blow. Scripts do not notice it, nor do games over the net
 SOUND  game.sounds({ NAME: { ..., bus: "effects | music | voice", far: metres, vary, loop } })      (the rest: help "engine things")
   game.sound("NAME", place or thing, { volume, pitch })      comes from its side, fades with the distance, dull behind walls. vary: 0 to 1, so that it is not the same each time
   game.music("NAME" or null, secs)      goes over into the other one      game.hush("NAME", secs)      ends a loop
@@ -347,6 +360,9 @@ HOLDS WHEN  chance comes from game.random and time from game.time (game_check sa
             Whoever comes late plays all of it through quickly; a machine that went another way is given the world of the first one`;
 
 const PAGES: [string[], string][] = [
+  [["process", "stages", "workflow", "start", "begin", "how", "steps", "mistakes", "checklist"], PROCESS], [["design", "game design", "gamedesign", "loop", "goal", "goals", "difficulty", "teaching", "tutorial", "fun"], DESIGNING],
+  [["level", "level design", "leveldesign", "levels design", "blockout", "layout", "pacing", "beats", "metrics", "pace"], LEVELS], [["feel", "game feel", "gamefeel", "feedback", "juice", "impact", "freeze", "hitstop"], FEEL],
+  [["art", "arting", "art direction", "style", "models", "assets"], ARTING], [["polish", "finish", "finishing", "done", "review", "release", "accessibility", "quality"], POLISH],
   [["world", "ground", "map", "paint", "paints", "plan", "light", "scatter"], WORLD], [["things", "thing", "kind", "kinds", "api", "player", "people", "code", "states", "levels", "sound", "sounds"], THINGS],
   [["make", "generate", "generating", "procedural", "random", "noise", "rooms", "road"], MAKE], [["play", "script", "test", "tests", "testing", "playtest"], PLAY], [["look", "see", "picture", "view", "camera"], LOOK],
   [["lag", "speed", "fast", "slow", "performance", "optimize", "profile"], LAG], [["tune", "tuning", "balance", "sweep"], TUNE],
@@ -365,7 +381,7 @@ export function searchPages(q: string, pages: [string, string][], most = 10): st
 }
 /** The page a topic asks for, or null when it is not about the engine. */
 export function engineHelp(topic: string): string | null {
-  const m = /^(?:3d[- ]?engine|engine|gameplay|playtest|lag)\b[\s:_/-]*(.*)$/.exec(topic); if (!m) return null;
+  const m = /^(?:3d[- ]?engine|engine|gameplay|playtest|lag)\b[\s:_/-]*(.*)$/.exec(/^(?:(?:game|level)[- ]?(?:design|feel|art)|levels?|polish|game process|making a game|blockout|game ?feel)$/.test(topic) ? `engine ${topic.replace(/^game (process|art)$/, "$1").replace("making a game", "process").replace(/^levels?$/, "level").replace("-", " ")}` : topic); if (!m) return null;
   const q = m[1] || (/^lag/.test(topic) ? "lag" : /^playtest/.test(topic) ? "play" : ""); if (!q) return OVERVIEW; if (q === "all") return [OVERVIEW, ...PAGES.map((p) => p[1])].join("\n\n");
   return PAGES.find(([names]) => names.includes(q))?.[1] ?? searchPages(q, enginePages()) ?? `there is no page "${q}", and no line in any page has it\n\n${OVERVIEW}`;
 }

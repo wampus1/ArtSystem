@@ -20,7 +20,7 @@ import { TARGETS } from "./render/targets.js";
 
 async function main(argv: string[]) {
   const [cmd, ...rest] = argv;
-  if (!cmd || cmd === "help" || cmd === "--help") { console.log(cmd === "help" ? helpText(rest[0] === "engine" ? rest.join(" ") : rest[0]) : USAGE); return 0; }
+  if (!cmd || cmd === "help" || cmd === "--help") { console.log(cmd === "help" ? helpText(rest.join(" ") || undefined) : USAGE); return 0; }
   if (cmd === "lesson") { const l = lesson(rest[0] ?? ""); if (rest[1]) writeFileSync(rest[1], l.png); console.log(l.text); return 0; }
   if (cmd === "mcp") { await (await import("./mcp/server.js")).serve(); return undefined; } // lives as long as its input
   if (cmd === "game") return (await import("./game/cli.js")).gameCli(rest);

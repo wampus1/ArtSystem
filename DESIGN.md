@@ -1785,7 +1785,30 @@ A cave showed a line along both walls at the height of the chest, and here and t
 
 Measured over nine unlike landscapes (bends, crossings, three that meet, one above the other, a hole in level ground, thin roofs, roofs broken from above, cells of 0.5 to 1.3 m): sides of triangles without a neighbor were 250 to 840 in each of the four tried before, now 0 in all, with corners equal to the last bit. Of 30 000 rays from inside, up to 304 met the back of a surface before, now none. A system of 150 m is made in about 0.2 s once; a change of the ground there costs about half of that. The skin has 2.4 times as many triangles as the sheets had. `test/caves.test.ts` holds it.
 
-## 98. Remaining gaps
+## 98. v0.65: the way from a request to a finished game
+
+The help for the engine was a page of syntax for every part of it and one line on what a game is: "decide first what the player does over and over". It said what can be called, not in which order one works, when a step is done, or what a game lacks. An AI fills such a gap with the average, calls it done, and nothing contradicts.
+
+**What was read.** On writing for models: exact steps where a mistake is costly and freedom where taste decides; the reason with the rule; what to do instead of what not to do; one word per thing; a list to copy for long work; "only go on when this holds, else back to step N"; pages that are read when their stage begins and not all at once (Anthropic's pages on skills, prompting, tools and context). On games made by agents: published tests of them report parts that work and games that cannot be completed, rules a player cannot see, and pictures that look right while the keys do nothing (GameCraft-Bench, CEGame-Bench, GameXpert-Bench, Play2Code; known here from their summaries, not from the papers). On levels, feel and access: beats before geometry, plain boxes before art, one new thing at a time without danger first, a tenth of a second for an answer, 4.5 to 1 for text.
+
+**Six pages** (`src/script/help-making.ts`): `process` (eight stages, each with a gate; a list for `DESIGN.md`; signs of what goes wrong and what to do), `design`, `level`, `feel`, `art`, `polish`. Each step has what to do, the tool that does or measures it, "done when", and "else". Numbers are marked as values to start from. No genre, theme, look or example game stands in them. The syntax pages stay as they were, less some words that could not be checked.
+
+**A condition needs something that measures it**, so three lines were added to the scripts and one list to the check:
+
+- `metrics`: width, height, speeds and jump of the player there is, and what follows for doors, ways, ledges, gaps and cover. The test jumps the gaps it names.
+- `pace`: how much happens when, what of it is new, the longest stretches without anything, and where they are.
+- `feedback`: for each act of the player and each hit, whether sound, motion, picture or words answered within 0.1 s. `runtime/engine/felt.js` listens only when asked; otherwise it costs one comparison per call.
+- `game_check` ends with NOT FINISHED: acts nothing answers, ends no test reaches, no sound, no word on the screen, kinds that are still plain forms. None of it counts as broken.
+- `game_tune` says so when a sweep changes nothing: then the rule behind the value never matters.
+- `game.freeze(secs)` holds the world for a few hundredths of a second. `game.pace` could not: it stretches ticks, and one tick at a twentieth of the speed is a third of a second.
+
+**Tried** on the three games of v0.63 and on a small one made by following the pages. `feedback` found jumps and two buttons that nothing answered, `pace` a minute without an event, the sweep a choice that made no difference. Two places where the pages themselves led astray were repaired (`m.at` gives a list; a place made from something missing now says so).
+
+`test/making.test.ts` holds the pages to it: no word from a list of those that cannot be checked, no recipe, a "done when" for every step, and every tool, call, page and view they name has to exist.
+
+What it does not show: whether games made with these pages are better than those made without. That needs the same requests given to agents with both versions, and somebody who plays the results.
+
+## 99. Remaining gaps
 
 - What sticks to a ball or moves otherwise is drawn one by one. Some hundreds are fine, thousands are not.
 - What runs has one surface per place: none under a bridge that has some on it, no pipes, no waves that break.

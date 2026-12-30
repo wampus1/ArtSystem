@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.64). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.65). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -42,6 +42,14 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Owl:** a facial disc made of two blended circles, template eyes and beak, and feather chevrons scattered over the breast.
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
+
+## What's new in v0.65: from a request to a finished game
+
+`help "engine process"` leads an AI through eight stages, each with a gate that a tool can show. Pages on game design, level design, game feel, art and polish give the steps: what to do, with what, when it is done, and where to go back to if it is not. No starters, genres or looks in them.
+
+- Lines for scripts that measure: `metrics` (what the player's body can do, and how to build for it), `pace` (quiet stretches, and when something is new), `feedback` (acts that nothing answers within 0.1 s).
+- `game_check` lists under NOT FINISHED what a player would miss: ends no test reaches, silent acts, plain forms.
+- `game.freeze(secs)` for the weight of a blow; a sweep in which nothing changes says so.
 
 ## What's new in v0.62: what the large engines have
 

@@ -86,10 +86,14 @@ Made for an AI to build, with ArtSystem's engine. \`help engine\` of the \`artsy
 
 Work in small rounds: change → \`game_play\` (does it do what it should?) → \`game_look\` (does it look right?) → \`game_check\` → \`game_lag\`
 when much was added.
+
+A new game goes through eight stages, each with a gate that a tool can show. \`help "engine process"\` has them, and the list to copy into
+\`DESIGN.md\` here. Read \`DESIGN.md\` at the start of every session. Before its stage begins read the page: \`help "engine design"\`,
+\`"engine level"\`, \`"engine feel"\`, \`"engine art"\`, \`"engine polish"\`. No models before the course can be played from start to end.
 `;
 /** An empty game: nothing in it looks or plays like anything yet. */
 export function create(path: string, clients?: string[]): string {
   const dir = resolve(path); if (existsSync(join(dir, "game.js"))) throw new ArtError(`${dir} holds a game already`, { hint: "game_look shows it" }); mkdirSync(join(dir, "tests"), { recursive: true }); const put = (f: string, t: string) => { if (!existsSync(join(dir, f))) writeFileSync(join(dir, f), t); };
   put("game.js", `// The game. help engine says what \`game\` can do.\nexport default (game) => {\n  game.ground({ size: [40, 40] });\n  game.player({ at: [0, 0], view: "first" });\n};\n`); put("package.json", JSON.stringify({ name: basename(dir).toLowerCase().replace(/[^a-z0-9-]+/g, "-") || "game", private: true, type: "module" }, null, 2) + "\n"); put("AGENTS.md", GUIDE); put("tests/start.play", "# the game starts and one can walk\ndo state.at = { ...player.pos }\nhold forward 1\nif dist(state.at) < 1\n  hold back 1\nend\nif dist(state.at) < 1\n  hold right 1\nend\nif dist(state.at) < 1\n  hold left 1\nend\nexpect dist(state.at) > 1\n"); put("artsystem.json", JSON.stringify({ art: "art", out: "models", target: "glb", pixels: true }, null, 2) + "\n"); init(dir, clients ? { clients } : {});
-  return `${dir}: game.js (a bare ground and a player), tests/start.play, art/ for sources of models, AGENTS.md\nnext: help engine; then decide what the game is before you write it`;
+  return `${dir}: game.js (a bare ground and a player), tests/start.play, art/ for sources of models, AGENTS.md\nnext: help "engine process": what the game is comes before what is written`;
 }
