@@ -6,6 +6,8 @@ import { join, resolve } from "node:path";
 import { check, closeBrowser, create, lag, look, play, serve, tune, web } from "../src/game/tools.js";
 import { findBrowser } from "../src/game/browser.js";
 import { runtime } from "../src/game/site.js";
+import { decodePNG } from "../src/render/png.js";
+import { Session } from "../src/session.js";
 import { helpText } from "../src/script/help.js";
 
 const made = (code: string, files: Record<string, string> = {}) => { const dir = mkdtempSync(join(tmpdir(), "game-")); create(dir, []); writeFileSync(join(dir, "game.js"), code); for (const [f, t] of Object.entries(files)) { mkdirSync(join(dir, f, ".."), { recursive: true }); writeFileSync(join(dir, f), t); } return dir; };
@@ -76,6 +78,54 @@ test("the marked picture says what is where, how far, and what hides what", { sk
   assert.match(text, /Looking south/); const east = row("screen"), west = row("west"); assert.ok(east && west, text); const x = (l: string) => l.match(/x (\d+)-(\d+)/)!.slice(1).map(Number); assert.ok(x(east!)[1] < 240 && x(west!)[0] > 240, "looking south, east lies left"); const far = Number(west!.match(/: ([\d.]+) m/)![1]); assert.ok(Math.abs(far - Math.hypot(6, 2)) < 0.8, west);
   assert.match(text, /hidden: .*behind behind screen/); assert.match(text, /without a form: gate/); assert.match(text, /many x6/);
   assert.deepEqual(bare.shots!.map((q) => q.name), ["picture"]); assert.ok(!a.shots![0].png.equals(a.shots![1].png)); assert.deepEqual(two.shots!.map((q) => q.name), ["one", "one marked", "two", "two marked"]); assert.ok(two.shots![0].png.equals(two.shots![2].png), "marking leaves nothing behind in the next picture");
+});
+test("whoever stands on something that moves goes along, turns with it, and is not carried through a wall", async () => {
+  const dir = G(`${GROUND} game.kind("raft", { model: { box: [2, 0.3, 2] } }); game.place("raft", [4, 0], { name: "a" }); game.place("raft", [-6, 0], { name: "b" }); game.kind("body", { model: { post: [0.2, 1] }, walk: 1 });
+    game.block({ at: [8, 0], size: [0.4, 6, 4] });`);
+  const r = await play({ path: dir, script: `do player.pos.x = 4; player.pos.y = 0.3\nwait 0.2\nexpect player.onGround && Math.abs(player.pos.y - 0.3) < 0.02\ndo one("a").tween({ x: 5.5, y: 2 }, 1)\nwait 1.2\nexpect Math.abs(player.pos.x - 5.5) < 0.05 && Math.abs(player.pos.y - 2.3) < 0.05\ndo one("a").tween({ x: 9 }, 1)\nwait 1.2\nexpect player.pos.x < 7.6
+    do Object.assign(player.pos, { x: -5.5, y: 0.3, z: 0 })\nwait 0.2\ndo one("b").tween({ turn: 90 }, 1)\nwait 1.2\nexpect Math.abs(player.pos.x + 6) < 0.05 && Math.abs(player.pos.z + 0.5) < 0.05` }); assert.ok(r.ok, r.text);
+});
+test("what is shot meets thin walls and small things at any speed, hurts what has life, and minds hits, drop and safe", async () => {
+  const dir = G(`${GROUND} game.block({ at: [0, -8], size: [9, 3, 0.05] }); game.kind("foe", { model: { box: [0.3, 1, 0.3] }, life: 3 }); game.kind("wall", { model: { box: [1, 2, 0.1] }, life: 9 }); game.kind("dart", { model: { ball: 0.05 }, flies: { speed: 90 } }); game.kind("slow", { model: { ball: 0.05 }, flies: { speed: 14, drop: 1, hits: "foe", harm: 2 } });
+    game.place("foe", [0, -6]); game.place("foe", [5, -6], { name: "other" });`);
+  const r = await play({ path: dir, script: `do player.shoot("dart", { at: "foe1" })\nwait 0.3\nexpect one("foe1").life === 2\nexpect count("dart") === 0\ndo one("foe1").remove()\ndo player.shoot("dart", { yaw: 180, pitch: 0 })\nwait 0.5\nexpect count("dart") === 0 : the thin wall stopped it\nexpect happened("hit") === 2
+    do player.shoot("slow", { at: "other" })\nwait 1.5\nexpect one("other").life === 1 : thrown in a bow it still gets there\ndo one("other").hurt(5)\nwait 0.1\nexpect !has("other")\nexpect happened("died") === 1` }); assert.ok(r.ok, r.text);
+});
+test("life, a moment of safety, checkpoints, falling, and a world that stands still when it is over", async () => {
+  const dir = G(`game.block({ at: [0, 0, 0], size: [8, 1, 8] }); game.state.n = 0; game.every(0.1, () => game.state.n++); game.hud("left", () => game.who.life, { of: 3 }); game.player({ at: [0, 1, 0], life: 3, safe: 0.5, lowest: -4 });`);
+  const r = await play({ path: dir, script: `do player.hurt(1, { by: [1, 0, 0], push: 2 }); player.hurt(1)\nexpect player.life === 2\nexpect hud("left").includes("2 of 3")\nwait 0.6\nexpect player.pos.x < 0 : pushed away\ndo game.checkpoint([2, 1, 2])\ndo Object.assign(player.pos, { x: 20 })\nwait 2\nexpect happened("fell") >= 1\nexpect player.pos.x === 2 && player.pos.z === 2\ndo player.hurt(9)\nwait 0.1\nexpect player.life === 3 : back at the checkpoint with all of it
+    do game.finish("lost"); state.was = state.n\nwait 1\nexpect state.n === state.was\nexpect player.hurt(1) === false` }); assert.ok(r.ok, r.text);
+});
+test("names count per kind, timers end with their thing, what is wrong is said in the words of the game", async () => {
+  const dir = G(`${GROUND} game.kind("a", { model: { ball: 0.2 }, start(e) { e.every(0.1, () => { game.state.n = (game.state.n ?? 0) + 1; }); } }); game.kind("b", { model: { ball: 0.2 }, solid: false }); game.place("b", [2, 0]); game.place("a", [3, 0]); game.place("a", [4, 0]); game.place("b", [5, 0], { name: "own" }); game.place("b", [6, 0]);`);
+  const r = await play({ path: dir, script: `expect has("a1") && has("a2") && has("b1") && has("b2") && has("own")\nwait 0.5\ndo one("a1").remove(); one("a2").remove(); state.was = state.n\nwait 0.5\nexpect state.n === state.was && state.n > 4\nexpect !game.ray([0, 1, 0], { yaw: 90 }, { far: 3 }).hit` }); assert.ok(r.ok, r.text);
+  const none = await play({ path: dir, script: `do game.all("a").forEach((e) => e.remove())\ngo a` }); assert.match(none.text, /there is no a at the moment/); const flat = await play({ path: dir, script: `do one("b1").scale = [1, 2, 1]\nwait 0.1` }); assert.match(flat.text, /scale of "b1" is \[1,2,1\]: it is one number/);
+  const early = await play({ path: G(`game.map({ rows: ["#x#"], legend: { x: "late" } }); game.kind("late", {});`), script: "see" }); assert.match(early.text, /above the first line that places it/);
+});
+test("a script can look before it acts: if, else, while, and it stops what goes on failing", async () => {
+  const dir = G(`${GROUND} game.kind("c", { model: { ball: 0.2 }, solid: false, zone: 0.6, enter(e) { e.remove(); } }); for (let i = 0; i < 3; i++) game.place("c", [i * 2 - 2, -4]);`);
+  const r = await play({ path: dir, script: `while count("c")\n  go c\nend\nif has("c")\n  expect false\nelse\n  do state.ok = true\nend\nexpect state.ok\nif near("c", 3)\n  expect false : there is none\nend` }); assert.ok(r.ok, r.text);
+  const bad = await play({ path: dir, script: "while true for 30\n  go (99, 99)\nend" }); assert.equal(bad.ok, false); assert.match(bad.text, /failed three rounds running/); assert.ok(bad.text.length < 2500, "it does not say it a hundred times"); const slow = await play({ path: dir, script: "while true for 2\n  wait 0.1\nend" }); assert.match(slow.text, /still so after 2 s/);
+});
+const SIDE = `game.block({ at: [0, -2, 0], size: [8, 2, 3] }); game.block({ at: [8, -2, 0], size: [4, 2, 3] }); game.block({ at: [8, 1, 0], size: [2, 0.2, 2], through: true }); game.kind("lift", { model: { box: [2, 0.3, 2] }, start(e) { const go = (k) => e.tween({ x: k ? 17 : 12 }, 2.5, "smooth", () => go(!k)); go(true); } }); game.place("lift", [12, -0.3, 0]);
+  game.block({ at: [22, -2, 0], size: [5, 2, 3] }); game.kind("goal", { model: { ball: 0.2 }, solid: false, zone: 0.6 }); game.place("goal", [8, 1.4, 0], { name: "shelf" }); game.place("goal", [23, 0.4, 0], { name: "far" }); game.kind("coin", { model: { ball: 0.15 }, solid: false, zone: 0.6, enter(e) { e.remove(); } }); game.place("coin", [5, 1.3, 0]);`;
+test("in a side view go jumps over gaps, up through ledges, waits for a lift and rides it; what is too high is said to be", async () => {
+  const dir = G(`${SIDE} game.place("goal", [0, 6, 0], { name: "sky" }); game.player({ at: [0, 0, 0], view: "side", model: { post: [0.25, 1.2] }, jump: 1.5, lowest: -5 });`);
+  const r = await play({ path: dir, script: "map\ngo coin\nexpect !has('coin') : it hangs over the gap\ngo shelf\nexpect player.pos.y > 1.1\ngo far\nexpect player.pos.x > 22\nexpect happened('fell') === 0" }); assert.ok(r.ok, r.text); assert.match(r.text, /FROM THE SIDE/); assert.match(r.text, /=/); assert.match(r.text, /:/); assert.match(r.text, /ride/);
+  const no = await play({ path: dir, script: "go sky" }); assert.equal(no.ok, false); assert.match(no.text, /no way to sky .* by steps/); const c = await check({ path: dir, secs: 10 }); assert.doesNotMatch(c.text, /can't get to[^\n]*(shelf|far)/, c.text);
+});
+test("no way leads through a locked door that is thin", async () => {
+  const dir = G(`game.kind("gate", { model: { box: [2, 3, 0.2] }, opens: { lift: 2.8 } }); const m = game.map({ cell: 2, high: 3, rows: ["#####", "#...#", "##+##", "#...#", "#####"], legend: { "+": { place: "gate", with: { name: "gate", locked: true } } } }); game.player({ at: m.at(2, 3) }); game.state.to = m.at(2, 1);`);
+  const r = await play({ path: dir, script: "expect !can(state.to)\ndo one('gate').locked = false\nexpect can(state.to)" }); assert.ok(r.ok, r.text);
+});
+test("bursts, beams and bars are drawn, models stand side by side, a dark picture is called dark", { skip: !findBrowser() }, async () => {
+  const dir = G(`game.paints({ earth: { color: "#808080" }, p: { color: "#ff20ff", glow: true } }); ${GROUND} game.kind("a", { model: { box: [1, 2, 1] }, start() { game.state.a = 1; } }); game.kind("b", { model: { ball: 0.3 }, scale: 2 }); game.kind("dot", { model: { box: [0.1, 0.1, 0.1] } }); game.place("a", [6, 6]); `), at = (s: string) => look({ path: dir, script: s, marks: false, width: 480, height: 270 });
+  const [none, beam, burst, all, dark] = await Promise.all([at("wait 0.2"), at(`do game.beam([[-3, 1, -4], [3, 2, -4]], { paint: "p", width: 0.1 })\nwait 0.2`), at(`do game.burst([0, 1.6, -3], { paint: "p", n: 40 })\nwait 0.2`), look({ path: dir, show: "models", marks: false, width: 480, height: 270 }), at("do game.light({ hour: 0, sun: 0, sky: 0, indoor: true })\nwait 0.2")]);
+  const shine = (o: any) => { const { rgba: data } = decodePNG(o.shots[0].png); let n = 0; for (let i = 0; i < data.length; i += 4) if (data[i] > 150 && data[i + 1] < 110 && data[i + 2] > 150) n++; return n; }; assert.equal(shine(none), 0); assert.ok(shine(beam) > 200, String(shine(beam))); assert.ok(shine(burst) > 60, String(shine(burst)));
+  assert.match(beam.text, /Beams: p/); assert.match(all.text, /a +1\.00 x 2\.00 x 1\.00/); assert.match(all.text, /b +1\.20 x 1\.20/); assert.match(dark.text, /DARK/); assert.doesNotMatch(none.text, /DARK/);
+});
+test("one broken line in a source is told once, not once for each line that needed it", () => {
+  const s = new Session(), r = s.apply("canvas 32 32\nshape body nonsense\nhide body\nmove body by=1,1\nhide body"); assert.match(r.text, /lines 3, 4, 5: left out, "body" is missing/); assert.equal(r.text.match(/"body" is missing/g)!.length, 1);
 });
 test("the engine ships without any model, picture, sound or art of a game", () => {
   const all = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? all(join(d, f.name)) : [join(d, f.name)])); const root = resolve(import.meta.dirname, "../.."), files = all(join(root, "runtime")); assert.ok(files.length > 10); assert.deepEqual(files.filter((f) => !/\.(js|gd|cs)$/.test(f)), []); for (const f of files) assert.doesNotMatch(readFileSync(f, "utf8"), /data:(image|model|audio)|base64,[A-Za-z0-9+/]{40}|tessera/i, f);

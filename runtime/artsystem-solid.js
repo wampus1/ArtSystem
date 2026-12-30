@@ -27,7 +27,7 @@ function upright(m, b) {
 }
 function post(m, b) { const p = at3(m, b.a[0], b.y0, b.a[1]), q = at3(m, b.b[0], b.y0, b.b[1]), t = at3(m, b.a[0], b.y1, b.a[1]), s = Math.hypot(m[0], m[1], m[2]), l = Math.hypot(q[0] - p[0], q[2] - p[2]); return { x: (p[0] + q[0]) / 2, z: (p[2] + q[2]) / 2, ux: l ? (q[0] - p[0]) / l : 1, uz: l ? (q[2] - p[2]) / l : 0, hx: l / 2, hz: 0, r: b.r * s, y0: Math.min(p[1], q[1]), y1: Math.max(t[1], p[1]) }; }
 /** How far a place on the ground is from a shape, below 0 inside, and which way out is shortest. */
-function away(q, x, z, out) {
+export function away(q, x, z, out) {
   const dx = x - q.x, dz = z - q.z, a = dx * q.ux + dz * q.uz, c = dz * q.ux - dx * q.uz, ea = Math.abs(a) - q.hx, ec = Math.abs(c) - q.hz; let na, nc, d;
   if (ea > 0 || ec > 0) { const u = Math.max(ea, 0), v = Math.max(ec, 0); d = Math.hypot(u, v); na = (u / d) * Math.sign(a); nc = (v / d) * Math.sign(c); } else if (ea > ec) { d = ea; na = Math.sign(a) || 1; nc = 0; } else { d = ec; na = 0; nc = Math.sign(c) || 1; }
   if (out) { out[0] = na * q.ux - nc * q.uz; out[1] = na * q.uz + nc * q.ux; } return d - q.r;

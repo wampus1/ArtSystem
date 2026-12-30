@@ -1690,7 +1690,20 @@ A cape was a sheet between straight rows: its upper edge was a board against a r
 
 **Not exact.** How much of a thing is hidden is sampled at thirty points of its box, hence "about". Fire and smoke are not marked, only the thing they belong to.
 
-## 91. Remaining gaps
+## 91. v0.58: what three small games asked for
+
+**The way.** Three games of different views were made with nothing but the tools and their help: one of jumping, one of defending a place, one of thinking. Every workaround, wrong guess and unhelpful answer was written down, then removed in the engine, then the games were finished with the new tools. They are not part of the repository, so that they lead nobody.
+
+**What turned up only by finishing them.** Lifts that go to and fro stopped after one trip: a tween begun in the `then` of another was put into a list that was being replaced. Ways slipped through a thin locked gate: the search may shift a place off its grid to find narrow doorways, and two such places on either side of the gate counted as neighbours; now the middle between them is looked at as well.
+
+**Jumping by script** (`runtime/engine/leap.js`). Each jump is tried out with the same steps the game makes, so a gap counts as passable exactly when it is. Places lie 25 cm apart, joined by steps and by jumps (standing or running, key held long or short). What moves is taken out of the world while searching. To board a lift, `go` waits and asks each few ticks whether a jump begun now would end on it, reading the lift's place in the future from its tween. It leaves the lift when a jump ends where the goal can be reached without that lift. Something that hangs over a gap is reached by a jump whose curve passes it.
+
+**Shots** sweep their whole way in a tick against the solids, the ground, and a round body for what has life, and take the nearest. **Riding**: what moved in a tick is noted with its difference; whoever stood on top is moved by it, through the same collision as a step, so nobody is carried into a wall. **Bursts and beams** are instances of one box per paint, one draw call each; their places follow from time and a number, so they cost nothing in the rules of the game and are the same each time.
+
+## 92. Remaining gaps
+
+- Jumping by script knows only the side view. In the other views `go` walks, and gaps have to be jumped with `hold forward jump`.
+- A lift that moves by its own `update` instead of a tween is foreseen as if it kept its speed; near its turning points a jump can miss.
 
 - When the still point follows, all close pixels are cut anew at once, about every 25 cm in the open and more often near walls; the probe fades there, this pass does not.
 - Curved ground (a hump, an arched bridge) becomes a few flat planes or stays boxes. Sculpts drawn before v0.52 have to be exported again to become solid.

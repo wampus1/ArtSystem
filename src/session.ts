@@ -42,7 +42,7 @@ export class Session {
     const work = opt.dryRun || opt.atomic ? this.doc.clone() : this.doc;
     const ctx: ExecCtx = { doc: work, parent: ROOT, changed: new Set(), created: [], pixels: 0, info: [], warnings: [] };
     const failures: string[] = parsed.errors.map((e) => `line ${e.line}: ${e.format()}`);
-    const failedDefs = new Map<string, number>();
+    const failedDefs = new Map<string, number>(), follow = new Map<string, { at: number; lines: number[] }>(); // what only fails because an earlier line did: one line for all of it
     let ran = 0;
 
     const exec = (cmds: Command[], parent: number) => {
@@ -58,7 +58,7 @@ export class Session {
         } catch (e) {
           let msg = e instanceof ArtError ? e.format() : `internal error: ${(e as Error).message}`;
           const m = /no node named "([^"]+)"/.exec(msg);
-          if (m) { const leaf = m[1].split(".")[0]; if (failedDefs.has(leaf)) msg += ` (its definition on line ${failedDefs.get(leaf)} failed)`; }
+          if (m) { const leaf = m[1].split(".")[0]; if (failedDefs.has(leaf)) { let f = follow.get(leaf); if (!f) { follow.set(leaf, (f = { at: failures.length, lines: [] })); failures.push(""); } f.lines.push(c.line); if (CREATORS.has(c.verb) && c.pos[0]) failedDefs.set(c.pos[0], c.line); continue; } }
           failures.push(`line ${c.line}: ${c.src.length > 70 ? c.src.slice(0, 67) + "..." : c.src}\n    → ${msg}`);
           if (CREATORS.has(c.verb) && c.pos[0]) failedDefs.set(c.pos[0], c.line);
           if (c.verb === "group" && c.children?.length) failures.push(`    (skipped ${c.children.length} commands inside group "${c.pos[0]}")`);
@@ -66,6 +66,7 @@ export class Session {
       }
     };
     exec(parsed.commands, ROOT);
+    for (const [name, f] of follow) failures[f.at] = `line${f.lines.length > 1 ? "s" : ""} ${f.lines.slice(0, 8).join(", ")}${f.lines.length > 8 ? ` and ${f.lines.length - 8} more` : ""}: left out, "${name}" is missing: its definition on line ${failedDefs.get(name)} failed. Put that right first`;
 
     const aborted = opt.atomic && failures.length > 0;
     const commit = !opt.dryRun && !aborted && ran > 0;

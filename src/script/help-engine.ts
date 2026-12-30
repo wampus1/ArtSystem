@@ -12,7 +12,7 @@ DECIDE FIRST   what the player does over and over, what makes it hard, what ends
 THE ROUND  game_new once, then small steps:
   1 write a little: the place in plain boxes, the one rule that matters. A model that is not there yet gets a stand-in
   2 game_play script="..."     does it do what it should? The answer says what happened, second by second (no browser, under a second)
-  3 game_look                  does it look right? show=above to see where things stand; show=map for letters
+  3 game_look                  does it look right? show=above to see where things stand; show=models for all kinds side by side; show=map for letters
   4 game_check                 everything that is broken, missing, floating, stuck, out of reach, unheard; runs all tests
   5 game_lag                   after much was added: what costs the time, where, what to do first
   6 make the models (help sculpt), then the next piece. A test per thing that has to work, written when it works
@@ -39,7 +39,7 @@ game.map({ rows, legend, cell, high, wall, floor, ceiling, at })         rooms f
      rows: a text or a list of lines. "#" wall, "." and "+" floor, blank: nothing. legend: { LETTER: "KIND" } puts a thing there on the
      floor; { LETTER: { place: "KIND", turn, with: { name, data, ... } } }; { LETTER: { paint } } another floor; { LETTER: { wall: METRES, paint } }
      cell: metres per letter. wall, floor, ceiling: paints. A door between two walls turns by itself. → m: m.things (thing.cell = [column, row]), m.at(column, row) → the place of a cell
-game.block({ at, size: [X, Y, Z], paint })       a box: a step, a ledge, a wall
+game.block({ at, size: [X, Y, Z], paint, through })     a box: a step, a ledge, a wall. at is the middle of its FOOT.   through: true = one jumps up through it and lands on it
 game.plan("NAME", { at, turn, kinds, paint })    an interior made with plan and exported with target=plan (help interiors): walls, furniture, doors that
      open. kinds: { THING: "KIND" } gives things of the plan a kind of yours, by their name or their sort. → { rooms: { NAME: { at, size } }, things: { NAME } }
 game.scatter("KIND" | ["KIND", ...] | { KIND: weight }, { apart, n, at, size, paint, slope, keep, ok, scale, turn })
@@ -49,7 +49,8 @@ game.light({ hour, sun, sky, fog, back, indoor, stars })    hour: 0 to 24, or mo
      sun and sky: strengths over those of the hour. fog: metres one sees. indoor: true = no sun and no sky, only lamps. back: the color behind all
      Lamps come with the models (light lamp in the sculpt) or with a kind's light. thing.data.lit = false puts them out
 game.height(x, z)   the ground there      game.top(x, z)  the highest thing one can stand on      game.free(at, r, tall)  is there room?
-game.path(from, to) the way someone would walk, or null      game.ray(from, { yaw, pitch } or place, { far }) → { hit, name, far }
+game.path(from, to) the way someone would walk, or null      game.ray(from, { yaw, pitch } or place, { far, but }) →
+     { hit, thing, name, far, at }   hit: the thing, or the name of a wall or "ground", or null. at: where. but: a thing to look through (from a thing: itself)
 export const look = { rows, fov, outline, shadows, pixels, far }      beside the game: how it is drawn (help "engine look")`;
 
 const THINGS = `ENGINE, THINGS AND PEOPLE
@@ -64,22 +65,36 @@ game.kind("NAME", { ... })     every key can be left out; a wrong one is named, 
   walk, run   metres a second: it can walkTo.  fly: metres above the goal.   turnSpeed, climb
   opens    { turn: degrees, secs } | { lift: metres } | { clip: "NAME" }          a door, a lid, a gate: the use key opens it, people do too
   loose    { bounce, roll }  it falls, rolls, lies still. Give it speed: e.vel.x
+  life     how much it can lose; e.hurt(n, { by, push }) takes it, safe: SECS after that nothing can     hurt(e, by, n)   die(e, by): instead of vanishing
+  flies    { speed, drop, secs, hits, r, harm, hit(e, thing, at) }   something shot. It meets walls, ground and what has life, between two ticks too. hits:
+        "KIND" or a list: only these. drop: 0 straight, 1 falls like a stone. harm: life it takes (usual 1); with hit() you decide, and hit() returning false
+        lets it fly on. e.by: who shot it
+  hangs    true: it is meant to be in the air (game_check says nothing).   through: true: a ledge one jumps up through
   states   { NAME: { enter(e), update(e, dt), leave(e), on: { EVENT(e, data) } } }, state: "NAME" first      e.to("NAME"); e.stateTime
   clips    { idle, walk, run, jump, fall: "NAME" }  when the clips of the model are called otherwise. They play by themselves
 game.place("KIND", at, { name, turn, scale, on, y, data, state, tags, label, near, locked })  → e.   on: "NAME": it stands on that thing
-e   .pos.x .y .z  .turn  .scale  .vel  .data  .state  .shown  .solid  .gone  .name  .kind  .walking  .isOpen  .locked  .ahead  .onGround
+e   .pos.x .y .z  .turn  .scale  .vel  .data  .state  .shown  .solid  .gone  .tilt  .name  .kind  .walking  .isOpen  .locked  .ahead  .onGround
+    a thing without a name of its own is called KIND1, KIND2, ... in the order it was placed; each kind counts for itself
     walkTo(place or thing, { near, run, speed, then })   finds its way around everything, through doors, after what moves. Call it once, not each tick
     stop()  face(at)  distance(at)  sees(who, { far, wide })  say(text)  play("CLIP", { once, rate, then })  open()  close()  remove()
-    tween({ x, y, z, turn, scale }, secs, ease, then)     ease: linear smooth in out back bounce
+    tween({ x, y, z, turn, scale }, secs, ease, then)     ease: linear smooth in out back bounce.   Whoever stands on something solid goes along with it
+    after(secs, f)  every(secs, f)                        like game.after and game.every, but they end with the thing
+    life  hurt(n, { by, push })  heal(n)                  hurt() → false when nothing happened
+    shoot("KIND", { at, from, yaw, pitch, speed, spread, data }) → what flies. at: a thing or place; without it, the way it looks. from: a joint or place
     hold(thing, joint)  drop(thing, { at })               it hangs in the hand of the model      joint("NAME") → where that joint is now
-game.player({ at, turn, view, walk, run, jump, eye, reach, body, model, far, update, data })     view: first third top side (all but first need model)
+game.player({ at, turn, view, walk, run, jump, eye, reach, body, model, far, update, data, life, safe, hurt, die, lowest })     view: first third top side (all but
+     first need model). die: usual is respawn. lowest: metres; who falls below it comes back to the last checkpoint and "fell" is sent
+game.checkpoint(at)   from now on one comes back here     game.respawn()   back there, with all of its life
 game.who the player   game.one("NAME") (a kind: the nearest)   game.has   game.all("KIND" or tag)   game.near(at, metres, "KIND") nearest first
 game.after(secs, f)   game.every(secs, f) → call it to stop   game.update((dt) => ...)
-game.emit("NAME", data)   game.on("NAME", f)    the engine sends: opened closed took dropped arrived stuck used fell landed bumped level ended
-game.say(who, text)   game.ask(who, text, [{ text, do }, ...])   game.show(text, secs)   game.hud("ID", () => text, { at: "top left" })
+game.emit("NAME", data)   game.on("NAME", f)    the engine sends: opened closed took dropped arrived stuck used fell landed bumped level ended hurt died hit
+game.say(who, text)   game.ask(who, text, [{ text, do }, ...])   game.show(text, secs)   game.hud("ID", () => text or number, { at: "top left", label, of, color })
+     of: NUMBER or () => NUMBER draws a bar, in steps up to 12
+game.burst(at, { paint, n, speed, size, secs, up, fall, wide })   small pieces fly apart     game.shake(metres, secs)   the picture trembles
+game.beam([place, place, ...], { paint, width }) → b   a line in the world, straight from place to place. b.set([...])  b.remove()     All three are only seen
 game.action("NAME", { key, label, do })         keys that are there: WASD and arrows, shift run, space jump, E use, 1-9 answers
 game.sounds({ NAME: { wave: "sine|square|triangle|sawtooth|noise", from, to, secs, notes, every, volume, loop, file } })   game.sound("NAME", at)
-game.state   what the game knows about its course: plain values only, it is what save() keeps      game.finish("won", text)   game.restart()
+game.state   what the game knows about its course: plain values only, it is what save() keeps      game.finish("won", text): the world stands still from then on   game.restart()
 game.level("NAME", () => { ... })   the first one starts; game.go("NAME", { at, turn }). Kinds, paints and rules stand outside of levels
 game.save() → plain data     game.load(data)      game.log(...) speaks to game_play and game_check only`;
 
@@ -111,6 +126,10 @@ const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME
   shot [NAME]            a picture of this moment (needs a browser; everything else does not)
   set state.NAME = V     set tune.NAME = V    do EXPRESSION     prepare a moment without playing up to it
   explore SECS           a player that goes everywhere and uses everything      restart [seed=N]      repeat N ... end
+  if EXPRESSION ... else ... end        while EXPRESSION [for SECS] ... end    each on a line of its own. What one does again and again, looking first:
+                         that is how to play against something that moves. A kind of which there is none now counts as false
+IN A SIDE VIEW  go jumps, waits for what moves to and fro, rides on it and says how many jumps, rides and falls it took. map is drawn from the side: "." is
+  reached by steps and jumps, ":" only with a ride. A jump counts as possible when it works with the very steps of the game: change jump, run or air and see.
 EXPRESSIONS  plain JavaScript with: state, player, tune, time, count("KIND"), one("NAME"), has("NAME"), dist(a, b), near("NAME", metres), can(place)
   happened("EVENT") times, said("words"), hud("ID"), level, ended, game
 The answer lists what happened between the lines: said, events, clips, levels, falls. Read it: what you did not expect is there.
@@ -126,8 +145,11 @@ game_look at=[x, z] yaw=D pitch=D  from anywhere ([x, y, z]: from that height).
      this direction and can't be seen. Judge the look on the plain one, find and name things on the marked one
      focus=NAME marks the parts of one thing (its joints) instead      marks=false leaves it out
 game_look show=above [around=PLACE size=METRES]     from above: spacing, ways, empty and crowded parts
+game_look show=models [focus="KIND KIND"]           every kind side by side in one light, with its size in metres and its clips: do they belong together, is one too
+     large, too detailed, turned the wrong way?
 game_look show=map | words         without a picture: cheap, exact, first choice for "where is it" and "can one get there"
   shot NAME in a script of game_play gives several moments of one play; the first four come marked as well
+DARK or PALE after a picture: hardly anything can be made out, with the numbers.
 LOOK AT WHAT A PLAYER SEES: at eye height, at the start, in every room, on the way, by day and by night. From each: what draws the eye, is it
 what should? Is there something near, something in the middle, something far? Is the way to go lighter, or framed?
 THE PICTURE is drawn in the pixels of the models (help pixels3d, help ink): one size on everything, still on the walls. In game.js:

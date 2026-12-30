@@ -43,6 +43,19 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
+## What's new in v0.58: what three small games asked for
+
+A side-view game, a top-view one and a first-person one were built with the engine as it was. Everything that got in the way became a tool or a fix.
+
+- **Things that move carry who stands on them**, and turn with them.
+- **Shots, life and hits**: `flies` for a kind and `e.shoot(...)`, `life`, `e.hurt(n, { by, push })`, `game.checkpoint`, `lowest` for falling. A shot never passes through a thin wall, at any speed.
+- **What one feels**: `game.burst`, `game.beam`, `game.shake`, and bars in the HUD with `of`.
+- **A script can play a side view**: `go` jumps gaps, up through ledges, waits for a lift and rides it. `map` is drawn from the side there, with what can be reached by jumping and what only with a ride. `game_check` judges reach the same way.
+- **A script can react**: `if`, `else`, `while`. A loop that keeps failing stops and says so once.
+- **All models side by side** with `game_look show=models`, with sizes and clips. A picture in which hardly anything can be made out is called DARK or PALE, with numbers.
+- **The world stands still** after `game.finish`. Names count per kind (`NAME1`, `NAME2`). `e.after` and `e.every` end with their thing.
+- **Repaired**: a tween begun in the `then` of another was lost; ways led through thin locked doors; a jump went up through ceilings; `game.ray` did not answer as its help said. One broken line in a source is now told once instead of once per line that needed it.
+
 ## What's new in v0.57: every screenshot twice
 
 `game_look`, and `shot` in `game_play`, now give two versions of a picture: as it is, and marked. The marked one tells an AI what it is looking at.
