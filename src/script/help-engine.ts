@@ -29,17 +29,28 @@ PAGES  help "engine WORD" with any other word finds the lines that have it
        help "engine look"    seeing: pictures, above, words, maps; how the picture is drawn
        help "engine mechanics"  parts for unusual rules: ground that changes, running water, light and shade, tapes of the past, sticking and rolling,
                              the hand instead of a player
+       help "engine bodies"  what falls and is tied: stacks, ropes, hinges, motors; limbs: a second clip, looking, going limp
+       help "engine effects" smoke, trails, marks, weather, fades; where sound comes from, music
+       help "engine screen"  panels, slots, menu, pins, small map, settings, saves that last, directed scenes, other languages
+       help "engine players" several people in one world, over the net
        help "engine solve"   can it be done at all, how short, where is one lost
        help "engine lag"     what makes it slow, how to keep it fast
        help "engine tune"    values to turn, sweeps over many plays
-CLI  artsystem game new|play|look|check|solve|lag|tune|serve|build`;
+CLI  artsystem game new|play|look|check|solve|lag|tune|serve|host|build`;
 
 const WORLD = `ENGINE, THE WORLD
 game.paints({ NAME: { color, look, size } })     what ground, walls and blocks are painted with. color="#..." makes the ramp by itself, or
-     ramp=[dark, ..., light]. look: plain grain tufts stones tiles bricks boards grid. size: metres of one element. glow: true shines
+     ramp=[dark, ..., light]. look: plain grain tufts stones tiles bricks boards grid. size: metres of one element. glow: true shines.
+     walk: 0.1 to 2, how fast one is on it; whoever looks for a way goes around what is slow
 game.ground({ size: [X, Z], paint, height, water, at, cell, edge })      the land; one per level
      paint: "NAME" or (x, z) => "NAME"           height: (x, z) => metres     water: metres, the level it stands at
-     edge: "wall" (default: nobody leaves it) or "open"; cell: metres between two heights
+     edge: "wall" (default: nobody leaves it) or "open"; cell: metres between two heights (usual: 320 of them to a side, 0.5 at the least)
+const c = game.cave({ line: [[x, y, z], ...], wide, tall, paint, walls, uneven, seed })      a tunnel, a cave, an overhang under the ground. line: the middle of its floor; a place
+     of it can have its own width and height: [x, y, z, wide, tall]. Where the ground cuts through it, it is open: let an end lie in a slope or a pit. uneven: 0 smooth to 1
+     Over and under are two floors: name places inside with their y. c.at(METRES along it, to the side) → such a place, c.inside(at), c.long. It is dark in there: lamps
+game.regions({ size, far, build({ x, z, i, j, size, random, inside(x, z) }) })      a world too large to stand all at once: squares of size metres, built when somebody is nearer than far,
+     taken down behind him. Use the random that is given: a square is the same however one comes there. What was changed, taken or moved is remembered, in saves, too
+     → { up, all() }      all(): builds what is waiting, for a jump far away. Everything for good (goal, people with a name) is placed outside of it
 game.map({ rows, legend, cell, high, wall, floor, ceiling, at })         rooms from letters, north first
      rows: a text or a list of lines. "#" wall, "." and "+" floor, blank: nothing. legend: { LETTER: "KIND" } puts a thing there on the
      floor; { LETTER: { place: "KIND", turn, with: { name, data, ... } } }; { LETTER: { paint } } another floor; { LETTER: { wall: METRES, paint } }
@@ -67,9 +78,10 @@ game.kind("NAME", { ... })     every key can be left out; a wrong one is named, 
   start(e)  update(e, dt)  end(e)              on: { EVENT(e, data) }             light  { color, power, reach, at }
   use      { label, do(e, player), reach }     what the use key does; label may be a function
   zone     metres, or [X, Z], or [X, Y, Z]     enter(zone, who), leave(zone, who); zoneFor: "KIND", [KINDS] or "all": whoever walks, rolls, swims or is moved (usual: the player)
+  hears(e, { at, by, what, loud })      game.loud(at, { reach, what, by }) is heard: less through walls. loud: 1 near, 0 at the edge of reach
   walk, run   metres a second: it can walkTo.  fly: metres above the goal.   turnSpeed, climb
   opens    { turn: degrees, secs } | { lift: metres } | { clip: "NAME" }          a door, a lid, a gate: the use key opens it, people do too
-  loose    { bounce, roll }  it falls, rolls, lies still. Give it speed: e.vel.x
+  loose    { bounce, roll }  it falls, tips, rolls, lies still. Give it speed: e.vel.x      weight, push, moments, feet: help "engine bodies"
   life     how much it can lose; e.hurt(n, { by, push }) takes it, safe: SECS after that nothing can     hurt(e, by, n)   die(e, by): instead of vanishing
   flies    { speed, drop, secs, hits, r, harm, hit(e, thing, at) }   something shot. It meets walls, ground and what has life, between two ticks too. hits:
         "KIND" or a list: only these. drop: 0 straight, 1 falls like a stone. harm: life it takes (usual 1); with hit() you decide, and hit() returning false
@@ -87,13 +99,16 @@ e   .pos.x .y .z  .turn  .scale  .vel  .data  .state  .shown  .solid  .gone  .ti
     after(secs, f)  every(secs, f)                        like game.after and game.every, but they end with the thing
     life  hurt(n, { by, push })  heal(n)                  hurt() → false when nothing happened
     shoot("KIND", { at, from, yaw, pitch, speed, spread, data }) → what flies. at: a thing or place; without it, the way it looks. from: a joint or place
+    cover(from, { far, tall }) → the nearest place where one is not seen from there, or null
     hold(thing, joint)  drop(thing, { at })               it hangs in the hand of the model      joint("NAME") → where that joint is now
 game.player({ at, turn, view, walk, run, jump, eye, reach, body, model, far, update, data, life, safe, hurt, die, lowest })     view: first third top side (all but
      first need model). die: usual is respawn. lowest: metres; who falls below it comes back to the last checkpoint and "fell" is sent
 game.checkpoint(at)   from now on one comes back here     game.respawn()   back there, with all of its life
-game.who the player   game.one("NAME") (a kind: the nearest)   game.has   game.all("KIND" or tag)   game.near(at, metres, "KIND") nearest first
+const G = game.group("KIND" or [things], { form, gap, turn, speed, roam, shy: { from, far } })      many as one, with one search for a way. form: line column wedge box ring flock, or
+     (i, n) → place in gaps. G.to(at, { run, speed, then })  .stop()  .add(e)  .remove(e)  .end()  .members  .center  .lag. flock: also for what flies; roam: metres around its start
+game.who the player (several: help "engine players")   game.one("NAME") (a kind: the nearest)   game.has   game.all("KIND" or tag)   game.near(at, metres, "KIND") nearest first
 game.after(secs, f)   game.every(secs, f) → call it to stop   game.update((dt) => ...)
-game.emit("NAME", data)   game.on("NAME", f)    the engine sends: opened closed took dropped arrived stuck used fell landed bumped level ended hurt died hit
+game.emit("NAME", data)   game.on("NAME", f)    the engine sends: opened closed took dropped arrived stuck used fell landed bumped snapped level region joined left ended hurt died hit
 game.say(who, text)   game.ask(who, text, [{ text, do }, ...])   game.show(text, secs)   game.hud("ID", () => text or number, { at: "top left", label, of, color })
      of: NUMBER or () => NUMBER draws a bar, in steps up to 12
 game.burst(at, { paint, n, speed, size, secs, up, fall, wide })   small pieces fly apart     game.shake(metres, secs)   the picture trembles
@@ -102,7 +117,7 @@ game.action("NAME", { key, label, do })         keys that are there: WASD and ar
 game.sounds({ NAME: { wave: "sine|square|triangle|sawtooth|noise", from, to, secs, notes, every, volume, loop, file } })   game.sound("NAME", at)
 game.state   what the game knows about its course: plain values only, it is what save() keeps      game.finish("won", text): the world stands still from then on   game.restart()
 game.level("NAME", () => { ... })   the first one starts; game.go("NAME", { at, turn }). Kinds, paints and rules stand outside of levels
-game.save() → plain data     game.load(data)      game.log(...) speaks to game_play and game_check only`;
+game.save() → plain data     game.load(data)      (store and restore: help "engine screen")      game.log(...) speaks to game_play and game_check only`;
 
 const MAKE = `ENGINE, GENERATING
 game.random()  0 to 1    .int(a, b)  .between(a, b)  .chance(p)  .pick([...]) or .pick({ NAME: weight })  .shuffle([...])
@@ -138,6 +153,7 @@ const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME
   shot [NAME]            a picture of this moment (needs a browser; everything else does not)
   set state.NAME = V     set tune.NAME = V    do EXPRESSION     prepare a moment without playing up to it
   explore SECS           a player that goes everywhere and uses everything      restart [seed=N]      repeat N ... end
+  press LABEL            of an open panel, too      join [NAME]  as N  leave      several players: help "engine players"
   if EXPRESSION ... else ... end        while EXPRESSION [for SECS] ... end    each on a line of its own. What one does again and again, looking first:
                          that is how to play against something that moves. A kind of which there is none now counts as false
 WITH JUMPS  Where there is no way on foot, go jumps, in every view, and says how often. can(PLACE, metres, "jump"): is there one with jumps?
@@ -262,11 +278,77 @@ THE ANSWER  POSSIBLE with the shortest way and the same as a test · IMPOSSIBLE:
   never of use: a move that changes nothing anywhere
 FASTER  fewer and larger moves; same= with what matters; time that passes makes every situation new, so leave clocks out of data and state`;
 
+const BODIES = `ENGINE, BODIES THAT FALL, SWING AND MOVE THEIR LIMBS
+WHAT IS LOOSE     kind loose: true | { bounce, roll, rolls, grip, upright }      falls, tips, stacks, slides, is pushed by whoever walks. bounce 0 to 1, grip 0 (ice) up,
+     upright: true never tips. weight: kilograms (usual: from its size). push: newtons one can push with, 0 for one who moves nothing. What lies still costs nothing
+  e.push([x, y, z], { at })      a blow, speed times weight; at: where it hits      e.vel, e.whirl (degrees a second), e.asleep, e.weight
+TIED TOGETHER     const j = game.join(A, B or a place, { kind, ... })      at least one of the two is loose or walks. A player hangs on a rope, too
+     hinge  { at, axis, min, max, speed, force, rest, stiff, damp }      a door, a wheel (speed: a motor), a lid that falls back (rest, stiff)
+     ball   { at, max, stiff, damp }      a chain, a joint      fixed { at }      as one piece
+     rope   { length, ends }      only ever pulls      spring { length, ends, stiff, damp }      ends: [place on A, place on B], from its foot, or names of joints
+     all: breaks: newtons, then "snapped" is sent; paint, width: it is drawn; touch: true, the two also meet      j.remove()  j.angle  j.span
+ON TOP OF A CLIP  (a rigged model, help rig)
+  e.play("CLIP", { on: "JOINT" or [JOINTS], once, rate, fade, moments, then })      only from that joint on, while the rest goes on walking. e.play(null, { on }) ends it
+  moments: { SECOND: (e) => ... }      in play, or in the kind as moments: { CLIP: { ... } }: a foot sets down, a blow lands
+  e.lookAt(place or thing or null, { joint, max, up, speed })      the head follows, as far as a neck goes
+  e.bend("JOINT", [x, y, z] or null)      degrees on top of the clip      kind feet: true or [JOINTS]      feet stand on steps and slopes
+  e.limp({ push: [x, y, z], at })      without will: falls joint by joint, can be tied and dragged      e.isLimp      e.rise(secs)      gets up where it lies`;
+
+const EFFECTS = `ENGINE, WHAT IS ONLY SEEN AND HEARD
+  const s = game.emitter(place or thing, { paint(s), rate, secs, speed, up, fall, size: [from, to], wide, drift, joint, off, far })      smoke, sparks, spray, dust. s.rate = N, s.at, s.remove()
+  game.trail(thing, { paint, width, secs, joint, off })      a ribbon behind it      game.burst(...)  game.beam(...)      once, and a line (help "engine things")
+  game.mark(place, { paint, size, turn, secs, round, on })      a spot on the nearest surface: ground, wall, ceiling, or a thing, with which it then goes along
+  game.weather({ paint, much, speed, size, drift, sway, wide } or null)      falls around the eye, stops at roofs
+  game.fade(0 to 1, secs, { color, then })   game.flash(color, secs, much)   game.tint(color, much)   game.shake(metres, secs)      over the whole picture
+SOUND  game.sounds({ NAME: { ..., bus: "effects | music | voice", far: metres, vary, loop } })      (the rest: help "engine things")
+  game.sound("NAME", place or thing, { volume, pitch })      comes from its side, fades with the distance, dull behind walls. vary: 0 to 1, so that it is not the same each time
+  game.music("NAME" or null, secs)      goes over into the other one      game.hush("NAME", secs)      ends a loop
+All of this is the same in a play by script; none of it changes the game. Emitters far from the eye cost nothing.`;
+
+const SCREEN = `ENGINE, PANELS, SAVES, SCENES, WORDS
+PANELS  game.panel("ID", () => [ROW, ...], { at, wide, title, key, open, pause, hold, close, back })      asked anew all the time: rows say how it is now. null instead of rows takes it away
+  at: middle, full, left, right, top, bottom, "top left" ...      key: opens and closes it      pause: the world stands still      hold: hands are off the player (usual in the middle)
+  ROW  "text" · { text, size, color, align } · { press: "LABEL", do, key, off, sel, icon, count, text } · { bar, of, label, color } · { icon: "KIND", text, count }
+       { slots: [{ icon: "KIND", count, sel, off, label, tip, bar, do } or null, ...], across } · { row: [ROW, ...] } · { line: true } · { gap }
+       { setting: "volume | music | effects | voice | mouse | shake | flip | language | keys" } · { map: { ... } }
+  icon: a kind, drawn from its own model      game.open("ID")  game.close("ID")  game.opened("ID")
+  Escape opens a menu with what the game has (volume, mouse, language, keys, start again): game.menu((rows) => rows) changes it, game.menu(false) leaves it out
+  game.skin({ font, color, back, line, accent, size, round })      how all of it looks
+  game.pin(thing or place, { text, icon, bar, of, color, up, far, edge, through, dist }) → { text, remove() }      hangs over it; edge: at the rim of the picture when it is out of sight
+  game.minimap({ size, at, wide, turn, round, around, show: { KIND or NAME: color } } or null)
+SETTINGS  game.setting("NAME")  game.setting("NAME", value)      they outlast the page, as do keys the player changed
+SAVES     game.store("NAME", "about") · game.restore("NAME") · game.slots() → [{ name, about, level, time, when }] · game.forget("NAME")
+          game.keep("KEY", value) · game.kept("KEY")      single values beyond any save: records, what is unlocked
+          Kept: things, places, data, states, state, ground, water, blocks, squares, timers set while the level is built. Not kept: game.after(...) set later on: use a state or e.data
+TIME      game.pace = 0 to 4 (slow motion)      game.paused = true
+SCENES    game.scene(function* (s) { ... }, { skip, bars, back, then(skipped) })      directed: hands are off, a yield waits. yield SECS, yield [A, B] both at once, yield another function*
+  s.cam({ at: place or [places], look, secs, fov, ease, hand, off, lookOff })      s.cam({ see: [A, B], side, far })      finds a place from which both are seen
+  s.say(who, text, { secs })   i = yield s.ask(who, text, [ANSWERS])   s.walk(who, place, { run, turn })   s.play(who, "CLIP")   s.turn(who, place)   s.fade(0 to 1, secs)   s.until(() => ...)
+  Skipping puts everybody where the scene would have left them. game.inScene
+WORDS     game.texts({ LANGUAGE: { "as in the code": "there", "{n} left": "..." } })      everything shown is looked up by itself; game.t("{n} left", { n }) fills in. game_check names words without a translation
+IN A SCRIPT  press LABEL presses what a panel shows, press menu, press ID; see says what is open`;
+
+const ONLINE = `ENGINE, SEVERAL PLAYERS
+Every machine runs the whole game and only what is pressed goes over the net: nothing has to be sent, copied or told apart by you. The world is one, each player has his own
+body, view, panels, talk and data. What was written for one player works on:
+  game.who        in what a player sets off (use, zone, action, press, his timers) that player; in what a thing does by itself the player nearest to it; else the first one
+  game.players    all of them      game.all("player")      names: player, player2, player3 ...; e.label is what one calls himself
+  events          joined { thing, name }      left { thing, name }
+  per player goes into e.data (or game.who.data), what all share into game.state. game.say() from a thing is read by those near it, from a player's doing by him
+  The player needs a model, or the others see nobody. They start beside each other. Nothing pauses while others play
+PLAYED      game host DIR [--port N] [--most N]      builds it and hands it out to everyone who can reach this computer. ?room=NAME a room of its own, &name=WHO
+            game_build makes web/ with server.mjs in it: node server.mjs PORT on any computer with Node, no packages. game_serve: ?room=NAME in two windows of this computer
+BY SCRIPT   join [NAME]      one more comes, the script goes on as him      as N or NAME      goes on as that one      leave
+HOLDS WHEN  chance comes from game.random and time from game.time (game_check says so), and nothing is kept in variables outside of the game's function.
+            Whoever comes late plays all of it through quickly; a machine that went another way is given the world of the first one`;
+
 const PAGES: [string[], string][] = [
-  [["world", "ground", "map", "paint", "paints", "plan", "light", "scatter"], WORLD], [["things", "thing", "kind", "kinds", "api", "player", "people", "code", "states", "levels", "sound", "sounds", "save"], THINGS],
+  [["world", "ground", "map", "paint", "paints", "plan", "light", "scatter"], WORLD], [["things", "thing", "kind", "kinds", "api", "player", "people", "code", "states", "levels", "sound", "sounds"], THINGS],
   [["make", "generate", "generating", "procedural", "random", "noise", "rooms", "road"], MAKE], [["play", "script", "test", "tests", "testing", "playtest"], PLAY], [["look", "see", "picture", "view", "camera"], LOOK],
   [["lag", "speed", "fast", "slow", "performance", "optimize", "profile"], LAG], [["tune", "tuning", "balance", "sweep"], TUNE],
   [["mechanics", "mechanic", "rules", "water", "dig", "digging", "terrain", "shadow", "shade", "tape", "replay", "time", "rewind", "pointer", "mouse", "click", "drag", "stick", "roll", "puzzle"], MECHANICS], [["solve", "solver", "possible"], SOLVE],
+  [["bodies", "physics", "loose", "joint", "joints", "join", "rope", "hinge", "spring", "ragdoll", "limp", "limbs", "animation", "clips"], BODIES], [["effects", "particles", "smoke", "weather", "rain", "decals", "trail", "audio", "music"], EFFECTS],
+  [["screen", "ui", "interface", "panel", "panels", "menu", "menus", "inventory", "icons", "minimap", "settings", "keys", "pause", "saves", "scene", "scenes", "cutscene", "language", "translation", "texts"], SCREEN], [["players", "online", "multiplayer", "net", "network", "coop", "together"], ONLINE],
 ];
 /** Every page of the engine with its topic, for searches. */
 export const enginePages = (): [string, string][] => [["engine", OVERVIEW], ...PAGES.map(([n, t]) => [`engine ${n[0]}`, t] as [string, string])];

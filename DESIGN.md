@@ -1740,30 +1740,33 @@ A cape was a sheet between straight rows: its upper edge was a board against a r
 
 **Found on the way.** Two walkers on one line pushed each other back every other tick. Their speed looked fine, so nobody took them for stuck. Now it counts what ground was gained.
 
-## 95. What the large engines have and this one has not
+## 95. v0.62: what the large engines have
 
-Compared with Unity, Unreal and Godot, from general knowledge and, for bodies and clips, their manuals. Only what is of use to most games; that it is missing here was tried or looked up in the code. In the order in which it should be made:
+Compared with Unity, Unreal and Godot, eleven things of broad use were missing. All but gamepad and touch (not wanted) are here now. What decided how each was built:
 
-1. **Bodies with weight.** Loose things stack and roll, but do not turn over: a box with its middle past an edge stays up. A moving one does not push a resting one, nor does the player. No hinges, ropes, springs, no body that goes limp.
-2. **What surrounds the play.** `save()` gives data, but nothing keeps it when the page is closed. No pause, no title or settings, no volume, no changing of keys, no slow motion of the whole game.
-3. **Gamepad and touch.** Keys and mouse only.
-4. **Layers of movement.** Clips fade into each other, but one plays at a time: no waving while walking, no head that follows with the eyes, no feet set on steps, no events at a moment of a clip.
-5. **Interface.** Texts and bars at the edges and a question. No panels, lists, icons, slots, marks over things, small maps.
-6. **Lasting effects.** One burst at a time and beams. No emitters (rain, dust, smoke from code), trails, marks on surfaces, flashes and fades of the picture.
-7. **Sound in space.** Louder when near, but not from left or right; no groups with a volume each, no music that fades, no muffling behind walls.
-8. **Scenes that are directed.** A camera can be set; it has no paths, cuts, following of two, nor a line of time with words and movements.
-9. **Groups that move.** Each finds its own way. No formation, flock, ground that costs more to cross, hearing, looking for cover.
-10. **Large worlds.** A level is there whole. Nothing is loaded and dropped on the way.
-11. **Ground with an underside.** One height per place: no caves or overhangs in open ground (maps and blocks can have them).
-12. **Several players**, and **other languages**. Both are easier because the core is deterministic and texts are few; neither exists.
+1. **Bodies** (`bodies.js`, `hull.js`, `joins.js`). Convex forms with contacts of up to four points, solved in small steps with what the last tick needed as the start. Resting ones sleep by islands. Everything is in the order of its number, so the same game gives the same fall.
+2. **Limbs** (`limbs.js`). The core reckons the joints, not the picture: what is in a hand is where the hand is, for scripts and for saves. A limp body is the same solver with one body per limb.
+3. **Panels, scenes, settings** (`ui.js`, `face.js`, `scene.js`) are data in the core and drawn by the page. A test presses what a person presses, and nothing in the core knows of a browser. A scene is a generator, because "then" and "at once" are what a language model writes without mistakes. Skipping runs each step to its end instead of breaking off.
+4. **Effects** (`air.js`): the core counts, the picture draws one instanced mesh per paint. Smoke needed ink without outlines.
+5. **Sound** (`sound.js`): side, distance and walls are a function of the core, so they can be tested without ears.
+6. **Groups** (`groups.js`): one search for the middle; the rest keep places in a form and fall in behind where it is narrow.
+7. **Caves** (`cave.js`). Ground stays one height per place, since that is what makes it fast and easy to write. A cave is a second pair of heights, floor and roof. Which floor counts follows from the height one is at, so `floor(x, z, y)` was the only question that had to change. Where the ground cuts through between the two it is open.
+8. **Large worlds** (`regions.js`). A square is built by the same code each time, from a seed of its own. What is stored is only what differs from that. One square is built per tick, nearest first.
+9. **Several players** (`seats.js`, `net.js`, `relay.js`). Lockstep, because the core gives the same game from the same presses: nothing has to be marked for sending, which is what goes wrong most in network code written by hand. State that belongs to one player sits in a seat, and one seat at a time sits in the game. That is why `game.who` in old code goes on working. The own player is shown where his keys will have brought him. Every second each machine sends five numbers; one that differs gets the first one's world. A relay without packages keeps the clock.
 
-Already here and not in the list: ways with jumps, rides and doors, states, levels of detail, instances, running water, light as a rule, rewinding, the same again from a seed, a profiler, tests, a solver.
+Found on the way: a save brought back `every` timers with all the turns they had missed and let `after` run twice; the lowest point of a very large ground could not be found; an arm stayed bent in the core after the last bend was taken back.
+
+Measured, one core: eight boxes in a stack at rest about nothing; 100 walkers in a form 0.1 ms a tick; a flock of 200 0.5 ms; 60 people around one player 0.05 ms, around eight 0.12; foreseeing eight ticks 0.02; running at 12 m/s through a world of 2 km with 2400 things 0.09 in the middle, 14 ms the slowest tick; the first picture of 2 km of ground takes no longer than that of 200 m.
 
 ## 96. Remaining gaps
 
 - What sticks to a ball or moves otherwise is drawn one by one. Some hundreds are fine, thousands are not.
 - What runs has one surface per place: none under a bridge that has some on it, no pipes, no waves that break.
-- At most 48 cuts to a thing. Who walks keeps an upright body when cut. What is solid follows a round cut in steps of a few centimetres. Open ground is one height per place: no caves.
+- At most 48 cuts to a thing. Who walks keeps an upright body when cut. What is solid follows a round cut in steps of a few centimetres.
+- Caves are floor and roof: no shaft with a ledge half way, no cave right above another one. Tapes and digging inside of them: the ground above can be dug, their own floor not.
+- A save does not hold timers set in the middle of play, nor a scene that runs. Of somebody who comes late nothing is lost up to ten minutes of play, since it is played through; later he gets a save.
+- Several players were tried with four machines and 120 ms of delay on one computer, not over the real internet and not between different browsers. The clock does not wait: on a computer too slow for the game the world runs behind.
+- Panels are drawn by the page, so a picture of them costs a browser; their words do not.
 - Variables of the file are on no tape and in no save; what has to come back belongs in `game.state` or `data`.
 - The solver replays from the start for each try. Saving and loading in between would be faster, but not all that a game keeps in its own variables is in a save.
 - A pointer has one finger and no gestures; there is no touch.

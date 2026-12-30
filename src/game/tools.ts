@@ -9,7 +9,7 @@ import { decodePNG } from "../render/png.js";
 import { findBrowser, NO_BROWSER, withPage } from "./browser.js";
 import { gameDir, pack, runtime, Site, site } from "./site.js";
 export { closeBrowser } from "./browser.js";
-export { create, serve } from "./site.js";
+export { create, host, serve } from "./site.js";
 
 const n1 = (v: number) => (!Number.isFinite(v) ? "?" : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(1) : Math.abs(v) >= 0.095 ? v.toFixed(2) : v.toFixed(3)), k1 = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(Math.round(v)));
 /** Runs one task in its own thread; one that stands still is ended. */

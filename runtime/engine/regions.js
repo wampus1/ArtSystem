@@ -9,7 +9,7 @@ export class Regions {
   key(i, j) { return `${i},${j}`; }
   dist(i, j, p) { const S = this.size, x = Math.max(0, Math.abs(p.x - (i + 0.5) * S) - S / 2), z = Math.max(0, Math.abs(p.z - (j + 0.5) * S) - S / 2); return Math.hypot(x, z); }
   /** Around whom the world stands. */
-  eyes() { const g = this.g, l = (g.players?.length ? g.players.map((q) => q.e) : [g.player]).filter((e) => e && !e.gone).map((e) => e.pos); if (!l.length) l.push(g.cam ? g._point(g.cam.at) : { x: 0, z: 0 }); return l; }
+  eyes() { const g = this.g, l = g.players.map((e) => e.pos); if (!l.length) l.push(g.cam ? g._point(g.cam.at) : { x: 0, z: 0 }); return l; }
   step(all) {
     const g = this.g, E = this.eyes(), S = this.size; if (!all && g.ticks % 10 && !this.queue.length) return; if (all || g.ticks % 10 === 0) { const seen = new Set(this.queue.map((q) => q.k)); for (const p of E) { const n = Math.ceil(this.far / S), ci = Math.floor(p.x / S), cj = Math.floor(p.z / S); for (let i = ci - n; i <= ci + n; i++) for (let j = cj - n; j <= cj + n; j++) { const k = this.key(i, j); if (this.up.has(k) || seen.has(k) || this.dist(i, j, p) > this.far) continue; if (g.land && g.land.edge === "wall" && !g.land.inside((i + 0.5) * S, (j + 0.5) * S, -S / 2)) continue; seen.add(k); this.queue.push({ k, i, j }); } } for (const q of this.queue) q.d = Math.min(...E.map((p) => this.dist(q.i, q.j, p))); this.queue = this.queue.filter((q) => q.d <= this.far + S * 0.5).sort((a, b) => a.d - b.d || a.i - b.i || a.j - b.j); for (const [k, R] of [...this.up]) if (Math.min(...E.map((p) => this.dist(R.i, R.j, p))) > this.far + S * 0.6) { this.drop(k, R); if (!all) break; } }
     for (let n = 0; this.queue.length && (all || n < this.each || this.queue[0].d < S * 0.4); n++) this.raise(this.queue.shift());

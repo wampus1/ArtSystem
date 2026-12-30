@@ -1,6 +1,6 @@
 # ArtSystem
 
-A pixel-art engine built for **LLM agents** (v0.56). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
+A pixel-art engine built for **LLM agents** (v0.62). The model works with *named parts, relationships and rules* rather than raw coordinates. It perceives its work mainly through *text* (scene descriptions, measurements, lint findings, exact pixel grids). Images are supporting evidence, purpose-built for model vision.
 
 See [DESIGN.md](DESIGN.md) for the research and full design rationale, and [docs/artscript.md](docs/artscript.md) for the language reference.
 
@@ -43,7 +43,24 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **Jelly slime:** `glass` on a creature. Its upper half shows the cave wall through it, and the crystals rim it with a point light.
 - **Wyvern hatchling:** the near wing has a membrane between finger lines and a scalloped trailing edge. The far wing is a darker copy, offset.
 
-## What's new in v0.61: cuts of any form, liquids that push, rides, a fuller rewind
+## What's new in v0.62: what the large engines have
+
+![A tunnel through a hill, loose boxes, a rope bridge of links, smoke, a panel with slots](examples/engine/parts.png)
+
+- **Real bodies**: boxes tip over edges, stacks stand and fall, whoever walks pushes. Hinges with motors, ropes, springs, chains; ropes snap. Rigged models go limp and get up again.
+- **Layers of movement**: a second clip from one joint on, a head that follows, joints bent by hand, feet on steps, code at a moment of a clip.
+- **Panels, slots, icons drawn from the models, pins, a small map**, all as plain data: a script presses what a person presses.
+- **What surrounds the play**: a menu, pause, slow motion, volumes, keys that can be changed, saves that outlast the page, other languages (`game_check` names the missing words).
+- **Directed scenes**: cameras with paths, two people in one shot, words and walks one after another or at once. Skipping puts everybody where they would have ended.
+- **Effects that last**: emitters, trails, marks on surfaces, weather that stops at roofs, fades. **Sound** from its side, dull behind walls, music that goes over.
+- **Groups**: forms and flocks with one search for a way, ground that slows, hearing, cover.
+- **Caves and overhangs** in open ground, with two floors at one place for feet, ways, bodies, rays and the camera.
+- **Large worlds**: squares that are built when somebody comes near and remember what happened there.
+- **Several players**: every machine runs the same game, only what is pressed goes over the net. What was written for one player works for eight. `game host DIR` hands it out; scripts play it with `join` and `as`.
+
+What it costs, on one core: 8 boxes in a stack at rest nothing, 100 walkers in a form 0.1 ms a tick, a flock of 200 0.5 ms, eight players with 60 people around them 0.12 ms, running through a world of 2 km 0.09 ms (the slowest tick 14).
+
+## v0.61: cuts of any form, liquids that push, rides, a fuller rewind
 
 ![A round tunnel, a crater, a slanted slice, things with holes in them](examples/engine/cuts.png)
 
@@ -52,8 +69,6 @@ Five original creatures, in [examples/creatures](examples/creatures). Each is bu
 - **`go` rides in every view**: lifts, ferries, wheels of platforms, several one after another. It learns the course by watching, also when a thing moves by its own code. `can(place, metres, "ride")` asks for it.
 - **Rewinding takes the world with it**: `keep: "world"` on a tape brings back timers, tweens, dug and painted ground, blocks, maps, cuts and what runs.
 - **Two who walk straight at each other** pass. Before, they could stand face to face for good.
-
-What the large engines have that this one has not, measured and ranked: DESIGN.md, 95.
 
 ## v0.60: parts for games nobody has thought of yet
 

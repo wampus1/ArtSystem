@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { createServer, Server } from "node:http";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ArtError } from "../core/errors.js";
 import { build, config, init } from "../workflow.js";
 
@@ -57,8 +57,11 @@ export async function serve(from: string, port = 0): Promise<{ url: string; serv
     const p = decodeURIComponent((q.url ?? "/").split("?")[0]).slice(1), host = q.headers.host ?? ""; if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) { a.writeHead(403).end(); return; } const send = (type: string, body: string | Buffer) => a.writeHead(200, { "content-type": type, "cache-control": "no-store" }).end(body); if (p === "") { now = await site(dir); const own = join(dir, "index.html"); send("text/html", existsSync(own) ? readFileSync(own) : page(basename(dir))); return; } if (p === "assets.json") { send("application/json", JSON.stringify(now.assets)); return; } if (p === "favicon.ico" || p.split("/").some((s) => s.startsWith("."))) { a.writeHead(404).end(); return; }
     const [head, ...rest] = p.split("/"), f = head === "engine" ? inside(RUNTIME, rest.join("/")) : head === "three" ? inside(T, rest.join("/")) : head === "models" ? inside(now.models, rest.join("/")) : inside(dir, p); if (!f || !existsSync(f) || !statSync(f).isFile()) { a.writeHead(404).end(`not there: ${p}`); return; } send(TYPES[extname(f)] ?? "application/octet-stream", readFileSync(f));
   } catch (e) { a.writeHead(500).end(String((e as Error).message)); } });
-  await new Promise<void>((ok, no) => { server.once("error", no); server.listen(port, "127.0.0.1", ok); }); return { url: `http://127.0.0.1:${(server.address() as any).port}/`, server, close: () => { server.closeAllConnections?.(); server.close(); } };
+  const { attach } = await import(pathToFileURL(join(RUNTIME, "engine/relay.js")).href), hub = attach(server, { local: true }); await new Promise<void>((ok, no) => { server.once("error", no); server.listen(port, "127.0.0.1", ok); }); return { url: `http://127.0.0.1:${(server.address() as any).port}/`, server, close: () => { hub.close(); server.closeAllConnections?.(); server.close(); } };
 }
+
+/** Builds the game and hands it out to everyone who can reach this machine, for playing together. */
+export async function host(from: string, port = 8080, most = 8): Promise<{ port: number; close: () => void }> { const dir = gameDir(from), to = join(dir, "web"); await pack(dir, to); const { host: run } = await import(pathToFileURL(join(RUNTIME, "engine/relay.js")).href); return run(to, { port, most }); }
 
 /** The game as a folder of plain files that any web server can hand out. Models that no source speaks of stay out. */
 export async function pack(from = ".", out?: string): Promise<string> {
@@ -66,8 +69,8 @@ export async function pack(from = ".", out?: string): Promise<string> {
   const js = sources(s.dir, s.models).filter((f) => !relative(s.dir, f).startsWith("tests")), text = js.map(read).join("\n") + JSON.stringify(s.assets.plans), used = (n: string) => new RegExp(`(?<![\\w-])${n.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&")}(?![\\w-])`).test(text), keep = Object.keys(s.assets.models).filter(used), left = Object.keys(s.assets.models).filter((n) => !used(n));
   const copy = (a: string, b: string) => { mkdirSync(dirname(b), { recursive: true }); cpSync(a, b); }; for (const f of js) copy(f, join(to, relative(s.dir, f))); for (const f of THREE_FILES) copy(join(T, f), join(to, "three", f)); for (const f of ["artsystem-fire.js", "artsystem-ink.js", "artsystem-pixels.js", "artsystem-solid.js", ...readdirSync(join(RUNTIME, "engine")).filter((f) => f !== "marks.js").map((f) => `engine/${f}`)]) copy(join(RUNTIME, f), join(to, "engine", f));
   const files: Record<string, string> = {}; for (const [n, f] of Object.entries(s.assets.files)) if (keep.includes(n.replace(/_lod[12]$/, ""))) { files[n] = f; copy(join(s.models, f), join(to, "models", f)); } for (const m of text.matchAll(/["'`]([\w./-]+\.(?:ogg|mp3|wav|png|css))["'`]/g)) { const f = join(s.dir, m[1]); if (f.startsWith(s.dir + sep) && existsSync(f)) copy(f, join(to, m[1])); }
-  writeFileSync(join(to, "assets.json"), JSON.stringify({ ...s.assets, models: Object.fromEntries(keep.map((k) => [k, s.assets.models[k]])), files, bytes: undefined })); const own = join(s.dir, "index.html"); if (existsSync(own)) copy(own, join(to, "index.html")); else writeFileSync(join(to, "index.html"), page(basename(s.dir)));
-  const size = walk(to, () => true).reduce((a, f) => a + statSync(f).size, 0); return `${relative(process.cwd(), to) || to}: ${(size / 1e6).toFixed(1)} MB, ${keep.length} models${left.length ? `; left out, since no source names them: ${left.slice(0, 12).join(", ")}${left.length > 12 ? ` and ${left.length - 12} more` : ""}` : ""}. Any web server can hand it out (a browser does not run it from the disk directly).`;
+  writeFileSync(join(to, "assets.json"), JSON.stringify({ ...s.assets, models: Object.fromEntries(keep.map((k) => [k, s.assets.models[k]])), files, bytes: undefined })); const own = join(s.dir, "index.html"); if (existsSync(own)) copy(own, join(to, "index.html")); else writeFileSync(join(to, "index.html"), page(basename(s.dir))); writeFileSync(join(to, "server.mjs"), `// Several people in one game: node server.mjs [PORT] [MOST]\nimport { host } from "./engine/engine/relay.js";\nawait host(import.meta.dirname, { port: Number(process.argv[2] ?? process.env.PORT ?? 8080), most: Number(process.argv[3] ?? 8) });\n`);
+  const size = walk(to, () => true).reduce((a, f) => a + statSync(f).size, 0); return `${relative(process.cwd(), to) || to}: ${(size / 1e6).toFixed(1)} MB, ${keep.length} models${left.length ? `; left out, since no source names them: ${left.slice(0, 12).join(", ")}${left.length > 12 ? ` and ${left.length - 12} more` : ""}` : ""}. Any web server can hand it out (a browser does not run it from the disk directly). For several people in one game: node ${relative(process.cwd(), to) || "."}/server.mjs PORT`;
 }
 
 const GUIDE = `# This game
