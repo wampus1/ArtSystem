@@ -72,7 +72,7 @@ game.plan("NAME", { at, turn, kinds, paint })    an interior made with plan and 
      open. kinds: { THING: "KIND" } gives things of the plan a kind of yours, by their name or their sort. → { rooms: { NAME: { at, size } }, things: { NAME } }
 game.scatter("KIND" | ["KIND", ...] | { KIND: weight }, { apart, n, at, size, paint, slope, keep, ok, scale, turn })
      apart: least distance. paint: only where the ground has it. slope: steepest. keep: [[PLACE or ROAD, metres], ...] stays clear.
-     ok: (x, z) => true|false. scale: a number or [from, to]. It never puts anything into water, walls or other things → the list of things
+     ok: (x, z) => true|false. scale, turn: a number or [from, to]. It never puts anything into water, walls or other things → the list of things
 game.light({ hour, sun, sky, fog, back, indoor, stars })    hour: 0 to 24, or morning noon evening night; may run on in game.every(...).
      sun and sky: strengths over those of the hour. fog: metres one sees. indoor: true = no sun and no sky, only lamps. back: the color behind all
      Lamps come with the models (light lamp in the sculpt) or with a kind's light. thing.data.lit = false puts them out
@@ -108,7 +108,7 @@ game.place("KIND", at, { name, turn, scale, on, y, data, state, tags, label, nea
 e   .pos.x .y .z  .turn  .scale  .vel  .data  .state  .shown  .solid  .gone  .tilt  .name  .kind  .walking  .isOpen  .locked  .ahead  .onGround
     a thing without a name of its own is called KIND1, KIND2, ... in the order it was placed; each kind counts for itself
     walkTo(place or thing, { near, run, speed, then })   finds its way around everything, through doors, after what moves. Call it once, not each tick
-    stop()  face(at)  distance(at)  sees(who, { far, wide })  say(text)  play("CLIP", { once, rate, then })  open()  close()  remove()
+    stop()  face(at)  distance(at)  sees(who, { far, wide })  say(text)  play("CLIP", { once: false goes round, rate, then })  play(null) ends it  open()  close()  remove()
     tween({ x, y, z, turn, scale }, secs, ease, then)     ease: linear smooth in out back bounce.   Whoever stands on something solid goes along with it
     after(secs, f)  every(secs, f)                        like game.after and game.every, but they end with the thing
     life  hurt(n, { by, push })  heal(n)                  hurt() → false when nothing happened
@@ -275,7 +275,7 @@ THE HAND          game.pointer({ press(p), drag(p), release(p), only })      p: 
   kind click(e, p)     pick: false      it lets the hand through             game.point: what is under it now
 THE EYE           const c = game.camera({ at, far, yaw, pitch, pan, zoom })  without a player: over a board, a table, a land. c.at = thing follows it. pan: metres one
      may shift it, zoom: [near, far]
-ASKING            game.where((x, z) => true|false, { at, r, step }) → the nearest such place, or null     game.near(at, r, "KIND")  game.free(at, r, tall)  game.path(a, b, { avoid })
+ASKING            game.where((x, z) => true|false, { at, r, step }) → the nearest such place, or null     game.near(at, r, "KIND")  game.free(at, r, tall)  game.path(a, b, { avoid, within: METRES })
                   e.walkTo(at, { avoid: (x, z) => 0 to 1 })       a way around what is to be avoided, as far as there is one. kind avoid(x, z, e): always
 
 FINDING OUT WHETHER IT WORKS AS A GAME
@@ -329,6 +329,7 @@ All of this is the same in a play by script; none of it changes the game. Emitte
 const SCREEN = `ENGINE, PANELS, SAVES, SCENES, WORDS
 PANELS  game.panel("ID", () => [ROW, ...], { at, wide, title, key, open, pause, hold, close, back })      asked anew all the time: rows say how it is now. null instead of rows takes the panel away for good; a function that returns null hides it for now: no box, no keys held, no pause. Too high for the picture: drawn smaller
   at: middle, full, left, right, top, bottom, "top left" ...      key: opens and closes it      pause: the world stands still      hold: hands are off the player (usual in the middle)
+  size and wide are pixels of a window about 540 high (words are 16 unless said), align: left, center, right
   ROW  "text" · { text, size, color, align } · { press: "LABEL", do, key, off, sel, icon, count, text } · { bar, of, label, color } · { icon: "KIND", text, count }
        { slots: [{ icon: "KIND", count, sel, off, label, tip, bar, do } or null, ...], across } · { row: [ROW, ...] } · { line: true } · { gap }
        { setting: "volume | music | effects | voice | mouse | shake | flip | language | keys" } · { map: { ... } }

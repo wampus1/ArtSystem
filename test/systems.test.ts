@@ -73,3 +73,16 @@ test("a shot breaks what breaks; a script gets in, drives to a place, and out; a
   const g = make((q) => { q.kind("rock", { model: cube(1.5, 1.5, 0.5), breaks: { n: 4, at: 3 } }); q.kind("shot", { model: { ball: 0.1, paint: "a" }, flies: { speed: 20 } }); q.place("rock", [5, 5]); q.player({ at: [5, 0] }); q.on("broke", (e: any) => q.log("broke", e.by?.kind)); }); g.player.shoot("shot", { at: [5, 0.8, 9] }); run(g, 60); assert.deepEqual(said(g), ["broke shot"]);
   const { Player } = await import(new URL("../../runtime/engine/play.js", import.meta.url).href), k = make((q) => { cars(q); q.effect("slow", { secs: 3 }); q.ability("jab", { key: "1", do() {} }); q.place("car", [0, 0]); q.player({ at: [-4, 0] }); }), p = new Player(k); await p.run('use car\nexpect one("player").riding === one("car1")\ngo (20, 30)\nexpect one("car1").distance([20, 30]) < 5\nhold jump 2\nuse\nexpect one("player").riding === null\nrestart\nwait 0.1\nexpect one("car1").distance([0, 0]) < 0.1'); assert.deepEqual(p.fails, []);
 });
+test("who explores answers a panel that stops the world, and go says why nobody moves", async () => {
+  const { Player } = await import(new URL("../../runtime/engine/play.js", import.meta.url).href), g = make((q) => { let on = true; q.panel("title", () => (on ? [{ text: "x" }, { press: "Begin", do() { on = false; } }] : null), { pause: true, open: true }); q.player({ at: [0, 0] }); });
+  const p = new Player(g); await p.run("go (5, 5)"); assert.match(p.fails[0], /press Begin/); await p.run("explore 5"); assert.ok(g.time >= 5 && Math.hypot(g.player.pos.x, g.player.pos.z) > 0.5);
+});
+
+test("a panel says when its sizes cannot be read, and an eye keeps the angle of the game", () => {
+  assert.throws(() => make((q) => q.panel("a", () => [{ text: "x", size: 3 }])).panels.panels(), /size is 3/); assert.throws(() => make((q) => q.panel("a", () => [{ text: "x", align: "middle" }])).panels.panels(), /no align "middle"/); assert.throws(() => make((q) => q.panel("a", () => ["x"], { wide: 13 })), /wide is 13/);
+  const g = make((q) => q.eye("over", { at: [0, 20, 0], look: [0, 0, 1], blend: 0 })); g.baseFov = 34; for (let i = 0; i < 5; i++) g.step(1 / 60); assert.equal(g.seen.fov, 34);
+});
+
+test("a panel with nothing to say does not keep escape from the menu", () => {
+  let out = false; const g = make((q) => q.panel("lost", () => (out ? ["over"] : null), { open: true, pause: true, close: false })); g.panels.escape(); assert.ok(g.panels.open.some((p: { id: string }) => p.id === "menu")); g.panels.escape(); out = true; g.panels.escape(); assert.ok(!g.panels.open.some((p: { id: string }) => p.id === "menu"));
+});

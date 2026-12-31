@@ -2,6 +2,17 @@
 
 What each version added and why, newest first. Up to v0.65 the project was called **ArtSystem** and its command `artsystem`; older entries keep that name.
 
+## v0.67.1: found by making one whole game
+
+A game was taken through all eight stages of `help "engine process"`. What stood in the way was in the engine:
+
+- **A camera of `game.eye` keeps the angle the game asked for** (`look.fov`). Until now it drew 62 degrees when the eye itself named none, so everything was smaller than planned.
+- **Escape opens the menu** also while a panel that has nothing to say is waiting; before, such a panel could block it for the whole game.
+- **`explore` and `go`** answer a panel that stops the world, or say that one does, instead of reporting that the player is stuck.
+- **`thing.play(null)`** ends a clip that goes round.
+- **`game.scatter`** takes a range for `turn`, as it does for `scale`.
+- **Panels** refuse sizes nobody can read and an `align` that does not exist; help says that `size` and `wide` are pixels.
+
 ## v0.67: what the large engines have as systems of their own
 
 Compared with Unity, Unreal and Godot, eleven things had to be written by hand in every game. They are now parts of the 3D engine. Each costs nothing until it is used.

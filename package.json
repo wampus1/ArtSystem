@@ -1,6 +1,6 @@
 {
   "name": "ai-game-toolkit",
-  "version": "0.67.0",
+  "version": "0.67.1",
   "description": "Tools for AI agents that make games: pixel art, 3D models with skeletons and clips, and a 3D engine that is written, played, tested and measured as text.",
   "type": "module",
   "main": "dist/src/index.js",
