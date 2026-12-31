@@ -98,7 +98,7 @@ function guard<A>(fn: (a: A) => ReturnType<typeof text> | Promise<ReturnType<typ
 }
 
 export function createServer(): McpServer {
-  const server = new McpServer({ name: "ai-game-toolkit", version: "0.66.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "ai-game-toolkit", version: "0.67.0" }, { instructions: INSTRUCTIONS });
 
   server.registerTool("help", {
     description: `ArtScript reference. No topic: command list. Topics: 'loop' (how to work: read it first), 'lesson NAME' (right and wrong side by side as a picture: ${lessonNames().join(", ")}), a command verb (shape, grid, ...), 'small' (how to make items, characters, monsters and tiles at 8-48 px), '32x32' (what changes at 24-48 px: forms, depth, surfaces), '64x64' (drawing sprites with contours and limbs instead of rows, 32-96 px), 'items' (hats, clothes, armor, bags, tools: hollow, sewn, trimmed), 'sculpt' (creatures built in space: any angle, poses, animation), 'rig' (drawn parts on bones, poses and animation), 'motion' (rules: planted feet, springs, gears, lamps), 'fx' (fire, smoke, lightning), 'export' (engines, project setup), 'materials' (ready-made ramps and finishes), 'conventions' (coordinates, colors, placement), 'lint' (rules).`,

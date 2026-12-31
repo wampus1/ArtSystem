@@ -1810,7 +1810,36 @@ The help for the engine was a page of syntax for every part of it and one line o
 
 What it does not show: whether games made with these pages are better than those made without. That needs the same requests given to agents with both versions, and somebody who plays the results.
 
-## 99. Remaining gaps
+## 99. v0.67: what the large engines have as systems of their own
+
+What Unity, Unreal and Godot offer was listed and compared with this engine. Their documentation could not be opened from here, so the list rests on what is generally known about them and on search summaries. Tools for people at a screen (editors, node graphs) were left out: here everything is text.
+
+**Each system is a file of its own** in `runtime/engine/`, joined to the engine in one place at the end of `engine.js`. None is asked for anything while a game does not use it.
+
+| file | what | how |
+| --- | --- | --- |
+| `drive.js` | vehicles, seats | A vehicle is one loose body. A wheel asks how far the ground is, bears its share as a spring and holds sideways as far as its grip goes. All wheels ask first and push afterwards; one after the other, the last would do the work of all |
+| `moves.js` | what the player's body can do | goes through the same walls and floors as walking; what it does is a word, `e.how` |
+| `lines.js` | roads, rails | centripetal curve over the ground; heights never swing above or below the places given |
+| `fields.js` | forces | what sleeps is woken only when a field comes, goes or changes |
+| `shatter.js`, `cut.js` | breaking | cells around points that lie closer together at the blow; the pieces add up to the thing (tested on six forms). The same blow gives the same pieces |
+| `powers.js` | effects, pools, abilities | numbers are reckoned when read; pools follow from when they were last touched, so nothing is filled tick by tick |
+| `wants.js` | who decides for himself | the highest score wins, with a small lead for what was begun; asked five times a second, not all in the same tick |
+| `eyes.js` | cameras, colors | the most important one that counts has the picture |
+| `windows.js`, `panes.js` | mirrors, screens, portals | the scene once more, drawn exactly into the frame, as coarse as the picture around it, two a picture at most |
+
+**Measured** (one tick has 16.7 ms): 20 cars driving 0.77 ms, asleep 0.05; 300 things under 3 effects each 0.08; 100 minds with senses 0.07; 10 fields over 100 loose things 0.13; 100 things along a line 0.28; 156 pieces falling 1.4. The first break of a sculpted model of 24,000 triangles took 1.4 s with the cutter of v0.64 and takes about 0.09 s with one made for it; after that the pieces are there.
+
+**Found by tests, not by looking**: pieces that overlapped and together were up to ten times the thing; a car that lost its speed when a save was loaded; a built road wound inside out.
+
+`test/systems.test.ts` plays every system headless, and saves and loads in the middle of a ride.
+
+## 100. Remaining gaps
+
+- A window seen in another window shows its last picture, not a new one, and sounds do not go through portals.
+- A vehicle has no gears and no engine sound by itself, and its wheels do not sink into soft ground.
+- Hands and feet do not reach for ledges and ladders by themselves: a model needs clips named climb and hang.
+- Pieces of a broken thing are not kept in a save.
 
 - What sticks to a ball or moves otherwise is drawn one by one. Some hundreds are fine, thousands are not.
 - What runs has one surface per place: none under a bridge that has some on it, no pipes, no waves that break.

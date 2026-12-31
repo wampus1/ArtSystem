@@ -1,0 +1,43 @@
+// Cameras that stand ready. Each is written down once: where it is, what it looks at, when it counts. The most important
+// one that counts right now has the picture, and one goes over into the other by itself. The view of the player is what
+// is left when none does. Colors of the whole picture (light, contrast, warmth) are here as well.
+
+import { Entity, GameError, only } from "./engine.js";
+import { isLine } from "./lines.js";
+
+const RAD = Math.PI / 180, KEYS = ["at", "line", "around", "ahead", "yaw", "pitch", "far", "behind", "free", "side", "up", "look", "lookOff", "see", "fov", "soft", "dead", "clear", "when", "in", "order", "blend", "lock", "on", "sway"], wrap = (d) => ((d % 360) + 540) % 360 - 180;
+export class Eyes {
+  constructor(g) { this.g = g; this.all = new Map(); this.no = 0; }
+  add(name, o = {}) {
+    if (typeof name !== "string") throw new GameError("a camera needs a name", 'game.eye("NAME", { ... })'); const g = this.g, C = { order: 0, blend: 0.6, soft: 0.12, dead: 0, up: 0, side: 0, pitch: -18, far: 6, on: true }, set = (q) => { only(`eye "${name}"`, q, KEYS); if (q.line && !isLine(q.line)) throw new GameError(`eye "${name}": line takes what game.line gives`); if (q.at && q.line) throw new GameError(`eye "${name}" is at a place or on a line, not both`); Object.assign(C, q); }; set(o); C.no = ++this.no; C.name = name; this.all.set(name, C);
+    const api = { set: (q) => { set(q); return api; }, remove: () => { if (this.all.get(name) === C) this.all.delete(name); } }; Object.defineProperties(api, { on: { get: () => C.on, set: (v) => { C.on = !!v; } }, live: { get: () => g._eyeRun?.C === C } }); return api;
+  }
+  thing(v) { const g = this.g; if (typeof v === "function") v = g._call("eye", null, v); if (v === undefined || v === null) return null; if (typeof v === "string") return g.has(v) ? g.one(v) : null; return v instanceof Entity ? (v.gone ? null : v) : v; }
+  counts(C) { if (!C.on) return false; if (C.in) { const z = this.thing(C.in), P = this.g.player; if (!z || !P || !(z._in?.has(P) || (!z._in && z.distance(P) < z.radius))) return false; } return !C.when || !!this.g._call(`eye "${C.name}"`, null, C.when); }
+  /** The middle of what is looked at. */
+  mid(v, off) { const g = this.g, e = this.thing(v), a = off ?? [0, 0, 0]; if (!e) return null; if (e instanceof Entity) return { x: e.pos.x + a[0], y: e.pos.y + (e === g.player ? g.playerDef.eye * 0.92 : e.tall * 0.7) + a[1], z: e.pos.z + a[2] }; const p = g._point(e); return { x: p.x + a[0], y: p.y + a[1], z: p.z + a[2] }; }
+  pose(C, R, dt) {
+    const g = this.g, P = g.player; let T = null, far = C.far; if (C.see) { const l = [C.see].flat().map((v) => this.mid(v)).filter(Boolean); if (l.length) { const c = l.reduce((s, p) => ({ x: s.x + p.x / l.length, y: s.y + p.y / l.length, z: s.z + p.z / l.length }), { x: 0, y: 0, z: 0 }), w = Math.max(...l.map((p) => Math.hypot(p.x - c.x, (p.y - c.y) * 1.6, p.z - c.z))); far = Math.max(C.far, (w + 1.2) / Math.tan(((C.fov ?? 60) * RAD) / 2)); T = c; } }
+    T ??= this.mid(C.look ?? C.around ?? P, C.lookOff) ?? { x: 0, y: 1, z: 0 }; const K = (R.T ??= { ...T }), d = Math.hypot(T.x - K.x, T.y - K.y, T.z - K.z); if (d > 12) Object.assign(K, T); else if (d > C.dead) { const s = (C.dead ? (d - C.dead) / d : 1) * (C.soft > 0 ? 1 - Math.exp((-dt * 3) / C.soft) : 1); K.x += (T.x - K.x) * s; K.y += (T.y - K.y) * s; K.z += (T.z - K.z) * s; }
+    let x, y, z, yaw = null; if (C.at) { const p = this.mid(C.at) ?? K, e = this.thing(C.at); [x, y, z] = e instanceof Entity ? [p.x, p.y + C.up, p.z] : [p.x, p.y + C.up, p.z]; }
+    else if (C.line) { const q = C.line.near([K.x, K.y, K.z]), m = q.m + (C.ahead ?? 0); R.m = R.m === undefined || Math.abs(R.m - m) > C.line.long / 2 ? m : R.m + (m - R.m) * (C.soft > 0 ? 1 - Math.exp((-dt * 2.2) / C.soft) : 1); const p = C.line.at(R.m, C.side, C.up); x = p.x; y = p.y; z = p.z; }
+    else { const A = this.thing(C.around) ?? P; let p = C.pitch; if (C.free) { yaw = g.look.yaw; p = g.look.pitch; } else if (C.behind && A instanceof Entity) { const w = wrap(A.turn + (C.yaw ?? 0)); R.yaw = R.yaw === undefined ? w : wrap(R.yaw + wrap(w - R.yaw) * (1 - Math.exp((-dt * 2.5) / Math.max(0.05, C.soft * 2)))); yaw = R.yaw; } else yaw = C.yaw ?? 180; const a = yaw * RAD, b = p * RAD, s = C.side; K.r = [-Math.cos(a) * s, C.up, Math.sin(a) * s]; const c = { x: K.x + K.r[0], y: K.y + K.r[1], z: K.z + K.r[2] }; let w = { x: -Math.sin(a) * Math.cos(b), y: -Math.sin(b), z: -Math.cos(a) * Math.cos(b) }, l = far;
+      if (C.clear !== false) { const h = g._world.ray(c, w, far + 0.3, (A instanceof Entity ? A : P)?.handle ?? null), n = Math.max(0.5, Math.min(far, h.far - 0.3)); R.arm = R.arm === undefined || n < R.arm ? n : Math.min(n, R.arm + dt * 7); l = R.arm; } x = c.x + w.x * l; y = c.y + w.y * l; z = c.z + w.z * l; const f = g._floor(x, z, c.y); if (C.clear !== false && y < f + 0.25) y = f + 0.25; const to = { x: c.x, y: c.y, z: c.z }; return { x, y, z, to, fov: C.fov, yaw }; }
+    const to = { x: K.x, y: K.y, z: K.z }; if (C.sway) { const t = g.time, h = C.sway * 0.02; to.x += (Math.sin(t * 1.7) + 0.5 * Math.sin(t * 3.1)) * h; to.y += Math.sin(t * 2.3) * h; to.z += Math.cos(t * 1.3) * h; } return { x, y, z, to, fov: C.fov, yaw: Math.atan2(to.x - x, to.z - z) / RAD };
+  }
+  /** For the one in the seat: which camera has the picture, and where it is now. */
+  step(dt) {
+    const g = this.g, R0 = g._eyeRun; if (!this.all.size && !R0) return; let C = null; for (const q of this.all.values()) if ((!C || q.order > C.order || (q.order === C.order && q.no > C.no)) && this.counts(q)) C = q; if (!C && !R0) return; let R = R0; if ((R?.C ?? null) !== C) { const from = g.seen ?? this.own(); R = g._eyeRun = { C, t: 0, secs: C ? C.blend : R0?.C?.blend ?? R0?.secs ?? 0.6, from: { ...from, to: { ...from.to } }, fresh: true, T: undefined, steer: R0?.steer }; if (C && R.secs <= 0) R.cut = true; }
+    R.t += dt; const q = C ? this.pose(C, R, dt) : { ...this.own() }, k = R.secs > 0 ? Math.min(1, R.t / R.secs) : 1, s = k * k * (3 - 2 * k), base = g.baseFov ?? 62; if (!C && k >= 1) { g._eyeRun = null; g.seen = null; return; } const mix = (a, b) => a + (b - a) * s, f0 = R.from.fov ?? base, f1 = q.fov ?? base;
+    g.seen = s >= 1 ? { ...q, fov: f1, cut: false } : { x: mix(R.from.x, q.x), y: mix(R.from.y, q.y), z: mix(R.from.z, q.z), to: { x: mix(R.from.to.x, q.to.x), y: mix(R.from.to.y, q.to.y), z: mix(R.from.to.z, q.to.z) }, fov: mix(f0, f1), cut: false }; if (R.cut) { g.seen.cut = true; R.cut = false; }
+    if (C?.lock) { const o = this.thing(C.lock), P = g.player; if (o instanceof Entity && P) { const m = this.mid(o), dx = m.x - P.pos.x, dz = m.z - P.pos.z, l = Math.hypot(dx, dz), a = Math.min(1, dt * 8); if (l > 0.3) { g.look.yaw = wrap(g.look.yaw + wrap(Math.atan2(dx, dz) / RAD - g.look.yaw) * a); g.look.pitch += (Math.max(-60, Math.min(60, Math.atan2(m.y - P.pos.y - g.playerDef.eye, l) / RAD - (g.playerDef.view === "third" ? 8 : 0))) - g.look.pitch) * a; } } }
+    // where "forward" is: as seen, but whoever walks on while the picture cuts keeps his way until he lets go
+    const own = !C || C.free || C.lock, yaw = own ? null : q.yaw; if (own) R.steer = undefined; else if (R.steer === undefined || R.steer === null || !(g.input.move[0] || g.input.move[1]) || Math.abs(wrap(yaw - R.steer)) < 25) R.steer = yaw;
+  }
+  own() { const g = this.g, was = [g.shot, g.seen]; g.shot = g.seen = null; try { const l = g.lens(); return { x: l.x, y: l.y, z: l.z, to: { ...l.to } }; } finally { [g.shot, g.seen] = was; } }
+}
+
+const GRADE = ["light", "contrast", "color", "warm", "tint", "much", "edge"], PLAIN = { light: 1, contrast: 1, color: 1, warm: 0, tint: "#ffffff", much: 0, edge: 0 }, rgb = (c) => { const m = /^#([0-9a-f]{6})$/i.exec(c); if (!m) throw new GameError(`grade: tint "${c}"`, 'six digits: "#rrggbb"'); const v = parseInt(m[1], 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; };
+/** The colors of the whole picture, going over from what they are. null: as they were made. */
+export function grade(g, o, secs = 0.8) { const q = { ...PLAIN, ...(o ?? {}) }; only("grade", o ?? {}, GRADE); for (const k of ["light", "contrast", "color", "warm", "much", "edge"]) if (!Number.isFinite(q[k])) throw new GameError(`grade: ${k} is ${q[k]}, not a number`); const to = [q.light, q.contrast, q.color, q.warm, ...rgb(q.tint), q.much, q.edge]; g._grade = { from: graded(g) ?? [1, 1, 1, 0, 1, 1, 1, 0, 0], to, t: g.time, secs, o: o ?? null }; }
+export function graded(g) { const G = g._grade; if (!G) return null; const k = G.secs > 0 ? Math.max(0, Math.min(1, (g.time - G.t) / G.secs)) : 1; return G.from.map((v, i) => v + (G.to[i] - v) * k); }

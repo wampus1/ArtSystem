@@ -1,6 +1,6 @@
 # AI Game Toolkit
 
-Tools for **AI agents that make games**: pixel art, 3D models, and a 3D engine. An agent such as Claude uses them over MCP or from the command line. It writes everything as text, and the tools answer in words, measurements and pictures. (v0.66, formerly called *ArtSystem*.)
+Tools for **AI agents that make games**: pixel art, 3D models, and a 3D engine. An agent such as Claude uses them over MCP or from the command line. It writes everything as text, and the tools answer in words, measurements and pictures. (v0.67, formerly called *ArtSystem*.)
 
 <img src="examples/engine/mechanics.png" width="800" alt="Four small test games: a stone room seen from above, a stream running through dug ground, a desert canyon, and a large ball with things stuck to it">
 
@@ -35,9 +35,11 @@ The same creatures, people and buildings export as `.glb` files with a skeleton,
 A game is a folder of text: `game.js`, the sources of its models, and scripts that play it. It runs in any browser with WebGL2.
 
 - **World:** terrain, caves, water, generated rooms, worlds larger than what is loaded at once
-- **Things and people:** physics, ropes and hinges, characters that find their way, sight and hearing
+- **Things and people:** physics, ropes and hinges, characters that find their way, sight and hearing, and decide what matters most to them
+- **Getting about:** vehicles, mounts, ladders, ledges, swimming, roads and rails, wind and gravity
+- **Rules:** effects, stats, mana and abilities; things that break into real pieces
 - **Around it:** panels, menus, saves, settings, cutscenes, sound and music, languages, several players over a network
-- **Views:** first person, third person, from above, from the side, or a mouse-driven board
+- **Views:** first person, third person, from above, from the side, or a mouse-driven board; cameras that take over, mirrors, screens and portals
 
 ### Testing without a screen
 

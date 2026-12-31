@@ -5,9 +5,9 @@
 
 import { GameError, Entity } from "./engine.js";
 
-const FIELDS = ["player", "input", "look", "playerNow", "drive", "_spawn", "_grew", "ui", "aim", "point", "_opened"];
+const FIELDS = ["player", "input", "look", "playerNow", "drive", "_spawn", "ui", "aim", "point", "_opened", "seen", "_eyeRun"];
 export const hands = () => ({ move: [0, 0], look: [0, 0], held: new Set(), pressed: new Set(), ray: null, down: false, acts: [] });
-const fresh = () => ({ player: null, input: hands(), look: { yaw: 180, pitch: 0 }, playerNow: undefined, drive: null, _spawn: null, _grew: undefined, ui: { say: null, ask: null, notes: [] }, aim: null, point: null, _opened: new Map() });
+const fresh = () => ({ player: null, input: hands(), look: { yaw: 180, pitch: 0 }, playerNow: undefined, drive: null, _spawn: null, ui: { say: null, ask: null, notes: [] }, aim: null, point: null, _opened: new Map(), seen: null, _eyeRun: null });
 const LIMIT = (v, m) => (Number.isFinite(v) ? Math.max(-m, Math.min(m, v)) : 0);
 
 export const Seats = {
@@ -41,8 +41,8 @@ export const Seats = {
 
   /** Where the one in the seat will be after these inputs, if nothing gets in the way that is not there yet. Nothing in the world changes. */
   foresee(list, dt) {
-    const e = this.player; if (!e || e.gone) return null; const keep = { input: this.input, look: this.look, drive: this.drive, player: e, aim: this.aim }; this.look = { ...this.look }; let body = e; const G = Object.create(e); G.pos = { ...e.pos }; G.vel = { ...e.vel }; G._ghost = true; const I = { ...hands(), move: [...this.input.move], held: new Set(this.input.held) }; this.input = I; this._ghost = true; const still = e.isLimp || !!e._stuck || this.drive || !!this.playerDef.rolls;
-    try { for (const q of list) { if (q.m) I.move = q.m; if (q.h !== undefined) I.held = new Set(q.h.split(" ")); I.look = q.l ? [...q.l] : [0, 0]; I.pressed = new Set((q.p ?? []).filter((k) => k === "jump")); if (still) { this.look.yaw += I.look[0]; this.look.pitch = Math.max(-85, Math.min(85, this.look.pitch + I.look[1])); } else { this.player = G; body = G; this._player(dt); } } return { x: body.pos.x, y: body.pos.y, z: body.pos.z, turn: body.turn, yaw: this.look.yaw, pitch: this.look.pitch }; } finally { this._ghost = false; Object.assign(this, keep); }
+    const e = this.player; if (!e || e.gone) return null; const keep = { input: this.input, look: this.look, drive: this.drive, player: e, aim: this.aim, seen: this.seen, _eyeRun: this._eyeRun }; this.look = { ...this.look }; let body = e; const G = Object.create(e); G.pos = { ...e.pos }; G.vel = { ...e.vel }; G._ghost = true; const I = { ...hands(), move: [...this.input.move], held: new Set(this.input.held) }; this.input = I; this._ghost = true; const still = e.isLimp || !!e._stuck || !!e._mount || this.drive || !!this.playerDef.rolls;
+    try { for (const q of list) { if (q.m) I.move = q.m; if (q.h !== undefined) I.held = new Set(q.h.split(" ")); I.look = q.l ? [...q.l] : [0, 0]; I.pressed = new Set((q.p ?? []).filter((k) => k === "jump" || k === "dash" || k === "crouch")); if (still) { this.look.yaw += I.look[0]; this.look.pitch = Math.max(-85, Math.min(85, this.look.pitch + I.look[1])); } else { this.player = G; body = G; this._player(dt); } } return { x: body.pos.x, y: body.pos.y, z: body.pos.z, turn: body.turn, yaw: this.look.yaw, pitch: this.look.pitch }; } finally { this._ghost = false; Object.assign(this, keep); }
   },
   _seatsSaved() { const l = []; this._each((S) => l.push({ id: (S ?? this._seat).id, name: (S ?? this._seat).name, look: { ...this.look }, spawn: this._spawn, open: [...this._opened], drives: !!this.drive })); return l; },
   _seatsBack(l) { this._each(() => { const q = l.find((s) => s.id === this._seat.id); if (!q) return; this.look = { ...q.look }; if (q.spawn) this._spawn = { ...q.spawn }; this._opened = new Map(q.open.filter(([k]) => this.panels.all.some((p) => p.id === k))); }); },

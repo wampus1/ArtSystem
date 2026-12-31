@@ -2,6 +2,22 @@
 
 What each version added and why, newest first. Up to v0.65 the project was called **ArtSystem** and its command `artsystem`; older entries keep that name.
 
+## v0.67: what the large engines have as systems of their own
+
+Compared with Unity, Unreal and Godot, eleven things had to be written by hand in every game. They are now parts of the 3D engine. Each costs nothing until it is used.
+
+- **Vehicles and mounts**: cars and tanks on sprung wheels, boats, things that fly. The player and others get in, ride and get out; a vehicle can follow a road by itself.
+- **Moves of the player**: crouch, slide, dash, jumps in the air and off walls, ledges, ladders, gliding, swimming.
+- **Roads and rails**: a smooth line through places. Lay a road along it, build a bridge, send a train down it.
+- **Forces**: wind, belts, lifts of air, low gravity, magnets, small planets.
+- **Breaking**: a thing comes apart into pieces of its own model, smaller where it was hit.
+- **Effects and abilities**: effects change numbers for a while and give them back; pools such as mana; abilities with a price, a wait and a reason when they are refused.
+- **Minds**: people weigh what matters most right now, and remember where they last saw somebody.
+- **Cameras** that stand ready and take over when they count. **Mirrors, screens and portals** that one can walk through. **Colors** of the whole picture.
+- **Kinds made from kinds**: a variant is written in one line.
+
+Three new pages of help (`engine motion`, `engine minds`, `engine cameras`). Scripts can get in, drive to a place and get out.
+
 ## v0.66: a new name
 
 The project is now called **AI Game Toolkit**, because it makes whole games and not only art. The package, the command and the MCP server are `ai-game-toolkit`.

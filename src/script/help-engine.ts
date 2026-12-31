@@ -39,6 +39,9 @@ PAGES OF SYNTAX  help "engine WORD" with any other word finds the lines that hav
        help "engine mechanics"  parts for unusual rules: ground that changes, running water, light and shade, tapes of the past, sticking and rolling,
                              the hand instead of a player
        help "engine bodies"  what falls and is tied: stacks, ropes, hinges, motors; limbs: a second clip, looking, going limp
+       help "engine motion"  vehicles, mounts, crouch, dash, ledges, ladders, swimming, roads and rails, wind and gravity, things that break
+       help "engine minds"   effects and stats, mana, abilities, who decides by himself, senses, kinds made from kinds
+       help "engine cameras" cameras that take over, mirrors, screens, portals, colors of the picture
        help "engine effects" smoke, trails, marks, weather, fades; where sound comes from, music
        help "engine screen"  panels, slots, menu, pins, small map, settings, saves that last, directed scenes, other languages
        help "engine players" several people in one world, over the net
@@ -98,6 +101,7 @@ game.kind("NAME", { ... })     every key can be left out; a wrong one is named, 
         lets it fly on. e.by: who shot it
   hangs    true: it is meant to be in the air (game_check says nothing).   through: true: a ledge one jumps up through
   states   { NAME: { enter(e), update(e, dt), leave(e), on: { EVENT(e, data) } } }, state: "NAME" first      e.to("NAME"); e.stateTime
+  drives, seat, breaks, ladder      vehicles, mounts, pieces: help "engine motion"      like, stats, pools, wants, senses      help "engine minds"
   click(e, p), pick, floats, loose { rolls }     the hand, water, rolling: help "engine mechanics"
   clips    { idle, walk, run, jump, fall: "NAME" }  when the clips of the model are called otherwise. They play by themselves
 game.place("KIND", at, { name, turn, scale, on, y, data, state, tags, label, near, locked })  → e.   on: "NAME": it stands on that thing
@@ -359,6 +363,86 @@ BY SCRIPT   join [NAME]      one more comes, the script goes on as him      as N
 HOLDS WHEN  chance comes from game.random and time from game.time (game_check says so), and nothing is kept in variables outside of the game's function.
             Whoever comes late plays all of it through quickly; a machine that went another way is given the world of the first one`;
 
+const MOTION = `ENGINE, WAYS OF GETTING ABOUT      moves of the player, vehicles and mounts, lines that things follow, places with other forces, things that break
+MOVES OF THE PLAYER   game.player({ moves: { ... } })      each is off until it is named; true takes the usual numbers, a table changes some of them
+  crouch: { tall, speed, key }      held (c or Ctrl): lower body and eye, fits under things, does not stand up where there is no room      slide: { speed, secs } from a run into a crouch
+  dash: { speed, secs, wait, air, safe, key }      q. safe: true nothing hurts him in it      airJumps: 1 a double jump      wallJump: { push, slide } off a wall; slide: how fast he slips down it
+  ledge: { high, hang }      jumps at an edge and pulls himself up as far as high; hang: true he hangs first, forward or jump goes up, back lets go
+  glide: { fall, air }  jump held while falling      swim: { speed, breath }  jump up, crouch down, forward where he looks; breath: seconds under water, then he loses life
+  ladder: { speed }      any kind with ladder: true is climbed by walking against it, also without moves; jump lets go
+  e.how  "crouch" "slide" "dash" "ledge" "hang" "ladder" "glide" "swim" "airjump" "walljump" or null; the clips crouch, slide, dash, climb, hang, glide, swim play by themselves
+  game.on("move", (e) => ...)  e.how, for sounds and dust      in scripts: hold crouch 2 · press dash · press jump
+VEHICLES          kind drives: true | { as, top, power, brake, steer, grip, ... }      a loose body that is driven: it crashes, tips, tows and is thrown like any other
+  as: "wheels" (usual) · "tracks" turns on the spot · "boat" floats · "flyer" jump up, run or crouch down      top: metres a second   power, brake: what it gains, loses a second
+  steer: degrees (less at speed by itself)   grip: 1.1; below 0.6 it drifts   slide: how much the back slips while braking   travel: metres its springs give
+  wheels: joints of the model named wheel... are found; else four corners. Or a list of joints or places [x, y, z]. r: size. wheel: "KIND" puts one there that turns
+  turns: "front" | "back" | "all" which ones steer      rights: false it stays on its roof (event righted)
+  e.steer = { go: -1 to 1, turn: -1 to 1, brake, up }      from code      e.going  metres a second forwards      e.wheels [{ on, slip, load }] for dust and noise
+  e.driveTo(line | place | thing, { speed, near, loop, then })      by itself: brakes for bends, backs off when it is stuck. null: stops
+SEATS             anything one can get into: kind seat: { at, joint, clip, eye, far, hide, turn, label, enter(e, who), leave(e, who) }. A kind with drives has one by itself
+  use gets in, use gets out. at: [x, y, z] in the thing; eye: metres over the seat, far: distance of the picture      a kind with walk and a seat is ridden: it goes where the hands say
+  who.mount(e)  who.dismount()  who.riding  e.rider      people too, not only the player      events mounted, dismounted { thing, on | from }
+  in scripts: use NAME gets in, go PLACE drives there by itself, hold forward left 2 at the wheel, hold jump 1 brakes, use without a name gets out
+LINES             const L = game.line([[x, z], ...], { closed, smooth: false, up })      a smooth way through places, in metres. [x, y, z] in the air; [x, z] stays on the ground
+  L.long   L.at(m, side, up) → { x, y, z, turn, tilt }   L.near(place) → { m, far, side }   L.bend(m) metres of radius   L.spots(apart, { side, up }) places for posts and lamps
+  L.lay({ wide, paint, level: false })      levels and paints the ground under it      L.build({ wide, thick, paint, up, side, from, to, solid })  a road, rail, wall or bridge along it → .remove()
+  e.along(L, { speed, from, loop: true | "back", side, up, turn, lean, then })  → { m, speed } to read and to set      e.along(L, { behind: OTHER, gap })  a train
+     what stands on it goes along. null: leaves it      for people on foot: walkTo; for what drives: driveTo
+FORCES            const f = game.field({ at, size | r, ... })      a box, a ball, or without both the whole level. at a thing: it goes along with it
+  gravity: 0.3 a share of the usual, or [x, y, z]      push: [x, y, z] metres a second more each second      flow: [x, y, z] the speed it carries things to: wind, a shaft of air
+  belt: true with flow, only what stands on the ground      pull: N towards the middle, below 0 away from it      swirl: N around it      drag: how fast it slows things
+  soft: metres over which it fades in      for, but: kinds or tags      enter(e), leave(e)      f.on  f.set({ ... })  f.remove()  f.members
+BREAKING          kind breaks: true | { n, at, push, secs, paint, sound, solid, do(e, by) }      hit faster than at metres a second it comes apart into n pieces of itself, smaller where it was hit
+  paint: the inside of it; without one the colors next to the break. secs: how long the pieces lie (Infinity: for good). solid: true others stand on them; costs more
+  with life: breaks when life is gone, not from a blow      e.shatter({ at, n, push })  at any time → the pieces      event broke { thing, by }
+  A model with closed forms breaks cleanly. Heavy ones (over 20k triangles) take a moment the first time`;
+
+const MINDS = `ENGINE, POWERS AND MINDS      effects and numbers they change, what is used up, abilities, who decides for himself, kinds made from kinds
+EFFECTS           game.effect("NAME", { secs, stats, every, tick(e, q), start(e, q), end(e, q), stack, most, tags, stops, blocks, look, label })
+  stats: { walk: "x0.5", life: 20, hurt: "=0" }      a number adds, "x" multiplies, "=" sets; given back by themselves when it ends, however many overlap
+     walk, run, jump, life, turnSpeed, hurt (what a blow does to it), wait (of abilities), POOL.max, POOL.grow, and any name in stats of the kind
+  e.give("NAME", { secs, by, n })      stack: "renew" (usual) its time begins anew · "add" longer · "more" one more of it, up to most · "keep" the first stays
+  every, tick: each so many seconds      q: { n, by, data, end }      stops: names or tags it takes off      blocks: names or tags that can't come while it lasts
+  look: smoke or sparks as in help "engine effects"      e.under("NAME or tag") → how many      e.lasts("NAME") seconds      e.lift("NAME or tag")      events gained, lost
+NUMBERS           kind stats: { NAME: N }      e.stat("NAME") → with all that is in effect on it. Use it in your rules instead of the bare number
+WHAT IS USED UP   kind or player pools: { NAME: { max, grow, start, rest } | N }      grow: a second, by itself; rest: seconds after use before it grows again
+  e.pool("NAME")      e.fill("NAME", N)  below 0 takes; false: not enough, and nothing was taken. Without N: full      hud: game.hud("NAME", () => game.who.pool("NAME"), { of: N })
+ABILITIES         game.ability("NAME", { key | button, label, cost: { POOL: N }, wait, charges, cast, moves, clip, needs, not, when(e, to), far, begin, do(e, to), broken })
+  cost life: N works too      wait: seconds until the next      charges: how many are kept      cast: seconds it takes; walking breaks it off unless moves: true
+  needs, not: effects or tags he must, must not be under      when: returns true, or the reason as a text      key: the player does it to what he looks at
+  e.cast("NAME", to)      for anybody      e.can("NAME", to)   e.whyNot("NAME", to) → text or null   e.waits("NAME") seconds   e.casting   e.breakOff()
+  events cast { thing, name, at }, refused { thing, name, why }, broken      show why: a refusal without a word feels like a broken key
+WHO DECIDES       kind wants: { NAME: { score, start(e), do(e, dt), stop(e), least, rest } }      the one with the highest score is done; 0 or less never
+  score: N or (e) => 0 to 1, asked five times a second. Give one a small number: what is done when nothing matters. What was begun has a small lead, so nobody dithers
+  do returning "done" ends it   least: seconds it goes on at least   rest: seconds before it comes again      e.mind → { now, secs, scores }; game_play writes down each change
+  Take wants when any of several things can matter at any time; states (help "engine things") when one thing follows on another
+WHAT ONE KNOWS    kind senses: { of: "player" | KIND or tag | [...], far, wide, close, forget, every }      sees with walls and backs in mind; keeps where it saw them last
+  e.knows("WHO") → { who, sees, at, ago } or null      e.learn("WHO", at)  told, heard      events spotted { thing, who, again }, hid, forgot
+     go to k.at when k.sees is false: that is what searching looks like
+KINDS FROM KINDS  game.kind("NAME", { like: "OTHER", ... })      all of the other but for what is said here. Tables (data, on, clips, states, wants, stats, drives ...) are laid over each other,
+     null takes a key away; the rest is replaced. all("OTHER"), nearest, on.touch and sees count them in      a family of ten costs ten short lines`;
+
+const CAMERAS = `ENGINE, CAMERAS, MIRRORS, COLORS OF THE PICTURE
+CAMERAS THAT STAND READY   game.eye("NAME", { place, what it looks at, when it counts })      the most important one that counts has the picture; one goes over into the other by itself.
+     When none counts it is the view of the player again
+  place, one of   at: [x, y, z] or a thing, with up      line: L, ahead, side, up  goes along a line with him (help "engine motion")      around: a thing with far, yaw, pitch, side, up
+     behind: true turns with the thing      free: true the mouse turns it      clear: false goes through walls instead of coming nearer
+  looks at        look: a place or a thing (usual: the player), lookOff: [x, y, z]      see: [A, B] keeps all of them in the picture
+  how             fov   soft: seconds it lags   dead: metres he may move before it follows   sway: N like held in a hand   blend: seconds of going over, 0 cuts
+  when            when() → true   in: a zone or thing he is in   order: the higher one wins   c.on = false      c.live  c.set({ ... })  c.remove()
+  lock: a thing   the player keeps facing it: a duel      while a camera has the picture, forward means forward as it is seen
+     A cut never turns him round: who holds a key walks on the way he went
+  For a scene that runs by itself: game.scene (help "engine screen"). For a board without a player: game.camera (help "engine mechanics")
+WINDOWS           game.window({ at: middle of its lower edge, size: [wide, high], turn, tilt, ... })      it faces turn, as a thing does. Put a frame around it
+  as it is        a mirror      eye: "NAME" of a camera, or { at, look, fov }  a screen that shows it. every: seconds between two pictures of it
+  to: OTHER       a way through: const a = game.window({ ... }); game.window({ ..., to: a }). One sees through it and walks through it; what is thrown or shot goes on at the other end,
+                  turned as the two are to each other. for: KIND or tag, through: false only looks      event through { thing }
+  tint   sharp: below 1 coarser and cheaper   far: beyond that it stands still      w.on  w.set({ ... })  w.remove()
+  Each one in sight draws the scene once more, small. At most two a picture, the nearest first; keep two in view, not six
+COLORS            game.grade({ light, contrast, color, warm, tint, much, edge }, secs)      over the whole picture: 1, 1, 1, 0 are as it was. color 0 is grey, warm -1 to 1,
+                  tint with much 0 to 1, edge 0 to 1 darkens the corners      null: as it was      costs one pass, only while it is on
+                  for a state of things (hurt, night, memory), not for a look that is always there: that belongs in the paints`;
+
 const PAGES: [string[], string][] = [
   [["process", "stages", "workflow", "start", "begin", "how", "steps", "mistakes", "checklist"], PROCESS], [["design", "game design", "gamedesign", "loop", "goal", "goals", "difficulty", "teaching", "tutorial", "fun"], DESIGNING],
   [["level", "level design", "leveldesign", "levels design", "blockout", "layout", "pacing", "beats", "metrics", "pace"], LEVELS], [["feel", "game feel", "gamefeel", "feedback", "juice", "impact", "freeze", "hitstop"], FEEL],
@@ -368,6 +452,9 @@ const PAGES: [string[], string][] = [
   [["lag", "speed", "fast", "slow", "performance", "optimize", "profile"], LAG], [["tune", "tuning", "balance", "sweep"], TUNE],
   [["mechanics", "mechanic", "rules", "water", "dig", "digging", "terrain", "shadow", "shade", "tape", "replay", "time", "rewind", "pointer", "mouse", "click", "drag", "stick", "roll", "puzzle"], MECHANICS], [["solve", "solver", "possible"], SOLVE],
   [["bodies", "physics", "loose", "joint", "joints", "join", "rope", "hinge", "spring", "ragdoll", "limp", "limbs", "animation", "clips"], BODIES], [["effects", "particles", "smoke", "weather", "rain", "decals", "trail", "audio", "music"], EFFECTS],
+  [["motion", "vehicle", "vehicles", "car", "drive", "driving", "mount", "ride", "riding", "boat", "seat", "moves", "crouch", "dash", "climb", "climbing", "ladder", "swim", "swimming", "glide", "path", "paths", "line", "rail", "wind", "gravity", "force", "forces", "field", "break", "breaking", "shatter", "destruction"], MOTION],
+  [["minds", "mind", "powers", "power", "ability", "abilities", "effect", "buff", "buffs", "stats", "mana", "stamina", "pool", "pools", "cooldown", "ai", "behavior", "behaviour", "wants", "utility", "senses", "variant", "inherit"], MINDS],
+  [["cameras", "eye", "eyes", "mirror", "mirrors", "portal", "portals", "window", "windows", "grade", "grading", "postprocessing", "colors", "vignette"], CAMERAS],
   [["screen", "ui", "interface", "panel", "panels", "menu", "menus", "inventory", "icons", "minimap", "settings", "keys", "pause", "saves", "scene", "scenes", "cutscene", "language", "translation", "texts"], SCREEN], [["players", "online", "multiplayer", "net", "network", "coop", "together"], ONLINE],
 ];
 /** Every page of the engine with its topic, for searches. */
