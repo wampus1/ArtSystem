@@ -84,7 +84,7 @@ const USAGE = `usage:
                 one picture, no project needed
   ai-game-toolkit export FILE.art --target glb [--out FOLDER] [--height METRES] [--texel N] [--tris N] [--lod N]
                 [--no-collision | --collision] [--maps] [--split] [--stepped] [--light baked] [--pixels] [--ink]     for 3D games: help 3d
-  ai-game-toolkit game new DIR | play | look | check | solve | lag | tune | serve | build      a whole 3D game: help engine
+  ai-game-toolkit game new DIR | play | look | check | solve | brute | playtest | lag | tune | serve | build      a whole 3D game: help engine
                 play|look|lag [DIR] [SCRIPT.play|-] [--script "a; b"] [--test NAME] [--seed N] [--level NAME] [--out PICTURES_DIR]
                 look [--show picture|above|map|words] [--of EXPR] [--secs N] [--at x,z] [--yaw D] [--pitch D] [--around x,z|NAME] [--size M] [--focus NAME] [--no-marks]
                 check [--secs N] [--only TEST]   lag [--secs N] [--no-picture]   serve [--port N]   build [--out web]

@@ -1,15 +1,16 @@
 // What an AI does with a game: make, play, look, check, find what is slow, tune, hand out. Everything answers in words.
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, join, relative } from "node:path";
 import { Worker } from "node:worker_threads";
 import { ArtError, suggest } from "../core/errors.js";
 import { decodePNG } from "../render/png.js";
-import { findBrowser, NO_BROWSER, withPage } from "./browser.js";
-import { gameDir, pack, runtime, Site, site } from "./site.js";
+import { findBrowser, NO_BROWSER, Page, withPage } from "./browser.js";
+import { gameDir, pack, runtime, Site, site, sources } from "./site.js";
 export { closeBrowser } from "./browser.js";
 export { create, host, serve } from "./site.js";
+import type { VisitOptions } from "./playtest.js";
 
 const n1 = (v: number) => (!Number.isFinite(v) ? "?" : Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 1 ? v.toFixed(1) : Math.abs(v) >= 0.095 ? v.toFixed(2) : v.toFixed(3)), k1 = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(Math.round(v)));
 /** Runs one task in its own thread; one that stands still is ended. */
@@ -38,6 +39,24 @@ export async function look(o: { path?: string; show?: string; script?: string; t
   return withPage(s.dir, o, async (p) => { if (o.script) { const r = await p.eval(`engine.play(${JSON.stringify(o.script)}, { marks: false, stop: ${o.secs ?? 0} })`); if (r.error) return { ok: false, text: `line ${r.error.line}: ${r.error.message}` }; } const row = show === "models" ? await p.eval(`engine.models(${JSON.stringify({ only: o.focus })})`) : null; if (row) o = { ...o, focus: undefined }; const free = row ? row.free : show === "above" ? await p.eval(`engine.above(${JSON.stringify({ around: o.around, size: o.size })})`) : o.at ? { at: o.at.length === 2 ? await p.eval(`(() => { const [x, z] = ${JSON.stringify(o.at)}; return [x, engine.game._ground(x, z) + 1.6, z]; })()`) : o.at, yaw: o.yaw, pitch: o.pitch } : {}; await p.eval(`engine.look(${JSON.stringify(free)})`); const png = await p.picture(), shots: Shot[] = [{ name: show, png }]; if (o.marks !== false || o.focus) { const text = await p.eval(`engine.marked(${JSON.stringify({ focus: o.focus, above: show === "above", stay: true })})`); shots.push({ name: `${show} marked`, png: await p.picture(), text }); } const q = await p.eval("({ calls: engine.view.stats.calls, tris: engine.view.stats.tris })"); return { ok: true, text: `${head(s)}${row ? row.text : w.text}${row ? "" : light(png)}\n${k1(q.tris)} triangles in ${q.calls} draw calls${p.log.length ? `\nthe browser says: ${p.log.slice(0, 5).join("\n")}` : ""}`, shots }; });
 }
 /** Whether something can be done with the moves there are, how short, and where one is lost for good. */
+const asks = (s: Site) => (task: string, o: any, secs?: number) => thread(s, task, o, secs);
+/** A network that plays the game over and over to break it and to win it. */
+export async function brute(o: { path?: string; goal?: string; never?: string[]; best?: string; without?: string[]; script?: string; test?: string; secs?: number; seed?: number; level?: string; long?: number; keep?: boolean; anew?: boolean; cores?: number }): Promise<Out> { const s = await site(o.path); const { brute } = await import("./brute.js"), r = await brute(s, { ...o, script: o.test ? scriptOf(s.dir, o.script, o.test) : o.script }); return { ok: r.ok, text: `${head(s)}${r.text}` }; }
+/** The page of a visit stays open between its steps (to draw a world for the first time takes longest), and plays on with the new lines only. */
+let held: { key: string; n: number; p: Page; let: () => void; t: ReturnType<typeof setTimeout> } | null = null;
+export function letGo() { if (!held) return; clearTimeout(held.t); held.let(); held = null; }
+async function stays(s: Site, o: { session?: string; width?: number; height?: number; hold?: boolean }, r: { lines: string[]; marks: number[][]; at: number[]; seed: number; level?: string }): Promise<Buffer> {
+  const stamp = [...sources(s.dir), join(s.dir, "tune.json"), ...Object.values(s.assets.files).map((f) => join(s.models, f))].map((f) => (existsSync(f) ? statSync(f).mtimeMs : 0)).join(), key = JSON.stringify([s.dir, o.session, o.width, o.height, r.seed, r.level, stamp]);
+  const show = async (p: Page, l: string[]) => { const q = l.length ? await p.eval(`engine.play(${JSON.stringify(l.join("\n"))}, { marks: false })`) : {}; if (q.error) throw new ArtError(q.error.message); await p.eval(`(engine.numbers(${JSON.stringify(r.marks)}), engine.look({}))`); const at: number[] = await p.eval("(() => { const g = engine.game, p = g.player; return p ? [g.time, p.pos.x, p.pos.z] : [g.time]; })()"); return { png: await p.picture(), same: at.length === r.at.length && at.every((v, i) => Math.abs(v - r.at[i]!) < 0.02) }; };
+  if (held && held.key === key && held.n <= r.lines.length) { const h = held; clearTimeout(h.t); h.t = setTimeout(letGo, 120000); h.t.unref(); try { const q = await show(h.p, r.lines.slice(h.n)); h.n = r.lines.length; if (q.same) return q.png; } catch { /* anew */ } } letGo();
+  return new Promise<Buffer>((ok, no) => { void withPage(s.dir, { width: o.width, height: o.height, seed: r.seed, level: r.level, secs: o.hold ? 1500 : 100 }, async (p) => { const q = await show(p, r.lines); ok(q.png); if (!o.hold) return; await new Promise<void>((done) => { const t = setTimeout(letGo, 120000); t.unref(); held = { key, n: r.lines.length, p, let: done, t }; }); }).catch((e) => { held = null; no(e); }); });
+}
+/** The game as somebody meets it who does not know it. */
+export async function playtest(o: VisitOptions & { path?: string; script?: string; test?: string; most?: number; width?: number; height?: number; hold?: boolean }): Promise<Out> {
+  const s = await site(o.path), { watch, visit } = await import("./playtest.js"); if (o.script !== undefined || o.test) { const r = await watch(asks(s), { ...o, script: scriptOf(s.dir, o.script, o.test) }); return { ok: r.ok, text: `${head(s)}${r.text}` }; }
+  const { SAYS } = await runtime("engine/guest.js"), r = await visit(s, asks(s), o, SAYS); if (o.end) letGo(); if (!r.ok || o.picture === false || !r.lines || (o.end && !o.do)) return { ok: r.ok, text: r.text };
+  try { return { ok: true, text: r.text, shots: [{ name: "what you see", png: await stays(s, o, r as any) }] }; } catch (e: any) { return { ok: true, text: `${r.text}\n(no picture: ${e.message})` }; }
+}
 export async function solve(o: { path?: string; moves: string[]; goal?: string; same?: string; script?: string; secs?: number; deep?: number; seed?: number; level?: string }): Promise<Out> {
   if (!o.moves?.length) throw new ArtError("solve needs moves: what one can do, each as a line of a script", { hint: 'moves=["go KIND*", "use NAME", "press ACTION; wait 1"]; KIND* stands for each thing of that kind' }); const s = await site(o.path), secs = Math.min(300, o.secs ?? 40), r = await thread(s, "solve", { ...o, first: o.script, secs }, secs + 30); return { ok: r.ok, text: head(s) + r.text };
 }

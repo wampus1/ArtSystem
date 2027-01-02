@@ -1,6 +1,6 @@
 # AI Game Toolkit
 
-Tools for **AI agents that make games**: pixel art, 3D models, and a 3D engine. An agent such as Claude uses them over MCP or from the command line. It writes everything as text, and the tools answer in words, measurements and pictures. (v0.67, formerly called *ArtSystem*.)
+Tools for **AI agents that make games**: pixel art, 3D models, and a 3D engine. An agent such as Claude uses them over MCP or from the command line. It writes everything as text, and the tools answer in words, measurements and pictures. (v0.68, formerly called *ArtSystem*.)
 
 <img src="examples/engine/mechanics.png" width="800" alt="Four small test games: a stone room seen from above, a stream running through dug ground, a desert canyon, and a large ball with things stuck to it">
 
@@ -51,6 +51,8 @@ An agent can't watch a game run, so the tools tell it what happened:
 | `game_look` | Pictures of any moment, each one also with every object outlined, numbered and named |
 | `game_check` | Errors, floating or unreachable things, missing files, failing tests, and what is not finished yet |
 | `game_solve` | Whether a puzzle or level can be won, the shortest way, and where a player gets stuck |
+| `game_brute` | A small neural network plays the game thousands of steps long and reports crashes, broken rules, shortcuts and things nobody needs, each with a test that repeats it |
+| `game_playtest` | The game as a person meets it: whether text could be read, threats seen and keys known, and how many players with ordinary reactions get through. An agent can also play step by step with only what the screen shows |
 | `game_lag` | What makes the game slow, where, and what to change first |
 | `game_tune` | Plays many times with different values and compares the results |
 

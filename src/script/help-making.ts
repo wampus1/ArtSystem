@@ -51,6 +51,7 @@ WHAT GAMES MADE BY AN AI GET WRONG      (from published tests of such games and 
   equal rooms, equal distances, everything on a     game_look show=above: a grid                    level, step 5
      grid
   much of everything, nothing finished              more than one stage is open                     cut to what passes the gate of stage 5, then go on
+  clear to its maker, and to nobody else            game_playtest: NEVER TOLD, WALKED PAST, goal="none"   change the first line of its list, let somebody new play
   long texts explain what cannot be seen            more than 12 words shown at once                show it in the world, or make the player do it
   reported as finished, never played to the end     DESIGN.md has ticks without a tool beside them  take the ticks away and run the tools`;
 
@@ -82,7 +83,7 @@ All numbers here are values to start from. When a measurement of your game says 
      else  move them apart, or save one for later
 8 DIFFICULTY   Write the wanted numbers first: how long until the first success (30 s or less), until the first loss (not in the first 60 s), how many of 10 plays an average player
      wins at the first try, and how much is left then.
-     with  a script that reacts 0.3 s late and does not aim exactly, and  game_tune sweep  with seeds=10
+     with  game_playtest test=NAME: how many of three kinds of people get through, and  game_tune sweep  with seeds=10
      Raise one value at a time. When something new comes in, set the others back by a step: the line of pressure is a saw that climbs, not a ramp.
      done when  the table of the sweep shows the wanted numbers
 9 MORE FROM WHAT IS THERE   Before a new kind is made: write three situations out of kinds that exist, by place, number, height, light, order or pairing. Build the one that asks for another decision than before.
@@ -95,7 +96,8 @@ QUESTIONS WITH NUMBERS FOR ANSWERS      (put these lines into scripts)
   is there anything to do?              pace: longest without anything 20 s or less
   does it change over time?             graph EXPRESSION of the value that is fought over: rises and falls, not a line and not a stair
   can it be done?                       game_solve: POSSIBLE; its list of dead ends is empty, or each of them ends the play at once
-  is a rule used?                       happened("EVENT") > 0 in the play that wins`;
+  is a rule used?                       happened("EVENT") > 0 in the play that wins
+  is it needed?                         game_brute: the thing does not stand under WON AS WELL WITHOUT`;
 
 export const LEVELS = `ENGINE, LEVEL DESIGN      for every place one plays in: a room, a landscape, a board. Steps 1 to 9 in plain forms only; models come at step 10
 Numbers are values to start from; those of step 2 come from your own player.
@@ -129,7 +131,7 @@ Numbers are values to start from; those of step 2 come from your own player.
      done when  each beat is within 30% of its seconds, nothing is quiet for more than 20 s, and the line of the distance has a turn back in it where the plan has a loop
      else  too long: shorten the way before you fill it. Too short: a detour with a decision in it, not a longer corridor
 8 BREAK IT   What must not work gets a test, too:  expect !can("GOAL", 1, "jump") while the gate is shut · the wrong order · running past everything · jumping where a wall is just too low
-     with  game_solve for gates and puzzles, explore 60 for the rest, game_check
+     with  game_solve for gates and puzzles, game_brute never=[what must not happen] without=[what must be needed] for all else, game_check
      done when  IMPOSSIBLE stands where it should, no dead end is left without a word to the player, and game_check names nothing under LOOK AT that was not meant
 9 AGAIN   Back to step 3 with what was found, at least twice. In each round change the layout of one place, the one with the longest quiet stretch or the wrong sentence in step 6.
      done when  a whole round changes nothing. Write "layout stands" into DESIGN.md. From now on forms keep their size and place
@@ -246,12 +248,14 @@ A  CHECKS      Go through all of them. Beside each tick stands the tool that sho
   SENSES       [ ] nothing is told by color alone      [ ] nothing is told by sound alone      [ ] no more than three flashes in a second      [ ] shake, volume and keys can be changed (the menu has it)
   PICTURE      [ ] no plain form left that was not meant      [ ] no DARK or PALE after any picture      [ ] outside of the edge of the world there is something, or it cannot be seen
                [ ] from every window, door and highest point: nothing ends in the air      [ ] models that touch the ground stand on it
-  WRONG HANDS  [ ] all keys at once, no key at all for 60 s, use on everything, walking against every wall (explore 120 with three seeds)      [ ] the same act twice within 0.1 s
+  WRONG HANDS  [ ] game_brute secs=120 with never= for all that must not happen: no ERROR, HANGS, RULE BROKEN or STUCK, and no way to win shorter than you meant
+               [ ] all keys at once, no key at all for 60 s, use on everything, walking against every wall (explore 120 with three seeds)      [ ] the same act twice within 0.1 s
                [ ] leaving and coming back in the middle of each act      [ ] three things of what is usually one
   SPEED        [ ] game_lag: DO FIRST is empty, or each line is explained; no jerk above 8 ms      [ ] the same at the fullest moment of the game (test=NAME)
   HANDED OUT   [ ] game_build, then the page from its folder: it starts, sounds, wins
 
-B  THE FIRST MINUTE      Everybody sees it, few see the rest. film 2 over the first 60 s of the play that wins, and game_look at second 1, 10, 30 and 60.
+B  THE FIRST MINUTE      Everybody sees it, few see the rest. game_playtest begin=true, played by somebody who has not seen the code.
+  If there is nobody: film 2 over the first 60 s of the play that wins, and game_look at second 1, 10, 30 and 60.
   Answer in one sentence each: what is this place? what am I to do? what have I done already that changed something? what do I want to see next?
   done when  each answer names a thing in one of the pictures      else  change the start, not the text
 

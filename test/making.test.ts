@@ -9,7 +9,7 @@ import { runtime } from "../src/game/site.js";
 import { helpText } from "../src/script/help.js";
 import { ARTING, DESIGNING, FEEL, LEVELS, POLISH, PROCESS } from "../src/script/help-making.js";
 
-const PAGES = { process: PROCESS, design: DESIGNING, level: LEVELS, feel: FEEL, art: ARTING, polish: POLISH };
+const PAGES = { process: PROCESS, design: DESIGNING, level: LEVELS, feel: FEEL, art: ARTING, polish: POLISH, brute: helpText("engine brute"), playtest: helpText("engine playtest") };
 const G = (body: string, tests: Record<string, string> = {}) => { const dir = mkdtempSync(join(tmpdir(), "game-")); create(dir, []); writeFileSync(join(dir, "game.js"), `export default (game) => {\n${body}\n};\n`); for (const [k, t] of Object.entries(tests)) writeFileSync(join(dir, "tests", `${k}.play`), t); return dir; };
 
 test("the pages are found by the words one would ask with, and the first page of the engine names them", () => {

@@ -25,6 +25,8 @@ THE ROUND  game_new once, then within every stage small steps:
   4 game_check                 everything that is broken, missing, floating, stuck, out of reach, unheard; runs all tests; lists under NOT FINISHED what a player would miss
   5 game_lag                   after much was added: what costs the time, where, what to do first
      game_solve               for anything one can get stuck in: is it possible, and where not any more
+     game_brute               a network plays it thousands of steps long to break it and to win it in ways nobody thought of: after each stage that changed a rule
+     game_playtest            the game as somebody meets it who does not know it: what was seen, read, understood; whether usual hands get through
   6 make the models (help sculpt), then the next piece. A test per thing that has to work, written when it works
 MEASURES   metres; +y up; +x east, +z south, so rows of a map run from north to south. turn in degrees: 0 looks south (+z), 90 east (+x).
   A place is [x, z] (on the ground), [x, y, z], a thing, or the NAME of a thing. Time in seconds; 60 ticks a second, always.
@@ -46,9 +48,11 @@ PAGES OF SYNTAX  help "engine WORD" with any other word finds the lines that hav
        help "engine screen"  panels, slots, menu, pins, small map, settings, saves that last, directed scenes, other languages
        help "engine players" several people in one world, over the net
        help "engine solve"   can it be done at all, how short, where is one lost
+       help "engine brute"   the network that plays: errors, broken rules, shortcuts, what is never needed
+       help "engine playtest"  playing like a person: eyes, hands, reading speed, and what one cannot know
        help "engine lag"     what makes it slow, how to keep it fast
        help "engine tune"    values to turn, sweeps over many plays
-CLI  ai-game-toolkit game new|play|look|check|solve|lag|tune|serve|host|build`;
+CLI  ai-game-toolkit game new|play|look|check|solve|brute|playtest|lag|tune|serve|host|build`;
 
 const WORLD = `ENGINE, THE WORLD
 game.paints({ NAME: { color, look, size } })     what ground, walls and blocks are painted with. color="#..." makes the ramp by itself, or
@@ -171,6 +175,7 @@ const PLAY = `ENGINE, PLAYING BY SCRIPT      game_play script="..." or test=NAME
   map of EXPRESSION      any value over the ground as digits, x and z stand for the place: map of height(x, z), of depth([x, z]), of lit([x, z])
   shot [NAME]            a picture of this moment (needs a browser; everything else does not)
   set state.NAME = V     set tune.NAME = V    do EXPRESSION     prepare a moment without playing up to it
+  try LINE               a line that may fail without the play failing
   explore SECS           a player that goes everywhere and uses everything      restart [seed=N]      repeat N ... end
   press LABEL            of an open panel, too      join [NAME]  as N  leave      several players: help "engine players"
   if EXPRESSION ... else ... end        while EXPRESSION [for SECS] ... end    each on a line of its own. What one does again and again, looking first:
@@ -297,6 +302,45 @@ THE ANSWER  POSSIBLE with the shortest way and the same as a test · IMPOSSIBLE:
   dead ends: situations from which the goal can't be reached any more, and the move that leads into them. Say so in the game, or open a way back
   never of use: a move that changes nothing anywhere
 FASTER  fewer and larger moves; same= with what matters; time that passes makes every situation new, so leave clocks out of data and state`;
+
+const BRUTE = `ENGINE, A NETWORK THAT PLAYS      game_brute [secs=60] [goal="EXPRESSION"] [never=["EXPRESSION", ...]] [without=["KIND", ...]] [best="EXPRESSION"] [script="..."] [level=NAME]
+Plays the real game over and over on all processors, faster than it is played by hand, first by chance, then by what it has learned. It needs no script and no list of moves:
+it goes to things, uses them, presses the keys of the game, aims, jumps, answers, chooses in panels. What it has learned is kept in .brute/, so the next call goes on from there.
+  never     what must not happen, ever: "state.coins < 0", "!can('KEY', 50)", "player.pos.y < -5". Looked at all the time. The most useful thing you can give it
+  goal      usual: the game is won. Give one on the way there when it is never won, or to ask whether something can be reached at all
+  best      a number that should rise: points, distance, time survived. Give one for games that are lost quickly by chance: there it learns from every rise, not only from winning
+  without   kinds or acts that should be needed to win: it then tries to win without them
+  script    played first. level: begins there. long: seconds of the game in one play at most (600)      keep=true puts the tests into tests/      anew=true forgets
+THE ANSWER    what was found comes as the shortest way to it, as a test that game_play plays again
+  ERROR, HANGS, RULE BROKEN      in this order, first of all
+  STUCK, OUT, FELL               the player can't move any more, is outside the world, falls without an end
+  REACHED + the quickest way     shorter than you planned? Then there is a way around your level: close it, or keep it on purpose
+  WON AS WELL WITHOUT            what you built and nobody needs: a price too low, a gate one can pass, a weapon without use
+  NEVER HAPPENED, NEVER REACHED  kinds, events, levels, ends that no play met. Out of reach, or too hard to find
+  HOW HARD                       share won by chance, by the network, and by it with other seeds. Won mostly by chance: there is nothing to decide
+WHAT IT CANNOT SAY   Not won is no proof that it is impossible (game_solve proves, for games in steps). It finds games of going, using and choosing quickly; where one wins by
+  reactions alone it is slow: give best=, more secs, or a level= to begin in. It does not know what is dull, unclear or ugly: game_playtest`;
+
+const PLAYTEST = `ENGINE, PLAYING IT LIKE A PERSON      game_playtest test=NAME      or      game_playtest begin=true
+You know the code, so you can't see what is missing in it. This tool takes that knowledge away.
+1 EYES AND HANDS OVER A TEST      test=NAME or script="..." [who=practised|usual|new]      for every test that wins, after each change of pace, words or enemies
+  GONE BEFORE IT COULD BE READ   words that stood for less than reading takes: show longer, or say less
+  NEVER TOLD                     keys that were needed before anything on the screen named them
+  WALKED PAST                    things within a few metres that were never in the picture, or too small or too short to be noticed
+  HURT WITHOUT A CHANCE          hits by what was not in the picture, or not for as long as a reaction takes
+  THE SAME PLAY BY PEOPLE'S HANDS   played again by three kinds of people, who react in 0.22, 0.35 and 0.6 s and aim 1.5, 3 and 6 degrees off. Share that gets through
+     usual players below half: the game asks for faster hands than you planned. All of them always: nothing depends on how one plays. Write such tests with while and if, looking first
+2 A VISIT      begin=true, then step by step:  do="..." goal="what you want now" expect="what you think will happen" [felt="how the last step was"] [took="3 = a lamp"]
+  You get the picture with numbers on what a person would notice, what is written and heard, and nothing else: no names, no places in metres, no state.
+  do takes what hands can do: walk forward 2; walk to #3; turn left 90; look at #2; use; press q; choose 1; keep at #1 with q for 5. Several with ; between them
+  The world goes on while one reads and thinks. Whatever is new or hurts stops you in the middle. Somebody who does not know what to do says so: goal="none, ..."
+  Words for things that were never shown are pointed out: then you are playing from the code
+  end=true tells where there was no goal, what was not as expected, what nothing came of, which form was taken for something else. keep=NAME makes a test of the visit
+  session=NAME: several visits side by side. seed, level, who: as above. picture=false: words only
+WHO SHOULD VISIT   An assistant that has never seen the code, with these words alone: play this with game_playtest, path=..., begin=true, read no file. If there is none, do it yourself
+  and take every goal only from what the screen has shown.
+THEN   change the one thing that stands first in the list, and let somebody play from the start again. Who has played once knows the way.
+  A first visit passes when   the first goal that fits the game is named within 30 s · no goal is "none" · two of three expectations come true, and the rest surprise in the way you meant`;
 
 const BODIES = `ENGINE, BODIES THAT FALL, SWING AND MOVE THEIR LIMBS
 WHAT IS LOOSE     kind loose: true | { bounce, roll, rolls, grip, upright }      falls, tips, stacks, slides, is pushed by whoever walks. bounce 0 to 1, grip 0 (ice) up,
@@ -449,9 +493,9 @@ const PAGES: [string[], string][] = [
   [["level", "level design", "leveldesign", "levels design", "blockout", "layout", "pacing", "beats", "metrics", "pace"], LEVELS], [["feel", "game feel", "gamefeel", "feedback", "juice", "impact", "freeze", "hitstop"], FEEL],
   [["art", "arting", "art direction", "style", "models", "assets"], ARTING], [["polish", "finish", "finishing", "done", "review", "release", "accessibility", "quality"], POLISH],
   [["world", "ground", "map", "paint", "paints", "plan", "light", "scatter"], WORLD], [["things", "thing", "kind", "kinds", "api", "player", "people", "code", "states", "levels", "sound", "sounds"], THINGS],
-  [["make", "generate", "generating", "procedural", "random", "noise", "rooms", "road"], MAKE], [["play", "script", "test", "tests", "testing", "playtest"], PLAY], [["look", "see", "picture", "view", "camera"], LOOK],
+  [["make", "generate", "generating", "procedural", "random", "noise", "rooms", "road"], MAKE], [["play", "script", "test", "tests", "testing"], PLAY], [["look", "see", "picture", "view", "camera"], LOOK],
   [["lag", "speed", "fast", "slow", "performance", "optimize", "profile"], LAG], [["tune", "tuning", "balance", "sweep"], TUNE],
-  [["mechanics", "mechanic", "rules", "water", "dig", "digging", "terrain", "shadow", "shade", "tape", "replay", "time", "rewind", "pointer", "mouse", "click", "drag", "stick", "roll", "puzzle"], MECHANICS], [["solve", "solver", "possible"], SOLVE],
+  [["mechanics", "mechanic", "rules", "water", "dig", "digging", "terrain", "shadow", "shade", "tape", "replay", "time", "rewind", "pointer", "mouse", "click", "drag", "stick", "roll", "puzzle"], MECHANICS], [["solve", "solver", "possible"], SOLVE], [["brute", "network", "neural", "fuzz", "exploit"], BRUTE], [["playtest", "playtesting", "visit", "person"], PLAYTEST],
   [["bodies", "physics", "loose", "joint", "joints", "join", "rope", "hinge", "spring", "ragdoll", "limp", "limbs", "animation", "clips"], BODIES], [["effects", "particles", "smoke", "weather", "rain", "decals", "trail", "audio", "music"], EFFECTS],
   [["motion", "vehicle", "vehicles", "car", "drive", "driving", "mount", "ride", "riding", "boat", "seat", "moves", "crouch", "dash", "climb", "climbing", "ladder", "swim", "swimming", "glide", "path", "paths", "line", "rail", "wind", "gravity", "force", "forces", "field", "break", "breaking", "shatter", "destruction"], MOTION],
   [["minds", "mind", "powers", "power", "ability", "abilities", "effect", "buff", "buffs", "stats", "mana", "stamina", "pool", "pools", "cooldown", "ai", "behavior", "behaviour", "wants", "utility", "senses", "variant", "inherit"], MINDS],
@@ -470,6 +514,6 @@ export function searchPages(q: string, pages: [string, string][], most = 10): st
 /** The page a topic asks for, or null when it is not about the engine. */
 export function engineHelp(topic: string): string | null {
   const m = /^(?:3d[- ]?engine|engine|gameplay|playtest|lag)\b[\s:_/-]*(.*)$/.exec(/^(?:(?:game|level)[- ]?(?:design|feel|art)|levels?|polish|game process|making a game|blockout|game ?feel)$/.test(topic) ? `engine ${topic.replace(/^game (process|art)$/, "$1").replace("making a game", "process").replace(/^levels?$/, "level").replace("-", " ")}` : topic); if (!m) return null;
-  const q = m[1] || (/^lag/.test(topic) ? "lag" : /^playtest/.test(topic) ? "play" : ""); if (!q) return OVERVIEW; if (q === "all") return [OVERVIEW, ...PAGES.map((p) => p[1])].join("\n\n");
+  const q = m[1] || (/^lag/.test(topic) ? "lag" : /^playtest/.test(topic) ? "playtest" : ""); if (!q) return OVERVIEW; if (q === "all") return [OVERVIEW, ...PAGES.map((p) => p[1])].join("\n\n");
   return PAGES.find(([names]) => names.includes(q))?.[1] ?? searchPages(q, enginePages()) ?? `there is no page "${q}", and no line in any page has it\n\n${OVERVIEW}`;
 }

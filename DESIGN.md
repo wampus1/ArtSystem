@@ -1834,7 +1834,51 @@ What Unity, Unreal and Godot offer was listed and compared with this engine. The
 
 `test/systems.test.ts` plays every system headless, and saves and loads in the middle of a ride.
 
-## 100. Remaining gaps
+## 100. v0.68: a network that plays, and eyes that do not know the code
+
+Two questions no script of the maker answers: *what did I not think of?* and *what would somebody see who does not know it?*
+
+### 100.1 `game_brute`
+
+| file | what |
+| --- | --- |
+| `runtime/engine/brain.js` | the network: 112 inputs, layers of 64 and 32, three answers; about 4 µs for one option, 17 µs to learn from one |
+| `runtime/engine/brute.js` | one who plays: lists the options there are, lets the network choose, watches the rules, shortens finds |
+| `src/game/brute.ts` | the crew: one thread per processor, rounds, averaging, the report |
+
+- **It judges options, not keys.** Each thing one can go to, use, aim at, answer or press now is described by the same 48 numbers, and the network says how good it is. So it fits a game it has never seen, whatever the number of its actions.
+- **Three answers**: how near the goal that way, how much new it brings, whether the best plays did it here. The third one learns from whole plays that won, or lasted longest when none has.
+- **Places reached are kept** as the lines that led there. Plays begin from rare ones and go on: what lies far in is not searched from the start each time. A short game is mostly played from the start.
+- **One player's habits differ from the next one's**: some press much, some walk much, so that not all rounds look alike.
+- **Every find is a script.** Lines are left out as long as the find stays, and it is played once more from a new game before it is reported.
+
+Measured with the same seconds on two processors each, choosing by chance against choosing by the network:
+
+| game | by chance | with the network |
+| --- | --- | --- |
+| platform course, 20 s | 6 of 21 plays won | 16 of 27; 9 of 9 at the end, other seeds included |
+| mirror puzzle, 28 s | 7 of 52 | 7 of 53; 7 of 11 at the end |
+| wave defence with `best=`, 50 s | score 16, never won | score 36, won 4 of 116; 0 of 15 at the end |
+
+A game of five levels with long puzzles was played for two and a half minutes in all: it came into four of them and never won. Long games are best tested level by level (`level=`).
+
+So finding is helped less than repeating, and games of quick aim stay hard for it: there the report calls a game hard that a person may find fair. Its words say so.
+
+### 100.2 `game_playtest`
+
+| file | what |
+| --- | --- |
+| `runtime/engine/sight.js` | what is in the picture, how large, how hidden, for how long; words against reading time; reaction times and aim |
+| `runtime/engine/guest.js` | hands that know only numbers, keys and places in the picture |
+| `src/game/playtest.ts` | the two reports, the visit and its notebook |
+
+- **Seen is measured, not assumed**: size in the picture, lines of sight to three heights, fog, and time, weighted by movement and by nearness to the middle.
+- **Hands**: reaction 0.22, 0.35 and 0.6 s, aim 1.5, 3 and 6 degrees off, 4, 3.3 and 2.5 words a second. They are usual figures, not measurements of players of a given game. A test game of waves is won by 11 of 12, 4 of 12 and 0 of 12 of them.
+- **A visit is played anew from its lines at each step**, so it can be gone on with at any time, shown as a picture and kept as a test. The time it takes to read what has just appeared goes by in the game.
+- **Knowledge from the code is pointed out** when a goal or expectation names a kind or level that was never shown. It can't be prevented: an agent that wrote the game still knows it. The help therefore says to hand the visit to one that has not read the code.
+- It does not say whether a game is fun.
+
+## 101. Remaining gaps
 
 - A window seen in another window shows its last picture, not a new one, and sounds do not go through portals.
 - A vehicle has no gears and no engine sound by itself, and its wheels do not sink into soft ground.

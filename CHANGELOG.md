@@ -2,6 +2,17 @@
 
 What each version added and why, newest first. Up to v0.65 the project was called **ArtSystem** and its command `artsystem`; older entries keep that name.
 
+## v0.68: two ways to test a game that do not depend on knowing it
+
+Whoever wrote a game tests what they thought of. These two tools find the rest.
+
+- **`game_brute`: a neural network that plays.** It plays the real game over and over on every processor, learns which choice pays in which situation, and tries to break it and to win it. It reports errors, endless loops, broken rules (`never=`), places one is stuck in, the quickest way to win, what one can win without (`without=`), what never happened, and how much is won by chance. Each find is shortened and written as a `.play` test that repeats it. What it has learned stays in `.brute/`, and the next call goes on from there. No package and no graphics card is needed.
+- **`game_playtest`: the game as a person meets it.** Over an existing test it says which words were gone before they could be read, which keys nobody named, what was walked past unnoticed and which hits nobody could see coming; then practised, usual and new players repeat the play with human reactions and aim. With `begin=true` an agent plays step by step and gets only what the screen gives: numbers instead of names, no state, a world that goes on while one reads. Every step names a goal and an expectation, and the end lists where either failed.
+- **Pictures** stop drawing once four frames in a row are alike (they took 13 each time), and the page of a visit stays open between its steps: 5 s a step where it was 21 s, on a machine without a graphics card.
+- **Scripts**: `try LINE` may fail without the play failing. `go` ends when a panel stops the world.
+- **Fixed**: looking along a line from the player of a level one has left ended in a stack overflow. The network found it.
+- **Help**: pages `engine brute` and `engine playtest`, and both tools in the stages of `engine process`.
+
 ## v0.67.1: found by making one whole game
 
 A game was taken through all eight stages of `help "engine process"`. What stood in the way was in the engine:
